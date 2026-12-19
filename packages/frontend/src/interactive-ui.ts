@@ -118,7 +118,11 @@ export async function launchInteractiveUi(): Promise<void> {
 	if (isSafeMode) return;
 
 	// プラグインが置かれていないサーバーでは読み込みに失敗する。その場合は何もしない
-	const plugin: { launch: (host: Host) => Promise<void>; } | null = await import(/* @vite-ignore */ PLUGIN_URL).catch(() => null);
+	// 置かれているのに壊れている場合に気づけるよう、理由は残す
+	const plugin: { launch: (host: Host) => Promise<void>; } | null = await import(/* @vite-ignore */ PLUGIN_URL).catch((err) => {
+		console.info('interactive-ui plugin is not loaded:', err);
+		return null;
+	});
 	if (plugin == null) return;
 
 	try {
