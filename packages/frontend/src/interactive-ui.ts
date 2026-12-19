@@ -37,12 +37,19 @@ type Failure = {
 	message: string;
 };
 
+export type HostLends = {
+	/** ノートを MkNote で描画した要素を返す。プラグインが自身の要素の子に置く */
+	noteElement: (note: Misskey.entities.Note) => Element;
+	/** noteElement で得た要素を返却する */
+	release: (element: Element) => void;
+};
+
 export type HostPage = {
 	path: string;
 	title: string;
 	icon?: string;
 	/** コンテナに描画し、取り外す関数を返す */
-	mount: (container: Element) => () => void;
+	mount: (container: Element, lends: HostLends) => () => void;
 };
 
 type Host = {
