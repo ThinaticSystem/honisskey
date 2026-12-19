@@ -30,6 +30,7 @@ import { fetchCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { launchPlugins } from '@/plugin.js';
+import { launchInteractiveUi } from '@/interactive-ui.js';
 import { initTelemetry } from '@/telemetry.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
@@ -298,6 +299,8 @@ export async function common(createVue: () => Promise<App<Element>>) {
 	} catch (error) {
 		console.error('Failed to launch plugins:', error);
 	}
+
+	await launchInteractiveUi();
 
 	app.mount(rootEl);
 
