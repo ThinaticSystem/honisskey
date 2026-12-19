@@ -37,11 +37,23 @@ type Failure = {
 	message: string;
 };
 
+export type HostList = {
+	phase: 'loading' | 'failed' | 'empty' | 'shown';
+	/** 0件のときの文言。nullならホストの既定 */
+	empty: string | null;
+	more: boolean;
+	loadingMore: boolean;
+	reload: () => Promise<void>;
+	loadMore: () => Promise<void>;
+};
+
 export type HostLends = {
 	/** ノートを MkNote で描画した要素を返す。プラグインが自身の要素の子に置く */
 	noteElement: (note: Misskey.entities.Note) => Element;
 	/** noteElement で得た要素を返却する */
 	release: (element: Element) => void;
+	/** ページの中身が一覧のとき、その様子を伝える。読み込み中・0件・エラー・続き・再読み込みはホストが MkPagination で描画する */
+	list: (list: HostList) => void;
 };
 
 export type HostPage = {
