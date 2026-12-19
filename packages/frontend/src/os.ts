@@ -45,7 +45,13 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 	customErrors?: ApiWithDialogCustomErrors,
 ) => {
 	const promise = misskeyApi(endpoint, data, token);
-	promiseDialog(promise, null, async (err) => {
+	promiseDialog(promise, null, apiErrorDialog(endpoint, customErrors));
+
+	return promise;
+});
+
+export function apiErrorDialog(endpoint: string, customErrors?: ApiWithDialogCustomErrors) {
+	return async (err: Pick<Misskey.api.APIError, 'id' | 'code' | 'message'> & Partial<Pick<Misskey.api.APIError, 'info'>>) => {
 		let title: string | undefined;
 		let text = err.message + '\n' + err.id;
 		if (err.code === 'INTERNAL_ERROR') {
@@ -93,10 +99,8 @@ export const apiWithDialog = (<E extends keyof Misskey.Endpoints>(
 			title,
 			text,
 		});
-	});
-
-	return promise;
-});
+	};
+}
 
 export function promiseDialog<T extends Promise<any>>(
 	promise: T,
