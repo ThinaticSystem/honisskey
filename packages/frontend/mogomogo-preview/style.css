@@ -1,0 +1,85 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+/* Misskey の既定のライト / ダークテーマに似せた変数と、ページが使う共通クラス */
+:root {
+	color-scheme: light dark;
+	--MI_THEME-accent: light-dark(#86b300, #86b300);
+	--MI_THEME-bg: light-dark(#f4f4f4, #141414);
+	--MI_THEME-fg: light-dark(#5f5f5f, #dadada);
+	--MI_THEME-fgOnAccent: #fff;
+	--MI_THEME-panel: light-dark(#fff, #1f1f1f);
+	--MI_THEME-divider: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
+	--MI_THEME-buttonBg: light-dark(#f2f2f2, #2c2c2c);
+	--MI_THEME-buttonHoverBg: light-dark(#e6e6e6, #363636);
+	--MI_THEME-buttonGradateA: #86b300;
+	--MI_THEME-buttonGradateB: #5db300;
+	--MI_THEME-focus: rgba(134, 179, 0, 0.4);
+	--MI_THEME-error: #ec4137;
+	--MI_THEME-infoBg: light-dark(#e5f5ff, #253142);
+	--MI_THEME-infoWarnBg: light-dark(#fff0db, #42321c);
+	--MI-radius: 12px;
+	--MI-margin: 16px;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+
+* { box-sizing: border-box; min-width: 0; }
+
+body {
+	margin: 0;
+	background: var(--MI_THEME-bg);
+	color: var(--MI_THEME-fg);
+	font: 15px/1.6 "Hiragino Maru Gothic Pro", "BIZ UDPGothic", Roboto, "Noto Sans JP", system-ui, sans-serif;
+	overflow-x: clip;
+}
+
+a { color: var(--MI_THEME-accent); text-decoration: none; }
+
+._button {
+	appearance: none;
+	display: inline-block;
+	padding: 0;
+	margin: 0;
+	background: none;
+	border: none;
+	cursor: pointer;
+	color: inherit;
+	font: inherit;
+	touch-action: manipulation;
+}
+
+._spacer {
+	width: 100%;
+	max-width: min(var(--MI_SPACER-w, 100%), calc(100% - 24px));
+	padding: 12px 0;
+	margin: 0 auto;
+	container-type: inline-size;
+	--MI_SPACER-w: initial;
+}
+
+._panel {
+	background: var(--MI_THEME-panel);
+	border-radius: var(--MI-radius);
+	overflow: clip;
+}
+
+._gaps { display: flex; flex-direction: column; gap: var(--MI-margin); }
+._gaps_s { display: flex; flex-direction: column; gap: 10px; }
+._buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+._acrylic {
+	background: color-mix(in srgb, var(--MI_THEME-panel) 70%, transparent);
+	-webkit-backdrop-filter: blur(15px);
+	backdrop-filter: blur(15px);
+}
+
+@keyframes mogomogo-preview-spin {
+	to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	* { animation-duration: 0.01ms !important; }
+}
