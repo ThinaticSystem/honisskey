@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 							<span v-if="$i && $i.id != user.id && user.isFollowed" class="followed">{{ i18n.ts.followsYou }}</span>
 							<div class="actions">
-								<button v-if="$i && $i.id != user.id && isMogomogoing(user.id)" class="mogomogo _button" :title="i18n.ts._mogomogo.listen" @click="listenMogomogo"><i class="ti ti-headphones"></i> {{ listening.host?.id === user.id ? i18n.ts._mogomogo.leave : i18n.ts._mogomogo.listen }}</button>
+								<button v-if="$i && $i.id != user.id && isMogomogoing(user.id)" class="mogomogo _button" :title="i18n.ts._mogomogo.listen" @click="listenMogomogo"><i class="ti ti-headphones"></i> {{ isListening(user.id) ? i18n.ts._mogomogo.leave : i18n.ts._mogomogo.listen }}</button>
 								<button class="menu _button" @click="menu"><i class="ti ti-dots"></i></button>
 								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" :inline="true" :transparent="false" :full="true" class="koudoku"/>
 							</div>
@@ -188,7 +188,7 @@ import MkSparkle from '@/components/MkSparkle.vue';
 import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import { isBirthday } from '@/utility/is-birthday.js';
-import { isMogomogoing, listening, startListening, stopListening } from '@/utility/mogomogo/index.js';
+import { isListening, isMogomogoing, startListening, stopListening } from '@/utility/mogomogo/index.js';
 import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
 
 function calcAge(birthdate: string): number {
@@ -264,8 +264,8 @@ const age = computed(() => {
 });
 
 async function listenMogomogo() {
-	if (listening.host?.id === user.value.id) {
-		await stopListening();
+	if (isListening(user.value.id)) {
+		await stopListening(user.value.id);
 		return;
 	}
 	try {

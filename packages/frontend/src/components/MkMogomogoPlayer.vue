@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- モゴモゴの配信中・聴取中にどのページでも表示する小さなプレイヤー -->
 <template>
-<div v-if="hosting.status === 'live' || listening.status !== 'idle'" :class="$style.root" class="_acrylic">
+<div v-if="hosting.status === 'live' || listeningRooms.size > 0" :class="$style.root" class="_acrylic">
 	<div v-if="hosting.status === 'live' && $i" :class="$style.row">
 		<MkAvatar :class="$style.avatar" :user="$i"/>
 		<MkA to="/mogomogo" :class="$style.body">
@@ -15,14 +15,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<button class="_button" :class="[$style.button, $style.danger]" :title="i18n.ts._mogomogo.closeRoom" @click="stopHosting()"><i class="ti ti-player-stop"></i></button>
 	</div>
 
-	<div v-if="listening.status !== 'idle' && listening.host" :class="$style.row">
-		<MkAvatar :class="$style.avatar" :user="listening.host" link/>
+	<div v-for="room in listeningRooms.values()" :key="room.host.id" :class="$style.row">
+		<MkAvatar :class="$style.avatar" :user="room.host" link/>
 		<div :class="$style.body">
-			<div :class="$style.title"><MkUserName :user="listening.host" :nowrap="true"/></div>
-			<div v-if="listening.status === 'connecting'" :class="$style.sub">{{ i18n.ts._mogomogo.connecting }}</div>
-			<div v-else :class="$style.sub"><i class="ti ti-headphones"></i> {{ i18n.tsx._mogomogo.listenersCount({ n: listening.listenersCount }) }}</div>
+			<div :class="$style.title"><MkUserName :user="room.host" :nowrap="true"/></div>
+			<div v-if="room.status === 'connecting'" :class="$style.sub">{{ i18n.ts._mogomogo.connecting }}</div>
+			<div v-else :class="$style.sub"><i class="ti ti-headphones"></i> {{ i18n.tsx._mogomogo.listenersCount({ n: room.listenersCount }) }}</div>
 		</div>
-		<button v-if="listening.needsUserGesture" class="_button" :class="$style.button" :title="i18n.ts._mogomogo.tapToPlay" @click="resumePlayback()"><i class="ti ti-player-play"></i></button>
+		<button v-if="room.needsUserGesture" class="_button" :class="$style.button" :title="i18n.ts._mogomogo.tapToPlay" @click="resumePlayback()"><i class="ti ti-player-play"></i></button>
 		<input
 			v-else
 			:class="$style.volume"
@@ -30,11 +30,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 			min="0"
 			max="1"
 			step="0.01"
-			:value="listening.volume"
+			:value="room.volume"
 			:aria-label="i18n.ts._mogomogo.volume"
-			@input="ev => setListeningVolume(Number((ev.target as HTMLInputElement).value))"
+			@input="ev => setListeningVolume(room.host.id, Number((ev.target as HTMLInputElement).value))"
 		>
-		<button class="_button" :class="$style.button" :title="i18n.ts._mogomogo.leave" @click="stopListening()"><i class="ti ti-door-exit"></i></button>
+		<button class="_button" :class="$style.button" :title="i18n.ts._mogomogo.leave" @click="stopListening(room.host.id)"><i class="ti ti-door-exit"></i></button>
 	</div>
 </div>
 </template>
@@ -44,11 +44,12 @@ import { watch } from 'vue';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import { hosting, listening, resumePlayback, setListeningVolume, stopHosting, stopListening } from '@/utility/mogomogo/index.js';
+import { hosting, listeningEnded, listeningRooms, resumePlayback, setListeningVolume, stopHosting, stopListening } from '@/utility/mogomogo/index.js';
 
-watch(() => listening.endedReason, reason => {
-	if (reason === 'roomClosed') os.toast(i18n.ts._mogomogo.roomClosed);
-	if (reason === 'connectionFailed') os.toast(i18n.ts._mogomogo.connectionFailed);
+watch(listeningEnded, ended => {
+	if (ended == null) return;
+	const name = ended.host.name ?? ended.host.username;
+	os.toast(`${name}: ${ended.reason === 'roomClosed' ? i18n.ts._mogomogo.roomClosed : i18n.ts._mogomogo.connectionFailed}`);
 });
 
 watch(() => hosting.error, reason => {
@@ -69,6 +70,8 @@ watch(() => hosting.error, reason => {
 	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 	display: grid;
 	gap: 8px;
+	max-height: calc(100dvh - 32px);
+	overflow-y: auto;
 }
 
 .row {

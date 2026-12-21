@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkUserName :user="user" :nowrap="true"/>
 								<div :class="$style.roomAcct"><MkAcct :user="user"/></div>
 							</div>
-							<MkButton v-if="listening.host?.id === user.id && listening.status !== 'idle'" rounded small :wait="listening.status === 'connecting'" @click="leave">
+							<MkButton v-if="listeningRooms.has(user.id)" rounded small :wait="listeningRooms.get(user.id)?.status === 'connecting'" @click="leave(user)">
 								<i class="ti ti-door-exit"></i> {{ i18n.ts._mogomogo.leave }}
 							</MkButton>
 							<MkButton v-else-if="$i" primary rounded small @click="listen(user)">
@@ -78,7 +78,7 @@ import {
 	hosting,
 	initMogomogo,
 	listAudioInputDevices,
-	listening,
+	listeningRooms,
 	mogomogoEnabled,
 	mogomogoingUserIds,
 	startHosting,
@@ -152,8 +152,8 @@ async function listen(user: Misskey.entities.UserLite) {
 	}
 }
 
-async function leave() {
-	await stopListening();
+async function leave(user: Misskey.entities.UserLite) {
+	await stopListening(user.id);
 }
 
 onMounted(async () => {
