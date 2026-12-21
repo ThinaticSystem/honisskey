@@ -34,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 							<span v-if="$i && $i.id != user.id && user.isFollowed" class="followed">{{ i18n.ts.followsYou }}</span>
 							<div class="actions">
+								<button v-if="$i && $i.id != user.id && isMogomogoing(user.id)" class="mogomogo _button" :title="i18n.ts._mogomogo.listen" @click="listenMogomogo"><i class="ti ti-headphones"></i> {{ listening.host?.id === user.id ? i18n.ts._mogomogo.leave : i18n.ts._mogomogo.listen }}</button>
 								<button class="menu _button" @click="menu"><i class="ti ti-dots"></i></button>
 								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" :inline="true" :transparent="false" :full="true" class="koudoku"/>
 							</div>
@@ -187,6 +188,7 @@ import MkSparkle from '@/components/MkSparkle.vue';
 import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import { isBirthday } from '@/utility/is-birthday.js';
+import { isMogomogoing, listening, startListening, stopListening } from '@/utility/mogomogo/index.js';
 import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
 
 function calcAge(birthdate: string): number {
@@ -260,6 +262,18 @@ const style = computed(() => {
 const age = computed(() => {
 	return props.user.birthday ? calcAge(props.user.birthday) : NaN;
 });
+
+async function listenMogomogo() {
+	if (listening.host?.id === user.value.id) {
+		await stopListening();
+		return;
+	}
+	try {
+		await startListening(user.value);
+	} catch (err) {
+		os.alert({ type: 'error', title: i18n.ts._mogomogo.failedToListen, text: err instanceof Error ? err.message : String(err) });
+	}
+}
 
 function menu(ev: PointerEvent) {
 	const { menu, cleanup } = getUserMenu(user.value, router);
@@ -424,6 +438,19 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 						background: rgba(0, 0, 0, 0.2);
 						padding: 8px;
 						border-radius: 24px;
+
+						> .mogomogo {
+							vertical-align: bottom;
+							height: 31px;
+							padding: 0 10px;
+							margin-right: 4px;
+							border-radius: 16px;
+							color: #fff;
+							text-shadow: 0 0 8px #000;
+							font-size: 14px;
+							font-weight: bold;
+							background: rgba(255, 255, 255, 0.15);
+						}
 
 						> .menu {
 							vertical-align: bottom;

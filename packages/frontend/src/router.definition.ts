@@ -575,6 +575,10 @@ export const ROUTE_DEF = [{
 	component: page(() => import('@/pages/clicker.vue')),
 	loginRequired: true,
 }, {
+	path: '/mogomogo',
+	component: page(() => import('@/pages/mogomogo.vue')),
+	loginRequired: true,
+}, {
 	path: '/games',
 	component: page(() => import('@/pages/games.vue')),
 	loginRequired: false,

@@ -87,6 +87,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <XStreamIndicator/>
 
+<XMogomogoPlayer v-if="$i"/>
+
 <div id="iosBlurFix"></div>
 
 <div v-if="pendingApiRequestsCount > 0" id="wait"></div>
@@ -121,6 +123,7 @@ import { store } from '@/store.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
 
 const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));
+const XMogomogoPlayer = defineAsyncComponent(() => import('@/components/MkMogomogoPlayer.vue'));
 const XWidgets = defineAsyncComponent(() => import('./widgets.vue'));
 
 const drawerMenuShowing = defineModel<boolean>('drawerMenuShowing');

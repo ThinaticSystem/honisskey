@@ -14,6 +14,7 @@ import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { unisonReload } from '@/utility/unison-reload.js';
+import { hosting, listening, mogomogoEnabled } from '@/utility/mogomogo/index.js';
 
 export const navbarItemDef = reactive<{
 	[key: string]: {
@@ -53,6 +54,13 @@ export const navbarItemDef = reactive<{
 		icon: 'ti ti-user-plus',
 		indicated: computed(() => $i != null && $i.hasPendingReceivedFollowRequest),
 		to: '/my/follow-requests',
+	},
+	mogomogo: {
+		title: i18n.ts._mogomogo.mogomogo,
+		icon: 'ti ti-music',
+		show: computed(() => $i != null && mogomogoEnabled.value),
+		indicated: computed(() => hosting.status === 'live' || listening.status === 'live'),
+		to: '/mogomogo',
 	},
 	explore: {
 		title: i18n.ts.explore,

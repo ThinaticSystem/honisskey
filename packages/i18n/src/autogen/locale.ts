@@ -13505,4 +13505,94 @@ export interface Locale extends ILocale {
          */
         "mfm": string;
     };
+    "_mogomogo": {
+        /**
+         * モゴモゴ
+         */
+        "mogomogo": string;
+        /**
+         * 自分の部屋を開いて、音楽や声を届けられます。誰が聴いているかは誰にも分からず、人数だけが表示されます。部屋に入っても通知はされません。
+         */
+        "description": string;
+        /**
+         * 音楽向けに、エコーキャンセル・ノイズ抑制・自動音量調整を切り、ステレオの高音質で送ります。ハウリングを防ぐため、ヘッドホンの利用をおすすめします。
+         */
+        "audioQualityNote": string;
+        /**
+         * 部屋を開く
+         */
+        "openRoom": string;
+        /**
+         * 部屋を閉じる
+         */
+        "closeRoom": string;
+        /**
+         * あなたの部屋
+         */
+        "yourRoom": string;
+        /**
+         * 聴く
+         */
+        "listen": string;
+        /**
+         * 退出
+         */
+        "leave": string;
+        /**
+         * {n}人が聴いています
+         */
+        "listenersCount": ParameterizedString<"n">;
+        /**
+         * 入力デバイス
+         */
+        "inputDevice": string;
+        /**
+         * 既定のデバイス
+         */
+        "defaultDevice": string;
+        /**
+         * モゴモゴ中の人
+         */
+        "openRooms": string;
+        /**
+         * いまモゴモゴしている人はいません
+         */
+        "noOpenRooms": string;
+        /**
+         * モゴモゴ中
+         */
+        "mogomogoing": string;
+        /**
+         * 接続中…
+         */
+        "connecting": string;
+        /**
+         * タップして再生
+         */
+        "tapToPlay": string;
+        /**
+         * 部屋が閉じられました
+         */
+        "roomClosed": string;
+        /**
+         * 接続が切れました
+         */
+        "connectionFailed": string;
+        /**
+         * このサーバーではモゴモゴが有効になっていません
+         */
+        "disabled": string;
+        /**
+         * モゴモゴを始められませんでした
+         */
+        "failedToStart": string;
+        /**
+         * 部屋に入れませんでした
+         */
+        "failedToListen": string;
+        /**
+         * 音量
+         */
+        "volume": string;
+    };
 }

@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkImgWithBlurhash v-if="prefer.s.enableHighQualityImagePlaceholders" :class="$style.inner" :src="url" :hash="user.avatarBlurhash" :cover="true" :onlyAvgColor="true"/>
 	<img v-else :class="$style.inner" :src="url" alt="" decoding="async" style="pointer-events: none;"/>
 	<MkUserOnlineIndicator v-if="indicator" :class="$style.indicator" :user="user"/>
+	<MkMogomogoNotes v-if="mogomogoing"/>
 	<div v-if="user.isCat" :class="[$style.ears]">
 		<div :class="$style.earLeft">
 			<div v-if="false" :class="$style.layer">
@@ -51,6 +52,8 @@ import MkA from './MkA.vue';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { acct, userPage } from '@@/js/user.js';
 import MkUserOnlineIndicator from '@/components/MkUserOnlineIndicator.vue';
+import MkMogomogoNotes from '@/components/MkMogomogoNotes.vue';
+import { isMogomogoing } from '@/utility/mogomogo/index.js';
 import { prefer } from '@/preferences.js';
 
 const animation = ref(prefer.s.animation);
@@ -81,6 +84,9 @@ const emit = defineEmits<{
 }>();
 
 const showDecoration = props.forceShowDecoration || prefer.s.showAvatarDecorations;
+
+// モゴモゴ中は🎶を飛ばす
+const mogomogoing = computed(() => isMogomogoing(props.user.id));
 
 const bound = computed(() => props.link
 	? { to: userPage(props.user), target: props.target }
