@@ -9,13 +9,13 @@ import { lang, isSafeMode } from '@@/js/config.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import { $i } from '@/i.js';
-import * as os from '@/os.js';
 import { ROUTE_DEF } from '@/router.definition.js';
 import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
 import XPage from '@/pages/interactive-ui.vue';
 
 // interactive-ui のプラグインに渡すホストの口
 // プラグインのコードはビルドに含めず、決まったURLから読み込む。同意・権限・語彙はここでは持たない
+// ホストが持つのは入口の枠（ノートメニューの項目の位置とページの枠）だけで、処理中やエラーのダイアログはプラグインが描画する
 
 type MenuEntry = {
 	text: string;
@@ -29,13 +29,6 @@ type NoteMenuProvider = (pointed: {
 	/** 呼び出し済みの notes/state の結果 */
 	state: Promise<unknown>;
 }) => readonly (MenuEntry | Promise<MenuEntry>)[];
-
-type Failure = {
-	code: string;
-	/** サーバーが返したエラーのID。サーバー由来でなければ null */
-	id: string | null;
-	message: string;
-};
 
 export type HostPage = {
 	path: string;
@@ -52,7 +45,6 @@ type Host = {
 	token: () => string | null;
 	noteMenu: (provide: NoteMenuProvider) => void;
 	page: (page: HostPage) => void;
-	progress: (work: Promise<void>) => void;
 	claimAchievement: (name: string) => void;
 };
 
@@ -76,18 +68,6 @@ const host: Host = {
 		if (route.loginRequired && $i == null) return;
 
 		route.component = defineComponent(() => () => h(XPage, { page }));
-	},
-	progress: (work) => {
-		os.promiseDialog(work, null, (failure: Failure) => {
-			if (failure.id == null) {
-				os.alert({
-					type: 'error',
-					text: failure.message,
-				});
-			} else {
-				os.apiErrorDialog(PLUGIN_URL)({ code: failure.code, id: failure.id, message: failure.message });
-			}
-		});
 	},
 	claimAchievement: (name) => {
 		const type = ACHIEVEMENT_TYPES.find(x => x === name);
