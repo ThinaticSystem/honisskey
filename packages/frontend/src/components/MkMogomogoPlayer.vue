@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- モゴモゴの配信中・聴取中にどのページでも表示する小さなプレイヤー -->
 <template>
-<div v-if="hosting.status === 'live' || listeningRooms.size > 0" :class="$style.root" class="_acrylic">
+<div v-if="hosting.status === 'live' || listeningRooms.size > 0" :class="[$style.root, { [$style.withSidebar]: !isMobile }]" class="_acrylic">
 	<div v-if="hosting.status === 'live' && $i" :class="$style.row">
 		<MkAvatar :class="$style.avatar" :user="$i"/>
 		<MkA to="/mogomogo" :class="$style.body">
@@ -40,11 +40,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
+import { deviceKind } from '@/utility/device-kind.js';
 import { hosting, listeningEnded, listeningRooms, resumePlayback, setListeningVolume, stopHosting, stopListening } from '@/utility/mogomogo/index.js';
+
+// スマホ表示ではフッターメニューの上、PC表示では左のナビゲーションを避けて右下に置く
+// （判定はui/universal.vueのMOBILE_THRESHOLDに合わせる）
+const MOBILE_THRESHOLD = 500;
+const isMobile = ref(deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD);
+const onResize = () => {
+	isMobile.value = deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD;
+};
+window.addEventListener('resize', onResize, { passive: true });
+onBeforeUnmount(() => {
+	window.removeEventListener('resize', onResize);
+});
 
 watch(listeningEnded, ended => {
 	if (ended == null) return;
@@ -62,7 +75,8 @@ watch(() => hosting.error, reason => {
 	position: fixed;
 	z-index: 3000000;
 	left: 16px;
-	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+	// モバイルのフッターメニューやトーストと重ならないようにする
+	bottom: calc(var(--MI-minBottomSpacing, 0px) + 16px);
 	width: 300px;
 	max-width: calc(100vw - 32px);
 	padding: 8px 12px;
@@ -70,8 +84,15 @@ watch(() => hosting.error, reason => {
 	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 	display: grid;
 	gap: 8px;
-	max-height: calc(100dvh - 32px);
+	max-height: calc(100dvh - var(--MI-minBottomSpacing, 0px) - 32px);
 	overflow-y: auto;
+
+	&.withSidebar {
+		left: auto;
+		right: 16px;
+		bottom: 16px;
+		max-height: calc(100dvh - 32px);
+	}
 }
 
 .row {
