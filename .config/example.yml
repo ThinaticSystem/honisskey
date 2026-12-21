@@ -276,6 +276,46 @@ fulltextSearch:
 #  index: ''
 #  scope: local
 
+#   ┌──────────────────────────────────────┐
+#───┘ Mogomogo (one-to-many audio streaming) └─────────────────────
+
+# モゴモゴ: Users can open their own room and stream audio to listeners.
+# Listeners are anonymous: nobody (including the host) can see who is listening,
+# only the number of listeners. Joining a room sends no notification.
+# Uncomment to enable.
+
+#mogomogo:
+#  # WebRTC server (SFU) adapter
+#  # - cloudflare-realtime (default): Cloudflare Realtime SFU
+#  # - custom: Your own adapter module (see below)
+#  provider: cloudflare-realtime
+#
+#  # Create an SFU app at Cloudflare dashboard > Realtime > Serverless SFU
+#  # and set its App ID and App token (secret).
+#  # They can also be set by the environment variables
+#  # MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID and MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN.
+#  cloudflareRealtime:
+#    appId: ''
+#    appToken: ''
+#
+#  # Custom adapter: an ES module (absolute path) that exports
+#  #   createWebRtcServerProvider(options): WebRtcServerProvider
+#  # where WebRtcServerProvider is the interface exported from the "mogomogo" package.
+#  #customProvider:
+#  #  module: /path/to/my-sfu-adapter.mjs
+#  #  options: {}
+#
+#  # ICE servers passed to browsers
+#  iceServers:
+#    - urls: 'stun:stun.cloudflare.com:3478'
+#
+#  # Sessions without keep-alive for this period are closed (seconds, 10 or more)
+#  sessionTimeoutSec: 60
+#
+#  audio:
+#    # Max bitrate of the stereo Opus stream (bits per second, 32000 - 510000)
+#    maxBitrate: 256000
+
 #   ┌───────────────┐
 #───┘ ID generation └───────────────────────────────────────────
 

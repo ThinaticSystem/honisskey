@@ -44,6 +44,12 @@ export interface BroadcastTypes {
 	announcementCreated: {
 		announcement: Packed<'Announcement'>;
 	};
+	mogomogoStarted: {
+		userId: MiUser['id'];
+	};
+	mogomogoEnded: {
+		userId: MiUser['id'];
+	};
 }
 
 export interface MainEventTypes {

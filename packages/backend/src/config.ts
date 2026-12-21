@@ -31,6 +31,46 @@ type SentryBackendConfig = {
 	disabledIntegrations?: string[];
 };
 
+export type MogomogoProviderName = 'cloudflare-realtime' | 'custom';
+
+/** モゴモゴ (one-to-many audio streaming) の設定ファイル上の型 */
+type MogomogoSource = {
+	/** @default 'cloudflare-realtime' */
+	provider?: MogomogoProviderName;
+	cloudflareRealtime?: {
+		appId?: string;
+		appToken?: string;
+		baseUrl?: string;
+	};
+	customProvider?: {
+		/** `createWebRtcServerProvider(options)` を export する JS モジュールのパス */
+		module: string;
+		options?: Record<string, unknown>;
+	};
+	iceServers?: MogomogoIceServer[];
+	sessionTimeoutSec?: number;
+	audio?: {
+		maxBitrate?: number;
+	};
+};
+
+export type MogomogoIceServer = {
+	urls: string | string[];
+	username?: string;
+	credential?: string;
+};
+
+export type MogomogoConfig = {
+	provider:
+		| { type: 'cloudflare-realtime'; appId: string; appToken: string; baseUrl: string | undefined; }
+		| { type: 'custom'; module: string; options: Record<string, unknown>; };
+	iceServers: (Omit<MogomogoIceServer, 'urls'> & { urls: string[] })[];
+	sessionTimeoutSec: number;
+	audio: {
+		maxBitrate: number;
+	};
+};
+
 /**
  * 設定ファイルの型
  */
@@ -119,6 +159,8 @@ type Source = {
 	perUserNotificationsMaxCount?: number;
 	deactivateAntennaThreshold?: number;
 	pidFile: string;
+
+	mogomogo?: MogomogoSource;
 
 	logging?: {
 		format?: LogFormat;
@@ -231,6 +273,8 @@ export type Config = {
 	perUserNotificationsMaxCount: number;
 	deactivateAntennaThreshold: number;
 	pidFile: string;
+	/** null: モゴモゴ無効 */
+	mogomogo: MogomogoConfig | null;
 };
 
 export type FulltextSearchProvider = 'sqlLike' | 'sqlPgroonga' | 'meilisearch';
@@ -357,7 +401,49 @@ export function loadConfig(): Config {
 		perUserNotificationsMaxCount: config.perUserNotificationsMaxCount ?? 500,
 		deactivateAntennaThreshold: config.deactivateAntennaThreshold ?? (1000 * 60 * 60 * 24 * 7),
 		pidFile: config.pidFile,
+		mogomogo: resolveMogomogoConfig(config.mogomogo),
 		logging: config.logging,
+	};
+}
+
+function resolveMogomogoConfig(source: MogomogoSource | undefined): MogomogoConfig | null {
+	if (source == null) return null;
+
+	const provider = ((): MogomogoConfig['provider'] => {
+		switch (source.provider ?? 'cloudflare-realtime') {
+			case 'cloudflare-realtime': {
+				const appId = source.cloudflareRealtime?.appId ?? process.env.MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID;
+				const appToken = source.cloudflareRealtime?.appToken ?? process.env.MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN;
+				if (!appId || !appToken) {
+					throw new Error('mogomogo.cloudflareRealtime.appId and mogomogo.cloudflareRealtime.appToken are required');
+				}
+				return { type: 'cloudflare-realtime', appId, appToken, baseUrl: source.cloudflareRealtime?.baseUrl };
+			}
+			case 'custom': {
+				if (!source.customProvider?.module) {
+					throw new Error('mogomogo.customProvider.module is required when mogomogo.provider is "custom"');
+				}
+				return { type: 'custom', module: source.customProvider.module, options: source.customProvider.options ?? {} };
+			}
+			default:
+				throw new Error(`Unknown mogomogo.provider: ${source.provider}`);
+		}
+	})();
+
+	const sessionTimeoutSec = source.sessionTimeoutSec ?? 60;
+	if (!Number.isFinite(sessionTimeoutSec) || sessionTimeoutSec < 10) {
+		throw new Error('mogomogo.sessionTimeoutSec must be 10 or more');
+	}
+
+	return {
+		provider,
+		iceServers: (source.iceServers ?? [{ urls: 'stun:stun.cloudflare.com:3478' }])
+			.map(server => ({ ...server, urls: Array.isArray(server.urls) ? server.urls : [server.urls] })),
+		sessionTimeoutSec,
+		audio: {
+			// Opus の上限 (510kbps) に収める
+			maxBitrate: Math.min(Math.max(source.audio?.maxBitrate ?? 256_000, 32_000), 510_000),
+		},
 	};
 }
 

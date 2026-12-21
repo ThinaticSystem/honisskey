@@ -1,0 +1,90 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { Injectable } from '@nestjs/common';
+import { Endpoint } from '@/server/api/endpoint-base.js';
+import { MogomogoService, MogomogoNoSuchRoomError } from '@/core/MogomogoService.js';
+import { ApiError } from '../../../error.js';
+
+export const meta = {
+	tags: ['mogomogo'],
+
+	requireCredential: true,
+	kind: 'write:account',
+
+	description: 'Start listening to a Mogomogo room. Nobody is notified, and the listener is not recorded.',
+
+	limit: {
+		duration: 1000 * 60,
+		max: 30,
+	},
+
+	res: {
+		type: 'object',
+		optional: false, nullable: false,
+		properties: {
+			listenerSessionId: { type: 'string', optional: false, nullable: false },
+			tracks: {
+				type: 'array',
+				optional: false, nullable: false,
+				items: {
+					type: 'object',
+					optional: false, nullable: false,
+					properties: {
+						mid: { type: 'string', optional: false, nullable: false },
+					},
+				},
+			},
+			requiresImmediateRenegotiation: { type: 'boolean', optional: false, nullable: false },
+			sessionDescription: {
+				type: 'object',
+				optional: false, nullable: true,
+				properties: {
+					type: { type: 'string', optional: false, nullable: false, enum: ['offer', 'answer'] },
+					sdp: { type: 'string', optional: false, nullable: false },
+				},
+			},
+		},
+	},
+
+	errors: {
+		mogomogoDisabled: {
+			message: 'Mogomogo is not enabled on this server.',
+			code: 'MOGOMOGO_DISABLED',
+			id: '7d01988f-1de9-47cf-9ae7-276b7bdf6ad5',
+		},
+		noSuchRoom: {
+			message: 'No such room.',
+			code: 'NO_SUCH_ROOM',
+			id: 'bcadb055-a8ad-4d8a-ad2c-d96a0e42abe5',
+		},
+	},
+} as const;
+
+export const paramDef = {
+	type: 'object',
+	properties: {
+		userId: { type: 'string', format: 'misskey:id' },
+	},
+	required: ['userId'],
+} as const;
+
+@Injectable()
+export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
+	constructor(
+		private mogomogoService: MogomogoService,
+	) {
+		super(meta, paramDef, async (ps, me) => {
+			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
+
+			try {
+				return await this.mogomogoService.joinRoom(me, ps.userId);
+			} catch (err) {
+				if (err instanceof MogomogoNoSuchRoomError) throw new ApiError(meta.errors.noSuchRoom);
+				throw err;
+			}
+		});
+	}
+}

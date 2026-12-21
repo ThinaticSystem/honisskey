@@ -337,4 +337,6 @@ export type BroadcastEvents = {
 	emojiUpdated: (payload: EmojiUpdated) => void;
 	emojiDeleted: (payload: EmojiDeleted) => void;
 	announcementCreated: (payload: AnnouncementCreated) => void;
+	mogomogoStarted: (payload: { userId: User['id'] }) => void;
+	mogomogoEnded: (payload: { userId: User['id'] }) => void;
 };

@@ -40,6 +40,7 @@ import { SystemAccountService } from './SystemAccountService.js';
 import { InternalStorageService } from './InternalStorageService.js';
 import { MetaService } from './MetaService.js';
 import { MfmService } from './MfmService.js';
+import { MogomogoService } from './MogomogoService.js';
 import { ModerationLogService } from './ModerationLogService.js';
 import { NoteCreateService } from './NoteCreateService.js';
 import { NoteDeleteService } from './NoteDeleteService.js';
@@ -185,6 +186,7 @@ const $ImageProcessingService: Provider = { provide: 'ImageProcessingService', u
 const $InternalStorageService: Provider = { provide: 'InternalStorageService', useExisting: InternalStorageService };
 const $MetaService: Provider = { provide: 'MetaService', useExisting: MetaService };
 const $MfmService: Provider = { provide: 'MfmService', useExisting: MfmService };
+const $MogomogoService: Provider = { provide: 'MogomogoService', useExisting: MogomogoService };
 const $ModerationLogService: Provider = { provide: 'ModerationLogService', useExisting: ModerationLogService };
 const $NoteCreateService: Provider = { provide: 'NoteCreateService', useExisting: NoteCreateService };
 const $NoteDeleteService: Provider = { provide: 'NoteDeleteService', useExisting: NoteDeleteService };
@@ -338,6 +340,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		InternalStorageService,
 		MetaService,
 		MfmService,
+		MogomogoService,
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
@@ -489,6 +492,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$InternalStorageService,
 		$MetaService,
 		$MfmService,
+		$MogomogoService,
 		$ModerationLogService,
 		$NoteCreateService,
 		$NoteDeleteService,
@@ -640,6 +644,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		InternalStorageService,
 		MetaService,
 		MfmService,
+		MogomogoService,
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
@@ -790,6 +795,7 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		$InternalStorageService,
 		$MetaService,
 		$MfmService,
+		$MogomogoService,
 		$ModerationLogService,
 		$NoteCreateService,
 		$NoteDeleteService,

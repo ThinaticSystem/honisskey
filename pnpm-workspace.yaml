@@ -23,6 +23,7 @@ allowBuilds:
   core-js: true
   esbuild: true
   msgpackr-extract: true
+  mogomogo: true
   msw: true
   nice-napi: true
   re2: true
