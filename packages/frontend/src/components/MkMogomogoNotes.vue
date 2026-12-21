@@ -19,9 +19,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 				animationDelay: `${note.delay}s`,
 				animationDuration: `${note.duration}s`,
 			}"
-		>🎶</span>
+		><MkEmoji :class="$style.emoji" emoji="🎶"/></span>
 	</template>
-	<span v-else :class="$style.badge">🎶</span>
+	<span v-else :class="$style.badge"><MkEmoji :class="$style.emoji" emoji="🎶"/></span>
 </div>
 </template>
 
@@ -107,6 +107,12 @@ const notes = Array.from({ length: props.count }, (_, index) => {
 	animation-iteration-count: infinite;
 	will-change: transform, opacity;
 	filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.25));
+}
+
+// ユーザーの絵文字スタイル（Twemoji / Fluent / OS）に合わせて MkEmoji で描く
+.emoji {
+	display: block;
+	height: 1em !important;
 }
 
 .badge {

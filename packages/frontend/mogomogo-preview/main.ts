@@ -7,6 +7,7 @@ import { createApp } from 'vue';
 import './style.css';
 import App from './App.vue';
 import MkAvatar from './shims/components/MkAvatar.vue';
+import MkEmoji from './shims/components/MkEmoji.vue';
 import MkUserName from './shims/components/MkUserName.vue';
 import MkAcct from './shims/components/MkAcct.vue';
 import MkA from './shims/components/MkA.vue';
@@ -28,6 +29,7 @@ await initMogomogo({ stream: fakeStream as never });
 
 createApp(App)
 	.component('MkAvatar', MkAvatar)
+	.component('MkEmoji', MkEmoji)
 	.component('MkUserName', MkUserName)
 	.component('MkAcct', MkAcct)
 	.component('MkA', MkA)
