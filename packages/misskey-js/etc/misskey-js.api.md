@@ -2031,6 +2031,20 @@ declare namespace entities {
         MetaResponse,
         MiauthGenTokenRequest,
         MiauthGenTokenResponse,
+        MogomogoConfigResponse,
+        MogomogoHostKeepAliveResponse,
+        MogomogoHostOpenRequest,
+        MogomogoHostOpenResponse,
+        MogomogoListenJoinRequest,
+        MogomogoListenJoinResponse,
+        MogomogoListenKeepAliveRequest,
+        MogomogoListenKeepAliveResponse,
+        MogomogoListenLeaveRequest,
+        MogomogoListenRenegotiateRequest,
+        MogomogoRoomRequest,
+        MogomogoRoomResponse,
+        MogomogoRoomsRequest,
+        MogomogoRoomsResponse,
         MuteCreateRequest,
         MuteDeleteRequest,
         MuteListRequest,
@@ -2911,6 +2925,48 @@ type ModerationLog = {
 
 // @public (undocumented)
 export const moderationLogTypes: readonly ["updateServerSettings", "suspend", "unsuspend", "updateUserNote", "addCustomEmoji", "updateCustomEmoji", "deleteCustomEmoji", "assignRole", "unassignRole", "createRole", "updateRole", "deleteRole", "clearQueue", "promoteQueue", "deleteDriveFile", "deleteNote", "createGlobalAnnouncement", "createUserAnnouncement", "updateGlobalAnnouncement", "updateUserAnnouncement", "deleteGlobalAnnouncement", "deleteUserAnnouncement", "resetPassword", "suspendRemoteInstance", "unsuspendRemoteInstance", "updateRemoteInstanceNote", "markSensitiveDriveFile", "unmarkSensitiveDriveFile", "resolveAbuseReport", "forwardAbuseReport", "updateAbuseReportNote", "createInvitation", "createAd", "updateAd", "deleteAd", "createAvatarDecoration", "updateAvatarDecoration", "deleteAvatarDecoration", "unsetMfa", "unsetUserAvatar", "unsetUserBanner", "createSystemWebhook", "updateSystemWebhook", "deleteSystemWebhook", "createAbuseReportNotificationRecipient", "updateAbuseReportNotificationRecipient", "deleteAbuseReportNotificationRecipient", "deleteAccount", "deletePage", "deleteFlash", "deleteGalleryPost", "deleteChatRoom", "updateProxyAccountDescription"];
+
+// @public (undocumented)
+type MogomogoConfigResponse = operations['mogomogo___config']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoHostKeepAliveResponse = operations['mogomogo___host___keep-alive']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoHostOpenRequest = operations['mogomogo___host___open']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoHostOpenResponse = operations['mogomogo___host___open']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoListenJoinRequest = operations['mogomogo___listen___join']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoListenJoinResponse = operations['mogomogo___listen___join']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoListenKeepAliveRequest = operations['mogomogo___listen___keep-alive']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoListenKeepAliveResponse = operations['mogomogo___listen___keep-alive']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoListenLeaveRequest = operations['mogomogo___listen___leave']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoListenRenegotiateRequest = operations['mogomogo___listen___renegotiate']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoRoomRequest = operations['mogomogo___room']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoRoomResponse = operations['mogomogo___room']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoRoomsRequest = operations['mogomogo___rooms']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoRoomsResponse = operations['mogomogo___rooms']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type MuteCreateRequest = operations['mute___create']['requestBody']['content']['application/json'];

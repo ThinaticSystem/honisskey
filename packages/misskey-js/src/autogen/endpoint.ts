@@ -487,6 +487,20 @@ import type {
 	MetaResponse,
 	MiauthGenTokenRequest,
 	MiauthGenTokenResponse,
+	MogomogoConfigResponse,
+	MogomogoHostKeepAliveResponse,
+	MogomogoHostOpenRequest,
+	MogomogoHostOpenResponse,
+	MogomogoListenJoinRequest,
+	MogomogoListenJoinResponse,
+	MogomogoListenKeepAliveRequest,
+	MogomogoListenKeepAliveResponse,
+	MogomogoListenLeaveRequest,
+	MogomogoListenRenegotiateRequest,
+	MogomogoRoomRequest,
+	MogomogoRoomResponse,
+	MogomogoRoomsRequest,
+	MogomogoRoomsResponse,
 	MuteCreateRequest,
 	MuteDeleteRequest,
 	MuteListRequest,
@@ -991,6 +1005,16 @@ export type Endpoints = {
 	'invite/list': { req: InviteListRequest; res: InviteListResponse };
 	'meta': { req: MetaRequest; res: MetaResponse };
 	'miauth/gen-token': { req: MiauthGenTokenRequest; res: MiauthGenTokenResponse };
+	'mogomogo/config': { req: EmptyRequest; res: MogomogoConfigResponse };
+	'mogomogo/host/close': { req: EmptyRequest; res: EmptyResponse };
+	'mogomogo/host/keep-alive': { req: EmptyRequest; res: MogomogoHostKeepAliveResponse };
+	'mogomogo/host/open': { req: MogomogoHostOpenRequest; res: MogomogoHostOpenResponse };
+	'mogomogo/listen/join': { req: MogomogoListenJoinRequest; res: MogomogoListenJoinResponse };
+	'mogomogo/listen/keep-alive': { req: MogomogoListenKeepAliveRequest; res: MogomogoListenKeepAliveResponse };
+	'mogomogo/listen/leave': { req: MogomogoListenLeaveRequest; res: EmptyResponse };
+	'mogomogo/listen/renegotiate': { req: MogomogoListenRenegotiateRequest; res: EmptyResponse };
+	'mogomogo/room': { req: MogomogoRoomRequest; res: MogomogoRoomResponse };
+	'mogomogo/rooms': { req: MogomogoRoomsRequest; res: MogomogoRoomsResponse };
 	'mute/create': { req: MuteCreateRequest; res: EmptyResponse };
 	'mute/delete': { req: MuteDeleteRequest; res: EmptyResponse };
 	'mute/list': { req: MuteListRequest; res: MuteListResponse };
