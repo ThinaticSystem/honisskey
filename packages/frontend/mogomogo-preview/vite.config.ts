@@ -33,6 +33,8 @@ export default defineConfig({
 	base: './',
 	plugins: [vue()],
 	define: {
+		// 枠の中では window.RTCPeerConnection を書き換えられないので、mogomogo/client が使う名前ごとプレビュー用に差し替える
+		RTCPeerConnection: 'globalThis.__mogomogoPreviewPeerConnection',
 		_MOGOMOGO_PREVIEW_LOCALE_: JSON.stringify({
 			_mogomogo: locale._mogomogo,
 			ok: locale.ok,

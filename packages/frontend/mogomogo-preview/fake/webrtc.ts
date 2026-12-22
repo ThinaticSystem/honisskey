@@ -120,4 +120,5 @@ class PreviewPeerConnection extends EventTarget {
 	}
 }
 
-Object.assign(window, { RTCPeerConnection: PreviewPeerConnection });
+// vite.config.ts の define で、コード中の RTCPeerConnection はこれを指す
+(globalThis as { __mogomogoPreviewPeerConnection?: unknown }).__mogomogoPreviewPeerConnection = PreviewPeerConnection;
