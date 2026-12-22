@@ -527,8 +527,8 @@ importers:
         specifier: workspace:*
         version: link:../misskey-reversi
       mogomogo:
-        specifier: git+https://github.com/ThinaticSystem/mogomogo.git#ca47b85f56eaeee082aa6c2aa608d90a8910e665
-        version: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/ca47b85f56eaeee082aa6c2aa608d90a8910e665
+        specifier: git+https://github.com/ThinaticSystem/mogomogo.git#430bdb79fb42db3430f0123140dad66b8fd45c0b
+        version: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/430bdb79fb42db3430f0123140dad66b8fd45c0b
       ms:
         specifier: 3.0.0-canary.202508261828
         version: 3.0.0-canary.202508261828
@@ -907,8 +907,8 @@ importers:
         specifier: workspace:*
         version: link:../misskey-reversi
       mogomogo:
-        specifier: git+https://github.com/ThinaticSystem/mogomogo.git#ca47b85f56eaeee082aa6c2aa608d90a8910e665
-        version: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/ca47b85f56eaeee082aa6c2aa608d90a8910e665
+        specifier: git+https://github.com/ThinaticSystem/mogomogo.git#430bdb79fb42db3430f0123140dad66b8fd45c0b
+        version: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/430bdb79fb42db3430f0123140dad66b8fd45c0b
       punycode.js:
         specifier: 2.3.1
         version: 2.3.1
@@ -6466,8 +6466,8 @@ packages:
     resolution: {integrity: sha512-qxBgB7Qa2sEQgHFjj0dSigq7fX4k6Saisd5Nelwp2q8mlbAFh5dHV9JTTlF8viYJLSSWgMCZFUom8PJcMNBoJw==}
     engines: {node: '>= 8'}
 
-  mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/ca47b85f56eaeee082aa6c2aa608d90a8910e665:
-    resolution: {gitHosted: true, integrity: sha512-Gn96g1AfL4ZEiUFOiJG0IakHzxUKDd0o9/O/wL8w28Exo2jwBHzyR4512k94nPdQsTCqyXCGG9mypICPPU/+Yw==, tarball: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/ca47b85f56eaeee082aa6c2aa608d90a8910e665}
+  mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/430bdb79fb42db3430f0123140dad66b8fd45c0b:
+    resolution: {gitHosted: true, integrity: sha512-dIA0IIRSbPSDfy2Mo2j+ucmO2aJzlNYsFBksAq4Rxdh08mWvjHXrFMsJwVEsksvgHJpEHwDxgchf8HohopX84w==, tarball: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/430bdb79fb42db3430f0123140dad66b8fd45c0b}
     version: 0.1.0
 
   mrmime@2.0.1:
@@ -14246,7 +14246,7 @@ snapshots:
 
   mock-socket@9.3.1: {}
 
-  mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/ca47b85f56eaeee082aa6c2aa608d90a8910e665:
+  mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/430bdb79fb42db3430f0123140dad66b8fd45c0b:
     dependencies:
       cloudflare: 6.5.0
     transitivePeerDependencies:
