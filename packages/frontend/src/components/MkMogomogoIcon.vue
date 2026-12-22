@@ -70,6 +70,8 @@ defineProps<{
 	height: 1.25em;
 	vertical-align: -0.25em;
 	pointer-events: none;
+	user-select: none;
+	-webkit-user-select: none;
 	filter: url(#mogomogoIconOutline);
 }
 </style>

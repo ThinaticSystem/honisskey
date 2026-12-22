@@ -100,6 +100,9 @@ function respawn(note: Note) {
 	inset: 0;
 	z-index: 3;
 	pointer-events: none;
+	// 飾りなので、文字として選んだりコピーしたりできないようにする
+	user-select: none;
+	-webkit-user-select: none;
 	container-type: size;
 }
 
