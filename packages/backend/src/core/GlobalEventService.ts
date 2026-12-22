@@ -44,12 +44,6 @@ export interface BroadcastTypes {
 	announcementCreated: {
 		announcement: Packed<'Announcement'>;
 	};
-	mogomogoStarted: {
-		userId: MiUser['id'];
-	};
-	mogomogoEnded: {
-		userId: MiUser['id'];
-	};
 }
 
 export interface MainEventTypes {
@@ -160,6 +154,14 @@ export interface ClipEventTypes {
 
 export interface AntennaEventTypes {
 	note: Packed<'Note'>;
+}
+
+/** モゴモゴしているユーザーの出入り。誰が聞き耳を立てているかは流さない */
+export interface MogomogoingUsersEventTypes {
+	started: Packed<'UserLite'>;
+	stopped: {
+		userId: MiUser['id'];
+	};
 }
 
 export interface RoleTimelineEventTypes {
@@ -328,6 +330,10 @@ export type GlobalEvents = {
 		name: 'notesStream';
 		payload: Serialized<Packed<'Note'>>;
 	};
+	mogomogoingUsers: {
+		name: 'mogomogoingUsersStream';
+		payload: EventTypesToEventPayload<MogomogoingUsersEventTypes>;
+	};
 	chatUser: {
 		name: `chatUserStream:${MiUser['id']}-${MiUser['id']}`;
 		payload: EventTypesToEventPayload<ChatEventTypes>;
@@ -437,6 +443,11 @@ export class GlobalEventService {
 	@bindThis
 	public publishNotesStream(note: Packed<'Note'>): void {
 		this.publish('notesStream', null, note);
+	}
+
+	@bindThis
+	public publishMogomogoingUsersStream<K extends keyof MogomogoingUsersEventTypes>(type: K, value: MogomogoingUsersEventTypes[K]): void {
+		this.publish('mogomogoingUsersStream', type, value);
 	}
 
 	@bindThis

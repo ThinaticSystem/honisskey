@@ -252,6 +252,14 @@ export type Channels = {
 			claimTimeIsUp: null | Record<string, never>;
 		}
 	};
+	mogomogoingUsers: {
+		params: null;
+		events: {
+			started: (payload: UserLite) => void;
+			stopped: (payload: { userId: User['id']; }) => void;
+		};
+		receives: null;
+	};
 	chatUser: {
 		params: {
 			otherId: string;
@@ -337,6 +345,4 @@ export type BroadcastEvents = {
 	emojiUpdated: (payload: EmojiUpdated) => void;
 	emojiDeleted: (payload: EmojiDeleted) => void;
 	announcementCreated: (payload: AnnouncementCreated) => void;
-	mogomogoStarted: (payload: { userId: User['id'] }) => void;
-	mogomogoEnded: (payload: { userId: User['id'] }) => void;
 };

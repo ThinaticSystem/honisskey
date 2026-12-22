@@ -13611,6 +13611,14 @@ export interface Locale extends ILocale {
          */
         "reminderIntervalOutOfRange": ParameterizedString<"min" | "max">;
         /**
+         * {n}分ごと
+         */
+        "reminderEvery": ParameterizedString<"n">;
+        /**
+         * 通知が許可されていないため、この端末には表示されません
+         */
+        "statusNotificationNotPermitted": string;
+        /**
          * 通知が許可されていないため、Misskeyを開いているときだけお知らせします
          */
         "reminderNotPermitted": string;
@@ -13678,6 +13686,22 @@ export interface Locale extends ILocale {
          * 聞き耳を立てられませんでした
          */
         "failedToListen": string;
+        /**
+         * この人はもうモゴモゴをやめています
+         */
+        "errorNotMogomogoing": string;
+        /**
+         * マイクの使用が許可されていません。ブラウザーの設定でマイクを許可してください
+         */
+        "errorMicNotAllowed": string;
+        /**
+         * 入力デバイスが見つかりません
+         */
+        "errorMicNotFound": string;
+        /**
+         * 入力デバイスを使えません。ほかのアプリが使っていないか確かめてください
+         */
+        "errorMicNotReadable": string;
         /**
          * 音量
          */

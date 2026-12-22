@@ -34,6 +34,44 @@ SPDX-License-Identifier: AGPL-3.0-only
 						@update="(res) => updateReceiveConfig(type, res)"
 					/>
 				</MkFolder>
+
+				<!-- モゴモゴの通知はこの端末に出すもの。ほかの種類と同じように畳んで並べる -->
+				<template v-if="mogomogoEnabled">
+					<SearchMarker :keywords="['mogomogo', 'reminder', 'notification']">
+						<MkFolder>
+							<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminder }}</SearchLabel></template>
+							<template #suffix>{{ mogomogoSettings.reminder ? i18n.tsx._mogomogo.reminderEvery({ n: mogomogoSettings.reminderIntervalMinutes }) : i18n.ts.none }}</template>
+
+							<div class="_gaps_m">
+								<MkInfo v-if="mogomogoNotificationLimited" warn>{{ i18n.ts._mogomogo.reminderNotPermitted }}</MkInfo>
+								<MkSwitch :modelValue="mogomogoSettings.reminder" @update:modelValue="v => updateMogomogoNotificationSettings({ reminder: v })">
+									<template #label>{{ i18n.ts.enable }}</template>
+								</MkSwitch>
+								<SearchMarker :keywords="['mogomogo', 'reminder', 'interval']">
+									<MkInput v-model="mogomogoReminderIntervalMinutes" type="number" :min="REMINDER_INTERVAL_MINUTES_MIN" :max="REMINDER_INTERVAL_MINUTES_MAX" step="1" inputmode="numeric" manualSave :disabled="!mogomogoSettings.reminder">
+										<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminderInterval }}</SearchLabel></template>
+										<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
+									</MkInput>
+								</SearchMarker>
+							</div>
+						</MkFolder>
+					</SearchMarker>
+
+					<SearchMarker v-if="mogomogoStatusNotificationSupported" :keywords="['mogomogo', 'notification', 'status']">
+						<MkFolder>
+							<template #label><SearchLabel>{{ i18n.ts._mogomogo.statusNotification }}</SearchLabel></template>
+							<template #suffix>{{ mogomogoSettings.statusNotification ? i18n.ts.enabled : i18n.ts.none }}</template>
+
+							<div class="_gaps_m">
+								<MkInfo v-if="mogomogoNotificationLimited" warn>{{ i18n.ts._mogomogo.statusNotificationNotPermitted }}</MkInfo>
+								<MkSwitch :modelValue="mogomogoSettings.statusNotification" @update:modelValue="v => updateMogomogoNotificationSettings({ statusNotification: v })">
+									<template #label>{{ i18n.ts.enable }}</template>
+									<template #caption><SearchText>{{ i18n.ts._mogomogo.statusNotificationDescription }}</SearchText></template>
+								</MkSwitch>
+							</div>
+						</MkFolder>
+					</SearchMarker>
+				</template>
 			</div>
 		</FormSection>
 
@@ -81,35 +119,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkSwitch>
 			</div>
 		</FormSection>
-		<SearchMarker v-if="mogomogoEnabled" :keywords="['mogomogo', 'reminder', 'notification']">
-			<FormSection>
-				<template #label><SearchLabel>{{ i18n.ts._mogomogo.mogomogo }}</SearchLabel></template>
-
-				<div class="_gaps_m">
-					<MkInfo v-if="mogomogoNotificationLimited" warn>{{ i18n.ts._mogomogo.reminderNotPermitted }}</MkInfo>
-
-					<SearchMarker :keywords="['mogomogo', 'reminder']">
-						<MkSwitch :modelValue="mogomogoSettings.reminder" @update:modelValue="v => updateMogomogoNotificationSettings({ reminder: v })">
-							<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminder }}</SearchLabel></template>
-						</MkSwitch>
-					</SearchMarker>
-
-					<SearchMarker :keywords="['mogomogo', 'reminder', 'interval']">
-						<MkInput v-model="mogomogoReminderIntervalMinutes" type="number" :min="REMINDER_INTERVAL_MINUTES_MIN" :max="REMINDER_INTERVAL_MINUTES_MAX" step="1" inputmode="numeric" manualSave :disabled="!mogomogoSettings.reminder">
-							<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminderInterval }}</SearchLabel></template>
-							<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
-						</MkInput>
-					</SearchMarker>
-
-					<SearchMarker v-if="mogomogoStatusNotificationSupported" :keywords="['mogomogo', 'notification', 'status']">
-						<MkSwitch :modelValue="mogomogoSettings.statusNotification" @update:modelValue="v => updateMogomogoNotificationSettings({ statusNotification: v })">
-							<template #label><SearchLabel>{{ i18n.ts._mogomogo.statusNotification }}</SearchLabel></template>
-							<template #caption><SearchText>{{ i18n.ts._mogomogo.statusNotificationDescription }}</SearchText></template>
-						</MkSwitch>
-					</SearchMarker>
-				</div>
-			</FormSection>
-		</SearchMarker>
 	</div>
 </SearchMarker>
 </template>

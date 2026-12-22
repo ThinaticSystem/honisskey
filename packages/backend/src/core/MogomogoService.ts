@@ -9,7 +9,6 @@ import * as Redis from 'ioredis';
 import { Mogomogo, MogomogoRoomNotFoundError, MogomogoSessionNotFoundError } from 'mogomogo';
 import { CfRealtimeWebRtcServerProvider } from 'mogomogo/cf-realtime';
 import { RedisStorageProvider } from 'mogomogo/redis';
-import type { WebRtcServerProvider } from 'mogomogo';
 import { DI } from '@/di-symbols.js';
 import type { Config, MogomogoConfig } from '@/config.js';
 import { bindThis } from '@/decorators.js';
@@ -18,6 +17,8 @@ import type Logger from '@/logger.js';
 import { CacheService } from '@/core/CacheService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import type { WebRtcServerProvider } from 'mogomogo';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 
 const CLEANUP_INTERVAL_MS = 1000 * 30;
@@ -70,6 +71,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 
 		private cacheService: CacheService,
 		private globalEventService: GlobalEventService,
+		private userEntityService: UserEntityService,
 		private loggerService: LoggerService,
 	) {
 		this.logger = this.loggerService.getLogger('mogomogo');
@@ -147,8 +149,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		return (await this.cacheService.userBlockingCache.fetch(hostId)).has(viewerId);
 	}
 
-	private publishEnded(hostId: MiUser['id']): void {
-		this.globalEventService.publishBroadcastStream('mogomogoEnded', { userId: hostId });
+	private publishStopped(hostId: MiUser['id']): void {
+		this.globalEventService.publishMogomogoingUsersStream('stopped', { userId: hostId });
 	}
 
 	//#region Host
@@ -160,7 +162,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			roomKey: host.id,
 			fromBrowser: { sessionDescription: { sdp: fromBrowser.sdp }, tracks: fromBrowser.tracks },
 		});
-		this.globalEventService.publishBroadcastStream('mogomogoStarted', { userId: host.id });
+		// 受け取る側でブロックなどを見て絞るので、閲覧者によらない形で送る
+		this.globalEventService.publishMogomogoingUsersStream('started', await this.userEntityService.pack(host));
 		return { hostSessionId: session.mogomogoSessionId, sessionDescription: toBrowser.sessionDescription };
 	}
 
@@ -185,7 +188,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	public async closeRoom(host: MiUser, hostSessionId?: string): Promise<void> {
 		if (hostSessionId == null) {
 			const { wasOpen } = await this.core.closeRoom({ roomKey: host.id });
-			if (wasOpen) this.publishEnded(host.id);
+			if (wasOpen) this.publishStopped(host.id);
 			return;
 		}
 
@@ -193,7 +196,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			// 他人のセッションは閉じられないようにする
 			await this.core.keepMutteringAlive({ mogomogoSessionId: hostSessionId, roomKey: host.id });
 			const { closedRoomKey } = await this.core.stopMuttering({ mogomogoSessionId: hostSessionId });
-			if (closedRoomKey != null) this.publishEnded(host.id);
+			if (closedRoomKey != null) this.publishStopped(host.id);
 		} catch (err) {
 			if (err instanceof MogomogoSessionNotFoundError) return;
 			this.logger.warn('Failed to close a room', { error: err });
@@ -292,6 +295,6 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	@bindThis
 	private async cleanUp(): Promise<void> {
 		const { closedRoomKeys } = await this.core.cleanUpOutdatedSessions();
-		for (const hostId of closedRoomKeys) this.publishEnded(hostId);
+		for (const hostId of closedRoomKeys) this.publishStopped(hostId);
 	}
 }

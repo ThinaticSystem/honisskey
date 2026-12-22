@@ -31,18 +31,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #label>{{ i18n.ts._mogomogo.inputDevice }}</template>
 								<!-- 選んでいるデバイスは見出しの下に1行で出す。長い名前は省略して、マウスを乗せる（スマホは長押しする）と全文を出す。開くと全文の一覧が出る -->
 								<template #caption><span v-tooltip="deviceLabel" :class="$style.deviceCaption">{{ deviceLabel }}</span></template>
-								<div :class="$style.deviceList" role="radiogroup" :aria-label="i18n.ts._mogomogo.inputDevice">
+								<div :key="deviceListKey" :class="$style.deviceList" role="radiogroup" :aria-label="i18n.ts._mogomogo.inputDevice" :aria-busy="isHostingInputLocked">
 									<!-- ネイティブのラジオボタンにして、キーボード（矢印キー）と読み上げで選べるようにする -->
 									<label
 										v-for="option in deviceOptions"
 										:key="option.value"
-										:class="[$style.deviceOption, { [$style.deviceOptionActive]: option.value === (hosting.deviceId ?? '') }]"
+										:class="[$style.deviceOption, { [$style.deviceOptionActive]: option.value === (hosting.deviceId ?? ''), [$style.deviceOptionDisabled]: isHostingInputLocked }]"
 									>
 										<input
 											type="radio"
 											name="mogomogoInputDevice"
 											:value="option.value"
 											:checked="option.value === (hosting.deviceId ?? '')"
+											:disabled="isHostingInputLocked"
 											:class="$style.srOnly"
 											@change="selectDevice(option.value)"
 										>
@@ -60,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkButton v-if="hosting.status === 'live' || hosting.status === 'stopping'" danger rounded :wait="hosting.status === 'stopping'" @click="close">
 									<MkMogomogoIcon type="stop"/> {{ i18n.ts._mogomogo.stop }}
 								</MkButton>
-								<MkButton v-else primary gradate rounded :wait="hosting.status === 'starting'" @click="open">
+								<MkButton v-else primary gradate rounded :wait="hosting.status === 'starting'" :disabled="hosting.changingInput" @click="open">
 									<i class="ti ti-microphone" aria-hidden="true"></i> {{ i18n.ts._mogomogo.start }}
 								</MkButton>
 							</div>
@@ -98,9 +99,12 @@ import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { store } from '@/store.js';
+import { useStream } from '@/stream.js';
 import {
 	hosting,
 	checkSavedDevice,
+	errorText,
+	isHostingInputLocked,
 	initMogomogo,
 	listAudioInputDevices,
 	mogomogoEnabled,
@@ -114,6 +118,8 @@ import {
 
 const loaded = ref(false);
 const devices = ref<MediaDeviceInfo[]>([]);
+// 切り替えに失敗したとき、選んだ表示のまま残ったラジオボタンを今の設定に戻すために描き直す
+const deviceListKey = ref(0);
 
 // 一覧はウィジェットと同じ取得元を使う
 const { users: otherRooms, fetched: roomsFetched } = useMogomogoingUsers();
@@ -138,29 +144,31 @@ async function loadDevices(requestPermission = true) {
 		devices.value = await listAudioInputDevices({ requestPermission });
 		checkSavedDevice(devices.value);
 	} catch (err) {
-		os.alert({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+		os.alert({ type: 'error', text: errorText(err) });
 	}
 }
 
 async function selectDevice(value: string) {
 	const device = value === '' ? null : { id: value, label: devices.value.find(d => d.deviceId === value)?.label ?? '' };
 	await selectHostingDevice(device).catch(err => {
-		os.alert({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+		deviceListKey.value++;
+		os.alert({ type: 'error', text: errorText(err) });
 	});
 }
 
-const channelModeOptions = [
+// 始める・やめる途中や切り替え中は選べなくする
+const channelModeOptions = computed(() => ([
 	{ value: 'left', label: i18n.ts._mogomogo.channelModeLeft },
 	{ value: 'right', label: i18n.ts._mogomogo.channelModeRight },
 	{ value: 'mono', label: i18n.ts._mogomogo.channelModeMono },
 	{ value: 'stereo', label: i18n.ts._mogomogo.channelModeStereo },
-] satisfies { value: ChannelMode; label: string; }[];
+] satisfies { value: ChannelMode; label: string; }[]).map(option => ({ ...option, disabled: isHostingInputLocked.value })));
 
 const channelMode = computed<ChannelMode>({
 	get: () => hosting.channelMode,
 	set: mode => {
 		setHostingChannelMode(mode).catch(err => {
-			os.alert({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+			os.alert({ type: 'error', text: errorText(err) });
 		});
 	},
 });
@@ -172,7 +180,7 @@ async function open() {
 		// マイクの許可後はデバイス名が取れる
 		devices.value = await listAudioInputDevices();
 	} catch (err) {
-		os.alert({ type: 'error', title: i18n.ts._mogomogo.failedToStart, text: err instanceof Error ? err.message : String(err) });
+		os.alert({ type: 'error', title: i18n.ts._mogomogo.failedToStart, text: errorText(err) });
 	}
 }
 
@@ -181,7 +189,8 @@ async function close() {
 }
 
 onMounted(async () => {
-	await initMogomogo({ stream: null }).catch(() => {});
+	// 起動時に済んでいればそのまま（先にこのページを開いたときも、起動時と同じくストリームにつなぐ）
+	await initMogomogo({ stream: store.s.realtimeMode ? useStream() : null }).catch(() => {});
 	loaded.value = true;
 	if (!mogomogoEnabled.value) return;
 	// 許可を求めずに一覧を取る（許可済みなら前回のデバイスがまだあるか分かる）
@@ -240,6 +249,7 @@ definePage(() => ({
 
 .deviceList {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 4px;
 }
 
@@ -247,13 +257,14 @@ definePage(() => ({
 	display: flex;
 	align-items: flex-start;
 	gap: 8px;
-	width: 100%;
+	box-sizing: border-box;
+	min-width: 0;
 	padding: 8px 10px;
 	border-radius: 8px;
 	text-align: left;
 	cursor: pointer;
 
-	&:hover {
+	&:hover:not(.deviceOptionDisabled) {
 		background: var(--MI_THEME-buttonHoverBg);
 	}
 
@@ -266,6 +277,11 @@ definePage(() => ({
 .deviceOption:has(:focus-visible) {
 	outline: var(--MI_THEME-focus) solid 2px;
 	outline-offset: -2px;
+}
+
+.deviceOptionDisabled {
+	opacity: 0.6;
+	cursor: default;
 }
 
 .deviceOptionActive {

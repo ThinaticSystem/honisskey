@@ -898,6 +898,16 @@ export type Channels = {
             claimTimeIsUp: null | Record<string, never>;
         };
     };
+    mogomogoingUsers: {
+        params: null;
+        events: {
+            started: (payload: UserLite) => void;
+            stopped: (payload: {
+                userId: User['id'];
+            }) => void;
+        };
+        receives: null;
+    };
     chatUser: {
         params: {
             otherId: string;
