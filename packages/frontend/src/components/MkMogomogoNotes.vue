@@ -12,13 +12,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:key="note.index"
 			:class="$style.note"
 			:style="{
+				'--mogomogo-start': `${note.start * SPAWN_HALF_WIDTH}cqw`,
+				'--mogomogo-lift': `${(1 - note.start ** 2) * SPAWN_LIFT}cqh`,
 				'--mogomogo-x': `${note.x}em`,
 				'--mogomogo-sway': `${note.sway}em`,
 				'--mogomogo-rotate': `${note.rotate}deg`,
 				'--mogomogo-size': `${note.size}`,
 				animationDelay: `${note.delay}s`,
-				animationDuration: `${note.duration}s`,
+				animationDuration: `${DURATION}s`,
 			}"
+			@animationiteration="respawn(note)"
 		><MkEmoji :class="$style.emoji" emoji="🎶"/></span>
 	</template>
 	<span v-else :class="$style.badge"><MkEmoji :class="$style.emoji" emoji="🎶"/></span>
@@ -26,7 +29,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { reactive } from 'vue';
 import { prefer } from '@/preferences.js';
+import { createSpawnPicker } from '@/utility/mogomogo/note-spawn.js';
 
 const props = withDefaults(defineProps<{
 	/** 同時に舞う音符の数 */
@@ -37,22 +42,56 @@ const props = withDefaults(defineProps<{
 
 const animation = prefer.s.animation;
 
-// 音符ごとに少しずつ違う動きにする（描画ごとに変わらないよう、生成時に一度だけ決める）
-const DURATION = 3.2;
-const notes = Array.from({ length: props.count }, (_, index) => {
-	const side = index % 2 === 0 ? 1 : -1;
+/** 1つの音符が湧いてから消えるまでの秒数。全部同じにして、湧く順番を一定に保つ */
+const DURATION = 3.6;
+/** 湧く位置の横幅の半分（アバターの幅に対する %） */
+const SPAWN_HALF_WIDTH = 42;
+/** 真ん中ほど上から湧かせて、アバターの丸みに沿わせる（アバターの高さに対する %） */
+const SPAWN_LIFT = 18;
+
+type Note = {
+	index: number;
+	/** 湧く位置 (-1: 左端 〜 1: 右端) */
+	start: number;
+	/** 横方向に飛び散る距離 (em) */
+	x: number;
+	/** ゆらゆらの振れ幅 (em) */
+	sway: number;
+	rotate: number;
+	size: number;
+	delay: number;
+};
+
+// 直前に湧いた音符から離れた位置に湧かせる
+const pickStart = createSpawnPicker();
+
+function motion(start: number) {
+	// 湧いた側へ外向きに飛び散る（真ん中付近はどちらへも）
+	const side = Math.abs(start) < 0.15 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(start);
 	return {
-		index,
-		// 横方向に飛び散る距離 (em)
-		x: side * (0.6 + Math.random() * 1.2),
-		// ゆらゆらの振れ幅 (em)
+		x: side * (0.4 + Math.random() * 1.0),
 		sway: 0.15 + Math.random() * 0.3,
 		rotate: side * (10 + Math.random() * 25),
 		size: 0.75 + Math.random() * 0.5,
-		delay: (DURATION / props.count) * index + Math.random() * 0.4,
-		duration: DURATION + Math.random() * 1.2,
 	};
-});
+}
+
+const notes = reactive<Note[]>(Array.from({ length: props.count }, (_, index) => {
+	const start = pickStart();
+	return {
+		index,
+		start,
+		...motion(start),
+		// 等間隔に湧かせる
+		delay: (DURATION / props.count) * index,
+	};
+}));
+
+/** 1周するたびに、湧く位置と動きを選び直す */
+function respawn(note: Note) {
+	note.start = pickStart();
+	Object.assign(note, motion(note.start));
+}
 </script>
 
 <style lang="scss" module>
@@ -97,8 +136,8 @@ const notes = Array.from({ length: props.count }, (_, index) => {
 
 .note {
 	position: absolute;
-	top: 25%;
-	left: 50%;
+	top: calc(30% - var(--mogomogo-lift, 0cqh));
+	left: calc(50% + var(--mogomogo-start, 0cqw));
 	margin-left: -0.5em;
 	line-height: 1;
 	opacity: 0;
