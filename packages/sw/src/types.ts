@@ -37,6 +37,13 @@ export type PushNotificationDataMap = {
 	[K in keyof PushNotificationDataSourceMap]: PushNotificationData<K>;
 };
 
+/** Notifications that a page shows by itself, not pushed by the server */
+export type LocalNotificationData = {
+	/** モゴモゴ中のお知らせ */
+	type: 'mogomogoReminder';
+	userId: string;
+};
+
 export type BadgeNames =
 	| 'null'
 	| 'antenna'

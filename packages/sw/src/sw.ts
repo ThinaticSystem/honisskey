@@ -6,7 +6,7 @@
 import { get } from 'idb-keyval';
 import * as Misskey from 'misskey-js';
 import { FETCH_TIMEOUT_MS } from '@/const.js';
-import type { PushNotificationDataMap } from '@/types.js';
+import type { LocalNotificationData, PushNotificationDataMap } from '@/types.js';
 import type { I18n } from '@@/js/i18n.js';
 import type { Locale } from 'i18n';
 import { createEmptyNotification, createNotification } from '@/scripts/create-notification.js';
@@ -150,7 +150,7 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 		}
 
 		const { action, notification } = ev;
-		const data: PushNotificationDataMap[keyof PushNotificationDataMap] = notification.data ?? {};
+		const data: PushNotificationDataMap[keyof PushNotificationDataMap] | LocalNotificationData = notification.data ?? {};
 		const { userId: loginId } = data;
 		let client: WindowClient | null = null;
 
@@ -209,6 +209,9 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 				break;
 			case 'newChatMessage':
 				client = await swos.openChat(data.body, loginId);
+				break;
+			case 'mogomogoReminder':
+				client = await swos.openClient('push', '/mogomogo', loginId);
 				break;
 			default:
 				switch (action) {
