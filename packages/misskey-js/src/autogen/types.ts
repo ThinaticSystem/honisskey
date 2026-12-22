@@ -3040,7 +3040,7 @@ export type paths = {
     '/mogomogo/rooms': {
         /**
          * mogomogo/rooms
-         * @description List users who have opened their Mogomogo room. Listeners are never exposed.
+         * @description List users who are mogomogo-ing, the most recently active first. Who is listening is never exposed.
          *
          *     **Credential required**: *No*
          */

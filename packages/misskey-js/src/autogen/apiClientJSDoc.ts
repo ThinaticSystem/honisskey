@@ -3703,7 +3703,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * List users who have opened their Mogomogo room. Listeners are never exposed.
+     * List users who are mogomogo-ing, the most recently active first. Who is listening is never exposed.
      * 
      * **Credential required**: *No*
      */

@@ -17,7 +17,9 @@ export const meta = {
 
 	requireCredential: false,
 
-	description: 'List users who have opened their Mogomogo room. Listeners are never exposed.',
+	// 一覧の行（アバター・名前・acct）とプレイヤーに要るだけなので UserLite を返す（reversi/invitations などと同じ）。
+	// プロフィールのポップアップは users/show で詳細を取り直す
+	description: 'List users who are mogomogo-ing, the most recently active first. Who is listening is never exposed.',
 
 	res: {
 		type: 'array',
@@ -53,7 +55,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (hostIds.length === 0) return [];
 
 			const blockers = me ? await this.cacheService.userBlockedCache.fetch(me.id) : new Set<string>();
-			const users = await this.usersRepository.findBy({ id: In(hostIds.filter(id => !blockers.has(id))) });
+			const users = await this.usersRepository.findBy({ id: In(hostIds.filter(id => !blockers.has(id))), isSuspended: false });
 			const packed = await this.userEntityService.packMany(users, me);
 			// 開いた順（新しい順）に並べる
 			return hostIds.flatMap(id => packed.filter(user => user.id === id));
