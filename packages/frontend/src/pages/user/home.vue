@@ -35,6 +35,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<span v-if="$i && $i.id != user.id && user.isFollowed" class="followed">{{ i18n.ts.followsYou }}</span>
 							<div class="actions">
 								<button v-if="$i && $i.id != user.id && isMogomogoing(user.id)" v-tooltip="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen" class="mogomogo _button" :aria-label="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen" @click="toggleListening(user)"><MkMogomogoIcon :type="isListening(user.id) ? 'stopListening' : 'listen'"/> {{ isListening(user.id) ? i18n.ts._mogomogo.stopListeningShort : i18n.ts._mogomogo.listenShort }}</button>
+								<!-- 自分のプロフィールでは、KT/kt の代わりにモゴモゴのページへの入り口を出す -->
+								<MkA v-if="$i && $i.id == user.id && mogomogoEnabled" v-tooltip="i18n.ts._mogomogo.options" class="mogomogo _button" to="/mogomogo"><i class="ti ti-microphone" aria-hidden="true"></i> {{ i18n.ts._mogomogo.mogomogo }}</MkA>
 								<button class="menu _button" @click="menu"><i class="ti ti-dots"></i></button>
 								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" :inline="true" :transparent="false" :full="true" class="koudoku"/>
 							</div>
@@ -188,7 +190,7 @@ import MkSparkle from '@/components/MkSparkle.vue';
 import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import { isBirthday } from '@/utility/is-birthday.js';
-import { isListening, isMogomogoing, toggleListening } from '@/utility/mogomogo/index.js';
+import { isListening, isMogomogoing, mogomogoEnabled, toggleListening } from '@/utility/mogomogo/index.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
 
@@ -429,7 +431,11 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 						border-radius: 24px;
 
 						> .mogomogo {
+							display: inline-flex;
+							align-items: center;
+							gap: 4px;
 							vertical-align: bottom;
+							box-sizing: border-box;
 							height: 31px;
 							padding: 0 10px;
 							margin-right: 4px;

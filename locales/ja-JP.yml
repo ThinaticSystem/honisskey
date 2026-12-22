@@ -3662,7 +3662,7 @@ _mogomogo:
   disabled: "このサーバーではモゴモゴが有効になっていません"
   failedToStart: "モゴモゴを始められませんでした"
   failedToListen: "聞き耳を立てられませんでした"
-  errorNotMogomogoing: "この人はもうモゴモゴをやめています"
+  errorNotMogomogoing: "このユーザーはもうモゴモゴをやめています"
   errorMicNotAllowed: "マイクの使用が許可されていません。ブラウザーの設定でマイクを許可してください"
   errorMicNotFound: "入力デバイスが見つかりません"
   errorMicNotReadable: "入力デバイスを使えません。ほかのアプリが使っていないか確かめてください"

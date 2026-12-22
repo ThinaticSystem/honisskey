@@ -34,10 +34,10 @@ import { prefer } from '@/preferences.js';
 import { createSpawnPicker } from '@/utility/mogomogo/note-spawn.js';
 
 const props = withDefaults(defineProps<{
-	/** 同時に舞う音符の数 */
+	/** 1周（DURATION 秒）の間に湧く音符の数。見えている時間は1周の8割ほどなので、2 で常に1〜2個（平均1.5個ほど）見える */
 	count?: number;
 }>(), {
-	count: 5,
+	count: 2,
 });
 
 const animation = prefer.s.animation;

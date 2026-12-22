@@ -257,11 +257,11 @@ onMounted(() => {
 	border-radius: 999px;
 }
 
-// バナーの左下に置く（右上のボタンや中央のアイコン、左上の「フォローされています」と重ならないように）
 .mogomogo {
+	// メニューやフォローと同じ上の列に並べる（左上は「フォローされています」と重なるので右側に置く）
 	position: absolute;
-	top: 42px;
-	left: 8px;
+	top: 8px;
+	right: 76px;
 	height: 28px;
 	padding: 0 10px;
 	box-sizing: border-box;
