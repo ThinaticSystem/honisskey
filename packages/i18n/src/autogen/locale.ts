@@ -13519,7 +13519,7 @@ export interface Locale extends ILocale {
          */
         "tip": string;
         /**
-         * ハウリングを防ぐため、KTながらモゴモゴ時はイヤホンやヘッドホンの利用をおすすめします。
+         * ハウリングを防ぐため、KT(聞き耳を立て)ながらモゴモゴ時はイヤホンやヘッドホンの利用をおすすめします。
          */
         "tipHeadphones": string;
         /**
@@ -13571,7 +13571,7 @@ export interface Locale extends ILocale {
          */
         "deviceUnavailable": string;
         /**
-         * 送るチャンネル
+         * 送信するチャンネル
          */
         "channelMode": string;
         /**
@@ -13595,7 +13595,7 @@ export interface Locale extends ILocale {
          */
         "channelModeMonoInputNote": string;
         /**
-         * モゴモゴ中を定期的にお知らせ
+         * モゴモゴ中は定期的にお知らせ
          */
         "reminder": string;
         /**

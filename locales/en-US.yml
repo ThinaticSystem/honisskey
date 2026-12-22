@@ -3524,7 +3524,7 @@ _mogomogo:
   channelModeMono: "L+R (mono)"
   channelModeStereo: "L+R (stereo)"
   channelModeMonoInputNote: "This device is mono, so every option sends the same sound."
-  reminder: "Remind me while mogomogo-ing"
+  reminder: "Remind me regularly while mogomogo-ing"
   reminderInterval: "Remind every"
   minutes: "min"
   reminderNotPermitted: "Notifications are not allowed, so you are reminded only while Misskey is open"

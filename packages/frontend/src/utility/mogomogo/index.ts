@@ -124,7 +124,7 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 	const { enabled } = await loadConfig();
 	if (!enabled) return;
 
-	// 端末に覚えている入力デバイスと送るチャンネル
+	// 端末に覚えている入力デバイスと送信するチャンネル
 	await store.ready;
 	if (hosting.status === 'idle') {
 		hosting.deviceId = store.s.mogomogoInputDevice?.id ?? null;
@@ -318,7 +318,7 @@ export function checkSavedDevice(devices: MediaDeviceInfo[]): void {
 	hosting.channelMode = channelModeOf(null);
 }
 
-/** 送るチャンネルを切り替える（モゴモゴ中でも途切れずに切り替わる）。入力デバイスごとに端末に覚える */
+/** 送信するチャンネルを切り替える（モゴモゴ中でも途切れずに切り替わる）。入力デバイスごとに端末に覚える */
 export async function setHostingChannelMode(mode: ChannelMode): Promise<void> {
 	if (muttering != null) await muttering.setChannelMode(mode);
 	hosting.channelMode = mode;

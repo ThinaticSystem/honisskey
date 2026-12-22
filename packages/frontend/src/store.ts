@@ -28,7 +28,7 @@ export const store = markRaw(new Pizzax('base', {
 	},
 	mogomogoChannelModes: {
 		where: 'device',
-		// 入力デバイスごとの送るチャンネル（キー: deviceId、既定のデバイスは ''）
+		// 入力デバイスごとの送信するチャンネル（キー: deviceId、既定のデバイスは ''）
 		default: {} as Record<string, ChannelMode>,
 	},
 	tips: {
