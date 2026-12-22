@@ -84,9 +84,9 @@ class ApiError extends Error {
 	}
 }
 
-async function openRoom(hostId: string): Promise<string> {
-	const result = await core.openRoom({
-		roomKey: hostId,
+async function startMockMogomogo(hostId: string): Promise<string> {
+	const result = await core.openMogomogo({
+		mogomogoKey: hostId,
 		fromBrowser: { sessionDescription: { sdp: 'preview-offer' }, tracks: [{ trackName: 'audio', mid: '0' }] },
 	});
 	webRtcSessionHost.set(result.session.webRtcServerSessionId, hostId);
@@ -94,8 +94,8 @@ async function openRoom(hostId: string): Promise<string> {
 	return result.session.mogomogoSessionId;
 }
 
-async function closeRoom(hostId: string): Promise<void> {
-	const { wasOpen } = await core.closeRoom({ roomKey: hostId });
+async function stopMockMogomogo(hostId: string): Promise<void> {
+	const { wasOpen } = await core.closeMogomogo({ mogomogoKey: hostId });
 	if (wasOpen) stopped(hostId);
 }
 
@@ -108,17 +108,17 @@ async function call(endpoint: string, data: Record<string, any>): Promise<unknow
 			return { enabled: true, iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }], maxBitrate: 256000, keepAliveIntervalSec: KEEP_ALIVE_INTERVAL_SEC };
 
 		case 'mogomogo/users': {
-			const ids = await core.listOpenRooms({ limit: data.limit ?? 30 });
+			const ids = await core.listOpenMogomogos({ limit: data.limit ?? 30 });
 			return ids.map(id => ALL_USERS.find(u => u.id === id)).filter(u => u != null);
 		}
 
 		case 'mogomogo/start': {
-			const sessionId = await openRoom(ME.id);
+			const sessionId = await startMockMogomogo(ME.id);
 			return { sessionId, sessionDescription: { type: 'answer', sdp: 'preview-answer' } };
 		}
 
 		case 'mogomogo/keep-alive': {
-			const { tappersCount } = await core.keepMutteringAlive({ mogomogoSessionId: data.sessionId, roomKey: ME.id }).catch(() => {
+			const { tappersCount } = await core.keepMutteringAlive({ mogomogoSessionId: data.sessionId, mogomogoKey: ME.id }).catch(() => {
 				throw new ApiError('NOT_MOGOMOGOING');
 			});
 			return { listenersCount: tappersCount };
@@ -126,16 +126,16 @@ async function call(endpoint: string, data: Record<string, any>): Promise<unknow
 
 		case 'mogomogo/stop':
 			if (data.sessionId == null) {
-				await closeRoom(ME.id);
+				await stopMockMogomogo(ME.id);
 			} else {
-				const { closedRoomKey } = await core.stopMuttering({ mogomogoSessionId: data.sessionId }).catch(() => ({ closedRoomKey: null }));
-				if (closedRoomKey != null) stopped(closedRoomKey);
+				const { closedMogomogoKey } = await core.stopMuttering({ mogomogoSessionId: data.sessionId }).catch(() => ({ closedMogomogoKey: null }));
+				if (closedMogomogoKey != null) stopped(closedMogomogoKey);
 			}
 			return undefined;
 
 		case 'mogomogo-listen/start': {
 			if (data.userId === ME.id) throw new ApiError('NOT_MOGOMOGOING');
-			const { session, toBrowser } = await core.joinRoom({ roomKey: data.userId }).catch(() => {
+			const { session, toBrowser } = await core.tapMogomogo({ mogomogoKey: data.userId }).catch(() => {
 				throw new ApiError('NOT_MOGOMOGOING');
 			});
 			return {
@@ -197,24 +197,24 @@ export const demo = reactive({
 
 export async function setMockMogomogoing(hostId: string, open: boolean): Promise<void> {
 	if (open) {
-		mockHostSessions.set(hostId, await openRoom(hostId));
+		mockHostSessions.set(hostId, await startMockMogomogo(hostId));
 		demo.openMockHosts.add(hostId);
 	} else {
 		demo.openMockHosts.delete(hostId);
 		virtualListeners.delete(hostId);
 		mockHostSessions.delete(hostId);
-		await closeRoom(hostId);
+		await stopMockMogomogo(hostId);
 	}
 }
 
 /** 架空の聴き手を増やす・減らす（人数表示の確認用） */
 export async function changeVirtualListeners(hostId: string, delta: number): Promise<void> {
-	if (!(await core.getRoom({ roomKey: hostId })).isOpen) return;
+	if (!(await core.getMogomogo({ mogomogoKey: hostId })).isOpen) return;
 	const list = virtualListeners.get(hostId) ?? [];
 	virtualListeners.set(hostId, list);
 	if (delta > 0) {
 		for (let i = 0; i < delta; i++) {
-			const { session } = await core.joinRoom({ roomKey: hostId });
+			const { session } = await core.tapMogomogo({ mogomogoKey: hostId });
 			list.push(session.mogomogoSessionId);
 		}
 	} else {
@@ -235,8 +235,8 @@ window.setInterval(async () => {
 	for (const list of virtualListeners.values()) {
 		for (const id of list) await core.keepTappingAlive({ mogomogoSessionId: id }).catch(() => {});
 	}
-	const { closedRoomKeys } = await core.cleanUpOutdatedSessions();
-	for (const hostId of closedRoomKeys) stopped(hostId);
+	const { closedMogomogoKeys } = await core.cleanUpOutdatedSessions();
+	for (const hostId of closedMogomogoKeys) stopped(hostId);
 }, KEEP_ALIVE_INTERVAL_SEC * 1000);
 
 /** 最初に2人をモゴモゴさせておく */

@@ -18,6 +18,36 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts">
+/** 白いふち取りの太さ（px）の既定値 */
+export const DEFAULT_OUTLINE_WIDTH = 0.25;
+
+const FILTER_ID = 'mogomogoIconOutline';
+let morphology: SVGFEMorphologyElement | null = null;
+
+/**
+ * ふち取りの SVG フィルターを1つだけ置く。
+ * drop-shadow を8方向に重ねるやり方は、1px 未満だと影のずれが整数に丸められて左上に偏るので、
+ * 形を太らせる feMorphology で全方向に同じ太さのふちを付ける
+ */
+function ensureOutlineFilter(): void {
+	if (morphology != null || typeof window === 'undefined') return;
+	const ns = 'http://www.w3.org/2000/svg';
+	const svg = window.document.createElementNS(ns, 'svg');
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('width', '0');
+	svg.setAttribute('height', '0');
+	svg.style.position = 'absolute';
+	svg.innerHTML = `<filter id="${FILTER_ID}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="${DEFAULT_OUTLINE_WIDTH}" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+	window.document.body.appendChild(svg);
+	morphology = svg.querySelector('feMorphology');
+}
+
+/** ふち取りの太さ（px）を変える（プレビューで見比べるため） */
+export function setOutlineWidth(width: number): void {
+	ensureOutlineFilter();
+	morphology?.setAttribute('radius', String(width));
+}
+
 export const EMOJI = {
 	prickEars: '🐰',
 	foldEars: '🐶',
@@ -28,6 +58,8 @@ export const EMOJI = {
 <script lang="ts" setup>
 import { char2twemojiFilePath } from '@@/js/emoji-base.js';
 
+ensureOutlineFilter();
+
 defineProps<{
 	type: keyof typeof EMOJI;
 }>();
@@ -35,24 +67,9 @@ defineProps<{
 
 <style lang="scss" module>
 .root {
-	// ふち取りの太さとぼかし。ここで変える（--MI-mogomogoIconOutline* でページ側から上書きもできる）
-	--outline-width: var(--MI-mogomogoIconOutlineWidth, 1px);
-	--outline-blur: var(--MI-mogomogoIconOutlineBlur, 0px);
-	--outline-color: #fff;
-	--d: calc(var(--outline-width) * 0.7071);
-
 	height: 1.25em;
 	vertical-align: -0.25em;
 	pointer-events: none;
-	// 8方向に影を重ねて、形に沿ったふちにする
-	filter:
-		drop-shadow(var(--outline-width) 0 var(--outline-blur) var(--outline-color))
-		drop-shadow(calc(var(--outline-width) * -1) 0 var(--outline-blur) var(--outline-color))
-		drop-shadow(0 var(--outline-width) var(--outline-blur) var(--outline-color))
-		drop-shadow(0 calc(var(--outline-width) * -1) var(--outline-blur) var(--outline-color))
-		drop-shadow(var(--d) var(--d) var(--outline-blur) var(--outline-color))
-		drop-shadow(calc(var(--d) * -1) var(--d) var(--outline-blur) var(--outline-color))
-		drop-shadow(var(--d) calc(var(--d) * -1) var(--outline-blur) var(--outline-color))
-		drop-shadow(calc(var(--d) * -1) calc(var(--d) * -1) var(--outline-blur) var(--outline-color));
+	filter: url(#mogomogoIconOutline);
 }
 </style>

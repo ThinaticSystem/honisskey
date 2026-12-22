@@ -82,20 +82,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div :class="$style.caption">🐰🐶🤐 の白いふち取り（プレビューだけの調整。決まった値を伝えてください）</div>
 					<label :class="$style.slider">
 						<span>太さ</span>
-						<input v-model.number="outline.width" type="range" min="0" max="4" step="0.25">
+						<input v-model.number="outline.width" type="range" min="0" max="2" step="0.05">
 						<output>{{ outline.width }}px</output>
-					</label>
-					<label :class="$style.slider">
-						<span>ぼかし</span>
-						<input v-model.number="outline.blur" type="range" min="0" max="2" step="0.25">
-						<output>{{ outline.blur }}px</output>
 					</label>
 					<div :class="$style.outlineSample">
 						<MkButton primary rounded small><MkMogomogoIcon type="prickEars"/> KT</MkButton>
 						<MkButton rounded small><MkMogomogoIcon type="foldEars"/> kt</MkButton>
 						<MkButton danger rounded small><MkMogomogoIcon type="stop"/> {{ i18n.ts._mogomogo.stop }}</MkButton>
 					</div>
-					<div :class="$style.dim">今の値: 太さ {{ outline.width }}px / ぼかし {{ outline.blur }}px</div>
+					<div :class="$style.dim">今の値: 太さ {{ outline.width }}px</div>
 				</div>
 
 				<div class="_panel" :class="$style.box">
@@ -141,7 +136,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { onMounted, onUnmounted, reactive, ref, watchEffect } from 'vue';
 import XMogomogoPage from '@/pages/mogomogo.vue';
 import MkMogomogoPlayer from '@/components/MkMogomogoPlayer.vue';
-import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
+import MkMogomogoIcon, { DEFAULT_OUTLINE_WIDTH, setOutlineWidth } from '@/components/MkMogomogoIcon.vue';
 import MkButton from '@/components/MkButton.vue';
 import { myMogomogo } from '@/utility/mogomogo/index.js';
 import { i18n } from './shims/i18n.js';
@@ -159,11 +154,9 @@ const TABS = [
 ];
 
 // 🐰🐶🤐 の白いふち取りを、その場で変えて見比べる（本体では MkMogomogoIcon.vue の既定値）
-const outline = reactive({ width: 1, blur: 0 });
+const outline = reactive({ width: DEFAULT_OUTLINE_WIDTH });
 watchEffect(() => {
-	const style = window.document.documentElement.style;
-	style.setProperty('--MI-mogomogoIconOutlineWidth', `${outline.width}px`);
-	style.setProperty('--MI-mogomogoIconOutlineBlur', `${outline.blur}px`);
+	setOutlineWidth(outline.width);
 });
 
 const tab = ref('mogomogo');
