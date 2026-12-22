@@ -32,9 +32,21 @@ export type Status = {
 	actions: { action: StatusAction; title: string; }[];
 } | null;
 
+/**
+ * service worker を使えるときだけ返す。
+ * サンドボックスの iframe などでは navigator.serviceWorker を読んだだけで例外になるので、ここで止める
+ */
+function serviceWorkerContainer(): ServiceWorkerContainer | null {
+	try {
+		return 'serviceWorker' in window.navigator ? window.navigator.serviceWorker : null;
+	} catch {
+		return null;
+	}
+}
+
 /** 停止ボタン付きの通知を出せるか（ブラウザ名ではなく機能で判断する） */
 export function isStatusNotificationSupported(): boolean {
-	if (!('Notification' in window) || !('serviceWorker' in window.navigator)) return false;
+	if (!('Notification' in window) || serviceWorkerContainer() == null) return false;
 	if (!('actions' in Notification.prototype)) return false;
 	const maxActions = (Notification as unknown as { maxActions?: number; }).maxActions;
 	return maxActions != null && maxActions > 0;
@@ -45,7 +57,7 @@ function isEnabled(): boolean {
 }
 
 async function registration(): Promise<ServiceWorkerRegistration | undefined> {
-	return await window.navigator.serviceWorker.getRegistration();
+	return await serviceWorkerContainer()?.getRegistration();
 }
 
 let showing = false;
@@ -98,10 +110,20 @@ async function closeOwn(reg: ServiceWorkerRegistration): Promise<void> {
  * @param onAction ボタンが押されたときに止める処理
  */
 export function setUpStatusNotification(onAction: (action: StatusAction) => Promise<void>): void {
-	if (!isStatusNotificationSupported()) return;
+	// 通知の用意に失敗しても、モゴモゴそのものは使えるようにする
+	try {
+		setUp(onAction);
+	} catch (err) {
+		console.warn('mogomogo: status notification is not available', err);
+	}
+}
+
+function setUp(onAction: (action: StatusAction) => Promise<void>): void {
+	const container = serviceWorkerContainer();
+	if (container == null || !isStatusNotificationSupported()) return;
 
 	// service worker からのボタンの知らせ。このタブの表示なら止めて「処理した」と答える
-	window.navigator.serviceWorker.addEventListener('message', ev => {
+	container.addEventListener('message', ev => {
 		const data = ev.data as { type?: string; action?: StatusAction; tabId?: string; } | null;
 		if (data?.type !== 'mogomogoAction' || data.tabId !== TAB_ID || data.action == null) return;
 		ev.ports[0]?.postMessage(true);
