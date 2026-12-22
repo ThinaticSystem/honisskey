@@ -81,6 +81,41 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkSwitch>
 			</div>
 		</FormSection>
+		<SearchMarker v-if="mogomogoEnabled" :keywords="['mogomogo', 'reminder', 'notification']">
+			<FormSection>
+				<template #label><SearchLabel>{{ i18n.ts._mogomogo.mogomogo }}</SearchLabel></template>
+
+				<div class="_gaps_m">
+					<MkInfo v-if="mogomogoNotificationLimited" warn>{{ i18n.ts._mogomogo.reminderNotPermitted }}</MkInfo>
+
+					<SearchMarker :keywords="['mogomogo', 'reminder']">
+						<MkPreferenceContainer k="mogomogo.reminder">
+							<MkSwitch v-model="mogomogoReminder">
+								<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminder }}</SearchLabel></template>
+							</MkSwitch>
+						</MkPreferenceContainer>
+					</SearchMarker>
+
+					<SearchMarker :keywords="['mogomogo', 'reminder', 'interval']">
+						<MkPreferenceContainer k="mogomogo.reminderIntervalMinutes">
+							<MkInput v-model="mogomogoReminderIntervalMinutes" type="number" :min="1" step="1" inputmode="numeric" :disabled="!mogomogoReminder">
+								<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminderInterval }}</SearchLabel></template>
+								<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
+							</MkInput>
+						</MkPreferenceContainer>
+					</SearchMarker>
+
+					<SearchMarker v-if="mogomogoStatusNotificationSupported" :keywords="['mogomogo', 'notification', 'status']">
+						<MkPreferenceContainer k="mogomogo.statusNotification">
+							<MkSwitch v-model="mogomogoStatusNotification">
+								<template #label><SearchLabel>{{ i18n.ts._mogomogo.statusNotification }}</SearchLabel></template>
+								<template #caption><SearchText>{{ i18n.ts._mogomogo.statusNotificationDescription }}</SearchText></template>
+							</MkSwitch>
+						</MkPreferenceContainer>
+					</SearchMarker>
+				</div>
+			</FormSection>
+		</SearchMarker>
 	</div>
 </SearchMarker>
 </template>
@@ -107,8 +142,28 @@ import { Paginator } from '@/utility/paginator.js';
 import MkPagination from '@/components/MkPagination.vue';
 import { userPage } from '@@/js/user.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
+import MkInfo from '@/components/MkInfo.vue';
+import MkInput from '@/components/MkInput.vue';
+import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
+import { prefer } from '@/preferences.js';
+import { isReminderLimitedToForeground, mogomogoEnabled } from '@/utility/mogomogo/index.js';
+import { isStatusNotificationSupported } from '@/utility/mogomogo/status-notification.js';
 
 const $i = ensureSignin();
+
+const mogomogoReminder = prefer.model('mogomogo.reminder');
+// 1分以上の整数だけ受け付ける
+const mogomogoReminderIntervalMinutes = computed<number>({
+	get: () => prefer.r['mogomogo.reminderIntervalMinutes'].value,
+	set: value => {
+		const minutes = Math.floor(Number(value));
+		if (Number.isFinite(minutes) && minutes >= 1) prefer.commit('mogomogo.reminderIntervalMinutes', minutes);
+	},
+});
+const mogomogoStatusNotification = prefer.model('mogomogo.statusNotification');
+const mogomogoStatusNotificationSupported = isStatusNotificationSupported();
+// 通知が許可されていないと、Misskey を開いているときにしかお知らせできない
+const mogomogoNotificationLimited = isReminderLimitedToForeground();
 
 async function showNotifyMenu(user: Misskey.entities.UserDetailed, ev: PointerEvent) {
 	os.popupMenu([{

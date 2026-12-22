@@ -444,43 +444,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkFolder>
 			</SearchMarker>
 
-			<SearchMarker v-if="mogomogoEnabled" v-slot="slotProps" :keywords="['mogomogo', 'reminder', 'notification']">
-				<MkFolder :defaultOpen="slotProps.isParentOfTarget">
-					<template #label><SearchLabel>{{ i18n.ts._mogomogo.mogomogo }}</SearchLabel></template>
-					<template #icon><SearchIcon><i class="ti ti-microphone"></i></SearchIcon></template>
-
-					<div class="_gaps_m">
-						<MkInfo v-if="mogomogoNotificationLimited" warn>{{ i18n.ts._mogomogo.reminderNotPermitted }}</MkInfo>
-
-						<SearchMarker :keywords="['mogomogo', 'reminder']">
-							<MkPreferenceContainer k="mogomogo.reminder">
-								<MkSwitch v-model="mogomogoReminder">
-									<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminder }}</SearchLabel></template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker :keywords="['mogomogo', 'reminder', 'interval']">
-							<MkPreferenceContainer k="mogomogo.reminderIntervalMinutes">
-								<MkInput v-model="mogomogoReminderIntervalMinutes" type="number" :min="1" step="1" inputmode="numeric" :disabled="!mogomogoReminder">
-									<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminderInterval }}</SearchLabel></template>
-									<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
-								</MkInput>
-							</MkPreferenceContainer>
-						</SearchMarker>
-
-						<SearchMarker v-if="mogomogoStatusNotificationSupported" :keywords="['mogomogo', 'notification', 'status']">
-							<MkPreferenceContainer k="mogomogo.statusNotification">
-								<MkSwitch v-model="mogomogoStatusNotification">
-									<template #label><SearchLabel>{{ i18n.ts._mogomogo.statusNotification }}</SearchLabel></template>
-									<template #caption><SearchText>{{ i18n.ts._mogomogo.statusNotificationDescription }}</SearchText></template>
-								</MkSwitch>
-							</MkPreferenceContainer>
-						</SearchMarker>
-					</div>
-				</MkFolder>
-			</SearchMarker>
-
 			<template v-if="$i.policies.chatAvailability !== 'unavailable'">
 				<SearchMarker v-slot="slotProps" :keywords="['chat', 'messaging']">
 					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
@@ -929,7 +892,6 @@ import MkDisableSection from '@/components/MkDisableSection.vue';
 import FormLink from '@/components/form/link.vue';
 import MkLink from '@/components/MkLink.vue';
 import MkInfo from '@/components/MkInfo.vue';
-import MkInput from '@/components/MkInput.vue';
 import { store } from '@/store.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -945,8 +907,6 @@ import { instance } from '@/instance.js';
 import { ensureSignin } from '@/i.js';
 import { genId } from '@/utility/id.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
-import { isReminderLimitedToForeground, mogomogoEnabled } from '@/utility/mogomogo/index.js';
-import { isStatusNotificationSupported } from '@/utility/mogomogo/status-notification.js';
 
 const $i = ensureSignin();
 
@@ -956,19 +916,6 @@ const realtimeMode = store.model('realtimeMode');
 
 const overridedDeviceKind = prefer.model('overridedDeviceKind');
 const pollingInterval = prefer.model('pollingInterval');
-const mogomogoReminder = prefer.model('mogomogo.reminder');
-// 1分以上の整数だけ受け付ける
-const mogomogoReminderIntervalMinutes = computed<number>({
-	get: () => prefer.r['mogomogo.reminderIntervalMinutes'].value,
-	set: value => {
-		const minutes = Math.floor(Number(value));
-		if (Number.isFinite(minutes) && minutes >= 1) prefer.commit('mogomogo.reminderIntervalMinutes', minutes);
-	},
-});
-const mogomogoStatusNotification = prefer.model('mogomogo.statusNotification');
-const mogomogoStatusNotificationSupported = isStatusNotificationSupported();
-// 通知が許可されていないと、Misskey を開いているときにしかお知らせできない
-const mogomogoNotificationLimited = isReminderLimitedToForeground();
 const showTitlebar = prefer.model('showTitlebar');
 const keepCw = prefer.model('keepCw');
 const serverDisconnectedBehavior = prefer.model('serverDisconnectedBehavior');
