@@ -1,0 +1,45 @@
+{
+	// モゴモゴを Cloudflare Realtime の本物の SFU で試すための Codespaces 用の設定
+	// .devcontainer/devcontainer.json と同じコンテナ（Misskey + PostgreSQL + Redis）に、
+	// モゴモゴの設定と、Misskey の自動起動を足している。手順は README.md を参照
+	"name": "Misskey + モゴモゴ (Cloudflare Realtime)",
+	"dockerComposeFile": "../compose.yml",
+	"service": "app",
+	"workspaceFolder": "/workspace",
+	// Misskey のビルドにメモリが要る
+	"hostRequirements": {
+		"cpus": 4,
+		"memory": "16gb"
+	},
+	"forwardPorts": [3000],
+	"portsAttributes": {
+		"3000": {
+			"label": "Misskey",
+			"onAutoForward": "notify"
+		}
+	},
+	// Codespaces の作成画面で入力欄が出る。値は GitHub の Codespaces のシークレットに保存され、
+	// コンテナには環境変数として渡る（ファイルには書かない）
+	"secrets": {
+		"MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID": {
+			"description": "Cloudflare ダッシュボード > Realtime > Serverless SFU で作ったアプリの App ID",
+			"documentationUrl": "https://developers.cloudflare.com/realtime/get-started/"
+		},
+		"MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN": {
+			"description": "同じアプリの App Secret（作成時に一度だけ表示される）",
+			"documentationUrl": "https://developers.cloudflare.com/realtime/get-started/"
+		}
+	},
+	"onCreateCommand": "/bin/bash .devcontainer/install-toolchain.sh",
+	"postCreateCommand": "/bin/bash .devcontainer/mogomogo/setup.sh",
+	"postStartCommand": "/bin/bash .devcontainer/mogomogo/start.sh",
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"editorconfig.editorconfig",
+				"dbaeumer.vscode-eslint",
+				"Vue.volar"
+			]
+		}
+	}
+}
