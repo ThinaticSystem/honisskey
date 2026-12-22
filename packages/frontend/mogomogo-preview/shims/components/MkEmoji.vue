@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- MkEmoji の簡易版（OS の絵文字で描く） -->
 <template>
-<span style="display: block; line-height: 1;">{{ emoji }}</span>
+<span style="display: inline-block; line-height: 1;">{{ emoji }}</span>
 </template>
 
 <script lang="ts" setup>

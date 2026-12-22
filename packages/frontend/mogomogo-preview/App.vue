@@ -43,27 +43,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<div class="_panel" :class="$style.box">
-					<div :class="$style.caption">ほかの人の部屋</div>
+					<div :class="$style.caption">ほかのモゴモゴしているユーザー</div>
 					<div v-for="host in MOCK_HOSTS" :key="host.user.id" :class="$style.mockRow">
 						<MkAvatar :class="$style.mockAvatar" :user="host.user"/>
 						<div :class="$style.mockBody">
 							<b><MkUserName :user="host.user"/></b>
-							<div :class="$style.dim">{{ host.title }} · 架空の聴き手 {{ virtualCount(host.user.id) }}人</div>
+							<div :class="$style.dim">{{ host.title }} · 架空の聞き耳 {{ virtualCount(host.user.id) }}人</div>
 						</div>
 						<div :class="$style.mockActions">
-							<button class="_button" :class="$style.chip" :disabled="!demo.openMockHosts.has(host.user.id)" title="架空の聴き手を減らす" @click="change(host.user.id, -1)"><i class="ti ti-minus"></i></button>
-							<button class="_button" :class="$style.chip" :disabled="!demo.openMockHosts.has(host.user.id)" title="架空の聴き手を増やす" @click="change(host.user.id, 1)"><i class="ti ti-plus"></i></button>
+							<button class="_button" :class="$style.chip" :disabled="!demo.openMockHosts.has(host.user.id)" title="架空の聞き耳を減らす" @click="change(host.user.id, -1)"><i class="ti ti-minus"></i></button>
+							<button class="_button" :class="$style.chip" :disabled="!demo.openMockHosts.has(host.user.id)" title="架空の聞き耳を増やす" @click="change(host.user.id, 1)"><i class="ti ti-plus"></i></button>
 							<button class="_button" :class="[$style.toggle, { [$style.toggleOn]: demo.openMockHosts.has(host.user.id) }]" @click="toggle(host.user.id)">
-								{{ demo.openMockHosts.has(host.user.id) ? '部屋を閉じる' : '部屋を開く' }}
+								{{ demo.openMockHosts.has(host.user.id) ? 'モゴモゴをやめる' : 'モゴモゴする' }}
 							</button>
 						</div>
 					</div>
 				</div>
 
 				<div class="_panel" :class="$style.box">
-					<div :class="$style.caption">あなたの部屋の聴き手</div>
+					<div :class="$style.caption">あなたに聞き耳を立てている人</div>
 					<div :class="$style.mockRow">
-						<div :class="$style.mockBody">{{ hosting.status === 'live' ? `架空の聴き手 ${virtualCount(ME.id)}人（人数はキープアライブごと、${KEEP_ALIVE}秒おきに更新）` : '「モゴモゴ」タブで部屋を開くと増やせます' }}</div>
+						<div :class="$style.mockBody">{{ hosting.status === 'live' ? `架空の聞き耳 ${virtualCount(ME.id)}人（人数は${KEEP_ALIVE}秒ごとに更新）` : '「モゴモゴ」タブでモゴモゴすると増やせます' }}</div>
 						<div :class="$style.mockActions">
 							<button class="_button" :class="$style.chip" :disabled="hosting.status !== 'live'" @click="change(ME.id, -1)"><i class="ti ti-minus"></i></button>
 							<button class="_button" :class="$style.chip" :disabled="hosting.status !== 'live'" @click="change(ME.id, 1)"><i class="ti ti-plus"></i></button>
@@ -149,7 +149,7 @@ onUnmounted(() => window.removeEventListener('hashchange', syncTab));
 
 const notes = [
 	{ id: 1, user: MOCK_HOSTS[0].user, ago: '2分前', text: 'モゴモゴ開いた〜 作業用BGMどうぞ' },
-	{ id: 2, user: ME, ago: '5分前', text: 'あとで部屋開くかも' },
+	{ id: 2, user: ME, ago: '5分前', text: 'あとでモゴモゴするかも' },
 	{ id: 3, user: MOCK_HOSTS[2].user, ago: '12分前', text: '今夜はベース多めでいきます' },
 	{ id: 4, user: MOCK_HOSTS[1].user, ago: '20分前', text: 'アルペジオ練習中、聴いても誰にもバレないよ' },
 ];

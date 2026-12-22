@@ -12,6 +12,7 @@ import MkUserName from './shims/components/MkUserName.vue';
 import MkAcct from './shims/components/MkAcct.vue';
 import MkA from './shims/components/MkA.vue';
 import MkLoading from './shims/components/MkLoading.vue';
+import MkTip from './shims/components/MkTip.vue';
 import PageWithHeader from './shims/components/PageWithHeader.vue';
 import './fake/webrtc.js';
 import { fakeStream, seedDemo } from './fake/backend.js';
@@ -29,11 +30,16 @@ await seedDemo();
 await initMogomogo({ stream: fakeStream as never });
 
 createApp(App)
+	// v-tooltip の代わり（title で全文を出す）
+	.directive('tooltip', (el: HTMLElement, binding) => {
+		el.title = String(binding.value ?? '');
+	})
 	.component('MkAvatar', MkAvatar)
 	.component('MkEmoji', MkEmoji)
 	.component('MkUserName', MkUserName)
 	.component('MkAcct', MkAcct)
 	.component('MkA', MkA)
 	.component('MkLoading', MkLoading)
+	.component('MkTip', MkTip)
 	.component('PageWithHeader', PageWithHeader)
 	.mount('#app');
