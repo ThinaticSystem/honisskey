@@ -39,10 +39,22 @@ export type PushNotificationDataMap = {
 
 /** Notifications that a page shows by itself, not pushed by the server */
 export type LocalNotificationData = {
-	/** モゴモゴ中のお知らせ */
+	/** モゴモゴ中のお知らせ（停止ボタンを出せないブラウザ用） */
 	type: 'mogomogoReminder';
 	userId: string;
+} | {
+	/** モゴモゴ中・聞き耳中の常時表示。タブごとに1件 */
+	type: 'mogomogoStatus';
+	userId: string;
+	/** 表示したタブ */
+	tabId: string;
+	/** タブが応えないとき（閉じた・落ちた）に API で止めるため */
+	hostSessionId: string | null;
+	listenerSessionIds: string[];
 };
+
+/** モゴモゴの常時表示の tag。既読にしても消さない */
+export const MOGOMOGO_STATUS_TAG_PREFIX = 'mogomogo-status:';
 
 export type BadgeNames =
 	| 'null'

@@ -7,6 +7,7 @@ import { get } from 'idb-keyval';
 import * as Misskey from 'misskey-js';
 import { FETCH_TIMEOUT_MS } from '@/const.js';
 import type { LocalNotificationData, PushNotificationDataMap } from '@/types.js';
+import { MOGOMOGO_STATUS_TAG_PREFIX } from '@/types.js';
 import type { I18n } from '@@/js/i18n.js';
 import type { Locale } from 'i18n';
 import { createEmptyNotification, createNotification } from '@/scripts/create-notification.js';
@@ -134,7 +135,7 @@ globalThis.addEventListener('push', ev => {
 				return createNotification(data);
 			case 'readAllNotifications':
 				await globalThis.registration.getNotifications()
-					.then(notifications => notifications.forEach(n => n.tag !== 'read_notification' && n.close()));
+					.then(notifications => notifications.forEach(n => n.tag !== 'read_notification' && !n.tag.startsWith(MOGOMOGO_STATUS_TAG_PREFIX) && n.close()));
 				break;
 		}
 
@@ -213,11 +214,29 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 			case 'mogomogoReminder':
 				client = await swos.openClient('push', '/mogomogo', loginId);
 				break;
+			case 'mogomogoStatus':
+				if (action === 'stopMogomogo' || action === 'foldEars') {
+					// 表示したタブに止めてもらう。タブが応えなければ（閉じた・落ちた）API で止める
+					const handled = await askClients({ type: 'mogomogoAction', action, tabId: data.tabId });
+					if (handled) {
+						// 表示の更新はタブがする
+						return;
+					}
+					if (action === 'stopMogomogo' && data.hostSessionId != null) {
+						await swos.api('mogomogo/host/close', loginId, { hostSessionId: data.hostSessionId }).catch(() => {});
+					}
+					if (action === 'foldEars') {
+						await Promise.all(data.listenerSessionIds.map(listenerSessionId => swos.api('mogomogo/listen/leave', loginId, { listenerSessionId }).catch(() => {})));
+					}
+				} else {
+					client = await swos.openClient('push', '/mogomogo', loginId);
+				}
+				break;
 			default:
 				switch (action) {
 					case 'markAllAsRead':
 						await globalThis.registration.getNotifications()
-							.then(notifications => notifications.forEach(n => n.tag !== 'read_notification' && n.close()));
+							.then(notifications => notifications.forEach(n => n.tag !== 'read_notification' && !n.tag.startsWith(MOGOMOGO_STATUS_TAG_PREFIX) && n.close()));
 						await get<Pick<Misskey.entities.SignupResponse, 'id' | 'token'>[]>('accounts').then(accounts => {
 							return Promise.all((accounts ?? []).map(async account => {
 								await swos.sendMarkAllAsRead(account.id);
@@ -240,6 +259,24 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 		notification.close();
 	})());
 });
+
+/** すべてのタブに尋ね、どれかが「処理した」と答えたら true */
+async function askClients(message: Record<string, unknown>, timeout = 2000): Promise<boolean> {
+	const clients = await globalThis.clients.matchAll({ type: 'window', includeUncontrolled: true });
+	if (clients.length === 0) return false;
+	return new Promise(resolve => {
+		const timer = setTimeout(() => resolve(false), timeout);
+		for (const client of clients) {
+			const channel = new MessageChannel();
+			channel.port1.onmessage = ev => {
+				if (ev.data !== true) return;
+				clearTimeout(timer);
+				resolve(true);
+			};
+			client.postMessage(message, [channel.port2]);
+		}
+	});
+}
 
 globalThis.addEventListener('notificationclose', (ev: ServiceWorkerGlobalScopeEventMap['notificationclose']) => {
 	const data: PushNotificationDataMap[keyof PushNotificationDataMap] = ev.notification.data;
