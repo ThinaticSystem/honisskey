@@ -148,7 +148,7 @@ export const navbarItemDef = reactive<{
 	},
 	mogomogo: {
 		title: i18n.ts._mogomogo.mogomogo,
-		icon: 'ti ti-music',
+		icon: 'ti ti-microphone',
 		show: computed(() => $i != null && mogomogoEnabled.value),
 		indicated: computed(() => hosting.status === 'live' || listeningRooms.size > 0),
 		to: '/mogomogo',

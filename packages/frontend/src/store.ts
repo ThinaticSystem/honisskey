@@ -9,6 +9,7 @@ import { prefersReducedMotion } from '@@/js/config.js';
 import { hemisphere } from '@@/js/intl-const.js';
 import type { DeviceKind } from '@/utility/device-kind.js';
 import type { TIPS } from '@/tips.js';
+import type { ChannelMode } from 'mogomogo/client';
 import { Pizzax } from '@/lib/pizzax.js';
 import { DEFAULT_DEVICE_KIND } from '@/utility/device-kind.js';
 
@@ -19,6 +20,16 @@ export const store = markRaw(new Pizzax('base', {
 	accountSetupWizard: {
 		where: 'account',
 		default: 0,
+	},
+	mogomogoInputDevice: {
+		where: 'device',
+		// 端末ごとに違うので同期しない。ラベルはマイクの許可前でも名前を出すため
+		default: null as { id: string; label: string; } | null,
+	},
+	mogomogoChannelModes: {
+		where: 'device',
+		// 入力デバイスごとの送るチャンネル（キー: deviceId、既定のデバイスは ''）
+		default: {} as Record<string, ChannelMode>,
 	},
 	tips: {
 		where: 'device',

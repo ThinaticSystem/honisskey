@@ -49,12 +49,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<button
 				v-if="$i && user.id != $i.id && isMogomogoing(user.id)"
+				v-tooltip="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen"
 				class="_button"
 				:class="[$style.mogomogo, { [$style.mogomogoListening]: isListening(user.id) }]"
-				:title="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen"
+				:aria-label="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen"
 				@click="toggleListening(user)"
 			>
-				<MkMogomogoEars :folded="isListening(user.id)"/> {{ isListening(user.id) ? i18n.ts._mogomogo.stopListeningShort : i18n.ts._mogomogo.listenShort }}
+				<MkMogomogoIcon :type="isListening(user.id) ? 'stopListening' : 'listen'"/> {{ isListening(user.id) ? i18n.ts._mogomogo.stopListeningShort : i18n.ts._mogomogo.listenShort }}
 			</button>
 			<button class="_button" :class="$style.menu" @click="showMenu"><i class="ti ti-dots"></i></button>
 			<MkFollowButton v-if="$i && user.id != $i.id" v-model:user="user" :class="$style.follow" mini/>
@@ -81,7 +82,7 @@ import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { isListening, isMogomogoing, toggleListening } from '@/utility/mogomogo/index.js';
-import MkMogomogoEars from '@/components/MkMogomogoEars.vue';
+import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 
 const props = defineProps<{
 	showing: boolean;
@@ -256,16 +257,17 @@ onMounted(() => {
 	border-radius: 999px;
 }
 
+// バナーの左下に置く（右上のボタンや中央のアイコン、左上の「フォローされています」と重ならないように）
 .mogomogo {
 	position: absolute;
-	top: 8px;
-	right: 80px;
-	height: 31px;
+	top: 42px;
+	left: 8px;
+	height: 28px;
 	padding: 0 10px;
 	box-sizing: border-box;
 	font-size: 0.9em;
 	font-weight: bold;
-	color: var(--MI_THEME-accent);
+	color: var(--MI_THEME-fg);
 	background: var(--MI_THEME-panel);
 	border: solid 1px var(--MI_THEME-accent);
 	border-radius: 999px;

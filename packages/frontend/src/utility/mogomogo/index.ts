@@ -10,10 +10,11 @@
  * ここでは Misskey の API への橋渡しと、画面に出す状態（Vue のリアクティブな値）だけを扱う。
  */
 
-import { computed, reactive, ref } from 'vue';
-import { MutteringSession, TappingSession } from 'mogomogo/client';
+import { computed, reactive, ref, watch } from 'vue';
+import { isAudioInputPermitted, MutteringSession, TappingSession } from 'mogomogo/client';
 import { apiUrl } from '@@/js/config.js';
 import { apiErrorCode } from './api.js';
+import { announce } from './announce.js';
 import type { ChannelMode, MutteringTransport, SessionEndReason, TappingTransport } from 'mogomogo/client';
 import type * as Misskey from 'misskey-js';
 import type { MogomogoClientConfig } from './api.js';
@@ -21,8 +22,10 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
+import { store } from '@/store.js';
+import { prefer } from '@/preferences.js';
 
-export { CHANNEL_MODES, listAudioInputDevices } from 'mogomogo/client';
+export { CHANNEL_MODES, isAudioInputPermitted, listAudioInputDevices } from 'mogomogo/client';
 export type { ChannelMode } from 'mogomogo/client';
 
 const ROOMS_REFRESH_INTERVAL = 1000 * 60;
@@ -82,6 +85,13 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 	const { enabled } = await loadConfig();
 	if (!enabled) return;
 
+	// 端末に覚えている入力デバイスと送るチャンネル
+	await store.ready;
+	if (hosting.status === 'idle') {
+		hosting.deviceId = store.s.mogomogoInputDevice?.id ?? null;
+		hosting.channelMode = channelModeOf(hosting.deviceId);
+	}
+
 	await refreshRooms().catch(() => {});
 	window.setInterval(() => {
 		if (window.document.visibilityState !== 'visible') return;
@@ -117,17 +127,27 @@ function beacon(endpoint: string, data: Record<string, unknown>) {
 
 export type HostingStatus = 'idle' | 'starting' | 'live' | 'stopping';
 
+/** 入力デバイス（null: 既定のデバイス） */
+export type InputDevice = { id: string; label: string; } | null;
+
 export const hosting = reactive({
 	status: 'idle' as HostingStatus,
 	listenersCount: 0,
+	/** 使う入力デバイスのID（null: 既定のデバイス）。前回選んだものを端末に覚えている */
 	deviceId: null as string | null,
-	/** 入力のどのチャンネルを送るか */
+	/** 前回選んだ入力デバイスが見つからず、既定のデバイスを使っている */
+	deviceUnavailable: false,
+	/** 入力のどのチャンネルを送るか。入力デバイスごとに端末に覚えている */
 	channelMode: 'stereo' as ChannelMode,
 	/** 入力デバイスのチャンネル数（配信中のみ）。1 ならどのモードでも同じ音が送られる */
 	inputChannelCount: null as number | null,
 	/** 配信が止まった理由（エラー時） */
 	error: null as string | null,
 });
+
+function channelModeOf(deviceId: string | null): ChannelMode {
+	return store.s.mogomogoChannelModes[deviceId ?? ''] ?? 'stereo';
+}
 
 let muttering: MutteringSession | null = null;
 
@@ -158,7 +178,14 @@ function endReasonText(reason: SessionEndReason): string | null {
 	}
 }
 
-/** 自分の部屋を開いて配信を始める */
+/** モゴモゴ中のお知らせの間隔（ミリ秒、undefined: 送らない） */
+function reminderInterval(): number | undefined {
+	if (!prefer.s['mogomogo.reminder']) return undefined;
+	const minutes = Math.floor(prefer.s['mogomogo.reminderIntervalMinutes']);
+	return Number.isFinite(minutes) && minutes >= 1 ? minutes * 60 * 1000 : undefined;
+}
+
+/** モゴモゴを始める */
 export async function startHosting(deviceId: string | null = hosting.deviceId): Promise<void> {
 	if (!$i) throw new Error('Not signed in');
 	if (hosting.status !== 'idle') return;
@@ -173,10 +200,21 @@ export async function startHosting(deviceId: string | null = hosting.deviceId): 
 			transport: hostTransport,
 			maxBitrate: cfg.maxBitrate,
 			deviceId: deviceId ?? undefined,
-			channelMode: hosting.channelMode,
+			// 前回のデバイスが外されていたら既定のデバイスで始める
+			fallbackToDefaultDevice: true,
+			channelMode: channelModeOf(deviceId),
+			reminderInterval: reminderInterval(),
 			...sessionOptions(cfg),
 		});
 		muttering = session;
+		if (session.unavailableDeviceId != null) {
+			hosting.deviceUnavailable = true;
+			deviceId = null;
+			await session.setChannelMode(channelModeOf(null));
+		}
+		session.on('reminder', elapsed => {
+			notifyStillMogomogoing(elapsed);
+		});
 		session.on('tappersCount', count => {
 			hosting.listenersCount = count;
 		});
@@ -186,13 +224,16 @@ export async function startHosting(deviceId: string | null = hosting.deviceId): 
 			hosting.listenersCount = 0;
 			hosting.inputChannelCount = null;
 			hosting.error = endReasonText(reason);
+			announce(i18n.ts._mogomogo.announceStopped);
 			if ($i) mogomogoingUserIds.delete($i.id);
 		});
 
 		hosting.deviceId = deviceId;
+		hosting.channelMode = session.channelMode;
 		hosting.inputChannelCount = session.inputChannelCount;
 		hosting.listenersCount = session.tappersCount;
 		hosting.status = 'live';
+		announce(hosting.deviceUnavailable ? `${i18n.ts._mogomogo.announceStarted} ${i18n.ts._mogomogo.deviceUnavailable}` : i18n.ts._mogomogo.announceStarted);
 		mogomogoingUserIds.add($i.id);
 	} catch (err) {
 		hosting.status = 'idle';
@@ -200,19 +241,98 @@ export async function startHosting(deviceId: string | null = hosting.deviceId): 
 	}
 }
 
-/** 配信中に入力デバイスを切り替える */
-export async function switchHostingDevice(deviceId: string | null): Promise<void> {
+/** 入力デバイスを選ぶ。端末に覚え、モゴモゴ中なら途切れずに切り替える */
+export async function selectHostingDevice(device: InputDevice): Promise<void> {
+	const deviceId = device?.id ?? null;
+	const channelMode = channelModeOf(deviceId);
 	if (muttering != null) {
 		await muttering.switchInputDevice(deviceId ?? undefined);
+		await muttering.setChannelMode(channelMode);
 		hosting.inputChannelCount = muttering.inputChannelCount;
 	}
 	hosting.deviceId = deviceId;
+	hosting.channelMode = channelMode;
+	hosting.deviceUnavailable = false;
+	store.set('mogomogoInputDevice', device);
 }
 
-/** 送るチャンネルを切り替える（配信中でも途切れずに切り替わる） */
+/**
+ * 前回選んだ入力デバイスがまだあるか確かめる。なければ既定のデバイスに戻して知らせる。
+ * マイクの許可前はデバイスのIDが取れないので、許可されているときだけ判断する
+ */
+export function checkSavedDevice(devices: MediaDeviceInfo[]): void {
+	const saved = store.s.mogomogoInputDevice;
+	if (saved == null || hosting.status !== 'idle' || !isAudioInputPermitted(devices)) return;
+	if (devices.some(device => device.deviceId === saved.id)) {
+		hosting.deviceUnavailable = false;
+		return;
+	}
+	hosting.deviceUnavailable = true;
+	announce(i18n.ts._mogomogo.deviceUnavailable);
+	hosting.deviceId = null;
+	hosting.channelMode = channelModeOf(null);
+}
+
+/** 送るチャンネルを切り替える（モゴモゴ中でも途切れずに切り替わる）。入力デバイスごとに端末に覚える */
 export async function setHostingChannelMode(mode: ChannelMode): Promise<void> {
 	if (muttering != null) await muttering.setChannelMode(mode);
 	hosting.channelMode = mode;
+	store.set('mogomogoChannelModes', { ...store.s.mogomogoChannelModes, [hosting.deviceId ?? '']: mode });
+}
+
+// お知らせの設定が変わったら、モゴモゴ中でもすぐに反映する
+watch([prefer.r['mogomogo.reminder'], prefer.r['mogomogo.reminderIntervalMinutes']], () => {
+	muttering?.setReminderInterval(reminderInterval());
+});
+
+/**
+ * モゴモゴを始めるときに通知の許可を求める（クリックの中で呼ぶ）。
+ * モゴモゴのやめ忘れに気づけるよう、画面が裏にあってもお知らせを出すため
+ */
+export async function requestReminderPermission(): Promise<void> {
+	if (!prefer.s['mogomogo.reminder'] || !('Notification' in window)) return;
+	if (Notification.permission !== 'default') return;
+	await Notification.requestPermission().catch(() => {});
+}
+
+/** 通知が許可されておらず、画面を見ているときにしかお知らせできない */
+export function isReminderLimitedToForeground(): boolean {
+	return !('Notification' in window) || Notification.permission !== 'granted';
+}
+
+/** モゴモゴ中であることを知らせる。画面を見ていればトースト、裏にあれば端末の通知 */
+async function notifyStillMogomogoing(elapsed: number): Promise<void> {
+	const minutes = Math.round(elapsed / 60000);
+	const title = i18n.ts._mogomogo.reminderTitle;
+	const body = i18n.tsx._mogomogo.reminderBody({ n: minutes });
+
+	const looking = window.document.visibilityState === 'visible' && window.document.hasFocus();
+	if (looking || isReminderLimitedToForeground()) {
+		os.toast(`${title} ${body}`);
+		announce(`${title} ${body}`);
+		return;
+	}
+
+	const options: NotificationOptions = {
+		body,
+		icon: $i?.avatarUrl ?? undefined,
+		badge: '/static-assets/tabler-badges/bell.png',
+		// 前のお知らせを置き換える（溜まらないように）
+		tag: 'mogomogo-reminder',
+		data: { type: 'mogomogoReminder', userId: $i?.id },
+	};
+	// 再通知して気づけるようにする（tag が同じでも鳴らす）
+	Object.assign(options, { renotify: true });
+	try {
+		const registration = 'serviceWorker' in window.navigator ? await window.navigator.serviceWorker.getRegistration() : undefined;
+		if (registration) {
+			await registration.showNotification(title, options);
+		} else {
+			new Notification(title, options);
+		}
+	} catch {
+		os.toast(`${title} ${body}`);
+	}
 }
 
 /** 部屋を閉じる */
@@ -324,6 +444,7 @@ export async function startListening(host: Misskey.entities.UserLite): Promise<v
 	tappingSessions.set(host.id, session);
 
 	const room = listeningRooms.get(host.id);
+	announce(i18n.tsx._mogomogo.announceListening({ name: host.name ?? host.username }));
 	if (room) {
 		room.status = 'live';
 		room.listenersCount = session.tappersCount;
@@ -367,8 +488,10 @@ export async function stopListening(hostId: string): Promise<void> {
 	connectingControllers.get(hostId)?.abort();
 	connectingControllers.delete(hostId);
 	const session = tappingSessions.get(hostId);
+	const room = listeningRooms.get(hostId);
 	tappingSessions.delete(hostId);
 	listeningRooms.delete(hostId);
+	if (room) announce(i18n.tsx._mogomogo.announceStoppedListening({ name: room.host.name ?? room.host.username }));
 	if (session) await session.stop().catch(() => {});
 }
 

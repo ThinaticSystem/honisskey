@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 							<span v-if="$i && $i.id != user.id && user.isFollowed" class="followed">{{ i18n.ts.followsYou }}</span>
 							<div class="actions">
-								<button v-if="$i && $i.id != user.id && isMogomogoing(user.id)" class="mogomogo _button" @click="toggleListening(user)"><MkMogomogoEars :folded="isListening(user.id)"/> {{ isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen }}</button>
+								<button v-if="$i && $i.id != user.id && isMogomogoing(user.id)" v-tooltip="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen" class="mogomogo _button" :aria-label="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen" @click="toggleListening(user)"><MkMogomogoIcon :type="isListening(user.id) ? 'stopListening' : 'listen'"/> {{ isListening(user.id) ? i18n.ts._mogomogo.stopListeningShort : i18n.ts._mogomogo.listenShort }}</button>
 								<button class="menu _button" @click="menu"><i class="ti ti-dots"></i></button>
 								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" :inline="true" :transparent="false" :full="true" class="koudoku"/>
 							</div>
@@ -189,7 +189,7 @@ import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import { isBirthday } from '@/utility/is-birthday.js';
 import { isListening, isMogomogoing, toggleListening } from '@/utility/mogomogo/index.js';
-import MkMogomogoEars from '@/components/MkMogomogoEars.vue';
+import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
 
 function calcAge(birthdate: string): number {

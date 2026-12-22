@@ -13563,6 +13563,10 @@ export interface Locale extends ILocale {
          */
         "defaultDevice": string;
         /**
+         * 前回使用した入力デバイスは利用できません
+         */
+        "deviceUnavailable": string;
+        /**
          * 送るチャンネル
          */
         "channelMode": string;
@@ -13586,6 +13590,30 @@ export interface Locale extends ILocale {
          * このデバイスはモノラルなので、どれを選んでも同じ音が送られます。
          */
         "channelModeMonoInputNote": string;
+        /**
+         * モゴモゴ中を定期的にお知らせ
+         */
+        "reminder": string;
+        /**
+         * お知らせの間隔
+         */
+        "reminderInterval": string;
+        /**
+         * 分
+         */
+        "minutes": string;
+        /**
+         * 通知が許可されていないため、Misskeyを開いているときだけお知らせします
+         */
+        "reminderNotPermitted": string;
+        /**
+         * モゴモゴ中です
+         */
+        "reminderTitle": string;
+        /**
+         * {n}分経ちました
+         */
+        "reminderBody": ParameterizedString<"n">;
         /**
          * モゴモゴしているユーザー
          */
@@ -13630,5 +13658,25 @@ export interface Locale extends ILocale {
          * 音量
          */
         "volume": string;
+        /**
+         * {name}の音量
+         */
+        "volumeOf": ParameterizedString<"name">;
+        /**
+         * モゴモゴを始めました
+         */
+        "announceStarted": string;
+        /**
+         * モゴモゴをやめました
+         */
+        "announceStopped": string;
+        /**
+         * {name}に聞き耳を立てました
+         */
+        "announceListening": ParameterizedString<"name">;
+        /**
+         * {name}への聞き耳を畳みました
+         */
+        "announceStoppedListening": ParameterizedString<"name">;
     };
 }

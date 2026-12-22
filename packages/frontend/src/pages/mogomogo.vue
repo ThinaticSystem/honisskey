@@ -24,38 +24,52 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkAvatar :class="$style.hostAvatar" :user="$i"/>
 						<div class="_gaps_s" :class="$style.hostBody">
 							<div v-if="hosting.status === 'live'" :class="$style.listeners">
-								<i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCount({ n: hosting.listenersCount }) }}
+								<i class="ti ti-ear" aria-hidden="true"></i> {{ i18n.tsx._mogomogo.listenersCount({ n: hosting.listenersCount }) }}
 							</div>
-							<MkFolder :class="$style.devices" @opened="loadDevices">
-								<template #icon><i class="ti ti-microphone"></i></template>
+							<MkFolder :class="$style.devices" @opened="loadDevices(true)">
+								<template #icon><i class="ti ti-microphone" aria-hidden="true"></i></template>
 								<template #label>{{ i18n.ts._mogomogo.inputDevice }}</template>
 								<!-- 選んでいるデバイスは見出しの下に1行で出す。長い名前は省略して、マウスを乗せる（スマホは長押しする）と全文を出す。開くと全文の一覧が出る -->
 								<template #caption><span v-tooltip="deviceLabel" :class="$style.deviceCaption">{{ deviceLabel }}</span></template>
 								<div :class="$style.deviceList" role="radiogroup" :aria-label="i18n.ts._mogomogo.inputDevice">
-									<button
+									<!-- ネイティブのラジオボタンにして、キーボード（矢印キー）と読み上げで選べるようにする -->
+									<label
 										v-for="option in deviceOptions"
 										:key="option.value"
-										class="_button"
 										:class="[$style.deviceOption, { [$style.deviceOptionActive]: option.value === (hosting.deviceId ?? '') }]"
-										role="radio"
-										:aria-checked="option.value === (hosting.deviceId ?? '')"
-										@click="selectDevice(option.value)"
 									>
-										<i :class="option.value === (hosting.deviceId ?? '') ? 'ti ti-circle-check' : 'ti ti-circle'"></i>
+										<input
+											type="radio"
+											name="mogomogoInputDevice"
+											:value="option.value"
+											:checked="option.value === (hosting.deviceId ?? '')"
+											:class="$style.srOnly"
+											@change="selectDevice(option.value)"
+										>
+										<i :class="option.value === (hosting.deviceId ?? '') ? 'ti ti-circle-check' : 'ti ti-circle'" aria-hidden="true"></i>
 										<span :class="$style.deviceName">{{ option.label }}</span>
-									</button>
+									</label>
 								</div>
 							</MkFolder>
+							<MkInfo v-if="hosting.deviceUnavailable" id="mogomogoDeviceUnavailable" warn>{{ i18n.ts._mogomogo.deviceUnavailable }}</MkInfo>
 							<MkRadios v-model="channelMode" :options="channelModeOptions">
 								<template #label>{{ i18n.ts._mogomogo.channelMode }}</template>
 								<template v-if="hosting.inputChannelCount === 1" #caption>{{ i18n.ts._mogomogo.channelModeMonoInputNote }}</template>
 							</MkRadios>
+							<MkSwitch v-model="reminder">
+								<template #label>{{ i18n.ts._mogomogo.reminder }}</template>
+								<template v-if="reminder && reminderLimited" #caption>{{ i18n.ts._mogomogo.reminderNotPermitted }}</template>
+							</MkSwitch>
+							<MkInput v-if="reminder" v-model="reminderIntervalMinutes" type="number" :min="1" step="1" inputmode="numeric" :class="$style.reminderInterval">
+								<template #label>{{ i18n.ts._mogomogo.reminderInterval }}</template>
+								<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
+							</MkInput>
 							<div class="_buttons">
 								<MkButton v-if="hosting.status === 'live' || hosting.status === 'stopping'" danger rounded :wait="hosting.status === 'stopping'" @click="close">
-									<i class="ti ti-player-stop"></i> {{ i18n.ts._mogomogo.stop }}
+									<MkMogomogoIcon type="stop"/> {{ i18n.ts._mogomogo.stop }}
 								</MkButton>
 								<MkButton v-else primary gradate rounded :wait="hosting.status === 'starting'" @click="open">
-									<i class="ti ti-music"></i> {{ i18n.ts._mogomogo.start }}
+									<i class="ti ti-microphone" aria-hidden="true"></i> {{ i18n.ts._mogomogo.start }}
 								</MkButton>
 							</div>
 						</div>
@@ -73,11 +87,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkUserName :user="user" :nowrap="true"/>
 								<div :class="$style.roomAcct"><MkAcct :user="user"/></div>
 							</div>
-							<MkButton v-if="listeningRooms.has(user.id)" rounded small :wait="listeningRooms.get(user.id)?.status === 'connecting'" @click="toggleListening(user)">
-								<MkMogomogoEars folded/> {{ i18n.ts._mogomogo.stopListening }}
+							<MkButton v-if="listeningRooms.has(user.id)" v-tooltip="i18n.ts._mogomogo.stopListening" :aria-label="i18n.ts._mogomogo.stopListening" rounded small :wait="listeningRooms.get(user.id)?.status === 'connecting'" @click="toggleListening(user)">
+								<MkMogomogoIcon type="stopListening"/> {{ i18n.ts._mogomogo.stopListeningShort }}
 							</MkButton>
-							<MkButton v-else-if="$i" primary rounded small @click="toggleListening(user)">
-								<MkMogomogoEars/> {{ i18n.ts._mogomogo.listen }}
+							<MkButton v-else-if="$i" v-tooltip="i18n.ts._mogomogo.listen" :aria-label="i18n.ts._mogomogo.listen" primary rounded small @click="toggleListening(user)">
+								<MkMogomogoIcon type="listen"/> {{ i18n.ts._mogomogo.listenShort }}
 							</MkButton>
 						</div>
 					</div>
@@ -98,23 +112,30 @@ import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkRadios from '@/components/MkRadios.vue';
-import MkMogomogoEars from '@/components/MkMogomogoEars.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
+import MkInput from '@/components/MkInput.vue';
+import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
+import { prefer } from '@/preferences.js';
+import { store } from '@/store.js';
 import {
 	fetchRooms,
 	hosting,
+	checkSavedDevice,
 	initMogomogo,
+	isReminderLimitedToForeground,
 	listAudioInputDevices,
 	listeningRooms,
 	mogomogoEnabled,
 	mogomogoingUserIds,
+	requestReminderPermission,
+	selectHostingDevice,
 	setHostingChannelMode,
 	startHosting,
 	stopHosting,
-	switchHostingDevice,
 	toggleListening,
 } from '@/utility/mogomogo/index.js';
 
@@ -127,7 +148,11 @@ const otherRooms = computed(() => rooms.value.filter(user => user.id !== $i?.id 
 
 const deviceLabel = computed(() => {
 	if (hosting.deviceId == null) return i18n.ts._mogomogo.defaultDevice;
-	return devices.value.find(device => device.deviceId === hosting.deviceId)?.label || hosting.deviceId;
+	const listed = devices.value.find(device => device.deviceId === hosting.deviceId)?.label;
+	if (listed) return listed;
+	// マイクの許可前は名前が取れないので、選んだときに覚えた名前を出す
+	const saved = store.r.mogomogoInputDevice.value;
+	return saved?.id === hosting.deviceId ? saved.label : hosting.deviceId;
 });
 
 async function refresh() {
@@ -149,15 +174,38 @@ const deviceOptions = computed(() => [
 	...devices.value.map((device, i) => ({ value: device.deviceId, label: device.label || `${i18n.ts._mogomogo.inputDevice} ${i + 1}` })),
 ]);
 
-async function loadDevices() {
-	devices.value = await listAudioInputDevices();
+/** 入力デバイスの一覧を取る。requestPermission ならマイクの許可を先に求める（許可前は名前もIDも取れないため） */
+async function loadDevices(requestPermission = true) {
+	try {
+		devices.value = await listAudioInputDevices({ requestPermission });
+		checkSavedDevice(devices.value);
+	} catch (err) {
+		os.alert({ type: 'error', text: err instanceof Error ? err.message : String(err) });
+	}
 }
 
 async function selectDevice(value: string) {
-	await switchHostingDevice(value === '' ? null : value).catch(err => {
-		os.alert({ type: 'error', text: String(err) });
+	const device = value === '' ? null : { id: value, label: devices.value.find(d => d.deviceId === value)?.label ?? '' };
+	await selectHostingDevice(device).catch(err => {
+		os.alert({ type: 'error', text: err instanceof Error ? err.message : String(err) });
 	});
 }
+
+const reminder = prefer.model('mogomogo.reminder');
+const reminderIntervalMinutes = computed<number>({
+	get: () => prefer.r['mogomogo.reminderIntervalMinutes'].value,
+	set: value => {
+		const minutes = Math.floor(Number(value));
+		if (Number.isFinite(minutes) && minutes >= 1) prefer.commit('mogomogo.reminderIntervalMinutes', minutes);
+	},
+});
+const reminderLimited = ref(isReminderLimitedToForeground());
+
+watch(reminder, async on => {
+	if (!on) return;
+	await requestReminderPermission();
+	reminderLimited.value = isReminderLimitedToForeground();
+});
 
 const channelModeOptions = [
 	{ value: 'left', label: i18n.ts._mogomogo.channelModeLeft },
@@ -177,6 +225,8 @@ const channelMode = computed<ChannelMode>({
 
 async function open() {
 	try {
+		await requestReminderPermission();
+		reminderLimited.value = isReminderLimitedToForeground();
 		await startHosting();
 		// マイクの許可後はデバイス名が取れる
 		devices.value = await listAudioInputDevices();
@@ -192,12 +242,15 @@ async function close() {
 onMounted(async () => {
 	await initMogomogo({ stream: null }).catch(() => {});
 	loaded.value = true;
-	if (mogomogoEnabled.value) await refresh();
+	if (!mogomogoEnabled.value) return;
+	// 許可を求めずに一覧を取る（許可済みなら前回のデバイスがまだあるか分かる）
+	loadDevices(false);
+	await refresh();
 });
 
 definePage(() => ({
 	title: i18n.ts._mogomogo.mogomogo,
-	icon: 'ti ti-music',
+	icon: 'ti ti-microphone',
 }));
 </script>
 
@@ -209,6 +262,10 @@ definePage(() => ({
 .sectionTitle {
 	font-weight: bold;
 	margin-bottom: 16px;
+}
+
+.reminderInterval {
+	max-width: 12em;
 }
 
 .empty {
@@ -258,6 +315,7 @@ definePage(() => ({
 	padding: 8px 10px;
 	border-radius: 8px;
 	text-align: left;
+	cursor: pointer;
 
 	&:hover {
 		background: var(--MI_THEME-buttonHoverBg);
@@ -269,8 +327,31 @@ definePage(() => ({
 	}
 }
 
+.deviceOption:has(:focus-visible) {
+	outline: var(--MI_THEME-focus) solid 2px;
+	outline-offset: -2px;
+}
+
 .deviceOptionActive {
-	color: var(--MI_THEME-accent);
+	font-weight: bold;
+	background: var(--MI_THEME-accentedBg);
+
+	> i {
+		color: var(--MI_THEME-accent);
+	}
+}
+
+// 見た目は隠し、読み上げとキーボードには残す
+.srOnly:where(:not(:focus-within, :active)) {
+	position: absolute !important;
+	clip-path: inset(50%) !important;
+	overflow: hidden !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	border: 0 !important;
+	white-space: nowrap !important;
 }
 
 // 長いデバイス名も折り返して全文を見せる
