@@ -45,13 +45,13 @@ export default defineConfig({
 		alias: [
 			// 本物のコード
 			{ find: /^@\/utility\/mogomogo\/(.*)\.js$/, replacement: `${src}/utility/mogomogo/$1.ts` },
-			{ find: /^@\/components\/(MkMogomogoNotes|MkMogomogoPlayer|MkMogomogoEars)\.vue$/, replacement: `${src}/components/$1.vue` },
+			{ find: /^@\/components\/(MkMogomogoNotes|MkMogomogoPlayer)\.vue$/, replacement: `${src}/components/$1.vue` },
 			{ find: /^@\/pages\/mogomogo\.vue$/, replacement: `${src}/pages/mogomogo.vue` },
 
 			// Misskey 本体の代わり
 			{ find: /^@\/utility\/misskey-api\.js$/, replacement: `${fake}/backend.ts` },
-			{ find: /^@\/(i|i18n|os|page|preferences)\.js$/, replacement: `${shims}/$1.ts` },
-			{ find: /^@\/components\/(MkButton|MkInfo|MkFolder|MkRadios)\.vue$/, replacement: `${shims}/components/$1.vue` },
+			{ find: /^@\/(i|i18n|os|page|preferences|store)\.js$/, replacement: `${shims}/$1.ts` },
+			{ find: /^@\/components\/(MkButton|MkInfo|MkFolder|MkRadios|MkSwitch|MkInput|MkMogomogoIcon)\.vue$/, replacement: `${shims}/components/$1.vue` },
 			{ find: /^@@\/js\/config\.js$/, replacement: `${shims}/config.ts` },
 			{ find: /^misskey-js$/, replacement: `${shims}/misskey-js.ts` },
 
