@@ -50,7 +50,7 @@ export default defineConfig({
 
 			// Misskey 本体の代わり
 			{ find: /^@\/utility\/misskey-api\.js$/, replacement: `${fake}/backend.ts` },
-			{ find: /^@\/(accounts|i|i18n|os|page|preferences|store|tab-id)\.js$/, replacement: `${shims}/$1.ts` },
+			{ find: /^@\/(accounts|i|i18n|os|page|preferences|store|stream|tab-id)\.js$/, replacement: `${shims}/$1.ts` },
 			{ find: /^@\/components\/(MkButton|MkInfo|MkFolder|MkRadios|MkSwitch|MkInput)\.vue$/, replacement: `${shims}/components/$1.vue` },
 			{ find: /^@@\/js\/config\.js$/, replacement: `${shims}/config.ts` },
 			{ find: /^@@\/js\/emoji-base\.js$/, replacement: `${shims}/emoji-base.ts` },

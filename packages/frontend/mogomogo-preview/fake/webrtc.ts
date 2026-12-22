@@ -33,18 +33,30 @@ function tuneStream(tune: Tune): MediaStream {
 	return stream;
 }
 
-Object.defineProperty(window.navigator, 'mediaDevices', {
-	configurable: true,
-	value: {
-		enumerateDevices: async () => PREVIEW_DEVICES.map(d => ({ deviceId: d.deviceId, groupId: '', kind: 'audioinput', label: d.label, toJSON: () => d })),
-		getUserMedia: async (constraints: MediaStreamConstraints) => {
-			const audio = typeof constraints.audio === 'object' ? constraints.audio : {};
-			const requested = (audio.deviceId as { exact?: string } | undefined)?.exact;
-			const device = PREVIEW_DEVICES.find(d => d.deviceId === requested) ?? PREVIEW_DEVICES[0];
-			return tuneStream(device.tune);
-		},
+const previewMediaDevices = {
+	enumerateDevices: async () => PREVIEW_DEVICES.map(d => ({ deviceId: d.deviceId, groupId: '', kind: 'audioinput', label: d.label, toJSON: () => d })),
+	getUserMedia: async (constraints: MediaStreamConstraints) => {
+		const audio = typeof constraints.audio === 'object' ? constraints.audio : {};
+		const requested = (audio.deviceId as { exact?: string } | undefined)?.exact;
+		const device = PREVIEW_DEVICES.find(d => d.deviceId === requested) ?? PREVIEW_DEVICES[0];
+		return tuneStream(device.tune);
 	},
-});
+};
+
+// 枠やブラウザによっては navigator.mediaDevices を置き換えられないので、そのときは中の関数だけ差し替える
+function replaceMediaDevices(): void {
+	for (const target of [window.navigator, Object.getPrototypeOf(window.navigator)]) {
+		try {
+			Object.defineProperty(target, 'mediaDevices', { configurable: true, get: () => previewMediaDevices });
+			if (window.navigator.mediaDevices === (previewMediaDevices as unknown)) return;
+		} catch {
+			// 次の方法を試す
+		}
+	}
+	const existing = (window.navigator as { mediaDevices?: MediaDevices }).mediaDevices;
+	if (existing) Object.assign(existing, previewMediaDevices);
+}
+replaceMediaDevices();
 
 /** SFU への接続の代わり。接続にかかる時間の雰囲気だけ再現する */
 class PreviewPeerConnection extends EventTarget {

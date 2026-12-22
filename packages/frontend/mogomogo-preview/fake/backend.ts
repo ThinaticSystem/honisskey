@@ -51,18 +51,30 @@ const core = new Mogomogo({
 	config: { debugMode: true, sessionTimeout: SESSION_TIMEOUT_SEC * 1000 },
 });
 
-//#region ストリーム（mogomogoStarted / mogomogoEnded のブロードキャスト）
+//#region ストリーム（mogomogoingUsers チャンネルの started / stopped）
 
-const streamListeners = new Map<string, Set<(payload: any) => void>>();
+const channelListeners = new Map<string, Set<(payload: any) => void>>();
 export const fakeStream = {
-	on(type: string, listener: (payload: any) => void) {
-		if (!streamListeners.has(type)) streamListeners.set(type, new Set());
-		streamListeners.get(type)!.add(listener);
+	on() {
+		// プレビューではつなぎ直さないので、_connected_ などは何もしない
+	},
+	useChannel() {
+		return {
+			on(type: string, listener: (payload: any) => void) {
+				if (!channelListeners.has(type)) channelListeners.set(type, new Set());
+				channelListeners.get(type)!.add(listener);
+			},
+		};
 	},
 };
-const broadcast = (type: string, body: unknown) => {
-	for (const listener of streamListeners.get(type) ?? []) listener(body);
+const emit = (type: string, body: unknown) => {
+	for (const listener of channelListeners.get(type) ?? []) listener(body);
 };
+const started = (hostId: string) => {
+	const user = ALL_USERS.find(u => u.id === hostId);
+	if (user) emit('started', user);
+};
+const stopped = (hostId: string) => emit('stopped', { userId: hostId });
 
 //#endregion
 
@@ -78,13 +90,13 @@ async function openRoom(hostId: string): Promise<string> {
 		fromBrowser: { sessionDescription: { sdp: 'preview-offer' }, tracks: [{ trackName: 'audio', mid: '0' }] },
 	});
 	webRtcSessionHost.set(result.session.webRtcServerSessionId, hostId);
-	broadcast('mogomogoStarted', { userId: hostId });
+	started(hostId);
 	return result.session.mogomogoSessionId;
 }
 
 async function closeRoom(hostId: string): Promise<void> {
 	const { wasOpen } = await core.closeRoom({ roomKey: hostId });
-	if (wasOpen) broadcast('mogomogoEnded', { userId: hostId });
+	if (wasOpen) stopped(hostId);
 }
 
 /** 部屋で配信している mutterer セッション（モックの部屋のキープアライブ用） */
@@ -122,7 +134,7 @@ async function call(endpoint: string, data: Record<string, any>): Promise<unknow
 				await closeRoom(ME.id);
 			} else {
 				const { closedRoomKey } = await core.stopMuttering({ mogomogoSessionId: data.hostSessionId }).catch(() => ({ closedRoomKey: null }));
-				if (closedRoomKey != null) broadcast('mogomogoEnded', { userId: closedRoomKey });
+				if (closedRoomKey != null) stopped(closedRoomKey);
 			}
 			return undefined;
 
@@ -229,7 +241,7 @@ window.setInterval(async () => {
 		for (const id of list) await core.keepTappingAlive({ mogomogoSessionId: id }).catch(() => {});
 	}
 	const { closedRoomKeys } = await core.cleanUpOutdatedSessions();
-	for (const hostId of closedRoomKeys) broadcast('mogomogoEnded', { userId: hostId });
+	for (const hostId of closedRoomKeys) stopped(hostId);
 }, KEEP_ALIVE_INTERVAL_SEC * 1000);
 
 /** 最初に2つの部屋を開いておく */
