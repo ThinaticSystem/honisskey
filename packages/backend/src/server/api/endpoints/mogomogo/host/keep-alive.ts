@@ -14,7 +14,7 @@ export const meta = {
 	requireCredential: true,
 	kind: 'write:account',
 
-	description: 'Keep your Mogomogo room open. Returns the number of listeners (who they are is never exposed).',
+	description: 'Keep your Mogomogo room open. Returns the number of listeners (who they are is never exposed). Fails when the room has been closed or opened again elsewhere.',
 
 	limit: {
 		duration: 1000 * 60,
@@ -45,8 +45,10 @@ export const meta = {
 
 export const paramDef = {
 	type: 'object',
-	properties: {},
-	required: [],
+	properties: {
+		hostSessionId: { type: 'string', minLength: 1, maxLength: 128 },
+	},
+	required: ['hostSessionId'],
 } as const;
 
 @Injectable()
@@ -58,7 +60,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
 
 			try {
-				return await this.mogomogoService.keepRoomAlive(me);
+				return await this.mogomogoService.keepRoomAlive(me, ps.hostSessionId);
 			} catch (err) {
 				if (err instanceof MogomogoNoSuchRoomError) throw new ApiError(meta.errors.noSuchRoom);
 				throw err;

@@ -2032,6 +2032,8 @@ declare namespace entities {
         MiauthGenTokenRequest,
         MiauthGenTokenResponse,
         MogomogoConfigResponse,
+        MogomogoHostCloseRequest,
+        MogomogoHostKeepAliveRequest,
         MogomogoHostKeepAliveResponse,
         MogomogoHostOpenRequest,
         MogomogoHostOpenResponse,
@@ -2928,6 +2930,12 @@ export const moderationLogTypes: readonly ["updateServerSettings", "suspend", "u
 
 // @public (undocumented)
 type MogomogoConfigResponse = operations['mogomogo___config']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoHostCloseRequest = operations['mogomogo___host___close']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoHostKeepAliveRequest = operations['mogomogo___host___keep-alive']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type MogomogoHostKeepAliveResponse = operations['mogomogo___host___keep-alive']['responses']['200']['content']['application/json'];

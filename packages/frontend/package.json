@@ -59,7 +59,7 @@
 		"misskey-bubble-game": "workspace:*",
 		"misskey-js": "workspace:*",
 		"misskey-reversi": "workspace:*",
-		"mogomogo": "git+https://github.com/ThinaticSystem/mogomogo.git#310dbeb2cfdf5c11bd049f86c1bd73cfc2b38002",
+		"mogomogo": "git+https://github.com/ThinaticSystem/mogomogo.git#5f87de10f09ee9522ec664c95c2a52fd750360a1",
 		"punycode.js": "2.3.1",
 		"qr-scanner": "1.4.2",
 		"sanitize-html": "2.18.2",

@@ -102,7 +102,7 @@
 		"mime-types": "3.0.2",
 		"misskey-js": "workspace:*",
 		"misskey-reversi": "workspace:*",
-		"mogomogo": "git+https://github.com/ThinaticSystem/mogomogo.git#310dbeb2cfdf5c11bd049f86c1bd73cfc2b38002",
+		"mogomogo": "git+https://github.com/ThinaticSystem/mogomogo.git#5f87de10f09ee9522ec664c95c2a52fd750360a1",
 		"ms": "3.0.0-canary.202508261828",
 		"negotiator": "1.1.0",
 		"nested-property": "4.0.0",

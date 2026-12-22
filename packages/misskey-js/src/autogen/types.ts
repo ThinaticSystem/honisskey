@@ -2968,7 +2968,7 @@ export type paths = {
     '/mogomogo/host/close': {
         /**
          * mogomogo/host/close
-         * @description Close your Mogomogo room.
+         * @description Close your Mogomogo room. Without hostSessionId, the room is closed wherever it was opened.
          *
          *     **Credential required**: *Yes* / **Permission**: *write:account*
          */
@@ -2977,7 +2977,7 @@ export type paths = {
     '/mogomogo/host/keep-alive': {
         /**
          * mogomogo/host/keep-alive
-         * @description Keep your Mogomogo room open. Returns the number of listeners (who they are is never exposed).
+         * @description Keep your Mogomogo room open. Returns the number of listeners (who they are is never exposed). Fails when the room has been closed or opened again elsewhere.
          *
          *     **Credential required**: *Yes* / **Permission**: *write:account*
          */
@@ -29184,6 +29184,13 @@ export interface operations {
         };
     };
     mogomogo___host___close: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    hostSessionId?: string;
+                };
+            };
+        };
         responses: {
             /** @description OK (without any results) */
             204: {
@@ -29239,6 +29246,13 @@ export interface operations {
         };
     };
     'mogomogo___host___keep-alive': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    hostSessionId: string;
+                };
+            };
+        };
         responses: {
             /** @description OK (with results) */
             200: {
@@ -29327,6 +29341,7 @@ export interface operations {
                 };
                 content: {
                     'application/json': {
+                        hostSessionId: string;
                         sessionDescription: {
                             /** @enum {string} */
                             type: 'offer' | 'answer';

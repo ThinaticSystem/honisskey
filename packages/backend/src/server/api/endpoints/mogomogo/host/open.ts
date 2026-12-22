@@ -25,6 +25,7 @@ export const meta = {
 		type: 'object',
 		optional: false, nullable: false,
 		properties: {
+			hostSessionId: { type: 'string', optional: false, nullable: false },
 			sessionDescription: {
 				type: 'object',
 				optional: false, nullable: false,

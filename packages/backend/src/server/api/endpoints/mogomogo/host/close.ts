@@ -14,7 +14,7 @@ export const meta = {
 	requireCredential: true,
 	kind: 'write:account',
 
-	description: 'Close your Mogomogo room.',
+	description: 'Close your Mogomogo room. Without hostSessionId, the room is closed wherever it was opened.',
 
 	errors: {
 		mogomogoDisabled: {
@@ -27,7 +27,10 @@ export const meta = {
 
 export const paramDef = {
 	type: 'object',
-	properties: {},
+	properties: {
+		/** 省くと、どこで開いた部屋でも閉じる */
+		hostSessionId: { type: 'string', minLength: 1, maxLength: 128 },
+	},
 	required: [],
 } as const;
 
@@ -39,7 +42,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
 
-			await this.mogomogoService.closeRoom(me);
+			await this.mogomogoService.closeRoom(me, ps.hostSessionId);
 		});
 	}
 }

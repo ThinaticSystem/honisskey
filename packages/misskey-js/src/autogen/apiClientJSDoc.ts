@@ -3615,7 +3615,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * Close your Mogomogo room.
+     * Close your Mogomogo room. Without hostSessionId, the room is closed wherever it was opened.
      * 
      * **Credential required**: *Yes* / **Permission**: *write:account*
      */
@@ -3626,7 +3626,7 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * Keep your Mogomogo room open. Returns the number of listeners (who they are is never exposed).
+     * Keep your Mogomogo room open. Returns the number of listeners (who they are is never exposed). Fails when the room has been closed or opened again elsewhere.
      * 
      * **Credential required**: *Yes* / **Permission**: *write:account*
      */

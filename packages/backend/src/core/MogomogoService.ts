@@ -6,8 +6,9 @@
 import { pathToFileURL } from 'node:url';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { Mogomogo, MogomogoSessionNotFoundError } from 'mogomogo';
+import { Mogomogo, MogomogoRoomNotFoundError, MogomogoSessionNotFoundError } from 'mogomogo';
 import { CfRealtimeWebRtcServerProvider } from 'mogomogo/cf-realtime';
+import { RedisStorageProvider } from 'mogomogo/redis';
 import type { WebRtcServerProvider } from 'mogomogo';
 import { DI } from '@/di-symbols.js';
 import type { Config, MogomogoConfig } from '@/config.js';
@@ -17,14 +18,8 @@ import type Logger from '@/logger.js';
 import { CacheService } from '@/core/CacheService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { LoggerService } from '@/core/LoggerService.js';
-import { RedisMogomogoStorageProvider } from './mogomogo/RedisMogomogoStorageProvider.js';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 
-const KEY_PREFIX = 'mogomogo';
-/** ルーム一覧 (sorted set, member: ホストのユーザーID, score: 最終キープアライブ時刻) */
-const ROOMS_KEY = `${KEY_PREFIX}:rooms`;
-const roomKey = (hostId: MiUser['id']) => `${KEY_PREFIX}:room:${hostId}`;
-const CLEANUP_LOCK_KEY = `${KEY_PREFIX}:cleanupLock`;
 const CLEANUP_INTERVAL_MS = 1000 * 30;
 
 export class MogomogoDisabledError extends Error {
@@ -48,14 +43,16 @@ export class MogomogoNoSuchListenerSessionError extends Error {
 	}
 }
 
-type SessionDescription = { type: 'offer' | 'answer'; sdp: string; };
-
 /**
  * モゴモゴ: ユーザーが自分の部屋を開いて音声を配信し、他のユーザーが匿名で聴く機能
  *
- * - 部屋はホスト（ユーザー）1人につき1つ
- * - 聴取者のセッションはユーザーと紐づけて保存しない。ホストを含め誰にも、誰が聴いているかは分からず人数だけが分かる
- * - 聴き始めても通知は送らない
+ * 通話の中身（SFU とのやりとり、セッションと部屋の状態の保存、人数の集計）は mogomogo ライブラリが持つ。
+ * ここで決めるのは Misskey 側の事情だけ:
+ *
+ * - どの SFU アダプターを使うか（設定ファイル）と、状態を Redis に置くこと
+ * - 部屋はユーザー1人につき1つ（部屋のキー = ユーザーID）
+ * - ブロックされている人には部屋が無いように見せる
+ * - 部屋の開閉をストリーミングで知らせる（聴き始めても通知はしない）
  */
 @Injectable()
 export class MogomogoService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -83,10 +80,9 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	public async onApplicationBootstrap(): Promise<void> {
 		if (this.mogomogoConfig == null) return;
 
-		const webRtcServerProvider = await this.createWebRtcServerProvider(this.mogomogoConfig);
 		this.mogomogo = new Mogomogo({
-			webRtcServerProvider,
-			storageProvider: new RedisMogomogoStorageProvider(this.redisClient, KEY_PREFIX),
+			webRtcServerProvider: await this.createWebRtcServerProvider(this.mogomogoConfig),
+			storageProvider: new RedisStorageProvider({ redis: this.redisClient, keyPrefix: 'mogomogo' }),
 			config: {
 				sessionTimeout: this.mogomogoConfig.sessionTimeoutSec * 1000,
 			},
@@ -137,10 +133,6 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		return this.mogomogo;
 	}
 
-	private get sessionTimeoutMs(): number {
-		return (this.mogomogoConfig?.sessionTimeoutSec ?? 60) * 1000;
-	}
-
 	@bindThis
 	public getClientConfig() {
 		return {
@@ -151,87 +143,60 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		};
 	}
 
-	private async getRoomSessionId(hostId: MiUser['id']): Promise<string | null> {
-		return await this.redisClient.get(roomKey(hostId));
+	private async isBlocked(hostId: MiUser['id'], viewerId: MiUser['id']): Promise<boolean> {
+		return (await this.cacheService.userBlockingCache.fetch(hostId)).has(viewerId);
 	}
 
-	private async refreshRoom(hostId: MiUser['id'], muttererSessionId: string): Promise<void> {
-		await this.redisClient.multi()
-			.set(roomKey(hostId), muttererSessionId, 'PX', this.sessionTimeoutMs)
-			.zadd(ROOMS_KEY, Date.now(), hostId)
-			.exec();
-	}
-
-	private async forgetRoom(hostId: MiUser['id']): Promise<void> {
-		await this.redisClient.multi()
-			.del(roomKey(hostId))
-			.zrem(ROOMS_KEY, hostId)
-			.exec();
+	private publishEnded(hostId: MiUser['id']): void {
 		this.globalEventService.publishBroadcastStream('mogomogoEnded', { userId: hostId });
 	}
 
 	//#region Host
 
-	/** 部屋を開いて配信を始める。既に開いている部屋は閉じる */
+	/** 部屋を開いて配信を始める。同じ人が既に開いている部屋（別のタブなど）は閉じる */
 	@bindThis
-	public async openRoom(host: MiUser, fromBrowser: { sdp: string; tracks: { trackName: string; mid: string; }[]; }): Promise<{ sessionDescription: SessionDescription }> {
-		const core = this.core;
-
-		const existing = await this.getRoomSessionId(host.id);
-		if (existing != null) {
-			await core.stopMuttering({ mogomogoSessionId: existing }).catch(() => {});
-		}
-
-		const result = await core.startMuttering({
-			fromBrowser: {
-				sessionDescription: { sdp: fromBrowser.sdp },
-				tracks: fromBrowser.tracks,
-			},
+	public async openRoom(host: MiUser, fromBrowser: { sdp: string; tracks: { trackName: string; mid: string; }[]; }) {
+		const { session, toBrowser } = await this.core.openRoom({
+			roomKey: host.id,
+			fromBrowser: { sessionDescription: { sdp: fromBrowser.sdp }, tracks: fromBrowser.tracks },
 		});
-		await this.refreshRoom(host.id, result.session.mogomogoSessionId);
 		this.globalEventService.publishBroadcastStream('mogomogoStarted', { userId: host.id });
-
-		return { sessionDescription: result.toBrowser.sessionDescription };
+		return { hostSessionId: session.mogomogoSessionId, sessionDescription: toBrowser.sessionDescription };
 	}
 
 	/**
 	 * ホストのキープアライブ
 	 * @returns 聴いている人数
-	 * @throws {MogomogoNoSuchRoomError}
+	 * @throws {MogomogoNoSuchRoomError} 部屋が閉じた、または別のタブで開き直された
 	 */
 	@bindThis
-	public async keepRoomAlive(host: MiUser): Promise<{ listenersCount: number }> {
-		const core = this.core;
-		const sessionId = await this.getRoomSessionId(host.id);
-		if (sessionId == null) throw new MogomogoNoSuchRoomError();
-
+	public async keepRoomAlive(host: MiUser, hostSessionId: string): Promise<{ listenersCount: number }> {
 		try {
-			const { tappersCount } = await core.keepMutteringAlive({ mogomogoSessionId: sessionId });
-			await this.refreshRoom(host.id, sessionId);
+			const { tappersCount } = await this.core.keepMutteringAlive({ mogomogoSessionId: hostSessionId, roomKey: host.id });
 			return { listenersCount: tappersCount };
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) {
-				await this.forgetRoom(host.id);
-				throw new MogomogoNoSuchRoomError();
-			}
+			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchRoomError();
 			throw err;
 		}
 	}
 
+	/** 部屋を閉じる。hostSessionId を省くと、どのタブで開いた部屋でも閉じる */
 	@bindThis
-	public async closeRoom(host: MiUser): Promise<void> {
-		const core = this.core;
-		const sessionId = await this.getRoomSessionId(host.id);
-		if (sessionId == null) return;
+	public async closeRoom(host: MiUser, hostSessionId?: string): Promise<void> {
+		if (hostSessionId == null) {
+			const { wasOpen } = await this.core.closeRoom({ roomKey: host.id });
+			if (wasOpen) this.publishEnded(host.id);
+			return;
+		}
 
 		try {
-			await core.stopMuttering({ mogomogoSessionId: sessionId });
+			// 他人のセッションは閉じられないようにする
+			await this.core.keepMutteringAlive({ mogomogoSessionId: hostSessionId, roomKey: host.id });
+			const { closedRoomKey } = await this.core.stopMuttering({ mogomogoSessionId: hostSessionId });
+			if (closedRoomKey != null) this.publishEnded(host.id);
 		} catch (err) {
-			if (!(err instanceof MogomogoSessionNotFoundError)) {
-				this.logger.warn('Failed to close the tracks of a room', { error: err });
-			}
-		} finally {
-			await this.forgetRoom(host.id);
+			if (err instanceof MogomogoSessionNotFoundError) return;
+			this.logger.warn('Failed to close a room', { error: err });
 		}
 	}
 
@@ -246,18 +211,11 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	 */
 	@bindThis
 	public async joinRoom(listener: MiUser, hostId: MiUser['id']) {
-		const core = this.core;
 		if (listener.id === hostId) throw new MogomogoNoSuchRoomError();
-
-		// ブロックされている場合は部屋が無いのと同じ扱いにする
-		const blocked = (await this.cacheService.userBlockingCache.fetch(hostId)).has(listener.id);
-		if (blocked) throw new MogomogoNoSuchRoomError();
-
-		const sessionId = await this.getRoomSessionId(hostId);
-		if (sessionId == null) throw new MogomogoNoSuchRoomError();
+		if (await this.isBlocked(hostId, listener.id)) throw new MogomogoNoSuchRoomError();
 
 		try {
-			const { session, toBrowser } = await core.startTapping({ muttererMogomogoSessionId: sessionId });
+			const { session, toBrowser } = await this.core.joinRoom({ roomKey: hostId });
 			return {
 				listenerSessionId: session.mogomogoSessionId,
 				tracks: toBrowser.tracks.map(({ mid }) => ({ mid })),
@@ -265,7 +223,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 				sessionDescription: toBrowser.requiresImmediateRenegotiation ? toBrowser.sessionDescription : null,
 			};
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchRoomError();
+			if (err instanceof MogomogoRoomNotFoundError) throw new MogomogoNoSuchRoomError();
 			throw err;
 		}
 	}
@@ -313,43 +271,27 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	@bindThis
 	public async getRoom(hostId: MiUser['id'], viewerId: MiUser['id'] | null): Promise<{ isOpen: boolean; listenersCount: number; }> {
 		if (!this.isEnabled) return { isOpen: false, listenersCount: 0 };
-
-		if (viewerId != null && viewerId !== hostId) {
-			const blocked = (await this.cacheService.userBlockingCache.fetch(hostId)).has(viewerId);
-			if (blocked) return { isOpen: false, listenersCount: 0 };
-		}
-
-		const sessionId = await this.getRoomSessionId(hostId);
-		if (sessionId == null || !(await this.core.isMutteringActive({ mogomogoSessionId: sessionId }))) {
+		if (viewerId != null && viewerId !== hostId && await this.isBlocked(hostId, viewerId)) {
 			return { isOpen: false, listenersCount: 0 };
 		}
-		return {
-			isOpen: true,
-			listenersCount: await this.core.countTappers({ muttererMogomogoSessionId: sessionId }),
-		};
+
+		const { isOpen, tappersCount } = await this.core.getRoom({ roomKey: hostId });
+		return { isOpen, listenersCount: tappersCount };
 	}
 
-	/** 部屋を開いているユーザーのID */
+	/** 部屋を開いているユーザーのID（最近の順） */
 	@bindThis
 	public async getOpenRoomHostIds(limit = 100): Promise<MiUser['id'][]> {
 		if (!this.isEnabled) return [];
-		return await this.redisClient.zrevrangebyscore(ROOMS_KEY, '+inf', Date.now() - this.sessionTimeoutMs, 'LIMIT', 0, limit);
+		return await this.core.listOpenRooms({ limit });
 	}
 
 	//#endregion
 
-	/** キープアライブが途絶えた部屋を閉じる（複数プロセスのうち1つだけが行う） */
+	/** キープアライブが途絶えた部屋を閉じて知らせる（Redis のロックで1プロセスだけが行う） */
 	@bindThis
 	private async cleanUp(): Promise<void> {
-		const locked = await this.redisClient.set(CLEANUP_LOCK_KEY, '1', 'PX', CLEANUP_INTERVAL_MS - 1000, 'NX');
-		if (locked == null) return;
-
-		const expiredHostIds = await this.redisClient.zrangebyscore(ROOMS_KEY, '-inf', `(${Date.now() - this.sessionTimeoutMs}`);
-		for (const hostId of expiredHostIds) {
-			await this.redisClient.zrem(ROOMS_KEY, hostId);
-			this.globalEventService.publishBroadcastStream('mogomogoEnded', { userId: hostId });
-		}
-
-		await this.core.cleanUpOutdatedSessions();
+		const { closedRoomKeys } = await this.core.cleanUpOutdatedSessions();
+		for (const hostId of closedRoomKeys) this.publishEnded(hostId);
 	}
 }

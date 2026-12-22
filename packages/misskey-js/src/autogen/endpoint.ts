@@ -488,6 +488,8 @@ import type {
 	MiauthGenTokenRequest,
 	MiauthGenTokenResponse,
 	MogomogoConfigResponse,
+	MogomogoHostCloseRequest,
+	MogomogoHostKeepAliveRequest,
 	MogomogoHostKeepAliveResponse,
 	MogomogoHostOpenRequest,
 	MogomogoHostOpenResponse,
@@ -1006,8 +1008,8 @@ export type Endpoints = {
 	'meta': { req: MetaRequest; res: MetaResponse };
 	'miauth/gen-token': { req: MiauthGenTokenRequest; res: MiauthGenTokenResponse };
 	'mogomogo/config': { req: EmptyRequest; res: MogomogoConfigResponse };
-	'mogomogo/host/close': { req: EmptyRequest; res: EmptyResponse };
-	'mogomogo/host/keep-alive': { req: EmptyRequest; res: MogomogoHostKeepAliveResponse };
+	'mogomogo/host/close': { req: MogomogoHostCloseRequest; res: EmptyResponse };
+	'mogomogo/host/keep-alive': { req: MogomogoHostKeepAliveRequest; res: MogomogoHostKeepAliveResponse };
 	'mogomogo/host/open': { req: MogomogoHostOpenRequest; res: MogomogoHostOpenResponse };
 	'mogomogo/listen/join': { req: MogomogoListenJoinRequest; res: MogomogoListenJoinResponse };
 	'mogomogo/listen/keep-alive': { req: MogomogoListenKeepAliveRequest; res: MogomogoListenKeepAliveResponse };
