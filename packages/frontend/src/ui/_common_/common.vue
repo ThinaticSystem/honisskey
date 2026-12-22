@@ -303,13 +303,14 @@ if ($i) {
 		right: 0;
 	}
 
+	// モゴモゴのプレイヤーが同じ角にあれば、その上に出す
 	&.notificationsPosition_leftBottom {
-		bottom: calc(var(--MI-minBottomSpacing) + var(--MI-margin));
+		bottom: calc(var(--MI-minBottomSpacing) + var(--MI-mogomogoPlayerInsetLeft, 0px) + var(--MI-margin));
 		left: 0;
 	}
 
 	&.notificationsPosition_rightBottom {
-		bottom: calc(var(--MI-minBottomSpacing) + var(--MI-margin));
+		bottom: calc(var(--MI-minBottomSpacing) + var(--MI-mogomogoPlayerInsetRight, 0px) + var(--MI-margin));
 		right: 0;
 	}
 

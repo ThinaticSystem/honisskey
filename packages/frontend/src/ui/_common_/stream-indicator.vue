@@ -51,7 +51,8 @@ if (store.s.realtimeMode) {
 .root {
 	position: fixed;
 	z-index: v-bind(zIndex);
-	bottom: calc(var(--MI-minBottomSpacing) + var(--MI-margin));
+	// モゴモゴのプレイヤーが右下にあれば、その上に出す
+	bottom: calc(var(--MI-minBottomSpacing) + var(--MI-mogomogoPlayerInsetRight, 0px) + var(--MI-margin));
 	right: var(--MI-margin);
 	margin: 0;
 	padding: 12px;

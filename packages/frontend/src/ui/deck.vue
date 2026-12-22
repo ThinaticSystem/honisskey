@@ -86,7 +86,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { defineAsyncComponent, ref, useTemplateRef } from 'vue';
+import { defineAsyncComponent, onBeforeUnmount, ref, useTemplateRef, watchEffect } from 'vue';
 import XCommon from './_common_/common.vue';
 import { genId } from '@/utility/id.js';
 import XSidebar from '@/ui/_common_/navbar.vue';
@@ -154,6 +154,19 @@ mainRouter.navHook = (path, flag): boolean => {
 const isMobile = ref(window.innerWidth <= 500);
 window.addEventListener('resize', () => {
 	isMobile.value = window.innerWidth <= 500;
+});
+
+// 下のナビゲーションバーの高さを、画面の下に置くもの（モゴモゴのプレイヤー）に知らせる
+watchEffect(() => {
+	const style = window.document.documentElement.style;
+	if (!isMobile.value && prefer.r['deck.navbarPosition'].value === 'bottom') {
+		style.setProperty('--MI-deckBottomNavbarHeight', '60px');
+	} else {
+		style.removeProperty('--MI-deckBottomNavbarHeight');
+	}
+});
+onBeforeUnmount(() => {
+	window.document.documentElement.style.removeProperty('--MI-deckBottomNavbarHeight');
 });
 
 // ポインターイベント非対応用に初期値はUAから出す
