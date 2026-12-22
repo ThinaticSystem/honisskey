@@ -79,6 +79,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</div>
 
 				<div class="_panel" :class="$style.box">
+					<div :class="$style.caption">🐰🐶🤐 の白いふち取り（プレビューだけの調整。決まった値を伝えてください）</div>
+					<label :class="$style.slider">
+						<span>太さ</span>
+						<input v-model.number="outline.width" type="range" min="0" max="4" step="0.25">
+						<output>{{ outline.width }}px</output>
+					</label>
+					<label :class="$style.slider">
+						<span>ぼかし</span>
+						<input v-model.number="outline.blur" type="range" min="0" max="2" step="0.25">
+						<output>{{ outline.blur }}px</output>
+					</label>
+					<div :class="$style.outlineSample">
+						<MkButton primary rounded small><MkMogomogoIcon type="listen"/> KT</MkButton>
+						<MkButton rounded small><MkMogomogoIcon type="stopListening"/> kt</MkButton>
+						<MkButton danger rounded small><MkMogomogoIcon type="stop"/> {{ i18n.ts._mogomogo.stop }}</MkButton>
+					</div>
+					<div :class="$style.dim">今の値: 太さ {{ outline.width }}px / ぼかし {{ outline.blur }}px</div>
+				</div>
+
+				<div class="_panel" :class="$style.box">
 					<div :class="$style.caption">呼ばれた API（新しい順）</div>
 					<div v-if="apiLog.length === 0" :class="$style.dim">まだありません</div>
 					<div v-for="(log, i) in apiLog" :key="i" :class="$style.log"><span :class="$style.dim">{{ log.at }}</span> {{ log.endpoint }}</div>
@@ -118,9 +138,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, reactive, ref, watchEffect } from 'vue';
 import XMogomogoPage from '@/pages/mogomogo.vue';
 import MkMogomogoPlayer from '@/components/MkMogomogoPlayer.vue';
+import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
+import MkButton from '@/components/MkButton.vue';
 import { hosting } from '@/utility/mogomogo/index.js';
 import { i18n } from './shims/i18n.js';
 import { dialogs, toasts } from './shims/os.js';
@@ -131,10 +153,18 @@ import { ME, MOCK_HOSTS } from './fake/users.js';
 const KEEP_ALIVE = 3;
 
 const TABS = [
-	{ id: 'mogomogo', label: 'モゴモゴ', icon: 'ti ti-music' },
+	{ id: 'mogomogo', label: 'モゴモゴ', icon: 'ti ti-microphone' },
 	{ id: 'timeline', label: 'アバター', icon: 'ti ti-home' },
 	{ id: 'demo', label: 'デモ操作', icon: 'ti ti-adjustments' },
 ];
+
+// 🐰🐶🤐 の白いふち取りを、その場で変えて見比べる（本体では MkMogomogoIcon.vue の既定値）
+const outline = reactive({ width: 1, blur: 0 });
+watchEffect(() => {
+	const style = window.document.documentElement.style;
+	style.setProperty('--MI-mogomogoIconOutlineWidth', `${outline.width}px`);
+	style.setProperty('--MI-mogomogoIconOutlineBlur', `${outline.blur}px`);
+});
 
 const tab = ref('mogomogo');
 const syncTab = () => {
@@ -331,6 +361,26 @@ function closeAlert() {
 .toggleOn {
 	background: var(--MI_THEME-buttonBg);
 	color: var(--MI_THEME-fg);
+}
+
+.slider {
+	display: grid;
+	grid-template-columns: 4em 1fr 4em;
+	gap: 10px;
+	align-items: center;
+	min-height: 44px;
+
+	& output {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+}
+
+.outlineSample {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 8px 0;
 }
 
 .switch {

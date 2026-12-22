@@ -10,6 +10,7 @@ const s = reactive({
 	animation: true,
 	'mogomogo.reminder': true,
 	'mogomogo.reminderIntervalMinutes': 15,
+	'mogomogo.statusNotification': true,
 });
 
 type Key = keyof typeof s;
