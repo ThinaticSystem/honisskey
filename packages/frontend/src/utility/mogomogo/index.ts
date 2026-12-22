@@ -10,11 +10,13 @@
  * ここでは Misskey の API への橋渡しと、画面に出す状態（Vue のリアクティブな値）だけを扱う。
  */
 
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { isAudioInputPermitted, MutteringSession, TappingSession } from 'mogomogo/client';
 import { apiUrl } from '@@/js/config.js';
 import { apiErrorCode } from './api.js';
 import { announce } from './announce.js';
+import { isStatusNotificationShowing, isStatusNotificationSupported, setUpStatusNotification, updateStatusNotification } from './status-notification.js';
+import type { Status } from './status-notification.js';
 import type { ChannelMode, MutteringTransport, SessionEndReason, TappingTransport } from 'mogomogo/client';
 import type * as Misskey from 'misskey-js';
 import type { MogomogoClientConfig } from './api.js';
@@ -62,17 +64,54 @@ export function isMogomogoing(userId: string): boolean {
 	return mogomogoingUserIds.has(userId);
 }
 
-async function refreshRooms(): Promise<Misskey.entities.UserLite[]> {
+/** モゴモゴしているユーザーの情報（最近まで活動していた順）。一覧のページとウィジェットで共有する */
+const roomUsers = shallowRef<Misskey.entities.UserLite[]>([]);
+const roomsFetched = ref(false);
+let refreshing: Promise<void> | null = null;
+
+async function refreshRooms(): Promise<void> {
 	const users = await misskeyApi('mogomogo/rooms', { limit: 100 });
+	roomUsers.value = users;
+	roomsFetched.value = true;
 	mogomogoingUserIds.clear();
 	for (const user of users) mogomogoingUserIds.add(user.id);
 	if (hosting.status === 'live' && $i) mogomogoingUserIds.add($i.id);
-	return users;
 }
 
-/** 部屋の一覧を取り直す（一覧ページ用） */
-export async function fetchRooms(): Promise<Misskey.entities.UserLite[]> {
-	return await refreshRooms();
+/** 取得中なら同じ取得を待つ（一覧を出す部品がいくつあっても通信は1回） */
+function refreshRoomsOnce(): Promise<void> {
+	refreshing ??= refreshRooms().finally(() => {
+		refreshing = null;
+	});
+	return refreshing;
+}
+
+/** 一覧を表示している部品の数。誰も見ていなければ、新しくモゴモゴを始めた人の情報は取りに行かない */
+let roomUsersSubscribers = 0;
+
+// 誰かがモゴモゴを始めた（ストリームで ID だけ届いた）ら、見ている部品があるときだけ情報を取り直す
+watch(() => [...mogomogoingUserIds].join(), () => {
+	if (roomUsersSubscribers === 0) return;
+	const known = new Set(roomUsers.value.map(user => user.id));
+	if ([...mogomogoingUserIds].some(id => id !== $i?.id && !known.has(id))) refreshRoomsOnce().catch(() => {});
+});
+
+/**
+ * モゴモゴしている（自分以外の）ユーザーの一覧。ページとウィジェットで使う。
+ * 一覧は起動時と定期的な取得、ストリームの知らせで更新されるので、部品を置いても通信は増えない
+ */
+export function useMogomogoingUsers() {
+	onMounted(() => {
+		roomUsersSubscribers++;
+		if (!roomsFetched.value) refreshRoomsOnce().catch(() => {});
+	});
+	onBeforeUnmount(() => {
+		roomUsersSubscribers--;
+	});
+	return {
+		users: computed(() => roomUsers.value.filter(user => user.id !== $i?.id && mogomogoingUserIds.has(user.id))),
+		fetched: computed(() => roomsFetched.value),
+	};
 }
 
 let initialized = false;
@@ -92,10 +131,10 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 		hosting.channelMode = channelModeOf(hosting.deviceId);
 	}
 
-	await refreshRooms().catch(() => {});
+	await refreshRoomsOnce().catch(() => {});
 	window.setInterval(() => {
 		if (window.document.visibilityState !== 'visible') return;
-		refreshRooms().catch(() => {});
+		refreshRoomsOnce().catch(() => {});
 	}, ROOMS_REFRESH_INTERVAL);
 
 	if (stream) {
@@ -106,6 +145,12 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 			mogomogoingUserIds.delete(userId);
 		});
 	}
+
+	// 常時表示の通知のボタン（モゴモゴをやめる / kt）
+	setUpStatusNotification(async action => {
+		if (action === 'stopMogomogo') await stopHosting();
+		else await stopAllListening();
+	});
 
 	// タブを閉じたときに後片付けする（失敗してもタイムアウトで閉じられる）
 	window.addEventListener('pagehide', () => {
@@ -289,8 +334,10 @@ watch([prefer.r['mogomogo.reminder'], prefer.r['mogomogo.reminderIntervalMinutes
  * モゴモゴを始めるときに通知の許可を求める（クリックの中で呼ぶ）。
  * モゴモゴのやめ忘れに気づけるよう、画面が裏にあってもお知らせを出すため
  */
-export async function requestReminderPermission(): Promise<void> {
-	if (!prefer.s['mogomogo.reminder'] || !('Notification' in window)) return;
+export async function requestNotificationPermission(): Promise<void> {
+	if (!('Notification' in window)) return;
+	// お知らせも常時表示も使わないなら求めない
+	if (!prefer.s['mogomogo.reminder'] && !isStatusNotificationSupported()) return;
 	if (Notification.permission !== 'default') return;
 	await Notification.requestPermission().catch(() => {});
 }
@@ -311,6 +358,12 @@ async function notifyStillMogomogoing(elapsed: number): Promise<void> {
 		os.toast(`${title} ${body}`);
 		announce(`${title} ${body}`);
 		return;
+	}
+
+	// 常時表示があれば、それを鳴らして知らせる（通知を2件にしない）
+	const status = currentStatus();
+	if (status != null && isStatusNotificationShowing()) {
+		if (await updateStatusNotification({ ...status, title: `${title} ${body}` }, { alert: true })) return;
 	}
 
 	const options: NotificationOptions = {
@@ -334,6 +387,32 @@ async function notifyStillMogomogoing(elapsed: number): Promise<void> {
 		os.toast(`${title} ${body}`);
 	}
 }
+
+//#region 常時表示の通知
+
+/** 今の状態を通知に出す内容にする（モゴモゴも聞き耳もしていなければ null） */
+function currentStatus(): Status {
+	if ($i == null) return null;
+	const live = hosting.status === 'live' && muttering != null;
+	const rooms = [...listeningRooms.values()];
+	if (!live && rooms.length === 0) return null;
+	const names = rooms.map(room => room.host.name ?? room.host.username).join('、');
+	const listeningLine = rooms.length > 0 ? i18n.tsx._mogomogo.statusListening({ names }) : null;
+	return {
+		title: live ? i18n.ts._mogomogo.mogomogoing : i18n.ts._mogomogo.statusListeningTitle,
+		body: [live ? i18n.tsx._mogomogo.listenersCount({ n: hosting.listenersCount }) : null, listeningLine].filter(x => x != null).join('\n'),
+		icon: $i.avatarUrl ?? undefined,
+		userId: $i.id,
+		hostSessionId: live ? muttering!.mogomogoSessionId : null,
+		listenerSessionIds: [...tappingSessions.values()].filter(x => x != null).map(x => x.mogomogoSessionId),
+		actions: [
+			...(live ? [{ action: 'stopMogomogo' as const, title: i18n.ts._mogomogo.stop }] : []),
+			...(rooms.length > 0 ? [{ action: 'foldEars' as const, title: i18n.ts._mogomogo.stopListening }] : []),
+		],
+	};
+}
+
+//#endregion
 
 /** 部屋を閉じる */
 export async function stopHosting(): Promise<void> {
@@ -514,3 +593,21 @@ export async function toggleListening(host: Misskey.entities.UserLite): Promise<
 		os.alert({ type: 'error', title: i18n.ts._mogomogo.failedToListen, text: err instanceof Error ? err.message : String(err) });
 	}
 }
+
+//#region 常時表示の通知の更新（listeningRooms などの宣言より後に置く）
+
+let statusTimer: number | null = null;
+// 状態が変わったら少し待ってから置き換える（続けて変わったときに何度も出し直さない）
+watch(
+	() => [hosting.status, hosting.listenersCount, [...listeningRooms.values()].map(room => `${room.host.id}:${room.status}`).join(), prefer.r['mogomogo.statusNotification'].value],
+	() => {
+		if (statusTimer != null) window.clearTimeout(statusTimer);
+		statusTimer = window.setTimeout(() => {
+			statusTimer = null;
+			// 設定で切ってあれば消す
+			updateStatusNotification(prefer.s['mogomogo.statusNotification'] ? currentStatus() : null).catch(() => {});
+		}, 800);
+	},
+);
+
+//#endregion

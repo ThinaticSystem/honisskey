@@ -9990,6 +9990,10 @@ export interface Locale extends ILocale {
     };
     "_widgets": {
         /**
+         * モゴモゴしているユーザー
+         */
+        "mogomogo": string;
+        /**
          * プロフィール
          */
         "profile": string;
@@ -13614,6 +13618,22 @@ export interface Locale extends ILocale {
          * {n}分経ちました
          */
         "reminderBody": ParameterizedString<"n">;
+        /**
+         * 聞き耳を立てています
+         */
+        "statusListeningTitle": string;
+        /**
+         * 聞き耳: {names}
+         */
+        "statusListening": ParameterizedString<"names">;
+        /**
+         * モゴモゴ中・聞き耳中を通知に表示する
+         */
+        "statusNotification": string;
+        /**
+         * 通知から、モゴモゴをやめたり聞き耳を畳んだりできます。
+         */
+        "statusNotificationDescription": string;
         /**
          * モゴモゴしているユーザー
          */

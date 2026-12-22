@@ -2569,6 +2569,7 @@ _weekday:
   friday: "Friday"
   saturday: "Saturday"
 _widgets:
+  mogomogo: "Users mogomogo-ing"
   profile: "Profile"
   instanceInfo: "Instance Information"
   memo: "Sticky notes"
@@ -3529,6 +3530,10 @@ _mogomogo:
   reminderNotPermitted: "Notifications are not allowed, so you are reminded only while Misskey is open"
   reminderTitle: "You are mogomogo-ing"
   reminderBody: "{n} minutes so far"
+  statusListeningTitle: "You are eavesdropping"
+  statusListening: "Eavesdropping on: {names}"
+  statusNotification: "Show mogomogo-ing and eavesdropping in a notification"
+  statusNotificationDescription: "You can stop mogomogo-ing or fold your ears from the notification."
   mogomogoingUsers: "Users mogomogo-ing"
   noMogomogoingUsers: "Nobody is mogomogo-ing right now"
   mogomogoing: "Mogomogo-ing"

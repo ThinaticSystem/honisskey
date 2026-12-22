@@ -26,6 +26,7 @@ export default function(app: App) {
 	app.component('WidgetSlideshow', defineAsyncComponent(() => import('./WidgetSlideshow.vue')));
 	app.component('WidgetServerMetric', defineAsyncComponent(() => import('./server-metric/index.vue')));
 	app.component('WidgetOnlineUsers', defineAsyncComponent(() => import('./WidgetOnlineUsers.vue')));
+	app.component('WidgetMogomogo', defineAsyncComponent(() => import('./WidgetMogomogo.vue')));
 	app.component('WidgetJobQueue', defineAsyncComponent(() => import('./WidgetJobQueue.vue')));
 	app.component('WidgetInstanceCloud', defineAsyncComponent(() => import('./WidgetInstanceCloud.vue')));
 	app.component('WidgetButton', defineAsyncComponent(() => import('./WidgetButton.vue')));
@@ -72,6 +73,7 @@ export const widgets = [
 	'clicker',
 	'birthdayFollowings',
 	'chat',
+	'mogomogo',
 
 	...federationWidgets,
 ] as const;

@@ -56,14 +56,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #label>{{ i18n.ts._mogomogo.channelMode }}</template>
 								<template v-if="hosting.inputChannelCount === 1" #caption>{{ i18n.ts._mogomogo.channelModeMonoInputNote }}</template>
 							</MkRadios>
-							<MkSwitch v-model="reminder">
-								<template #label>{{ i18n.ts._mogomogo.reminder }}</template>
-								<template v-if="reminder && reminderLimited" #caption>{{ i18n.ts._mogomogo.reminderNotPermitted }}</template>
-							</MkSwitch>
-							<MkInput v-if="reminder" v-model="reminderIntervalMinutes" type="number" :min="1" step="1" inputmode="numeric" :class="$style.reminderInterval">
-								<template #label>{{ i18n.ts._mogomogo.reminderInterval }}</template>
-								<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
-							</MkInput>
 							<div class="_buttons">
 								<MkButton v-if="hosting.status === 'live' || hosting.status === 'stopping'" danger rounded :wait="hosting.status === 'stopping'" @click="close">
 									<MkMogomogoIcon type="stop"/> {{ i18n.ts._mogomogo.stop }}
@@ -78,22 +70,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<div class="_panel" :class="$style.section">
 					<div :class="$style.sectionTitle">{{ i18n.ts._mogomogo.mogomogoingUsers }}</div>
-					<MkLoading v-if="roomsFetching"/>
+					<MkLoading v-if="!roomsFetched"/>
 					<div v-else-if="otherRooms.length === 0" :class="$style.empty">{{ i18n.ts._mogomogo.noMogomogoingUsers }}</div>
 					<div v-else :class="$style.rooms">
-						<div v-for="user in otherRooms" :key="user.id" :class="$style.room">
-							<MkAvatar :class="$style.roomAvatar" :user="user" link preview/>
-							<div :class="$style.roomBody">
-								<MkUserName :user="user" :nowrap="true"/>
-								<div :class="$style.roomAcct"><MkAcct :user="user"/></div>
-							</div>
-							<MkButton v-if="listeningRooms.has(user.id)" v-tooltip="i18n.ts._mogomogo.stopListening" :aria-label="i18n.ts._mogomogo.stopListening" rounded small :wait="listeningRooms.get(user.id)?.status === 'connecting'" @click="toggleListening(user)">
-								<MkMogomogoIcon type="stopListening"/> {{ i18n.ts._mogomogo.stopListeningShort }}
-							</MkButton>
-							<MkButton v-else-if="$i" v-tooltip="i18n.ts._mogomogo.listen" :aria-label="i18n.ts._mogomogo.listen" primary rounded small @click="toggleListening(user)">
-								<MkMogomogoIcon type="listen"/> {{ i18n.ts._mogomogo.listenShort }}
-							</MkButton>
-						</div>
+						<MkMogomogoUserRow v-for="user in otherRooms" :key="user.id" :user="user"/>
 					</div>
 				</div>
 			</template>
@@ -105,46 +85,38 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue';
-import * as Misskey from 'misskey-js';
+import { computed, onMounted, ref } from 'vue';
 import type { ChannelMode } from '@/utility/mogomogo/index.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkRadios from '@/components/MkRadios.vue';
-import MkSwitch from '@/components/MkSwitch.vue';
-import MkInput from '@/components/MkInput.vue';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
+import MkMogomogoUserRow from '@/components/MkMogomogoUserRow.vue';
 import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import {
-	fetchRooms,
 	hosting,
 	checkSavedDevice,
 	initMogomogo,
-	isReminderLimitedToForeground,
 	listAudioInputDevices,
-	listeningRooms,
 	mogomogoEnabled,
-	mogomogoingUserIds,
-	requestReminderPermission,
+	requestNotificationPermission,
 	selectHostingDevice,
 	setHostingChannelMode,
 	startHosting,
 	stopHosting,
-	toggleListening,
+	useMogomogoingUsers,
 } from '@/utility/mogomogo/index.js';
 
 const loaded = ref(false);
-const rooms = ref<Misskey.entities.UserLite[]>([]);
-const roomsFetching = ref(true);
 const devices = ref<MediaDeviceInfo[]>([]);
 
-const otherRooms = computed(() => rooms.value.filter(user => user.id !== $i?.id && mogomogoingUserIds.has(user.id)));
+// 一覧はウィジェットと同じ取得元を使う
+const { users: otherRooms, fetched: roomsFetched } = useMogomogoingUsers();
 
 const deviceLabel = computed(() => {
 	if (hosting.deviceId == null) return i18n.ts._mogomogo.defaultDevice;
@@ -153,20 +125,6 @@ const deviceLabel = computed(() => {
 	// マイクの許可前は名前が取れないので、選んだときに覚えた名前を出す
 	const saved = store.r.mogomogoInputDevice.value;
 	return saved?.id === hosting.deviceId ? saved.label : hosting.deviceId;
-});
-
-async function refresh() {
-	roomsFetching.value = true;
-	try {
-		rooms.value = await fetchRooms();
-	} finally {
-		roomsFetching.value = false;
-	}
-}
-
-// 誰かがモゴモゴを始めたら一覧を取り直す
-watch(() => mogomogoingUserIds.size, (now, before) => {
-	if (now > before) refresh();
 });
 
 const deviceOptions = computed(() => [
@@ -191,22 +149,6 @@ async function selectDevice(value: string) {
 	});
 }
 
-const reminder = prefer.model('mogomogo.reminder');
-const reminderIntervalMinutes = computed<number>({
-	get: () => prefer.r['mogomogo.reminderIntervalMinutes'].value,
-	set: value => {
-		const minutes = Math.floor(Number(value));
-		if (Number.isFinite(minutes) && minutes >= 1) prefer.commit('mogomogo.reminderIntervalMinutes', minutes);
-	},
-});
-const reminderLimited = ref(isReminderLimitedToForeground());
-
-watch(reminder, async on => {
-	if (!on) return;
-	await requestReminderPermission();
-	reminderLimited.value = isReminderLimitedToForeground();
-});
-
 const channelModeOptions = [
 	{ value: 'left', label: i18n.ts._mogomogo.channelModeLeft },
 	{ value: 'right', label: i18n.ts._mogomogo.channelModeRight },
@@ -225,8 +167,7 @@ const channelMode = computed<ChannelMode>({
 
 async function open() {
 	try {
-		await requestReminderPermission();
-		reminderLimited.value = isReminderLimitedToForeground();
+		await requestNotificationPermission();
 		await startHosting();
 		// マイクの許可後はデバイス名が取れる
 		devices.value = await listAudioInputDevices();
@@ -245,7 +186,6 @@ onMounted(async () => {
 	if (!mogomogoEnabled.value) return;
 	// 許可を求めずに一覧を取る（許可済みなら前回のデバイスがまだあるか分かる）
 	loadDevices(false);
-	await refresh();
 });
 
 definePage(() => ({
@@ -262,10 +202,6 @@ definePage(() => ({
 .sectionTitle {
 	font-weight: bold;
 	margin-bottom: 16px;
-}
-
-.reminderInterval {
-	max-width: 12em;
 }
 
 .empty {
@@ -365,26 +301,4 @@ definePage(() => ({
 	gap: 12px;
 }
 
-.room {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-
-.roomAvatar {
-	width: 46px;
-	height: 46px;
-	margin-top: 8px;
-}
-
-.roomBody {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-}
-
-.roomAcct {
-	font-size: 0.85em;
-	opacity: 0.7;
-}
 </style>
