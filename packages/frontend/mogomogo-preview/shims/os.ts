@@ -35,3 +35,8 @@ export function toast(text: string) {
 		if (index !== -1) toasts.splice(index, 1);
 	}, 3500);
 }
+
+// プレビューにはサーバーがないので、設定の保存は送らずにそのまま返す
+export async function apiWithDialog<T>(_endpoint: string, params: T): Promise<T> {
+	return params;
+}

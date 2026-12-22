@@ -89,29 +89,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkInfo v-if="mogomogoNotificationLimited" warn>{{ i18n.ts._mogomogo.reminderNotPermitted }}</MkInfo>
 
 					<SearchMarker :keywords="['mogomogo', 'reminder']">
-						<MkPreferenceContainer k="mogomogo.reminder">
-							<MkSwitch v-model="mogomogoReminder">
-								<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminder }}</SearchLabel></template>
-							</MkSwitch>
-						</MkPreferenceContainer>
+						<MkSwitch :modelValue="mogomogoSettings.reminder" @update:modelValue="v => updateMogomogoNotificationSettings({ reminder: v })">
+							<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminder }}</SearchLabel></template>
+						</MkSwitch>
 					</SearchMarker>
 
 					<SearchMarker :keywords="['mogomogo', 'reminder', 'interval']">
-						<MkPreferenceContainer k="mogomogo.reminderIntervalMinutes">
-							<MkInput v-model="mogomogoReminderIntervalMinutes" type="number" :min="1" step="1" inputmode="numeric" :disabled="!mogomogoReminder">
-								<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminderInterval }}</SearchLabel></template>
-								<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
-							</MkInput>
-						</MkPreferenceContainer>
+						<MkInput v-model="mogomogoReminderIntervalMinutes" type="number" :min="REMINDER_INTERVAL_MINUTES_MIN" :max="REMINDER_INTERVAL_MINUTES_MAX" step="1" inputmode="numeric" manualSave :disabled="!mogomogoSettings.reminder">
+							<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminderInterval }}</SearchLabel></template>
+							<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
+						</MkInput>
 					</SearchMarker>
 
 					<SearchMarker v-if="mogomogoStatusNotificationSupported" :keywords="['mogomogo', 'notification', 'status']">
-						<MkPreferenceContainer k="mogomogo.statusNotification">
-							<MkSwitch v-model="mogomogoStatusNotification">
-								<template #label><SearchLabel>{{ i18n.ts._mogomogo.statusNotification }}</SearchLabel></template>
-								<template #caption><SearchText>{{ i18n.ts._mogomogo.statusNotificationDescription }}</SearchText></template>
-							</MkSwitch>
-						</MkPreferenceContainer>
+						<MkSwitch :modelValue="mogomogoSettings.statusNotification" @update:modelValue="v => updateMogomogoNotificationSettings({ statusNotification: v })">
+							<template #label><SearchLabel>{{ i18n.ts._mogomogo.statusNotification }}</SearchLabel></template>
+							<template #caption><SearchText>{{ i18n.ts._mogomogo.statusNotificationDescription }}</SearchText></template>
+						</MkSwitch>
 					</SearchMarker>
 				</div>
 			</FormSection>
@@ -144,23 +138,24 @@ import { userPage } from '@@/js/user.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkInput from '@/components/MkInput.vue';
-import MkPreferenceContainer from '@/components/MkPreferenceContainer.vue';
-import { prefer } from '@/preferences.js';
 import { isReminderLimitedToForeground, mogomogoEnabled } from '@/utility/mogomogo/index.js';
 import { isStatusNotificationSupported } from '@/utility/mogomogo/status-notification.js';
+import { mogomogoNotificationSettings as mogomogoSettings, REMINDER_INTERVAL_MINUTES_MAX, REMINDER_INTERVAL_MINUTES_MIN, updateMogomogoNotificationSettings } from '@/utility/mogomogo/notification-settings.js';
 
 const $i = ensureSignin();
 
-const mogomogoReminder = prefer.model('mogomogo.reminder');
-// 1分以上の整数だけ受け付ける
+// 1分から1日までの整数だけ受け付けて、保存ボタンでアカウントに保存する
 const mogomogoReminderIntervalMinutes = computed<number>({
-	get: () => prefer.r['mogomogo.reminderIntervalMinutes'].value,
+	get: () => mogomogoSettings.value.reminderIntervalMinutes,
 	set: value => {
-		const minutes = Math.floor(Number(value));
-		if (Number.isFinite(minutes) && minutes >= 1) prefer.commit('mogomogo.reminderIntervalMinutes', minutes);
+		const minutes = Number(value);
+		if (!Number.isInteger(minutes) || minutes < REMINDER_INTERVAL_MINUTES_MIN || minutes > REMINDER_INTERVAL_MINUTES_MAX) {
+			os.alert({ type: 'error', text: i18n.tsx._mogomogo.reminderIntervalOutOfRange({ min: REMINDER_INTERVAL_MINUTES_MIN, max: REMINDER_INTERVAL_MINUTES_MAX }) });
+			return;
+		}
+		updateMogomogoNotificationSettings({ reminderIntervalMinutes: minutes });
 	},
 });
-const mogomogoStatusNotification = prefer.model('mogomogo.statusNotification');
 const mogomogoStatusNotificationSupported = isStatusNotificationSupported();
 // 通知が許可されていないと、Misskey を開いているときにしかお知らせできない
 const mogomogoNotificationLimited = isReminderLimitedToForeground();

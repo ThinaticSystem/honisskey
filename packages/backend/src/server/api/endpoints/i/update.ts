@@ -241,6 +241,15 @@ export const paramDef = {
 		emailNotificationTypes: { type: 'array', items: {
 			type: 'string',
 		} },
+		mogomogoNotificationSettings: {
+			type: 'object',
+			properties: {
+				reminder: { type: 'boolean' },
+				// モゴモゴ中のお知らせの間隔（分）。1分から1日まで
+				reminderIntervalMinutes: { type: 'integer', minimum: 1, maximum: 1440 },
+				statusNotification: { type: 'boolean' },
+			},
+		},
 		alsoKnownAs: {
 			type: 'array',
 			maxItems: 10,
@@ -387,6 +396,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (typeof ps.autoSensitive === 'boolean') profileUpdates.autoSensitive = ps.autoSensitive;
 			if (ps.emailNotificationTypes !== undefined) profileUpdates.emailNotificationTypes = ps.emailNotificationTypes;
+			if (ps.mogomogoNotificationSettings !== undefined) profileUpdates.mogomogoNotificationSettings = { ...profile.mogomogoNotificationSettings, ...ps.mogomogoNotificationSettings };
 
 			if (ps.avatarId) {
 				policies ??= await this.roleService.getUserPolicies(user.id);

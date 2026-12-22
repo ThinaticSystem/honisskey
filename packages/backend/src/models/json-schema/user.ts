@@ -631,6 +631,15 @@ export const packedMeDetailedOnlySchema = {
 				exportCompleted: { optional: true, ...notificationRecieveConfig },
 			},
 		},
+		mogomogoNotificationSettings: {
+			type: 'object',
+			nullable: false, optional: false,
+			properties: {
+				reminder: { type: 'boolean', nullable: false, optional: false },
+				reminderIntervalMinutes: { type: 'integer', nullable: false, optional: false },
+				statusNotification: { type: 'boolean', nullable: false, optional: false },
+			},
+		},
 		emailNotificationTypes: {
 			type: 'array',
 			nullable: false, optional: false,

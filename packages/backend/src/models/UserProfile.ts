@@ -271,6 +271,18 @@ export class MiUserProfile {
 		};
 	};
 
+	/**
+	 * モゴモゴ中のお知らせと、モゴモゴ中・聞き耳中の通知の設定
+	 */
+	@Column('jsonb', {
+		default: { reminder: true, reminderIntervalMinutes: 15, statusNotification: true },
+	})
+	public mogomogoNotificationSettings: {
+		reminder: boolean;
+		reminderIntervalMinutes: number;
+		statusNotification: boolean;
+	};
+
 	@Column('varchar', {
 		length: 32, array: true, default: '{}',
 	})

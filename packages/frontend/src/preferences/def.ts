@@ -536,19 +536,6 @@ export const PREF_DEF = definePreferences({
 		},
 	},
 
-	'mogomogo.reminder': {
-		accountDependent: true,
-		default: true,
-	},
-	'mogomogo.reminderIntervalMinutes': {
-		accountDependent: true,
-		default: 15,
-	},
-	'mogomogo.statusNotification': {
-		accountDependent: true,
-		default: true,
-	},
-
 	'experimental.stackingRouterView': {
 		default: false,
 	},

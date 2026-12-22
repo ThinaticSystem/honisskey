@@ -4440,6 +4440,11 @@ export type components = {
                     userListId: string;
                 };
             };
+            mogomogoNotificationSettings: {
+                reminder: boolean;
+                reminderIntervalMinutes: number;
+                statusNotification: boolean;
+            };
             emailNotificationTypes: string[];
             achievements: components['schemas']['Achievement'][];
             loggedInDays: number;
@@ -28165,6 +28170,11 @@ export interface operations {
                         };
                     };
                     emailNotificationTypes?: string[];
+                    mogomogoNotificationSettings?: {
+                        reminder?: boolean;
+                        reminderIntervalMinutes?: number;
+                        statusNotification?: boolean;
+                    };
                     alsoKnownAs?: string[];
                 };
             };

@@ -13607,6 +13607,10 @@ export interface Locale extends ILocale {
          */
         "minutes": string;
         /**
+         * {min}分から{max}分までの整数で入力してください
+         */
+        "reminderIntervalOutOfRange": ParameterizedString<"min" | "max">;
+        /**
          * 通知が許可されていないため、Misskeyを開いているときだけお知らせします
          */
         "reminderNotPermitted": string;

@@ -8,9 +8,6 @@ import { computed, reactive, toRef } from 'vue';
 // プレビューの「アニメーション」スイッチなどから切り替える
 const s = reactive({
 	animation: true,
-	'mogomogo.reminder': true,
-	'mogomogo.reminderIntervalMinutes': 15,
-	'mogomogo.statusNotification': true,
 });
 
 type Key = keyof typeof s;

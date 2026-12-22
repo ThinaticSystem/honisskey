@@ -17,6 +17,7 @@ import { apiErrorCode } from './api.js';
 import { announce } from './announce.js';
 import { isStatusNotificationShowing, isStatusNotificationSupported, setUpStatusNotification, updateStatusNotification } from './status-notification.js';
 import type { Status } from './status-notification.js';
+import { mogomogoNotificationSettings } from './notification-settings.js';
 import type { ChannelMode, MutteringTransport, SessionEndReason, TappingTransport } from 'mogomogo/client';
 import type * as Misskey from 'misskey-js';
 import type { MogomogoClientConfig } from './api.js';
@@ -25,7 +26,6 @@ import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 import { store } from '@/store.js';
-import { prefer } from '@/preferences.js';
 
 export { CHANNEL_MODES, isAudioInputPermitted, listAudioInputDevices } from 'mogomogo/client';
 export type { ChannelMode } from 'mogomogo/client';
@@ -225,9 +225,8 @@ function endReasonText(reason: SessionEndReason): string | null {
 
 /** モゴモゴ中のお知らせの間隔（ミリ秒、undefined: 送らない） */
 function reminderInterval(): number | undefined {
-	if (!prefer.s['mogomogo.reminder']) return undefined;
-	const minutes = Math.floor(prefer.s['mogomogo.reminderIntervalMinutes']);
-	return Number.isFinite(minutes) && minutes >= 1 ? minutes * 60 * 1000 : undefined;
+	const settings = mogomogoNotificationSettings.value;
+	return settings.reminder ? settings.reminderIntervalMinutes * 60 * 1000 : undefined;
 }
 
 /** モゴモゴを始める */
@@ -326,7 +325,7 @@ export async function setHostingChannelMode(mode: ChannelMode): Promise<void> {
 }
 
 // お知らせの設定が変わったら、モゴモゴ中でもすぐに反映する
-watch([prefer.r['mogomogo.reminder'], prefer.r['mogomogo.reminderIntervalMinutes']], () => {
+watch(() => [mogomogoNotificationSettings.value.reminder, mogomogoNotificationSettings.value.reminderIntervalMinutes], () => {
 	muttering?.setReminderInterval(reminderInterval());
 });
 
@@ -337,7 +336,7 @@ watch([prefer.r['mogomogo.reminder'], prefer.r['mogomogo.reminderIntervalMinutes
 export async function requestNotificationPermission(): Promise<void> {
 	if (!('Notification' in window)) return;
 	// お知らせも常時表示も使わないなら求めない
-	if (!prefer.s['mogomogo.reminder'] && !isStatusNotificationSupported()) return;
+	if (!mogomogoNotificationSettings.value.reminder && !isStatusNotificationSupported()) return;
 	if (Notification.permission !== 'default') return;
 	await Notification.requestPermission().catch(() => {});
 }
@@ -599,13 +598,13 @@ export async function toggleListening(host: Misskey.entities.UserLite): Promise<
 let statusTimer: number | null = null;
 // 状態が変わったら少し待ってから置き換える（続けて変わったときに何度も出し直さない）
 watch(
-	() => [hosting.status, hosting.listenersCount, [...listeningRooms.values()].map(room => `${room.host.id}:${room.status}`).join(), prefer.r['mogomogo.statusNotification'].value],
+	() => [hosting.status, hosting.listenersCount, [...listeningRooms.values()].map(room => `${room.host.id}:${room.status}`).join(), mogomogoNotificationSettings.value.statusNotification],
 	() => {
 		if (statusTimer != null) window.clearTimeout(statusTimer);
 		statusTimer = window.setTimeout(() => {
 			statusTimer = null;
 			// 設定で切ってあれば消す
-			updateStatusNotification(prefer.s['mogomogo.statusNotification'] ? currentStatus() : null).catch(() => {});
+			updateStatusNotification(mogomogoNotificationSettings.value.statusNotification ? currentStatus() : null).catch(() => {});
 		}, 800);
 	},
 );

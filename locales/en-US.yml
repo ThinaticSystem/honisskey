@@ -3527,6 +3527,7 @@ _mogomogo:
   reminder: "Remind me regularly while mogomogo-ing"
   reminderInterval: "Remind every"
   minutes: "min"
+  reminderIntervalOutOfRange: "Enter a whole number from {min} to {max}."
   reminderNotPermitted: "Notifications are not allowed, so you are reminded only while Misskey is open"
   reminderTitle: "You are mogomogo-ing"
   reminderBody: "{n} minutes so far"
