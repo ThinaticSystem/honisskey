@@ -487,22 +487,20 @@ import type {
 	MetaResponse,
 	MiauthGenTokenRequest,
 	MiauthGenTokenResponse,
-	MogomogoConfigResponse,
-	MogomogoHostCloseRequest,
-	MogomogoHostKeepAliveRequest,
-	MogomogoHostKeepAliveResponse,
-	MogomogoHostOpenRequest,
-	MogomogoHostOpenResponse,
-	MogomogoListenJoinRequest,
-	MogomogoListenJoinResponse,
 	MogomogoListenKeepAliveRequest,
 	MogomogoListenKeepAliveResponse,
-	MogomogoListenLeaveRequest,
 	MogomogoListenRenegotiateRequest,
-	MogomogoRoomRequest,
-	MogomogoRoomResponse,
-	MogomogoRoomsRequest,
-	MogomogoRoomsResponse,
+	MogomogoListenStartRequest,
+	MogomogoListenStartResponse,
+	MogomogoListenStopRequest,
+	MogomogoConfigResponse,
+	MogomogoKeepAliveRequest,
+	MogomogoKeepAliveResponse,
+	MogomogoStartRequest,
+	MogomogoStartResponse,
+	MogomogoStopRequest,
+	MogomogoUsersRequest,
+	MogomogoUsersResponse,
 	MuteCreateRequest,
 	MuteDeleteRequest,
 	MuteListRequest,
@@ -1007,16 +1005,15 @@ export type Endpoints = {
 	'invite/list': { req: InviteListRequest; res: InviteListResponse };
 	'meta': { req: MetaRequest; res: MetaResponse };
 	'miauth/gen-token': { req: MiauthGenTokenRequest; res: MiauthGenTokenResponse };
+	'mogomogo-listen/keep-alive': { req: MogomogoListenKeepAliveRequest; res: MogomogoListenKeepAliveResponse };
+	'mogomogo-listen/renegotiate': { req: MogomogoListenRenegotiateRequest; res: EmptyResponse };
+	'mogomogo-listen/start': { req: MogomogoListenStartRequest; res: MogomogoListenStartResponse };
+	'mogomogo-listen/stop': { req: MogomogoListenStopRequest; res: EmptyResponse };
 	'mogomogo/config': { req: EmptyRequest; res: MogomogoConfigResponse };
-	'mogomogo/host/close': { req: MogomogoHostCloseRequest; res: EmptyResponse };
-	'mogomogo/host/keep-alive': { req: MogomogoHostKeepAliveRequest; res: MogomogoHostKeepAliveResponse };
-	'mogomogo/host/open': { req: MogomogoHostOpenRequest; res: MogomogoHostOpenResponse };
-	'mogomogo/listen/join': { req: MogomogoListenJoinRequest; res: MogomogoListenJoinResponse };
-	'mogomogo/listen/keep-alive': { req: MogomogoListenKeepAliveRequest; res: MogomogoListenKeepAliveResponse };
-	'mogomogo/listen/leave': { req: MogomogoListenLeaveRequest; res: EmptyResponse };
-	'mogomogo/listen/renegotiate': { req: MogomogoListenRenegotiateRequest; res: EmptyResponse };
-	'mogomogo/room': { req: MogomogoRoomRequest; res: MogomogoRoomResponse };
-	'mogomogo/rooms': { req: MogomogoRoomsRequest; res: MogomogoRoomsResponse };
+	'mogomogo/keep-alive': { req: MogomogoKeepAliveRequest; res: MogomogoKeepAliveResponse };
+	'mogomogo/start': { req: MogomogoStartRequest; res: MogomogoStartResponse };
+	'mogomogo/stop': { req: MogomogoStopRequest; res: EmptyResponse };
+	'mogomogo/users': { req: MogomogoUsersRequest; res: MogomogoUsersResponse };
 	'mute/create': { req: MuteCreateRequest; res: EmptyResponse };
 	'mute/delete': { req: MuteDeleteRequest; res: EmptyResponse };
 	'mute/list': { req: MuteListRequest; res: MuteListResponse };

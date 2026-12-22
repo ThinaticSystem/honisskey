@@ -23,45 +23,45 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div v-if="$i" :class="$style.host">
 						<MkAvatar :class="$style.hostAvatar" :user="$i"/>
 						<div class="_gaps_s" :class="$style.hostBody">
-							<div v-if="hosting.status === 'live'" :class="$style.listeners">
-								<i class="ti ti-ear" aria-hidden="true"></i> {{ i18n.tsx._mogomogo.listenersCount({ n: hosting.listenersCount }) }}
+							<div v-if="myMogomogo.status === 'live'" :class="$style.listeners">
+								<i class="ti ti-ear" aria-hidden="true"></i> {{ i18n.tsx._mogomogo.listenersCount({ n: myMogomogo.listenersCount }) }}
 							</div>
 							<MkFolder :class="$style.devices" @opened="loadDevices(true)">
 								<template #icon><i class="ti ti-microphone" aria-hidden="true"></i></template>
 								<template #label>{{ i18n.ts._mogomogo.inputDevice }}</template>
 								<!-- 選んでいるデバイスは見出しの下に1行で出す。長い名前は省略して、マウスを乗せる（スマホは長押しする）と全文を出す。開くと全文の一覧が出る -->
 								<template #caption><span v-tooltip="deviceLabel" :class="$style.deviceCaption">{{ deviceLabel }}</span></template>
-								<div :key="deviceListKey" :class="$style.deviceList" role="radiogroup" :aria-label="i18n.ts._mogomogo.inputDevice" :aria-busy="isHostingInputLocked">
+								<div :key="deviceListKey" :class="$style.deviceList" role="radiogroup" :aria-label="i18n.ts._mogomogo.inputDevice" :aria-busy="isInputLocked">
 									<!-- ネイティブのラジオボタンにして、キーボード（矢印キー）と読み上げで選べるようにする -->
 									<label
 										v-for="option in deviceOptions"
 										:key="option.value"
-										:class="[$style.deviceOption, { [$style.deviceOptionActive]: option.value === (hosting.deviceId ?? ''), [$style.deviceOptionDisabled]: isHostingInputLocked }]"
+										:class="[$style.deviceOption, { [$style.deviceOptionActive]: option.value === (myMogomogo.deviceId ?? ''), [$style.deviceOptionDisabled]: isInputLocked }]"
 									>
 										<input
 											type="radio"
 											name="mogomogoInputDevice"
 											:value="option.value"
-											:checked="option.value === (hosting.deviceId ?? '')"
-											:disabled="isHostingInputLocked"
+											:checked="option.value === (myMogomogo.deviceId ?? '')"
+											:disabled="isInputLocked"
 											:class="$style.srOnly"
 											@change="selectDevice(option.value)"
 										>
-										<i :class="option.value === (hosting.deviceId ?? '') ? 'ti ti-circle-check' : 'ti ti-circle'" aria-hidden="true"></i>
+										<i :class="option.value === (myMogomogo.deviceId ?? '') ? 'ti ti-circle-check' : 'ti ti-circle'" aria-hidden="true"></i>
 										<span :class="$style.deviceName">{{ option.label }}</span>
 									</label>
 								</div>
 							</MkFolder>
-							<MkInfo v-if="hosting.deviceUnavailable" id="mogomogoDeviceUnavailable" warn>{{ i18n.ts._mogomogo.deviceUnavailable }}</MkInfo>
+							<MkInfo v-if="myMogomogo.deviceUnavailable" id="mogomogoDeviceUnavailable" warn>{{ i18n.ts._mogomogo.deviceUnavailable }}</MkInfo>
 							<MkRadios v-model="channelMode" :options="channelModeOptions">
 								<template #label>{{ i18n.ts._mogomogo.channelMode }}</template>
-								<template v-if="hosting.inputChannelCount === 1" #caption>{{ i18n.ts._mogomogo.channelModeMonoInputNote }}</template>
+								<template v-if="myMogomogo.inputChannelCount === 1" #caption>{{ i18n.ts._mogomogo.channelModeMonoInputNote }}</template>
 							</MkRadios>
 							<div class="_buttons">
-								<MkButton v-if="hosting.status === 'live' || hosting.status === 'stopping'" danger rounded :wait="hosting.status === 'stopping'" @click="close">
+								<MkButton v-if="myMogomogo.status === 'live' || myMogomogo.status === 'stopping'" danger rounded :wait="myMogomogo.status === 'stopping'" @click="close">
 									<MkMogomogoIcon type="stop"/> {{ i18n.ts._mogomogo.stop }}
 								</MkButton>
-								<MkButton v-else primary gradate rounded :wait="hosting.status === 'starting'" :disabled="hosting.changingInput" @click="open">
+								<MkButton v-else primary gradate rounded :wait="myMogomogo.status === 'starting'" :disabled="myMogomogo.changingInput" @click="open">
 									<i class="ti ti-microphone" aria-hidden="true"></i> {{ i18n.ts._mogomogo.start }}
 								</MkButton>
 							</div>
@@ -71,10 +71,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 				<div class="_panel" :class="$style.section">
 					<div :class="$style.sectionTitle">{{ i18n.ts._mogomogo.mogomogoingUsers }}</div>
-					<MkLoading v-if="!roomsFetched"/>
-					<div v-else-if="otherRooms.length === 0" :class="$style.empty">{{ i18n.ts._mogomogo.noMogomogoingUsers }}</div>
-					<div v-else :class="$style.rooms">
-						<MkMogomogoUserRow v-for="user in otherRooms" :key="user.id" :user="user"/>
+					<MkLoading v-if="!usersFetched"/>
+					<div v-else-if="otherUsers.length === 0" :class="$style.empty">{{ i18n.ts._mogomogo.noMogomogoingUsers }}</div>
+					<div v-else :class="$style.users">
+						<MkMogomogoUserRow v-for="user in otherUsers" :key="user.id" :user="user"/>
 					</div>
 				</div>
 			</template>
@@ -101,18 +101,18 @@ import { definePage } from '@/page.js';
 import { store } from '@/store.js';
 import { useStream } from '@/stream.js';
 import {
-	hosting,
+	myMogomogo,
 	checkSavedDevice,
 	errorText,
-	isHostingInputLocked,
+	isInputLocked,
 	initMogomogo,
 	listAudioInputDevices,
 	mogomogoEnabled,
 	requestNotificationPermission,
-	selectHostingDevice,
-	setHostingChannelMode,
-	startHosting,
-	stopHosting,
+	selectInputDevice,
+	setInputChannelMode,
+	startMogomogo,
+	stopMogomogo,
 	useMogomogoingUsers,
 } from '@/utility/mogomogo/index.js';
 
@@ -122,15 +122,15 @@ const devices = ref<MediaDeviceInfo[]>([]);
 const deviceListKey = ref(0);
 
 // 一覧はウィジェットと同じ取得元を使う
-const { users: otherRooms, fetched: roomsFetched } = useMogomogoingUsers();
+const { users: otherUsers, fetched: usersFetched } = useMogomogoingUsers();
 
 const deviceLabel = computed(() => {
-	if (hosting.deviceId == null) return i18n.ts._mogomogo.defaultDevice;
-	const listed = devices.value.find(device => device.deviceId === hosting.deviceId)?.label;
+	if (myMogomogo.deviceId == null) return i18n.ts._mogomogo.defaultDevice;
+	const listed = devices.value.find(device => device.deviceId === myMogomogo.deviceId)?.label;
 	if (listed) return listed;
 	// マイクの許可前は名前が取れないので、選んだときに覚えた名前を出す
 	const saved = store.r.mogomogoInputDevice.value;
-	return saved?.id === hosting.deviceId ? saved.label : hosting.deviceId;
+	return saved?.id === myMogomogo.deviceId ? saved.label : myMogomogo.deviceId;
 });
 
 const deviceOptions = computed(() => [
@@ -150,7 +150,7 @@ async function loadDevices(requestPermission = true) {
 
 async function selectDevice(value: string) {
 	const device = value === '' ? null : { id: value, label: devices.value.find(d => d.deviceId === value)?.label ?? '' };
-	await selectHostingDevice(device).catch(err => {
+	await selectInputDevice(device).catch(err => {
 		deviceListKey.value++;
 		os.alert({ type: 'error', text: errorText(err) });
 	});
@@ -162,12 +162,12 @@ const channelModeOptions = computed(() => ([
 	{ value: 'right', label: i18n.ts._mogomogo.channelModeRight },
 	{ value: 'mono', label: i18n.ts._mogomogo.channelModeMono },
 	{ value: 'stereo', label: i18n.ts._mogomogo.channelModeStereo },
-] satisfies { value: ChannelMode; label: string; }[]).map(option => ({ ...option, disabled: isHostingInputLocked.value })));
+] satisfies { value: ChannelMode; label: string; }[]).map(option => ({ ...option, disabled: isInputLocked.value })));
 
 const channelMode = computed<ChannelMode>({
-	get: () => hosting.channelMode,
+	get: () => myMogomogo.channelMode,
 	set: mode => {
-		setHostingChannelMode(mode).catch(err => {
+		setInputChannelMode(mode).catch(err => {
 			os.alert({ type: 'error', text: errorText(err) });
 		});
 	},
@@ -176,7 +176,7 @@ const channelMode = computed<ChannelMode>({
 async function open() {
 	try {
 		await requestNotificationPermission();
-		await startHosting();
+		await startMogomogo();
 		// マイクの許可後はデバイス名が取れる
 		devices.value = await listAudioInputDevices();
 	} catch (err) {
@@ -185,7 +185,7 @@ async function open() {
 }
 
 async function close() {
-	await stopHosting();
+	await stopMogomogo();
 }
 
 onMounted(async () => {
@@ -312,7 +312,7 @@ definePage(() => ({
 	overflow-wrap: anywhere;
 }
 
-.rooms {
+.users {
 	display: grid;
 	gap: 12px;
 }

@@ -5,8 +5,8 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MogomogoService } from '@/core/MogomogoService.js';
-import { ApiError } from '../../../error.js';
+import { MogomogoService, MogomogoNotMogomogoingError } from '@/core/MogomogoService.js';
+import { ApiError } from '../../error.js';
 
 export const meta = {
 	tags: ['mogomogo'],
@@ -14,21 +14,33 @@ export const meta = {
 	requireCredential: true,
 	kind: 'write:account',
 
-	description: 'Open your Mogomogo room and start streaming. An existing room of yours is closed.',
+	description: 'Start listening to a user who is mogomogo-ing. Nobody is told who is listening, and the listener is not recorded.',
 
 	limit: {
 		duration: 1000 * 60,
-		max: 10,
+		max: 30,
 	},
 
 	res: {
 		type: 'object',
 		optional: false, nullable: false,
 		properties: {
-			hostSessionId: { type: 'string', optional: false, nullable: false },
+			sessionId: { type: 'string', optional: false, nullable: false },
+			tracks: {
+				type: 'array',
+				optional: false, nullable: false,
+				items: {
+					type: 'object',
+					optional: false, nullable: false,
+					properties: {
+						mid: { type: 'string', optional: false, nullable: false },
+					},
+				},
+			},
+			requiresImmediateRenegotiation: { type: 'boolean', optional: false, nullable: false },
 			sessionDescription: {
 				type: 'object',
-				optional: false, nullable: false,
+				optional: false, nullable: true,
 				properties: {
 					type: { type: 'string', optional: false, nullable: false, enum: ['offer', 'answer'] },
 					sdp: { type: 'string', optional: false, nullable: false },
@@ -43,28 +55,20 @@ export const meta = {
 			code: 'MOGOMOGO_DISABLED',
 			id: '7d01988f-1de9-47cf-9ae7-276b7bdf6ad5',
 		},
+		notMogomogoing: {
+			message: 'The user is not mogomogo-ing.',
+			code: 'NOT_MOGOMOGOING',
+			id: 'bcadb055-a8ad-4d8a-ad2c-d96a0e42abe5',
+		},
 	},
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		sdp: { type: 'string', minLength: 1, maxLength: 65536 },
-		tracks: {
-			type: 'array',
-			minItems: 1,
-			maxItems: 4,
-			items: {
-				type: 'object',
-				properties: {
-					trackName: { type: 'string', minLength: 1, maxLength: 256 },
-					mid: { type: 'string', minLength: 1, maxLength: 64 },
-				},
-				required: ['trackName', 'mid'],
-			},
-		},
+		userId: { type: 'string', format: 'misskey:id' },
 	},
-	required: ['sdp', 'tracks'],
+	required: ['userId'],
 } as const;
 
 @Injectable()
@@ -75,7 +79,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
 
-			return await this.mogomogoService.openRoom(me, { sdp: ps.sdp, tracks: ps.tracks });
+			try {
+				return await this.mogomogoService.startListening(me, ps.userId);
+			} catch (err) {
+				if (err instanceof MogomogoNotMogomogoingError) throw new ApiError(meta.errors.notMogomogoing);
+				throw err;
+			}
 		});
 	}
 }

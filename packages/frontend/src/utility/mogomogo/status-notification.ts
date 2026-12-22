@@ -27,8 +27,8 @@ export type Status = {
 	body: string;
 	icon: string | undefined;
 	userId: string;
-	hostSessionId: string | null;
-	listenerSessionIds: string[];
+	sessionId: string | null;
+	listenSessionIds: string[];
 	actions: { action: StatusAction; title: string; }[];
 } | null;
 
@@ -83,8 +83,8 @@ export async function updateStatusNotification(status: Status, { alert = false }
 			type: 'mogomogoStatus',
 			userId: status.userId,
 			tabId: TAB_ID,
-			hostSessionId: status.hostSessionId,
-			listenerSessionIds: status.listenerSessionIds,
+			sessionId: status.sessionId,
+			listenSessionIds: status.listenSessionIds,
 		},
 	};
 	try {

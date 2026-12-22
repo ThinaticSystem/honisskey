@@ -14,7 +14,7 @@ const user = (id: string, username: string, name: string, letter: string, from: 
 /** プレビューを触っている人 */
 export const ME = user('me', 'honi', 'ほに', 'ほ', '#86b300', '#3aa17e');
 
-/** 部屋を開くモックユーザーと、その曲の雰囲気 */
+/** モゴモゴするモックユーザーと、その曲の雰囲気 */
 export const MOCK_HOSTS = [
 	{ user: user('popo', 'popo', 'ぽぽ', 'ぽ', '#ff7eb3', '#ff758c'), tune: 'lofi' as const, title: 'ローファイのループ' },
 	{ user: user('yuzu', 'yuzuhara', 'ゆずはら', 'ゆ', '#f6d365', '#fda085'), tune: 'arp' as const, title: 'シンセのアルペジオ' },

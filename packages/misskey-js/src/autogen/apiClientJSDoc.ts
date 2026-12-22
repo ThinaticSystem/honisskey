@@ -3604,6 +3604,50 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
+     * Keep listening. Returns whether the user is still mogomogo-ing, and the number of listeners.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'mogomogo-listen/keep-alive', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Send the answer of the browser for the offer returned from mogomogo-listen/start.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'mogomogo-listen/renegotiate', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Start listening to a user who is mogomogo-ing. Nobody is told who is listening, and the listener is not recorded.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'mogomogo-listen/start', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Stop listening.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:account*
+     */
+    request<E extends 'mogomogo-listen/stop', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
      * No description provided.
      * 
      * **Credential required**: *No*
@@ -3615,88 +3659,33 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * Close your Mogomogo room. Without hostSessionId, the room is closed wherever it was opened.
+     * Keep mogomogo-ing. Returns the number of listeners (who they are is never exposed). Fails when your mogomogo has stopped or was started again elsewhere.
      * 
      * **Credential required**: *Yes* / **Permission**: *write:account*
      */
-    request<E extends 'mogomogo/host/close', P extends Endpoints[E]['req']>(
+    request<E extends 'mogomogo/keep-alive', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * Keep your Mogomogo room open. Returns the number of listeners (who they are is never exposed). Fails when the room has been closed or opened again elsewhere.
+     * Start mogomogo-ing (sharing your sound in real time). Your existing mogomogo elsewhere is stopped.
      * 
      * **Credential required**: *Yes* / **Permission**: *write:account*
      */
-    request<E extends 'mogomogo/host/keep-alive', P extends Endpoints[E]['req']>(
+    request<E extends 'mogomogo/start', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
-     * Open your Mogomogo room and start streaming. An existing room of yours is closed.
+     * Stop mogomogo-ing. Without sessionId, your mogomogo is stopped wherever it was started.
      * 
      * **Credential required**: *Yes* / **Permission**: *write:account*
      */
-    request<E extends 'mogomogo/host/open', P extends Endpoints[E]['req']>(
-      endpoint: E,
-      params: P,
-      credential?: string | null,
-    ): Promise<SwitchCaseResponseType<E, P>>;
-
-    /**
-     * Start listening to a Mogomogo room. Nobody is notified, and the listener is not recorded.
-     * 
-     * **Credential required**: *Yes* / **Permission**: *write:account*
-     */
-    request<E extends 'mogomogo/listen/join', P extends Endpoints[E]['req']>(
-      endpoint: E,
-      params: P,
-      credential?: string | null,
-    ): Promise<SwitchCaseResponseType<E, P>>;
-
-    /**
-     * Keep listening to a Mogomogo room.
-     * 
-     * **Credential required**: *Yes* / **Permission**: *write:account*
-     */
-    request<E extends 'mogomogo/listen/keep-alive', P extends Endpoints[E]['req']>(
-      endpoint: E,
-      params: P,
-      credential?: string | null,
-    ): Promise<SwitchCaseResponseType<E, P>>;
-
-    /**
-     * Stop listening to a Mogomogo room.
-     * 
-     * **Credential required**: *Yes* / **Permission**: *write:account*
-     */
-    request<E extends 'mogomogo/listen/leave', P extends Endpoints[E]['req']>(
-      endpoint: E,
-      params: P,
-      credential?: string | null,
-    ): Promise<SwitchCaseResponseType<E, P>>;
-
-    /**
-     * Send the answer of the browser for the offer returned from mogomogo/listen/join.
-     * 
-     * **Credential required**: *Yes* / **Permission**: *write:account*
-     */
-    request<E extends 'mogomogo/listen/renegotiate', P extends Endpoints[E]['req']>(
-      endpoint: E,
-      params: P,
-      credential?: string | null,
-    ): Promise<SwitchCaseResponseType<E, P>>;
-
-    /**
-     * Get the state of the Mogomogo room of a user. Only the number of listeners is exposed.
-     * 
-     * **Credential required**: *No*
-     */
-    request<E extends 'mogomogo/room', P extends Endpoints[E]['req']>(
+    request<E extends 'mogomogo/stop', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,
@@ -3707,7 +3696,7 @@ declare module '../api.js' {
      * 
      * **Credential required**: *No*
      */
-    request<E extends 'mogomogo/rooms', P extends Endpoints[E]['req']>(
+    request<E extends 'mogomogo/users', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,

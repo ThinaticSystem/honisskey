@@ -63,10 +63,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="_panel" :class="$style.box">
 					<div :class="$style.caption">あなたに聞き耳を立てている人</div>
 					<div :class="$style.mockRow">
-						<div :class="$style.mockBody">{{ hosting.status === 'live' ? `架空の聞き耳 ${virtualCount(ME.id)}人（人数は${KEEP_ALIVE}秒ごとに更新）` : '「モゴモゴ」タブでモゴモゴすると増やせます' }}</div>
+						<div :class="$style.mockBody">{{ myMogomogo.status === 'live' ? `架空の聞き耳 ${virtualCount(ME.id)}人（人数は${KEEP_ALIVE}秒ごとに更新）` : '「モゴモゴ」タブでモゴモゴすると増やせます' }}</div>
 						<div :class="$style.mockActions">
-							<button class="_button" :class="$style.chip" :disabled="hosting.status !== 'live'" @click="change(ME.id, -1)"><i class="ti ti-minus"></i></button>
-							<button class="_button" :class="$style.chip" :disabled="hosting.status !== 'live'" @click="change(ME.id, 1)"><i class="ti ti-plus"></i></button>
+							<button class="_button" :class="$style.chip" :disabled="myMogomogo.status !== 'live'" @click="change(ME.id, -1)"><i class="ti ti-minus"></i></button>
+							<button class="_button" :class="$style.chip" :disabled="myMogomogo.status !== 'live'" @click="change(ME.id, 1)"><i class="ti ti-plus"></i></button>
 						</div>
 					</div>
 				</div>
@@ -91,8 +91,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<output>{{ outline.blur }}px</output>
 					</label>
 					<div :class="$style.outlineSample">
-						<MkButton primary rounded small><MkMogomogoIcon type="listen"/> KT</MkButton>
-						<MkButton rounded small><MkMogomogoIcon type="stopListening"/> kt</MkButton>
+						<MkButton primary rounded small><MkMogomogoIcon type="prickEars"/> KT</MkButton>
+						<MkButton rounded small><MkMogomogoIcon type="foldEars"/> kt</MkButton>
 						<MkButton danger rounded small><MkMogomogoIcon type="stop"/> {{ i18n.ts._mogomogo.stop }}</MkButton>
 					</div>
 					<div :class="$style.dim">今の値: 太さ {{ outline.width }}px / ぼかし {{ outline.blur }}px</div>
@@ -143,11 +143,11 @@ import XMogomogoPage from '@/pages/mogomogo.vue';
 import MkMogomogoPlayer from '@/components/MkMogomogoPlayer.vue';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import MkButton from '@/components/MkButton.vue';
-import { hosting } from '@/utility/mogomogo/index.js';
+import { myMogomogo } from '@/utility/mogomogo/index.js';
 import { i18n } from './shims/i18n.js';
 import { dialogs, toasts } from './shims/os.js';
 import { prefer } from './shims/preferences.js';
-import { apiLog, changeVirtualListeners, demo, setMockRoomOpen, virtualListenersCount } from './fake/backend.js';
+import { apiLog, changeVirtualListeners, demo, setMockMogomogoing, virtualListenersCount } from './fake/backend.js';
 import { ME, MOCK_HOSTS } from './fake/users.js';
 
 const KEEP_ALIVE = 3;
@@ -193,7 +193,7 @@ function virtualCount(hostId: string) {
 }
 
 async function toggle(hostId: string) {
-	await setMockRoomOpen(hostId, !demo.openMockHosts.has(hostId));
+	await setMockMogomogoing(hostId, !demo.openMockHosts.has(hostId));
 }
 
 async function change(hostId: string, delta: number) {

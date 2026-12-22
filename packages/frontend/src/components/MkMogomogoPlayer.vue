@@ -5,33 +5,33 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- モゴモゴの配信中・聴取中にどのページでも表示する小さなプレイヤー -->
 <template>
-<div v-if="hosting.status === 'live' || listeningRooms.size > 0" ref="rootEl" :class="[$style.root, { [$style.withSidebar]: !isMobile }]" class="_acrylic" role="region" :aria-label="i18n.ts._mogomogo.mogomogo">
+<div v-if="myMogomogo.status === 'live' || prickedEars.size > 0" ref="rootEl" :class="[$style.root, { [$style.withSidebar]: !isMobile }]" class="_acrylic" role="region" :aria-label="i18n.ts._mogomogo.mogomogo">
 	<!-- 自分のモゴモゴは常にいちばん上。聞き耳との間は線で区切る -->
-	<div v-if="hosting.status === 'live' && $i" :class="$style.row">
+	<div v-if="myMogomogo.status === 'live' && $i" :class="$style.row">
 		<MkAvatar :class="$style.avatar" :user="$i"/>
 		<MkA to="/mogomogo" :class="$style.body">
 			<div :class="$style.title">{{ i18n.ts._mogomogo.mogomogoing }}</div>
 			<div :class="$style.sub">
-				<span aria-hidden="true"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: hosting.listenersCount }) }}</span>
-				<span :class="$style.srOnly">{{ i18n.tsx._mogomogo.listenersCount({ n: hosting.listenersCount }) }}</span>
+				<span aria-hidden="true"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: myMogomogo.listenersCount }) }}</span>
+				<span :class="$style.srOnly">{{ i18n.tsx._mogomogo.listenersCount({ n: myMogomogo.listenersCount }) }}</span>
 			</div>
 		</MkA>
-		<button v-tooltip="i18n.ts._mogomogo.stop" class="_button" :class="$style.button" :aria-label="i18n.ts._mogomogo.stop" @click="stopHosting()"><MkMogomogoIcon type="stop"/></button>
+		<button v-tooltip="i18n.ts._mogomogo.stop" class="_button" :class="$style.button" :aria-label="i18n.ts._mogomogo.stop" @click="stopMogomogo()"><MkMogomogoIcon type="stop"/></button>
 	</div>
 
-	<hr v-if="hosting.status === 'live' && $i && listeningRooms.size > 0" :class="$style.divider">
+	<hr v-if="myMogomogo.status === 'live' && $i && prickedEars.size > 0" :class="$style.divider">
 
-	<div v-for="room in listeningRooms.values()" :key="room.host.id" :class="$style.row">
-		<MkAvatar :class="$style.avatar" :user="room.host" link/>
+	<div v-for="ears in prickedEars.values()" :key="ears.host.id" :class="$style.row">
+		<MkAvatar :class="$style.avatar" :user="ears.host" link/>
 		<div :class="$style.body">
-			<div :class="$style.title"><MkUserName :user="room.host" :nowrap="true"/></div>
-			<div v-if="room.status === 'connecting'" :class="$style.sub">{{ i18n.ts._mogomogo.connecting }}</div>
+			<div :class="$style.title"><MkUserName :user="ears.host" :nowrap="true"/></div>
+			<div v-if="ears.status === 'connecting'" :class="$style.sub">{{ i18n.ts._mogomogo.connecting }}</div>
 			<div v-else :class="$style.sub">
-				<span aria-hidden="true"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: room.listenersCount }) }}</span>
-				<span :class="$style.srOnly">{{ i18n.tsx._mogomogo.listenersCount({ n: room.listenersCount }) }}</span>
+				<span aria-hidden="true"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: ears.listenersCount }) }}</span>
+				<span :class="$style.srOnly">{{ i18n.tsx._mogomogo.listenersCount({ n: ears.listenersCount }) }}</span>
 			</div>
 		</div>
-		<button v-if="room.needsUserGesture" v-tooltip="i18n.ts._mogomogo.tapToPlay" class="_button" :class="$style.button" :aria-label="i18n.ts._mogomogo.tapToPlay" @click="resumePlayback()"><i class="ti ti-player-play" aria-hidden="true"></i></button>
+		<button v-if="ears.needsUserGesture" v-tooltip="i18n.ts._mogomogo.tapToPlay" class="_button" :class="$style.button" :aria-label="i18n.ts._mogomogo.tapToPlay" @click="resumePlayback()"><i class="ti ti-player-play" aria-hidden="true"></i></button>
 		<input
 			v-else
 			:class="$style.volume"
@@ -39,12 +39,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			min="0"
 			max="1"
 			step="0.01"
-			:value="room.volume"
-			:aria-label="i18n.tsx._mogomogo.volumeOf({ name: room.host.name ?? room.host.username })"
-			:aria-valuetext="`${Math.round(room.volume * 100)}%`"
-			@input="ev => setListeningVolume(room.host.id, Number((ev.target as HTMLInputElement).value))"
+			:value="ears.volume"
+			:aria-label="i18n.tsx._mogomogo.volumeOf({ name: ears.host.name ?? ears.host.username })"
+			:aria-valuetext="`${Math.round(ears.volume * 100)}%`"
+			@input="ev => setEarsVolume(ears.host.id, Number((ev.target as HTMLInputElement).value))"
 		>
-		<button v-tooltip="i18n.ts._mogomogo.stopListening" class="_button" :class="$style.button" :aria-label="i18n.ts._mogomogo.stopListening" @click="stopListening(room.host.id)"><MkMogomogoIcon type="stopListening"/></button>
+		<button v-tooltip="i18n.ts._mogomogo.foldEars" class="_button" :class="$style.button" :aria-label="i18n.ts._mogomogo.foldEars" @click="foldEars(ears.host.id)"><MkMogomogoIcon type="foldEars"/></button>
 	</div>
 </div>
 </template>
@@ -57,7 +57,7 @@ import { i18n } from '@/i18n.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import { announce } from '@/utility/mogomogo/announce.js';
-import { hosting, listeningEnded, listeningRooms, resumePlayback, setListeningVolume, stopHosting, stopListening } from '@/utility/mogomogo/index.js';
+import { myMogomogo, earsFolded, prickedEars, resumePlayback, setEarsVolume, stopMogomogo, foldEars } from '@/utility/mogomogo/index.js';
 
 // スマホ表示ではフッターメニューの上、PC表示では左のナビゲーションを避けて右下に置く
 // （判定はui/universal.vueのMOBILE_THRESHOLDに合わせる）
@@ -103,7 +103,7 @@ onBeforeUnmount(() => {
 	window.document.documentElement.style.removeProperty(INSET_RIGHT);
 });
 
-watch(listeningEnded, ended => {
+watch(earsFolded, ended => {
 	if (ended == null) return;
 	const name = ended.host.name ?? ended.host.username;
 	const text = `${name}: ${ended.reason === 'ended' ? i18n.ts._mogomogo.ended : i18n.ts._mogomogo.connectionFailed}`;
@@ -112,7 +112,7 @@ watch(listeningEnded, ended => {
 	announce(text);
 });
 
-watch(() => hosting.error, reason => {
+watch(() => myMogomogo.error, reason => {
 	if (reason == null) return;
 	os.toast(i18n.ts._mogomogo.connectionFailed);
 	announce(i18n.ts._mogomogo.connectionFailed);

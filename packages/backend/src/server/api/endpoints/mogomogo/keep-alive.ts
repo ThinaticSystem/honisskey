@@ -5,8 +5,8 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MogomogoService, MogomogoNoSuchListenerSessionError } from '@/core/MogomogoService.js';
-import { ApiError } from '../../../error.js';
+import { MogomogoService, MogomogoNotMogomogoingError } from '@/core/MogomogoService.js';
+import { ApiError } from '../../error.js';
 
 export const meta = {
 	tags: ['mogomogo'],
@@ -14,11 +14,19 @@ export const meta = {
 	requireCredential: true,
 	kind: 'write:account',
 
-	description: 'Send the answer of the browser for the offer returned from mogomogo/listen/join.',
+	description: 'Keep mogomogo-ing. Returns the number of listeners (who they are is never exposed). Fails when your mogomogo has stopped or was started again elsewhere.',
 
 	limit: {
 		duration: 1000 * 60,
-		max: 30,
+		max: 60,
+	},
+
+	res: {
+		type: 'object',
+		optional: false, nullable: false,
+		properties: {
+			listenersCount: { type: 'integer', optional: false, nullable: false },
+		},
 	},
 
 	errors: {
@@ -27,10 +35,10 @@ export const meta = {
 			code: 'MOGOMOGO_DISABLED',
 			id: '7d01988f-1de9-47cf-9ae7-276b7bdf6ad5',
 		},
-		noSuchListenerSession: {
-			message: 'No such listener session.',
-			code: 'NO_SUCH_LISTENER_SESSION',
-			id: 'c98a5ad8-3219-4260-98dd-db5a416921d2',
+		notMogomogoing: {
+			message: 'The user is not mogomogo-ing.',
+			code: 'NOT_MOGOMOGOING',
+			id: 'bcadb055-a8ad-4d8a-ad2c-d96a0e42abe5',
 		},
 	},
 } as const;
@@ -38,10 +46,9 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		listenerSessionId: { type: 'string', minLength: 1, maxLength: 128 },
-		sdp: { type: 'string', minLength: 1, maxLength: 65536 },
+		sessionId: { type: 'string', minLength: 1, maxLength: 128 },
 	},
-	required: ['listenerSessionId', 'sdp'],
+	required: ['sessionId'],
 } as const;
 
 @Injectable()
@@ -53,9 +60,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
 
 			try {
-				await this.mogomogoService.renegotiateListener(ps.listenerSessionId, ps.sdp);
+				return await this.mogomogoService.keepAlive(me, ps.sessionId);
 			} catch (err) {
-				if (err instanceof MogomogoNoSuchListenerSessionError) throw new ApiError(meta.errors.noSuchListenerSession);
+				if (err instanceof MogomogoNotMogomogoingError) throw new ApiError(meta.errors.notMogomogoing);
 				throw err;
 			}
 		});

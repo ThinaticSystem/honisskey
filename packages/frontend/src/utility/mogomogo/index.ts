@@ -4,7 +4,7 @@
  */
 
 /*
- * モゴモゴ: 自分の部屋を開いて音声を配信したり、他の人の部屋を匿名で聴いたりする
+ * モゴモゴ: 自分の音声をリアルタイムで共有したり（モゴモゴする）、ほかの人のモゴモゴを匿名で聞いたり（聞き耳を立てる）する
  *
  * 通話の中身（WebRTC、音声の取り込みと音楽向けの設定、キープアライブ、再生）は mogomogo/client が持つ。
  * ここでは Misskey の API への橋渡しと、画面に出す状態（Vue のリアクティブな値）だけを扱う。
@@ -30,7 +30,7 @@ import { store } from '@/store.js';
 export { CHANNEL_MODES, isAudioInputPermitted, listAudioInputDevices } from 'mogomogo/client';
 export type { ChannelMode } from 'mogomogo/client';
 
-const ROOMS_REFRESH_INTERVAL = 1000 * 60;
+const USERS_REFRESH_INTERVAL = 1000 * 60;
 
 const config = ref<MogomogoClientConfig | null>(null);
 let configPromise: Promise<MogomogoClientConfig> | null = null;
@@ -57,9 +57,9 @@ function sessionOptions(cfg: MogomogoClientConfig) {
 	};
 }
 
-//#region 部屋を開いている人
+//#region モゴモゴしているユーザー
 
-/** 部屋を開いている（モゴモゴ中の）ユーザーのID */
+/** モゴモゴしているユーザーのID */
 export const mogomogoingUserIds = reactive(new Set<string>());
 
 export function isMogomogoing(userId: string): boolean {
@@ -67,8 +67,8 @@ export function isMogomogoing(userId: string): boolean {
 }
 
 /** モゴモゴしているユーザーの情報（最近始めた順）。一覧のページとウィジェットで共有する */
-const roomUsers = shallowRef<Misskey.entities.UserLite[]>([]);
-const roomsFetched = ref(false);
+const mogomogoingUsers = shallowRef<Misskey.entities.UserLite[]>([]);
+const usersFetched = ref(false);
 let refreshing: Promise<void> | null = null;
 
 type MogomogoingUsersEvent =
@@ -80,7 +80,7 @@ let eventsDuringRefresh: MogomogoingUsersEvent[] | null = null;
 
 function applyEvent(event: MogomogoingUsersEvent): void {
 	if (event.type === 'started') {
-		roomUsers.value = [event.user, ...roomUsers.value.filter(user => user.id !== event.user.id)];
+		mogomogoingUsers.value = [event.user, ...mogomogoingUsers.value.filter(user => user.id !== event.user.id)];
 		mogomogoingUserIds.add(event.user.id);
 	} else {
 		removeMogomogoingUser(event.userId);
@@ -91,7 +91,7 @@ function onMogomogoingUsersEvent(event: MogomogoingUsersEvent): void {
 	const userId = event.type === 'started' ? event.user.id : event.userId;
 	if ($i && userId === $i.id) {
 		// 自分の分は、このタブでモゴモゴしていればこのタブの状態で決める（ほかのタブや端末で始めた・やめたときだけ反映する）
-		if (hosting.status === 'idle') {
+		if (myMogomogo.status === 'idle') {
 			if (event.type === 'started') mogomogoingUserIds.add(userId);
 			else mogomogoingUserIds.delete(userId);
 		}
@@ -100,25 +100,25 @@ function onMogomogoingUsersEvent(event: MogomogoingUsersEvent): void {
 	if (eventsDuringRefresh != null) eventsDuringRefresh.push(event);
 	applyEvent(event);
 	// 聞き耳を立てていた相手がやめたら、キープアライブを待たずにすぐ畳む
-	if (event.type === 'stopped') endListeningBecauseStopped(event.userId);
+	if (event.type === 'stopped') foldEarsBecauseStopped(event.userId);
 }
 
 /** モゴモゴをやめた人を一覧から外す */
 function removeMogomogoingUser(userId: string): void {
 	if (userId === $i?.id) return;
-	roomUsers.value = roomUsers.value.filter(user => user.id !== userId);
+	mogomogoingUsers.value = mogomogoingUsers.value.filter(user => user.id !== userId);
 	mogomogoingUserIds.delete(userId);
 }
 
-async function refreshRooms(): Promise<void> {
+async function fetchMogomogoingUsers(): Promise<void> {
 	eventsDuringRefresh = [];
 	try {
-		const users = await misskeyApi('mogomogo/rooms', { limit: 100 });
-		roomUsers.value = users;
-		roomsFetched.value = true;
+		const users = await misskeyApi('mogomogo/users', { limit: 100 });
+		mogomogoingUsers.value = users;
+		usersFetched.value = true;
 		mogomogoingUserIds.clear();
 		for (const user of users) mogomogoingUserIds.add(user.id);
-		if (hosting.status === 'live' && $i) mogomogoingUserIds.add($i.id);
+		if (myMogomogo.status === 'live' && $i) mogomogoingUserIds.add($i.id);
 		for (const event of eventsDuringRefresh) applyEvent(event);
 	} finally {
 		eventsDuringRefresh = null;
@@ -126,8 +126,8 @@ async function refreshRooms(): Promise<void> {
 }
 
 /** 取得中なら同じ取得を待つ（一覧を出す部品がいくつあっても通信は1回） */
-function refreshRoomsOnce(): Promise<void> {
-	refreshing ??= refreshRooms().finally(() => {
+function fetchMogomogoingUsersOnce(): Promise<void> {
+	refreshing ??= fetchMogomogoingUsers().finally(() => {
 		refreshing = null;
 	});
 	return refreshing;
@@ -139,11 +139,11 @@ function refreshRoomsOnce(): Promise<void> {
  */
 export function useMogomogoingUsers() {
 	onMounted(() => {
-		if (!roomsFetched.value) refreshRoomsOnce().catch(() => {});
+		if (!usersFetched.value) fetchMogomogoingUsersOnce().catch(() => {});
 	});
 	return {
-		users: computed(() => roomUsers.value.filter(user => user.id !== $i?.id)),
-		fetched: computed(() => roomsFetched.value),
+		users: computed(() => mogomogoingUsers.value.filter(user => user.id !== $i?.id)),
+		fetched: computed(() => usersFetched.value),
 	};
 }
 
@@ -159,9 +159,9 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 
 	// 端末に覚えている入力デバイスと送信するチャンネル
 	await store.ready;
-	if (hosting.status === 'idle') {
-		hosting.deviceId = store.s.mogomogoInputDevice?.id ?? null;
-		hosting.channelMode = channelModeOf(hosting.deviceId);
+	if (myMogomogo.status === 'idle') {
+		myMogomogo.deviceId = store.s.mogomogoInputDevice?.id ?? null;
+		myMogomogo.channelMode = channelModeOf(myMogomogo.deviceId);
 	}
 
 	if (stream) {
@@ -169,6 +169,11 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 		const connection = markRaw(stream.useChannel('mogomogoingUsers', null, 'mogomogo'));
 		connection.on('started', user => onMogomogoingUsersEvent({ type: 'started', user }));
 		connection.on('stopped', ({ userId }) => onMogomogoingUsersEvent({ type: 'stopped', userId }));
+		// 自分のモゴモゴに聞き耳を立てている人数は、増減したときに自分にだけ届く（誰かは届かない）
+		const main = markRaw(stream.useChannel('main', null, 'mogomogo'));
+		main.on('mogomogoListenersCountUpdated', ({ listenersCount }) => {
+			if (myMogomogo.status === 'live') myMogomogo.listenersCount = listenersCount;
+		});
 		let disconnected = false;
 		stream.on('_disconnected_', () => {
 			disconnected = true;
@@ -176,29 +181,29 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 		stream.on('_connected_', () => {
 			if (!disconnected) return;
 			disconnected = false;
-			refreshRoomsOnce().catch(() => {});
+			fetchMogomogoingUsersOnce().catch(() => {});
 		});
-		await refreshRoomsOnce().catch(() => {});
+		await fetchMogomogoingUsersOnce().catch(() => {});
 	} else {
 		// リアルタイムモードを切っているときは、画面を見ている間だけ定期的に取り直す
-		await refreshRoomsOnce().catch(() => {});
+		await fetchMogomogoingUsersOnce().catch(() => {});
 		window.setInterval(() => {
 			if (window.document.visibilityState !== 'visible') return;
-			refreshRoomsOnce().catch(() => {});
-		}, ROOMS_REFRESH_INTERVAL);
+			fetchMogomogoingUsersOnce().catch(() => {});
+		}, USERS_REFRESH_INTERVAL);
 	}
 
 	// 常時表示の通知のボタン（モゴモゴをやめる / kt）
 	setUpStatusNotification(async action => {
-		if (action === 'stopMogomogo') await stopHosting();
-		else await stopAllListening();
+		if (action === 'stopMogomogo') await stopMogomogo();
+		else await foldAllEars();
 	});
 
 	// タブを閉じたときに後片付けする（失敗してもタイムアウトで閉じられる）
 	window.addEventListener('pagehide', () => {
-		if (muttering != null) beacon('mogomogo/host/close', { hostSessionId: muttering.mogomogoSessionId });
+		if (muttering != null) beacon('mogomogo/stop', { sessionId: muttering.mogomogoSessionId });
 		for (const session of tappingSessions.values()) {
-			if (session != null) beacon('mogomogo/listen/leave', { listenerSessionId: session.mogomogoSessionId });
+			if (session != null) beacon('mogomogo-listen/stop', { sessionId: session.mogomogoSessionId });
 		}
 	});
 }
@@ -210,15 +215,15 @@ function beacon(endpoint: string, data: Record<string, unknown>) {
 
 //#endregion
 
-//#region 部屋を開く（配信する）
+//#region モゴモゴする
 
-export type HostingStatus = 'idle' | 'starting' | 'live' | 'stopping';
+export type MogomogoStatus = 'idle' | 'starting' | 'live' | 'stopping';
 
 /** 入力デバイス（null: 既定のデバイス） */
 export type InputDevice = { id: string; label: string; } | null;
 
-export const hosting = reactive({
-	status: 'idle' as HostingStatus,
+export const myMogomogo = reactive({
+	status: 'idle' as MogomogoStatus,
 	listenersCount: 0,
 	/** 使う入力デバイスのID（null: 既定のデバイス）。前回選んだものを端末に覚えている */
 	deviceId: null as string | null,
@@ -235,10 +240,10 @@ export const hosting = reactive({
 });
 
 /** モゴモゴを始める・やめる処理の途中なら、その完了を待つためのもの */
-let hostingTransition: Promise<unknown> | null = null;
+let mogomogoTransition: Promise<unknown> | null = null;
 
 /** 始める・やめる処理の途中か、入力を切り替えている途中で、入力の設定を変えられない */
-export const isHostingInputLocked = computed(() => hosting.status === 'starting' || hosting.status === 'stopping' || hosting.changingInput);
+export const isInputLocked = computed(() => myMogomogo.status === 'starting' || myMogomogo.status === 'stopping' || myMogomogo.changingInput);
 
 function channelModeOf(deviceId: string | null): ChannelMode {
 	return store.s.mogomogoChannelModes[deviceId ?? ''] ?? 'stereo';
@@ -248,20 +253,20 @@ let muttering: MutteringSession | null = null;
 
 const hostTransport: MutteringTransport = {
 	start: async ({ sessionDescription, tracks }) => {
-		const res = await misskeyApi('mogomogo/host/open', { sdp: sessionDescription.sdp, tracks });
-		return { mogomogoSessionId: res.hostSessionId, sessionDescription: res.sessionDescription };
+		const res = await misskeyApi('mogomogo/start', { sdp: sessionDescription.sdp, tracks });
+		return { mogomogoSessionId: res.sessionId, sessionDescription: res.sessionDescription };
 	},
 	keepAlive: async ({ mogomogoSessionId }) => {
 		try {
-			const { listenersCount } = await misskeyApi('mogomogo/host/keep-alive', { hostSessionId: mogomogoSessionId });
+			const { listenersCount } = await misskeyApi('mogomogo/keep-alive', { sessionId: mogomogoSessionId });
 			return { isActive: true, tappersCount: listenersCount };
 		} catch (err) {
-			if (apiErrorCode(err) === 'NO_SUCH_ROOM') return { isActive: false };
+			if (apiErrorCode(err) === 'NOT_MOGOMOGOING') return { isActive: false };
 			throw err;
 		}
 	},
 	stop: async ({ mogomogoSessionId }) => {
-		await misskeyApi('mogomogo/host/close', { hostSessionId: mogomogoSessionId });
+		await misskeyApi('mogomogo/stop', { sessionId: mogomogoSessionId });
 	},
 };
 
@@ -280,19 +285,19 @@ function reminderInterval(): number | undefined {
 }
 
 /** モゴモゴを始める */
-export async function startHosting(deviceId: string | null = hosting.deviceId): Promise<void> {
+export async function startMogomogo(deviceId: string | null = myMogomogo.deviceId): Promise<void> {
 	if (!$i) throw new Error('Not signed in');
-	if (hosting.status !== 'idle') return;
+	if (myMogomogo.status !== 'idle') return;
 
-	hosting.status = 'starting';
-	hosting.error = null;
-	hosting.listenersCount = 0;
+	myMogomogo.status = 'starting';
+	myMogomogo.error = null;
+	myMogomogo.listenersCount = 0;
 	const starting = start(deviceId);
-	hostingTransition = starting;
+	mogomogoTransition = starting;
 	try {
 		await starting;
 	} finally {
-		if (hostingTransition === starting) hostingTransition = null;
+		if (mogomogoTransition === starting) mogomogoTransition = null;
 	}
 }
 
@@ -313,7 +318,7 @@ async function start(deviceId: string | null): Promise<void> {
 		});
 		muttering = session;
 		if (session.unavailableDeviceId != null) {
-			hosting.deviceUnavailable = true;
+			myMogomogo.deviceUnavailable = true;
 			deviceId = null;
 			await session.setChannelMode(channelModeOf(null));
 		}
@@ -321,44 +326,44 @@ async function start(deviceId: string | null): Promise<void> {
 			notifyStillMogomogoing(elapsed);
 		});
 		session.on('tappersCount', count => {
-			hosting.listenersCount = count;
+			myMogomogo.listenersCount = count;
 		});
 		session.on('end', reason => {
 			if (muttering === session) muttering = null;
-			hosting.status = 'idle';
-			hosting.listenersCount = 0;
-			hosting.inputChannelCount = null;
-			hosting.error = endReasonText(reason);
+			myMogomogo.status = 'idle';
+			myMogomogo.listenersCount = 0;
+			myMogomogo.inputChannelCount = null;
+			myMogomogo.error = endReasonText(reason);
 			announce(i18n.ts._mogomogo.announceStopped);
 			if ($i) mogomogoingUserIds.delete($i.id);
 		});
 
-		hosting.deviceId = deviceId;
-		hosting.channelMode = session.channelMode;
-		hosting.inputChannelCount = session.inputChannelCount;
-		hosting.listenersCount = session.tappersCount;
-		hosting.status = 'live';
-		announce(hosting.deviceUnavailable ? `${i18n.ts._mogomogo.announceStarted} ${i18n.ts._mogomogo.deviceUnavailable}` : i18n.ts._mogomogo.announceStarted);
+		myMogomogo.deviceId = deviceId;
+		myMogomogo.channelMode = session.channelMode;
+		myMogomogo.inputChannelCount = session.inputChannelCount;
+		myMogomogo.listenersCount = session.tappersCount;
+		myMogomogo.status = 'live';
+		announce(myMogomogo.deviceUnavailable ? `${i18n.ts._mogomogo.announceStarted} ${i18n.ts._mogomogo.deviceUnavailable}` : i18n.ts._mogomogo.announceStarted);
 		mogomogoingUserIds.add($i.id);
 	} catch (err) {
-		hosting.status = 'idle';
+		myMogomogo.status = 'idle';
 		throw err;
 	}
 }
 
 /** 入力デバイスを選ぶ。端末に覚え、モゴモゴ中なら途切れずに切り替える */
-export async function selectHostingDevice(device: InputDevice): Promise<void> {
-	await changeHostingInput(async () => {
+export async function selectInputDevice(device: InputDevice): Promise<void> {
+	await changeInput(async () => {
 		const deviceId = device?.id ?? null;
 		const channelMode = channelModeOf(deviceId);
-		if (hosting.status === 'live' && muttering != null) {
+		if (myMogomogo.status === 'live' && muttering != null) {
 			await muttering.switchInputDevice(deviceId ?? undefined);
 			await muttering.setChannelMode(channelMode);
-			hosting.inputChannelCount = muttering.inputChannelCount;
+			myMogomogo.inputChannelCount = muttering.inputChannelCount;
 		}
-		hosting.deviceId = deviceId;
-		hosting.channelMode = channelMode;
-		hosting.deviceUnavailable = false;
+		myMogomogo.deviceId = deviceId;
+		myMogomogo.channelMode = channelMode;
+		myMogomogo.deviceUnavailable = false;
 		store.set('mogomogoInputDevice', device);
 	});
 }
@@ -370,14 +375,14 @@ let inputChange: Promise<unknown> = Promise.resolve();
  * （途中のセッションを触ると、やめている最中のセッションを切り替えようとして失敗するため）。
  * 続けて呼ばれても順番に1つずつ変える
  */
-function changeHostingInput(change: () => Promise<void>): Promise<void> {
+function changeInput(change: () => Promise<void>): Promise<void> {
 	const result = inputChange.then(async () => {
-		hosting.changingInput = true;
+		myMogomogo.changingInput = true;
 		try {
-			while (hostingTransition != null) await hostingTransition.catch(() => {});
+			while (mogomogoTransition != null) await mogomogoTransition.catch(() => {});
 			await change();
 		} finally {
-			hosting.changingInput = false;
+			myMogomogo.changingInput = false;
 		}
 	});
 	inputChange = result.catch(() => {});
@@ -390,23 +395,23 @@ function changeHostingInput(change: () => Promise<void>): Promise<void> {
  */
 export function checkSavedDevice(devices: MediaDeviceInfo[]): void {
 	const saved = store.s.mogomogoInputDevice;
-	if (saved == null || hosting.status !== 'idle' || !isAudioInputPermitted(devices)) return;
+	if (saved == null || myMogomogo.status !== 'idle' || !isAudioInputPermitted(devices)) return;
 	if (devices.some(device => device.deviceId === saved.id)) {
-		hosting.deviceUnavailable = false;
+		myMogomogo.deviceUnavailable = false;
 		return;
 	}
-	hosting.deviceUnavailable = true;
+	myMogomogo.deviceUnavailable = true;
 	announce(i18n.ts._mogomogo.deviceUnavailable);
-	hosting.deviceId = null;
-	hosting.channelMode = channelModeOf(null);
+	myMogomogo.deviceId = null;
+	myMogomogo.channelMode = channelModeOf(null);
 }
 
 /** 送信するチャンネルを切り替える（モゴモゴ中でも途切れずに切り替わる）。入力デバイスごとに端末に覚える */
-export async function setHostingChannelMode(mode: ChannelMode): Promise<void> {
-	await changeHostingInput(async () => {
-		if (hosting.status === 'live' && muttering != null) await muttering.setChannelMode(mode);
-		hosting.channelMode = mode;
-		store.set('mogomogoChannelModes', { ...store.s.mogomogoChannelModes, [hosting.deviceId ?? '']: mode });
+export async function setInputChannelMode(mode: ChannelMode): Promise<void> {
+	await changeInput(async () => {
+		if (myMogomogo.status === 'live' && muttering != null) await muttering.setChannelMode(mode);
+		myMogomogo.channelMode = mode;
+		store.set('mogomogoChannelModes', { ...store.s.mogomogoChannelModes, [myMogomogo.deviceId ?? '']: mode });
 	});
 }
 
@@ -478,111 +483,111 @@ async function notifyStillMogomogoing(elapsed: number): Promise<void> {
 /** 今の状態を通知に出す内容にする（モゴモゴも聞き耳もしていなければ null） */
 function currentStatus(): Status {
 	if ($i == null) return null;
-	const live = hosting.status === 'live' && muttering != null;
-	const rooms = [...listeningRooms.values()];
-	if (!live && rooms.length === 0) return null;
-	const names = rooms.map(room => room.host.name ?? room.host.username).join('、');
-	const listeningLine = rooms.length > 0 ? i18n.tsx._mogomogo.statusListening({ names }) : null;
+	const live = myMogomogo.status === 'live' && muttering != null;
+	const allEars = [...prickedEars.values()];
+	if (!live && allEars.length === 0) return null;
+	const names = allEars.map(ears => ears.host.name ?? ears.host.username).join('、');
+	const listeningLine = allEars.length > 0 ? i18n.tsx._mogomogo.statusPrickingEars({ names }) : null;
 	return {
-		title: live ? i18n.ts._mogomogo.mogomogoing : i18n.ts._mogomogo.statusListeningTitle,
-		body: [live ? i18n.tsx._mogomogo.listenersCount({ n: hosting.listenersCount }) : null, listeningLine].filter(x => x != null).join('\n'),
+		title: live ? i18n.ts._mogomogo.mogomogoing : i18n.ts._mogomogo.statusPrickingEarsTitle,
+		body: [live ? i18n.tsx._mogomogo.listenersCount({ n: myMogomogo.listenersCount }) : null, listeningLine].filter(x => x != null).join('\n'),
 		icon: $i.avatarUrl ?? undefined,
 		userId: $i.id,
-		hostSessionId: live ? muttering!.mogomogoSessionId : null,
-		listenerSessionIds: [...tappingSessions.values()].filter(x => x != null).map(x => x.mogomogoSessionId),
+		sessionId: live ? muttering!.mogomogoSessionId : null,
+		listenSessionIds: [...tappingSessions.values()].filter(x => x != null).map(x => x.mogomogoSessionId),
 		actions: [
 			...(live ? [{ action: 'stopMogomogo' as const, title: i18n.ts._mogomogo.stop }] : []),
-			...(rooms.length > 0 ? [{ action: 'foldEars' as const, title: i18n.ts._mogomogo.stopListening }] : []),
+			...(allEars.length > 0 ? [{ action: 'foldEars' as const, title: i18n.ts._mogomogo.foldEars }] : []),
 		],
 	};
 }
 
 //#endregion
 
-/** 部屋を閉じる */
-export async function stopHosting(): Promise<void> {
-	if (hosting.status !== 'live' || muttering == null) return;
-	hosting.status = 'stopping';
-	// 失敗しても部屋はタイムアウトで閉じられる
+/** モゴモゴをやめる */
+export async function stopMogomogo(): Promise<void> {
+	if (myMogomogo.status !== 'live' || muttering == null) return;
+	myMogomogo.status = 'stopping';
+	// 失敗してもキープアライブが途絶えれば止まる
 	const stopping = muttering.stop().catch(() => {});
-	hostingTransition = stopping;
+	mogomogoTransition = stopping;
 	await stopping;
-	if (hostingTransition === stopping) hostingTransition = null;
+	if (mogomogoTransition === stopping) mogomogoTransition = null;
 }
 
 //#endregion
 
-//#region 部屋に入る（聴く）
+//#region 聞き耳を立てる（KT）・畳む（kt）
 
 /*
- * 複数の部屋を同時に聴ける。自分が部屋を開いている間も聴ける
+ * 複数の人に同時に聞き耳を立てられる。自分がモゴモゴしている間も聞ける
  * （ハウリングを防ぐため、配信中はヘッドホンで聴くのがおすすめ）
  */
 
-export type ListeningStatus = 'connecting' | 'live';
-export type ListeningEndedReason = 'ended' | 'connectionFailed';
+export type EarsStatus = 'connecting' | 'live';
+export type EarsFoldedReason = 'ended' | 'connectionFailed';
 
-export type ListeningRoom = {
+export type PrickedEar = {
 	host: Misskey.entities.UserLite;
-	status: ListeningStatus;
+	status: EarsStatus;
 	listenersCount: number;
 	volume: number;
 	/** ブラウザの自動再生制限で再生できていない */
 	needsUserGesture: boolean;
 };
 
-/** 聴いている部屋（キー: ホストのユーザーID） */
-export const listeningRooms = reactive(new Map<string, ListeningRoom>());
+/** 聞き耳を立てている相手（キー: 相手のユーザーID） */
+export const prickedEars = reactive(new Map<string, PrickedEar>());
 
-/** 聴いていた部屋が終わったときのお知らせ（トースト用） */
-export const listeningEnded = ref<{ host: Misskey.entities.UserLite; reason: ListeningEndedReason; } | null>(null);
+/** 聞き耳を立てていた相手がモゴモゴをやめたときのお知らせ（トースト用） */
+export const earsFolded = ref<{ host: Misskey.entities.UserLite; reason: EarsFoldedReason; } | null>(null);
 
-/** 聴いている部屋のセッション（接続中は null） */
+/** 聞いているセッション（接続中は null） */
 const tappingSessions = new Map<string, TappingSession | null>();
-/** 接続中に退出したときに止めるため */
+/** 接続中に聞き耳を畳んだときに止めるため */
 const connectingControllers = new Map<string, AbortController>();
 
 function listenerTransport(hostId: string): TappingTransport {
 	return {
 		start: async () => {
-			const res = await misskeyApi('mogomogo/listen/join', { userId: hostId });
-			const common = { mogomogoSessionId: res.listenerSessionId, tracks: res.tracks };
+			const res = await misskeyApi('mogomogo-listen/start', { userId: hostId });
+			const common = { mogomogoSessionId: res.sessionId, tracks: res.tracks };
 			return res.requiresImmediateRenegotiation && res.sessionDescription != null
 				? { ...common, requiresImmediateRenegotiation: true, sessionDescription: res.sessionDescription }
 				: { ...common, requiresImmediateRenegotiation: false };
 		},
 		renegotiate: async ({ mogomogoSessionId, sessionDescription }) => {
-			await misskeyApi('mogomogo/listen/renegotiate', { listenerSessionId: mogomogoSessionId, sdp: sessionDescription.sdp });
+			await misskeyApi('mogomogo-listen/renegotiate', { sessionId: mogomogoSessionId, sdp: sessionDescription.sdp });
 		},
 		keepAlive: async ({ mogomogoSessionId }) => {
 			try {
-				const { isRoomOpen, listenersCount } = await misskeyApi('mogomogo/listen/keep-alive', { listenerSessionId: mogomogoSessionId });
-				return isRoomOpen ? { isActive: true, tappersCount: listenersCount } : { isActive: false };
+				const { isMogomogoing, listenersCount } = await misskeyApi('mogomogo-listen/keep-alive', { sessionId: mogomogoSessionId });
+				return isMogomogoing ? { isActive: true, tappersCount: listenersCount } : { isActive: false };
 			} catch (err) {
-				if (apiErrorCode(err) === 'NO_SUCH_LISTENER_SESSION') return { isActive: false };
+				if (apiErrorCode(err) === 'NO_SUCH_LISTEN_SESSION') return { isActive: false };
 				throw err;
 			}
 		},
 		stop: async ({ mogomogoSessionId }) => {
-			await misskeyApi('mogomogo/listen/leave', { listenerSessionId: mogomogoSessionId });
+			await misskeyApi('mogomogo-listen/stop', { sessionId: mogomogoSessionId });
 		},
 	};
 }
 
-export function isListening(hostId: string): boolean {
-	return listeningRooms.has(hostId);
+export function areEarsPricked(hostId: string): boolean {
+	return prickedEars.has(hostId);
 }
 
-/** 部屋に入って聴き始める。誰にも通知されない。既に聴いている部屋なら何もしない */
-export async function startListening(host: Misskey.entities.UserLite): Promise<void> {
+/** 聞き耳を立てる（KT）。誰にも知らせない。既に立てていれば何もしない */
+export async function prickEars(host: Misskey.entities.UserLite): Promise<void> {
 	if (!$i) throw new Error('Not signed in');
-	if (host.id === $i.id) throw new Error('Cannot listen to your own room');
+	if (host.id === $i.id) throw new Error('Cannot listen to your own ears');
 	if (tappingSessions.has(host.id)) return;
 
 	const controller = new AbortController();
 	tappingSessions.set(host.id, null);
 	connectingControllers.set(host.id, controller);
-	listeningRooms.set(host.id, {
+	prickedEars.set(host.id, {
 		host,
 		status: 'connecting',
 		listenersCount: 0,
@@ -595,44 +600,44 @@ export async function startListening(host: Misskey.entities.UserLite): Promise<v
 		const cfg = await loadConfig();
 		session = await TappingSession.start({
 			transport: listenerTransport(host.id),
-			volume: listeningRooms.get(host.id)?.volume ?? 1,
+			volume: prickedEars.get(host.id)?.volume ?? 1,
 			signal: controller.signal,
 			...sessionOptions(cfg),
 		});
 	} catch (err) {
 		connectingControllers.delete(host.id);
-		// 接続中に退出した
+		// 接続中に聞き耳を畳んだ
 		if (controller.signal.aborted) return;
 		tappingSessions.delete(host.id);
-		listeningRooms.delete(host.id);
+		prickedEars.delete(host.id);
 		throw err;
 	}
 	connectingControllers.delete(host.id);
 	tappingSessions.set(host.id, session);
 
-	const room = listeningRooms.get(host.id);
-	announce(i18n.tsx._mogomogo.announceListening({ name: host.name ?? host.username }));
-	if (room) {
-		room.status = 'live';
-		room.listenersCount = session.tappersCount;
-		room.needsUserGesture = session.playbackBlocked;
+	const ears = prickedEars.get(host.id);
+	announce(i18n.tsx._mogomogo.announcePrickedEars({ name: host.name ?? host.username }));
+	if (ears) {
+		ears.status = 'live';
+		ears.listenersCount = session.tappersCount;
+		ears.needsUserGesture = session.playbackBlocked;
 	}
 	session.on('tappersCount', count => {
-		const current = listeningRooms.get(host.id);
+		const current = prickedEars.get(host.id);
 		if (current) current.listenersCount = count;
 	});
 	session.on('playbackBlocked', blocked => {
-		const current = listeningRooms.get(host.id);
+		const current = prickedEars.get(host.id);
 		if (current) current.needsUserGesture = blocked;
 	});
 	session.on('end', reason => {
 		if (tappingSessions.get(host.id) !== session) return;
-		const current = listeningRooms.get(host.id);
+		const current = prickedEars.get(host.id);
 		tappingSessions.delete(host.id);
-		listeningRooms.delete(host.id);
+		prickedEars.delete(host.id);
 		if (reason === 'sessionLost') mogomogoingUserIds.delete(host.id);
 		if (reason !== 'stopped' && current) {
-			listeningEnded.value = { host: current.host, reason: reason === 'sessionLost' ? 'ended' : 'connectionFailed' };
+			earsFolded.value = { host: current.host, reason: reason === 'sessionLost' ? 'ended' : 'connectionFailed' };
 		}
 	});
 }
@@ -643,66 +648,66 @@ export async function resumePlayback(hostId?: string): Promise<void> {
 	await Promise.all(targets.map(id => tappingSessions.get(id)?.resume()));
 }
 
-export function setListeningVolume(hostId: string, volume: number): void {
-	const room = listeningRooms.get(hostId);
-	if (room) room.volume = volume;
+export function setEarsVolume(hostId: string, volume: number): void {
+	const ears = prickedEars.get(hostId);
+	if (ears) ears.volume = volume;
 	const session = tappingSessions.get(hostId);
 	if (session) session.volume = volume;
 }
 
-/** 部屋から出る */
-export async function stopListening(hostId: string): Promise<void> {
+/** 聞き耳を畳む（kt） */
+export async function foldEars(hostId: string): Promise<void> {
 	connectingControllers.get(hostId)?.abort();
 	connectingControllers.delete(hostId);
 	const session = tappingSessions.get(hostId);
-	const room = listeningRooms.get(hostId);
+	const ears = prickedEars.get(hostId);
 	tappingSessions.delete(hostId);
-	listeningRooms.delete(hostId);
-	if (room) announce(i18n.tsx._mogomogo.announceStoppedListening({ name: room.host.name ?? room.host.username }));
+	prickedEars.delete(hostId);
+	if (ears) announce(i18n.tsx._mogomogo.announceFoldedEars({ name: ears.host.name ?? ears.host.username }));
 	if (session) await session.stop().catch(() => {});
 }
 
 /** 相手がモゴモゴをやめたので聞き耳を畳み、やめたことを知らせる */
-function endListeningBecauseStopped(hostId: string): void {
-	const room = listeningRooms.get(hostId);
-	if (room == null) return;
+function foldEarsBecauseStopped(hostId: string): void {
+	const ears = prickedEars.get(hostId);
+	if (ears == null) return;
 	connectingControllers.get(hostId)?.abort();
 	connectingControllers.delete(hostId);
 	const session = tappingSessions.get(hostId);
 	tappingSessions.delete(hostId);
-	listeningRooms.delete(hostId);
-	listeningEnded.value = { host: room.host, reason: 'ended' };
+	prickedEars.delete(hostId);
+	earsFolded.value = { host: ears.host, reason: 'ended' };
 	if (session) session.stop().catch(() => {});
 }
 
-/** 全部の部屋から出る */
-export async function stopAllListening(): Promise<void> {
-	await Promise.all([...tappingSessions.keys()].map(id => stopListening(id)));
+/** 全部の聞き耳を畳む */
+export async function foldAllEars(): Promise<void> {
+	await Promise.all([...tappingSessions.keys()].map(id => foldEars(id)));
 }
 
 //#endregion
 
 /** KT（聞き耳を立てる）/ kt（聞き耳を畳む）を切り替える。失敗したら知らせる */
-export async function toggleListening(host: Misskey.entities.UserLite): Promise<void> {
-	if (isListening(host.id)) {
-		await stopListening(host.id);
+export async function toggleEars(host: Misskey.entities.UserLite): Promise<void> {
+	if (areEarsPricked(host.id)) {
+		await foldEars(host.id);
 		return;
 	}
 	try {
-		await startListening(host);
+		await prickEars(host);
 	} catch (err) {
 		// 一覧が古く、もうモゴモゴをやめていた
-		if (apiErrorCode(err) === 'NO_SUCH_ROOM') removeMogomogoingUser(host.id);
-		os.alert({ type: 'error', title: i18n.ts._mogomogo.failedToListen, text: errorText(err) });
+		if (apiErrorCode(err) === 'NOT_MOGOMOGOING') removeMogomogoingUser(host.id);
+		os.alert({ type: 'error', title: i18n.ts._mogomogo.failedToPrickEars, text: errorText(err) });
 	}
 }
 
-//#region 常時表示の通知の更新（listeningRooms などの宣言より後に置く）
+//#region 常時表示の通知の更新（prickedEars などの宣言より後に置く）
 
 let statusTimer: number | null = null;
 // 状態が変わったら少し待ってから置き換える（続けて変わったときに何度も出し直さない）
 watch(
-	() => [hosting.status, hosting.listenersCount, [...listeningRooms.values()].map(room => `${room.host.id}:${room.status}`).join(), mogomogoNotificationSettings.value.statusNotification],
+	() => [myMogomogo.status, myMogomogo.listenersCount, [...prickedEars.values()].map(ears => `${ears.host.id}:${ears.status}`).join(), mogomogoNotificationSettings.value.statusNotification],
 	() => {
 		if (statusTimer != null) window.clearTimeout(statusTimer);
 		statusTimer = window.setTimeout(() => {

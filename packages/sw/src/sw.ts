@@ -222,11 +222,11 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 						// 表示の更新はタブがする
 						return;
 					}
-					if (action === 'stopMogomogo' && data.hostSessionId != null) {
-						await swos.api('mogomogo/host/close', loginId, { hostSessionId: data.hostSessionId }).catch(() => {});
+					if (action === 'stopMogomogo' && data.sessionId != null) {
+						await swos.api('mogomogo/stop', loginId, { sessionId: data.sessionId }).catch(() => {});
 					}
 					if (action === 'foldEars') {
-						await Promise.all(data.listenerSessionIds.map(listenerSessionId => swos.api('mogomogo/listen/leave', loginId, { listenerSessionId }).catch(() => {})));
+						await Promise.all(data.listenSessionIds.map(sessionId => swos.api('mogomogo-listen/stop', loginId, { sessionId }).catch(() => {})));
 					}
 				} else {
 					client = await swos.openClient('push', '/mogomogo', loginId);

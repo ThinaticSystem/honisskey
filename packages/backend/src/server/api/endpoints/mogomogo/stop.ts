@@ -6,7 +6,7 @@
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MogomogoService } from '@/core/MogomogoService.js';
-import { ApiError } from '../../../error.js';
+import { ApiError } from '../../error.js';
 
 export const meta = {
 	tags: ['mogomogo'],
@@ -14,7 +14,7 @@ export const meta = {
 	requireCredential: true,
 	kind: 'write:account',
 
-	description: 'Stop listening to a Mogomogo room.',
+	description: 'Stop mogomogo-ing. Without sessionId, your mogomogo is stopped wherever it was started.',
 
 	errors: {
 		mogomogoDisabled: {
@@ -28,9 +28,10 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		listenerSessionId: { type: 'string', minLength: 1, maxLength: 128 },
+		/** 省くと、どこで始めたモゴモゴでも止める */
+		sessionId: { type: 'string', minLength: 1, maxLength: 128 },
 	},
-	required: ['listenerSessionId'],
+	required: [],
 } as const;
 
 @Injectable()
@@ -41,7 +42,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
 
-			await this.mogomogoService.leaveRoom(ps.listenerSessionId);
+			await this.mogomogoService.stop(me, ps.sessionId);
 		});
 	}
 }

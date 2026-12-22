@@ -47,6 +47,8 @@ export interface BroadcastTypes {
 }
 
 export interface MainEventTypes {
+	/** モゴモゴしている本人に、聞き耳を立てている人数を知らせる */
+	mogomogoListenersCountUpdated: { listenersCount: number; };
 	notification: Packed<'Notification'>;
 	mention: Packed<'Note'>;
 	reply: Packed<'Note'>;

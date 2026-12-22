@@ -49,8 +49,10 @@ export type LocalNotificationData = {
 	/** 表示したタブ */
 	tabId: string;
 	/** タブが応えないとき（閉じた・落ちた）に API で止めるため */
-	hostSessionId: string | null;
-	listenerSessionIds: string[];
+	/** モゴモゴのセッションID（mogomogo/stop に渡す） */
+	sessionId: string | null;
+	/** 聞いているセッションのID（mogomogo-listen/stop に渡す） */
+	listenSessionIds: string[];
 };
 
 /** モゴモゴの常時表示の tag。既読にしても消さない */

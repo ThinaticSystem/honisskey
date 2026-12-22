@@ -12,7 +12,7 @@ import Channel, { type ChannelRequest } from '../channel.js';
 
 /**
  * モゴモゴしているユーザーの出入り（始めた / やめた）を流す。
- * 自分をブロックしている人の出入りは流さない（mogomogo/rooms と同じ）。誰が聞き耳を立てているかは流さない
+ * 自分をブロックしている人の出入りは流さない（mogomogo/users と同じ）。誰が聞き耳を立てているかは流さない
  */
 @Injectable({ scope: Scope.TRANSIENT })
 export class MogomogoingUsersChannel extends Channel {

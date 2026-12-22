@@ -30,30 +30,30 @@ export class MogomogoDisabledError extends Error {
 	}
 }
 
-export class MogomogoNoSuchRoomError extends Error {
+export class MogomogoNotMogomogoingError extends Error {
 	constructor() {
-		super('No such room');
-		this.name = 'MogomogoNoSuchRoomError';
+		super('The user is not mogomogo-ing');
+		this.name = 'MogomogoNotMogomogoingError';
 	}
 }
 
-export class MogomogoNoSuchListenerSessionError extends Error {
+export class MogomogoNoSuchListenSessionError extends Error {
 	constructor() {
-		super('No such listener session');
-		this.name = 'MogomogoNoSuchListenerSessionError';
+		super('No such listen session');
+		this.name = 'MogomogoNoSuchListenSessionError';
 	}
 }
 
 /**
- * モゴモゴ: ユーザーが自分の部屋を開いて音声を配信し、他のユーザーが匿名で聴く機能
+ * モゴモゴ: ユーザーが音声をリアルタイムで共有し（モゴモゴする）、ほかのユーザーが匿名で聞く（聞き耳を立てる）機能
  *
- * 通話の中身（SFU とのやりとり、セッションと部屋の状態の保存、人数の集計）は mogomogo ライブラリが持つ。
+ * 通話の中身（SFU とのやりとり、セッションの状態の保存、人数の集計）は mogomogo ライブラリが持つ。
  * ここで決めるのは Misskey 側の事情だけ:
  *
  * - どの SFU アダプターを使うか（設定ファイル）と、状態を Redis に置くこと
- * - 部屋はユーザー1人につき1つ（部屋のキー = ユーザーID）
- * - ブロックされている人には部屋が無いように見せる
- * - 部屋の開閉をストリーミングで知らせる（聴き始めても通知はしない）
+ * - モゴモゴはユーザー1人につき1つ（ライブラリのキー = ユーザーID）
+ * - ブロックされている人には、モゴモゴしていないように見せる
+ * - 始めた・やめたをストリーミングで知らせる（聞き始めても誰にも知らせず、モゴモゴしている本人に人数だけ知らせる）
  */
 @Injectable()
 export class MogomogoService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -153,113 +153,121 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		this.globalEventService.publishMogomogoingUsersStream('stopped', { userId: hostId });
 	}
 
-	//#region Host
+	//#region モゴモゴする
 
-	/** 部屋を開いて配信を始める。同じ人が既に開いている部屋（別のタブなど）は閉じる */
+	/** モゴモゴを始める。同じ人が既にモゴモゴしていれば（別のタブなど）そちらは止める */
 	@bindThis
-	public async openRoom(host: MiUser, fromBrowser: { sdp: string; tracks: { trackName: string; mid: string; }[]; }) {
+	public async start(user: MiUser, fromBrowser: { sdp: string; tracks: { trackName: string; mid: string; }[]; }) {
 		const { session, toBrowser } = await this.core.openRoom({
-			roomKey: host.id,
+			roomKey: user.id,
 			fromBrowser: { sessionDescription: { sdp: fromBrowser.sdp }, tracks: fromBrowser.tracks },
 		});
 		// 受け取る側でブロックなどを見て絞るので、閲覧者によらない形で送る
-		this.globalEventService.publishMogomogoingUsersStream('started', await this.userEntityService.pack(host));
-		return { hostSessionId: session.mogomogoSessionId, sessionDescription: toBrowser.sessionDescription };
+		this.globalEventService.publishMogomogoingUsersStream('started', await this.userEntityService.pack(user));
+		return { sessionId: session.mogomogoSessionId, sessionDescription: toBrowser.sessionDescription };
 	}
 
 	/**
-	 * ホストのキープアライブ
-	 * @returns 聴いている人数
-	 * @throws {MogomogoNoSuchRoomError} 部屋が閉じた、または別のタブで開き直された
+	 * モゴモゴのキープアライブ
+	 * @returns 聞き耳を立てている人数
+	 * @throws {MogomogoNotMogomogoingError} モゴモゴが止まった、または別のタブで始め直された
 	 */
 	@bindThis
-	public async keepRoomAlive(host: MiUser, hostSessionId: string): Promise<{ listenersCount: number }> {
+	public async keepAlive(user: MiUser, sessionId: string): Promise<{ listenersCount: number }> {
 		try {
-			const { tappersCount } = await this.core.keepMutteringAlive({ mogomogoSessionId: hostSessionId, roomKey: host.id });
+			const { tappersCount } = await this.core.keepMutteringAlive({ mogomogoSessionId: sessionId, roomKey: user.id });
 			return { listenersCount: tappersCount };
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchRoomError();
+			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNotMogomogoingError();
 			throw err;
 		}
 	}
 
-	/** 部屋を閉じる。hostSessionId を省くと、どのタブで開いた部屋でも閉じる */
+	/** モゴモゴをやめる。sessionId を省くと、どのタブで始めたモゴモゴでも止める */
 	@bindThis
-	public async closeRoom(host: MiUser, hostSessionId?: string): Promise<void> {
-		if (hostSessionId == null) {
-			const { wasOpen } = await this.core.closeRoom({ roomKey: host.id });
-			if (wasOpen) this.publishStopped(host.id);
+	public async stop(user: MiUser, sessionId?: string): Promise<void> {
+		if (sessionId == null) {
+			const { wasOpen } = await this.core.closeRoom({ roomKey: user.id });
+			if (wasOpen) this.publishStopped(user.id);
 			return;
 		}
 
 		try {
-			// 他人のセッションは閉じられないようにする
-			await this.core.keepMutteringAlive({ mogomogoSessionId: hostSessionId, roomKey: host.id });
-			const { closedRoomKey } = await this.core.stopMuttering({ mogomogoSessionId: hostSessionId });
-			if (closedRoomKey != null) this.publishStopped(host.id);
+			// 他人のセッションは止められないようにする
+			await this.core.keepMutteringAlive({ mogomogoSessionId: sessionId, roomKey: user.id });
+			const { closedRoomKey } = await this.core.stopMuttering({ mogomogoSessionId: sessionId });
+			if (closedRoomKey != null) this.publishStopped(user.id);
 		} catch (err) {
 			if (err instanceof MogomogoSessionNotFoundError) return;
-			this.logger.warn('Failed to close a room', { error: err });
+			this.logger.warn('Failed to stop mogomogo', { error: err });
 		}
 	}
 
 	//#endregion
 
-	//#region Listener
+	//#region 聞き耳を立てる
+
+	/** モゴモゴしている本人にだけ、聞き耳を立てている人数を知らせる（誰かは知らせない） */
+	private async publishListenersCount(userId: MiUser['id'], count?: number): Promise<void> {
+		const listenersCount = count ?? (await this.core.getRoom({ roomKey: userId })).tappersCount;
+		this.globalEventService.publishMainStream(userId, 'mogomogoListenersCountUpdated', { listenersCount });
+	}
 
 	/**
-	 * 部屋に入って聴き始める。ホストにも誰にも通知しない
-	 * @returns 聴取セッションID（ユーザーとは紐づけない。クライアントだけが知る）
-	 * @throws {MogomogoNoSuchRoomError} 部屋が無い、またはホストにブロックされている
+	 * 聞き始める。モゴモゴしている本人にも誰にも、誰が聞き始めたかは知らせない
+	 * @returns 聞くセッションのID（ユーザーとは紐づけない。クライアントだけが知る）
+	 * @throws {MogomogoNotMogomogoingError} モゴモゴしていない、またはブロックされている
 	 */
 	@bindThis
-	public async joinRoom(listener: MiUser, hostId: MiUser['id']) {
-		if (listener.id === hostId) throw new MogomogoNoSuchRoomError();
-		if (await this.isBlocked(hostId, listener.id)) throw new MogomogoNoSuchRoomError();
+	public async startListening(listener: MiUser, userId: MiUser['id']) {
+		if (listener.id === userId) throw new MogomogoNotMogomogoingError();
+		if (await this.isBlocked(userId, listener.id)) throw new MogomogoNotMogomogoingError();
 
 		try {
-			const { session, toBrowser } = await this.core.joinRoom({ roomKey: hostId });
+			const { session, toBrowser } = await this.core.joinRoom({ roomKey: userId });
+			this.publishListenersCount(userId).catch(err => this.logger.warn('Failed to publish the listeners count', { error: err }));
 			return {
-				listenerSessionId: session.mogomogoSessionId,
+				sessionId: session.mogomogoSessionId,
 				tracks: toBrowser.tracks.map(({ mid }) => ({ mid })),
 				requiresImmediateRenegotiation: toBrowser.requiresImmediateRenegotiation,
 				sessionDescription: toBrowser.requiresImmediateRenegotiation ? toBrowser.sessionDescription : null,
 			};
 		} catch (err) {
-			if (err instanceof MogomogoRoomNotFoundError) throw new MogomogoNoSuchRoomError();
+			if (err instanceof MogomogoRoomNotFoundError) throw new MogomogoNotMogomogoingError();
 			throw err;
 		}
 	}
 
 	@bindThis
-	public async renegotiateListener(listenerSessionId: string, sdp: string): Promise<void> {
+	public async renegotiateListening(sessionId: string, sdp: string): Promise<void> {
 		try {
-			await this.core.renegotiateTapperSession({ mogomogoSessionId: listenerSessionId, sessionDescription: { sdp } });
+			await this.core.renegotiateTapperSession({ mogomogoSessionId: sessionId, sessionDescription: { sdp } });
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchListenerSessionError();
+			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchListenSessionError();
 			throw err;
 		}
 	}
 
 	/**
-	 * 聴取者のキープアライブ
-	 * @returns 部屋がまだ開いているかと、聴いている人数
+	 * 聞いている側のキープアライブ
+	 * @returns まだモゴモゴしているかと、聞き耳を立てている人数
 	 */
 	@bindThis
-	public async keepListenerAlive(listenerSessionId: string): Promise<{ isRoomOpen: boolean; listenersCount: number; }> {
+	public async keepListeningAlive(sessionId: string): Promise<{ isMogomogoing: boolean; listenersCount: number; }> {
 		try {
-			const { isMuttererActive, tappersCount } = await this.core.keepTappingAlive({ mogomogoSessionId: listenerSessionId });
-			return { isRoomOpen: isMuttererActive, listenersCount: tappersCount };
+			const { isMuttererActive, tappersCount } = await this.core.keepTappingAlive({ mogomogoSessionId: sessionId });
+			return { isMogomogoing: isMuttererActive, listenersCount: tappersCount };
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchListenerSessionError();
+			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchListenSessionError();
 			throw err;
 		}
 	}
 
 	@bindThis
-	public async leaveRoom(listenerSessionId: string): Promise<void> {
+	public async stopListening(sessionId: string): Promise<void> {
 		try {
-			await this.core.stopTapping({ mogomogoSessionId: listenerSessionId });
+			const { roomKey, tappersCount } = await this.core.stopTapping({ mogomogoSessionId: sessionId });
+			if (roomKey != null) this.publishListenersCount(roomKey, tappersCount).catch(err => this.logger.warn('Failed to publish the listeners count', { error: err }));
 		} catch (err) {
 			if (err instanceof MogomogoSessionNotFoundError) return;
 			this.logger.warn('Failed to close the tracks of a listener', { error: err });
@@ -268,30 +276,14 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 
 	//#endregion
 
-	//#region Public state
-
-	/** 部屋の状態。誰が聴いているかは返さない */
+	/** モゴモゴしているユーザーのID（最近始めた順） */
 	@bindThis
-	public async getRoom(hostId: MiUser['id'], viewerId: MiUser['id'] | null): Promise<{ isOpen: boolean; listenersCount: number; }> {
-		if (!this.isEnabled) return { isOpen: false, listenersCount: 0 };
-		if (viewerId != null && viewerId !== hostId && await this.isBlocked(hostId, viewerId)) {
-			return { isOpen: false, listenersCount: 0 };
-		}
-
-		const { isOpen, tappersCount } = await this.core.getRoom({ roomKey: hostId });
-		return { isOpen, listenersCount: tappersCount };
-	}
-
-	/** 部屋を開いているユーザーのID（最近の順） */
-	@bindThis
-	public async getOpenRoomHostIds(limit = 100): Promise<MiUser['id'][]> {
+	public async getMogomogoingUserIds(limit = 100): Promise<MiUser['id'][]> {
 		if (!this.isEnabled) return [];
 		return await this.core.listOpenRooms({ limit });
 	}
 
-	//#endregion
-
-	/** キープアライブが途絶えた部屋を閉じて知らせる（Redis のロックで1プロセスだけが行う） */
+	/** キープアライブが途絶えたモゴモゴを止めて知らせる（Redis のロックで1プロセスだけが行う） */
 	@bindThis
 	private async cleanUp(): Promise<void> {
 		const { closedRoomKeys } = await this.core.cleanUpOutdatedSessions();

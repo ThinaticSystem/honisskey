@@ -660,6 +660,9 @@ export type Channels = {
     main: {
         params: null;
         events: {
+            mogomogoListenersCountUpdated: (payload: {
+                listenersCount: number;
+            }) => void;
             notification: (payload: Notification_2) => void;
             mention: (payload: Note) => void;
             reply: (payload: Note) => void;
@@ -2041,22 +2044,20 @@ declare namespace entities {
         MetaResponse,
         MiauthGenTokenRequest,
         MiauthGenTokenResponse,
-        MogomogoConfigResponse,
-        MogomogoHostCloseRequest,
-        MogomogoHostKeepAliveRequest,
-        MogomogoHostKeepAliveResponse,
-        MogomogoHostOpenRequest,
-        MogomogoHostOpenResponse,
-        MogomogoListenJoinRequest,
-        MogomogoListenJoinResponse,
         MogomogoListenKeepAliveRequest,
         MogomogoListenKeepAliveResponse,
-        MogomogoListenLeaveRequest,
         MogomogoListenRenegotiateRequest,
-        MogomogoRoomRequest,
-        MogomogoRoomResponse,
-        MogomogoRoomsRequest,
-        MogomogoRoomsResponse,
+        MogomogoListenStartRequest,
+        MogomogoListenStartResponse,
+        MogomogoListenStopRequest,
+        MogomogoConfigResponse,
+        MogomogoKeepAliveRequest,
+        MogomogoKeepAliveResponse,
+        MogomogoStartRequest,
+        MogomogoStartResponse,
+        MogomogoStopRequest,
+        MogomogoUsersRequest,
+        MogomogoUsersResponse,
         MuteCreateRequest,
         MuteDeleteRequest,
         MuteListRequest,
@@ -2942,49 +2943,43 @@ export const moderationLogTypes: readonly ["updateServerSettings", "suspend", "u
 type MogomogoConfigResponse = operations['mogomogo___config']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoHostCloseRequest = operations['mogomogo___host___close']['requestBody']['content']['application/json'];
+type MogomogoKeepAliveRequest = operations['mogomogo___keep-alive']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoHostKeepAliveRequest = operations['mogomogo___host___keep-alive']['requestBody']['content']['application/json'];
+type MogomogoKeepAliveResponse = operations['mogomogo___keep-alive']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoHostKeepAliveResponse = operations['mogomogo___host___keep-alive']['responses']['200']['content']['application/json'];
+type MogomogoListenKeepAliveRequest = operations['mogomogo-listen___keep-alive']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoHostOpenRequest = operations['mogomogo___host___open']['requestBody']['content']['application/json'];
+type MogomogoListenKeepAliveResponse = operations['mogomogo-listen___keep-alive']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoHostOpenResponse = operations['mogomogo___host___open']['responses']['200']['content']['application/json'];
+type MogomogoListenRenegotiateRequest = operations['mogomogo-listen___renegotiate']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenJoinRequest = operations['mogomogo___listen___join']['requestBody']['content']['application/json'];
+type MogomogoListenStartRequest = operations['mogomogo-listen___start']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenJoinResponse = operations['mogomogo___listen___join']['responses']['200']['content']['application/json'];
+type MogomogoListenStartResponse = operations['mogomogo-listen___start']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenKeepAliveRequest = operations['mogomogo___listen___keep-alive']['requestBody']['content']['application/json'];
+type MogomogoListenStopRequest = operations['mogomogo-listen___stop']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenKeepAliveResponse = operations['mogomogo___listen___keep-alive']['responses']['200']['content']['application/json'];
+type MogomogoStartRequest = operations['mogomogo___start']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenLeaveRequest = operations['mogomogo___listen___leave']['requestBody']['content']['application/json'];
+type MogomogoStartResponse = operations['mogomogo___start']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenRenegotiateRequest = operations['mogomogo___listen___renegotiate']['requestBody']['content']['application/json'];
+type MogomogoStopRequest = operations['mogomogo___stop']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoRoomRequest = operations['mogomogo___room']['requestBody']['content']['application/json'];
+type MogomogoUsersRequest = operations['mogomogo___users']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoRoomResponse = operations['mogomogo___room']['responses']['200']['content']['application/json'];
-
-// @public (undocumented)
-type MogomogoRoomsRequest = operations['mogomogo___rooms']['requestBody']['content']['application/json'];
-
-// @public (undocumented)
-type MogomogoRoomsResponse = operations['mogomogo___rooms']['responses']['200']['content']['application/json'];
+type MogomogoUsersResponse = operations['mogomogo___users']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type MuteCreateRequest = operations['mute___create']['requestBody']['content']['application/json'];
@@ -3855,8 +3850,8 @@ type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:57:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:236:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:251:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:238:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:253:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -279,9 +279,9 @@ fulltextSearch:
 #   ┌──────────────────────────────────────┐
 #───┘ Mogomogo (one-to-many audio streaming) └─────────────────────
 
-# モゴモゴ: Users can open their own room and stream audio to listeners.
-# Listeners are anonymous: nobody (including the host) can see who is listening,
-# only the number of listeners. Joining a room sends no notification.
+# モゴモゴ: Users can share their sound in real time (mogomogo) with listeners.
+# Listeners are anonymous: nobody (including the user mogomogo-ing) can see who
+# is listening, only the number of listeners. Starting to listen sends no notification.
 # Uncomment to enable.
 
 #mogomogo:

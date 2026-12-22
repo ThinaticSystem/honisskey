@@ -51,14 +51,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private mogomogoService: MogomogoService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const hostIds = await this.mogomogoService.getOpenRoomHostIds(ps.limit);
-			if (hostIds.length === 0) return [];
+			const userIds = await this.mogomogoService.getMogomogoingUserIds(ps.limit);
+			if (userIds.length === 0) return [];
 
 			const blockers = me ? await this.cacheService.userBlockedCache.fetch(me.id) : new Set<string>();
-			const users = await this.usersRepository.findBy({ id: In(hostIds.filter(id => !blockers.has(id))), isSuspended: false });
+			const users = await this.usersRepository.findBy({ id: In(userIds.filter(id => !blockers.has(id))), isSuspended: false });
 			const packed = await this.userEntityService.packMany(users, me);
 			// 開いた順（新しい順）に並べる
-			return hostIds.flatMap(id => packed.filter(user => user.id === id));
+			return userIds.flatMap(id => packed.filter(user => user.id === id));
 		});
 	}
 }

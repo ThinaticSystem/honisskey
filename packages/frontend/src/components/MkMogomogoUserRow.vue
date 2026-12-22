@@ -11,11 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkUserName :user="user" :nowrap="true"/>
 		<div :class="$style.acct"><MkAcct :user="user"/></div>
 	</div>
-	<MkButton v-if="listening" v-tooltip="i18n.ts._mogomogo.stopListening" :aria-label="i18n.ts._mogomogo.stopListening" rounded small :wait="connecting" @click="toggleListening(user)">
-		<MkMogomogoIcon type="stopListening"/> {{ i18n.ts._mogomogo.stopListeningShort }}
+	<MkButton v-if="listening" v-tooltip="i18n.ts._mogomogo.foldEars" :aria-label="i18n.ts._mogomogo.foldEars" rounded small :wait="connecting" @click="toggleEars(user)">
+		<MkMogomogoIcon type="foldEars"/> {{ i18n.ts._mogomogo.foldEarsShort }}
 	</MkButton>
-	<MkButton v-else-if="$i" v-tooltip="i18n.ts._mogomogo.listen" :aria-label="i18n.ts._mogomogo.listen" primary rounded small @click="toggleListening(user)">
-		<MkMogomogoIcon type="listen"/> {{ i18n.ts._mogomogo.listenShort }}
+	<MkButton v-else-if="$i" v-tooltip="i18n.ts._mogomogo.prickEars" :aria-label="i18n.ts._mogomogo.prickEars" primary rounded small @click="toggleEars(user)">
+		<MkMogomogoIcon type="prickEars"/> {{ i18n.ts._mogomogo.prickEarsShort }}
 	</MkButton>
 </div>
 </template>
@@ -27,14 +27,14 @@ import MkButton from '@/components/MkButton.vue';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import { listeningRooms, toggleListening } from '@/utility/mogomogo/index.js';
+import { prickedEars, toggleEars } from '@/utility/mogomogo/index.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserLite;
 }>();
 
-const listening = computed(() => listeningRooms.has(props.user.id));
-const connecting = computed(() => listeningRooms.get(props.user.id)?.status === 'connecting');
+const listening = computed(() => prickedEars.has(props.user.id));
+const connecting = computed(() => prickedEars.get(props.user.id)?.status === 'connecting');
 </script>
 
 <style lang="scss" module>

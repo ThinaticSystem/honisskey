@@ -28,7 +28,7 @@ export function errorText(err: unknown): string {
 		}
 	}
 	switch (apiErrorCode(err)) {
-		case 'NO_SUCH_ROOM': return i18n.ts._mogomogo.errorNotMogomogoing;
+		case 'NOT_MOGOMOGOING': return i18n.ts._mogomogo.errorNotMogomogoing;
 		case 'MOGOMOGO_DISABLED': return i18n.ts._mogomogo.disabled;
 		case 'RATE_LIMIT_EXCEEDED': return i18n.ts.cannotPerformTemporaryDescription;
 		case 'INTERNAL_ERROR': return i18n.ts.internalServerErrorDescription;

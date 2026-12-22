@@ -5,8 +5,8 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MogomogoService } from '@/core/MogomogoService.js';
-import { ApiError } from '../../../error.js';
+import { MogomogoService, MogomogoNoSuchListenSessionError } from '@/core/MogomogoService.js';
+import { ApiError } from '../../error.js';
 
 export const meta = {
 	tags: ['mogomogo'],
@@ -14,7 +14,12 @@ export const meta = {
 	requireCredential: true,
 	kind: 'write:account',
 
-	description: 'Close your Mogomogo room. Without hostSessionId, the room is closed wherever it was opened.',
+	description: 'Send the answer of the browser for the offer returned from mogomogo-listen/start.',
+
+	limit: {
+		duration: 1000 * 60,
+		max: 30,
+	},
 
 	errors: {
 		mogomogoDisabled: {
@@ -22,16 +27,21 @@ export const meta = {
 			code: 'MOGOMOGO_DISABLED',
 			id: '7d01988f-1de9-47cf-9ae7-276b7bdf6ad5',
 		},
+		noSuchListenSession: {
+			message: 'No such listen session.',
+			code: 'NO_SUCH_LISTEN_SESSION',
+			id: 'c98a5ad8-3219-4260-98dd-db5a416921d2',
+		},
 	},
 } as const;
 
 export const paramDef = {
 	type: 'object',
 	properties: {
-		/** 省くと、どこで開いた部屋でも閉じる */
-		hostSessionId: { type: 'string', minLength: 1, maxLength: 128 },
+		sessionId: { type: 'string', minLength: 1, maxLength: 128 },
+		sdp: { type: 'string', minLength: 1, maxLength: 65536 },
 	},
-	required: [],
+	required: ['sessionId', 'sdp'],
 } as const;
 
 @Injectable()
@@ -42,7 +52,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
 
-			await this.mogomogoService.closeRoom(me, ps.hostSessionId);
+			try {
+				await this.mogomogoService.renegotiateListening(ps.sessionId, ps.sdp);
+			} catch (err) {
+				if (err instanceof MogomogoNoSuchListenSessionError) throw new ApiError(meta.errors.noSuchListenSession);
+				throw err;
+			}
 		});
 	}
 }

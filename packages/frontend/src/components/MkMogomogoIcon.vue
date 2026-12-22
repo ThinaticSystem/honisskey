@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!--
 モゴモゴの操作のアイコン。絵文字の表示設定にかかわらず Twemoji で描く
 - listen: KT（聞き耳を立てる）🐰
-- stopListening: kt（聞き耳を畳む）🐶
+- foldEars: kt（聞き耳を畳む）🐶
 - stop: モゴモゴをやめる 🤐
 -->
 <!--
@@ -19,8 +19,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
 export const EMOJI = {
-	listen: '🐰',
-	stopListening: '🐶',
+	prickEars: '🐰',
+	foldEars: '🐶',
 	stop: '🤐',
 } as const;
 </script>

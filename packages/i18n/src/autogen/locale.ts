@@ -13537,19 +13537,19 @@ export interface Locale extends ILocale {
         /**
          * KT(聞き耳を立てる)
          */
-        "listen": string;
+        "prickEars": string;
         /**
          * kt(聞き耳を畳む)
          */
-        "stopListening": string;
+        "foldEars": string;
         /**
          * KT
          */
-        "listenShort": string;
+        "prickEarsShort": string;
         /**
          * kt
          */
-        "stopListeningShort": string;
+        "foldEarsShort": string;
         /**
          * {n}人が聞き耳を立てています
          */
@@ -13633,11 +13633,11 @@ export interface Locale extends ILocale {
         /**
          * 聞き耳を立てています
          */
-        "statusListeningTitle": string;
+        "statusPrickingEarsTitle": string;
         /**
          * 聞き耳: {names}
          */
-        "statusListening": ParameterizedString<"names">;
+        "statusPrickingEars": ParameterizedString<"names">;
         /**
          * モゴモゴ中・聞き耳中を通知に表示する
          */
@@ -13685,9 +13685,9 @@ export interface Locale extends ILocale {
         /**
          * 聞き耳を立てられませんでした
          */
-        "failedToListen": string;
+        "failedToPrickEars": string;
         /**
-         * この人はもうモゴモゴをやめています
+         * このユーザーはもうモゴモゴをやめています
          */
         "errorNotMogomogoing": string;
         /**
@@ -13721,10 +13721,10 @@ export interface Locale extends ILocale {
         /**
          * {name}に聞き耳を立てました
          */
-        "announceListening": ParameterizedString<"name">;
+        "announcePrickedEars": ParameterizedString<"name">;
         /**
          * {name}への聞き耳を畳みました
          */
-        "announceStoppedListening": ParameterizedString<"name">;
+        "announceFoldedEars": ParameterizedString<"name">;
     };
 }

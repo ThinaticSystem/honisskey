@@ -36,6 +36,8 @@ export type Channels = {
 	main: {
 		params: null;
 		events: {
+			/** モゴモゴしている本人に、聞き耳を立てている人数を知らせる */
+			mogomogoListenersCountUpdated: (payload: { listenersCount: number; }) => void;
 			notification: (payload: Notification) => void;
 			mention: (payload: Note) => void;
 			reply: (payload: Note) => void;

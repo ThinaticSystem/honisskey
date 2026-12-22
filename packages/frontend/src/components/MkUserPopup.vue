@@ -49,13 +49,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 			<button
 				v-if="$i && user.id != $i.id && isMogomogoing(user.id)"
-				v-tooltip="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen"
+				v-tooltip="areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEars : i18n.ts._mogomogo.prickEars"
 				class="_button"
-				:class="[$style.mogomogo, { [$style.mogomogoListening]: isListening(user.id) }]"
-				:aria-label="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen"
-				@click="toggleListening(user)"
+				:class="[$style.mogomogo, { [$style.mogomogoListening]: areEarsPricked(user.id) }]"
+				:aria-label="areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEars : i18n.ts._mogomogo.prickEars"
+				@click="toggleEars(user)"
 			>
-				<MkMogomogoIcon :type="isListening(user.id) ? 'stopListening' : 'listen'"/> {{ isListening(user.id) ? i18n.ts._mogomogo.stopListeningShort : i18n.ts._mogomogo.listenShort }}
+				<MkMogomogoIcon :type="areEarsPricked(user.id) ? 'foldEars' : 'prickEars'"/> {{ areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEarsShort : i18n.ts._mogomogo.prickEarsShort }}
 			</button>
 			<button class="_button" :class="$style.menu" @click="showMenu"><i class="ti ti-dots"></i></button>
 			<MkFollowButton v-if="$i && user.id != $i.id" v-model:user="user" :class="$style.follow" mini/>
@@ -81,7 +81,7 @@ import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
-import { isListening, isMogomogoing, toggleListening } from '@/utility/mogomogo/index.js';
+import { areEarsPricked, isMogomogoing, toggleEars } from '@/utility/mogomogo/index.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 
 const props = defineProps<{

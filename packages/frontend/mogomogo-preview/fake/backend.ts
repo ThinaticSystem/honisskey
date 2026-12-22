@@ -7,7 +7,7 @@
  * @/utility/misskey-api.js の代わりの、ブラウザの中だけで動くダミーのサーバー
  *
  * mogomogo/* API を backend の MogomogoService と同じく、本物の mogomogo サーバーコア
- * (Mogomogo の部屋の API + MemoryStorageProvider) への橋渡しとして実装している。
+ * (Mogomogo の API + MemoryStorageProvider) への橋渡しとして実装している。
  * WebRTC サーバー (SFU) だけダミーにしている。
  */
 
@@ -25,7 +25,7 @@ const KEEP_ALIVE_INTERVAL_SEC = 3;
 
 const tuneOf = (hostId: string) => MOCK_HOSTS.find(h => h.user.id === hostId)?.tune ?? 'tone';
 
-// どの部屋の曲かを offer に書いて返すダミーの SFU
+// どのユーザーの曲かを offer に書いて返すダミーの SFU
 let webRtcSessions = 0;
 const webRtcSessionHost = new Map<string, string>();
 const fakeSfu: WebRtcServerProvider = {
@@ -47,7 +47,7 @@ const fakeSfu: WebRtcServerProvider = {
 const core = new Mogomogo({
 	webRtcServerProvider: fakeSfu,
 	storageProvider: new MemoryStorageProvider(),
-	// debugMode: SFU のセッションIDを返させて、どの部屋の曲かを引けるようにする
+	// debugMode: SFU のセッションIDを返させて、どのユーザーの曲かを引けるようにする
 	config: { debugMode: true, sessionTimeout: SESSION_TIMEOUT_SEC * 1000 },
 });
 
@@ -99,7 +99,7 @@ async function closeRoom(hostId: string): Promise<void> {
 	if (wasOpen) stopped(hostId);
 }
 
-/** 部屋で配信している mutterer セッション（モックの部屋のキープアライブ用） */
+/** モゴモゴしている mutterer セッション（モックユーザーのキープアライブ用） */
 const mockHostSessions = new Map<string, string>();
 
 async function call(endpoint: string, data: Record<string, any>): Promise<unknown> {
@@ -107,65 +107,60 @@ async function call(endpoint: string, data: Record<string, any>): Promise<unknow
 		case 'mogomogo/config':
 			return { enabled: true, iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }], maxBitrate: 256000, keepAliveIntervalSec: KEEP_ALIVE_INTERVAL_SEC };
 
-		case 'mogomogo/rooms': {
+		case 'mogomogo/users': {
 			const ids = await core.listOpenRooms({ limit: data.limit ?? 30 });
 			return ids.map(id => ALL_USERS.find(u => u.id === id)).filter(u => u != null);
 		}
 
-		case 'mogomogo/room': {
-			const { isOpen, tappersCount } = await core.getRoom({ roomKey: data.userId });
-			return { isOpen, listenersCount: tappersCount };
+		case 'mogomogo/start': {
+			const sessionId = await openRoom(ME.id);
+			return { sessionId, sessionDescription: { type: 'answer', sdp: 'preview-answer' } };
 		}
 
-		case 'mogomogo/host/open': {
-			const hostSessionId = await openRoom(ME.id);
-			return { hostSessionId, sessionDescription: { type: 'answer', sdp: 'preview-answer' } };
-		}
-
-		case 'mogomogo/host/keep-alive': {
-			const { tappersCount } = await core.keepMutteringAlive({ mogomogoSessionId: data.hostSessionId, roomKey: ME.id }).catch(() => {
-				throw new ApiError('NO_SUCH_ROOM');
+		case 'mogomogo/keep-alive': {
+			const { tappersCount } = await core.keepMutteringAlive({ mogomogoSessionId: data.sessionId, roomKey: ME.id }).catch(() => {
+				throw new ApiError('NOT_MOGOMOGOING');
 			});
 			return { listenersCount: tappersCount };
 		}
 
-		case 'mogomogo/host/close':
-			if (data.hostSessionId == null) {
+		case 'mogomogo/stop':
+			if (data.sessionId == null) {
 				await closeRoom(ME.id);
 			} else {
-				const { closedRoomKey } = await core.stopMuttering({ mogomogoSessionId: data.hostSessionId }).catch(() => ({ closedRoomKey: null }));
+				const { closedRoomKey } = await core.stopMuttering({ mogomogoSessionId: data.sessionId }).catch(() => ({ closedRoomKey: null }));
 				if (closedRoomKey != null) stopped(closedRoomKey);
 			}
 			return undefined;
 
-		case 'mogomogo/listen/join': {
-			if (data.userId === ME.id) throw new ApiError('NO_SUCH_ROOM');
+		case 'mogomogo-listen/start': {
+			if (data.userId === ME.id) throw new ApiError('NOT_MOGOMOGOING');
 			const { session, toBrowser } = await core.joinRoom({ roomKey: data.userId }).catch(() => {
-				throw new ApiError('NO_SUCH_ROOM');
+				throw new ApiError('NOT_MOGOMOGOING');
 			});
 			return {
-				listenerSessionId: session.mogomogoSessionId,
+				sessionId: session.mogomogoSessionId,
 				tracks: toBrowser.tracks,
 				requiresImmediateRenegotiation: toBrowser.requiresImmediateRenegotiation,
 				sessionDescription: toBrowser.requiresImmediateRenegotiation ? toBrowser.sessionDescription : null,
 			};
 		}
 
-		case 'mogomogo/listen/renegotiate':
-			await core.renegotiateTapperSession({ mogomogoSessionId: data.listenerSessionId, sessionDescription: { sdp: data.sdp } }).catch(() => {
-				throw new ApiError('NO_SUCH_LISTENER_SESSION');
+		case 'mogomogo-listen/renegotiate':
+			await core.renegotiateTapperSession({ mogomogoSessionId: data.sessionId, sessionDescription: { sdp: data.sdp } }).catch(() => {
+				throw new ApiError('NO_SUCH_LISTEN_SESSION');
 			});
 			return undefined;
 
-		case 'mogomogo/listen/keep-alive': {
-			const { isMuttererActive, tappersCount } = await core.keepTappingAlive({ mogomogoSessionId: data.listenerSessionId }).catch(() => {
-				throw new ApiError('NO_SUCH_LISTENER_SESSION');
+		case 'mogomogo-listen/keep-alive': {
+			const { isMuttererActive, tappersCount } = await core.keepTappingAlive({ mogomogoSessionId: data.sessionId }).catch(() => {
+				throw new ApiError('NO_SUCH_LISTEN_SESSION');
 			});
-			return { isRoomOpen: isMuttererActive, listenersCount: tappersCount };
+			return { isMogomogoing: isMuttererActive, listenersCount: tappersCount };
 		}
 
-		case 'mogomogo/listen/leave':
-			await core.stopTapping({ mogomogoSessionId: data.listenerSessionId }).catch(() => {});
+		case 'mogomogo-listen/stop':
+			await core.stopTapping({ mogomogoSessionId: data.sessionId }).catch(() => {});
 			return undefined;
 
 		default:
@@ -188,19 +183,19 @@ export async function misskeyApi(endpoint: string, data: Record<string, any> = {
 	}
 }
 
-//#region デモ操作（モックユーザーの部屋と、架空の聴き手）
+//#region デモ操作（モックユーザーのモゴモゴと、架空の聞き手）
 
 /** 呼ばれた API の記録（デモ操作パネルに出す） */
 export const apiLog = reactive<{ at: string; endpoint: string; }[]>([]);
 
-/** 部屋ごとの架空の聴き手（tapper セッションID） */
+/** モックユーザーごとの架空の聞き手（tapper セッションID） */
 const virtualListeners = new Map<string, string[]>();
 
 export const demo = reactive({
 	openMockHosts: new Set<string>(),
 });
 
-export async function setMockRoomOpen(hostId: string, open: boolean): Promise<void> {
+export async function setMockMogomogoing(hostId: string, open: boolean): Promise<void> {
 	if (open) {
 		mockHostSessions.set(hostId, await openRoom(hostId));
 		demo.openMockHosts.add(hostId);
@@ -231,7 +226,7 @@ export function virtualListenersCount(hostId: string): number {
 	return virtualListeners.get(hostId)?.length ?? 0;
 }
 
-// モックの部屋と架空の聴き手のキープアライブ（本物のホストや聴き手のブラウザがすること）
+// モックユーザーと架空の聞き手のキープアライブ（本物のブラウザがすること）
 window.setInterval(async () => {
 	for (const hostId of demo.openMockHosts) {
 		const sessionId = mockHostSessions.get(hostId);
@@ -244,11 +239,11 @@ window.setInterval(async () => {
 	for (const hostId of closedRoomKeys) stopped(hostId);
 }, KEEP_ALIVE_INTERVAL_SEC * 1000);
 
-/** 最初に2つの部屋を開いておく */
+/** 最初に2人をモゴモゴさせておく */
 export async function seedDemo(): Promise<void> {
-	await setMockRoomOpen(MOCK_HOSTS[0].user.id, true);
+	await setMockMogomogoing(MOCK_HOSTS[0].user.id, true);
 	await changeVirtualListeners(MOCK_HOSTS[0].user.id, 4);
-	await setMockRoomOpen(MOCK_HOSTS[1].user.id, true);
+	await setMockMogomogoing(MOCK_HOSTS[1].user.id, true);
 	await changeVirtualListeners(MOCK_HOSTS[1].user.id, 1);
 }
 
