@@ -55,13 +55,6 @@ export const navbarItemDef = reactive<{
 		indicated: computed(() => $i != null && $i.hasPendingReceivedFollowRequest),
 		to: '/my/follow-requests',
 	},
-	mogomogo: {
-		title: i18n.ts._mogomogo.mogomogo,
-		icon: 'ti ti-music',
-		show: computed(() => $i != null && mogomogoEnabled.value),
-		indicated: computed(() => hosting.status === 'live' || listeningRooms.size > 0),
-		to: '/mogomogo',
-	},
 	explore: {
 		title: i18n.ts.explore,
 		icon: 'ti ti-hash',
@@ -152,6 +145,13 @@ export const navbarItemDef = reactive<{
 		title: 'Misskey Games',
 		icon: 'ti ti-device-gamepad',
 		to: '/games',
+	},
+	mogomogo: {
+		title: i18n.ts._mogomogo.mogomogo,
+		icon: 'ti ti-music',
+		show: computed(() => $i != null && mogomogoEnabled.value),
+		indicated: computed(() => hosting.status === 'live' || listeningRooms.size > 0),
+		to: '/mogomogo',
 	},
 	ui: {
 		title: i18n.ts.switchUi,
