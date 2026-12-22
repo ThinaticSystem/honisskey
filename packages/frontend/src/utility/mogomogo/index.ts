@@ -6,19 +6,21 @@
 /*
  * モゴモゴ: 自分の部屋を開いて音声を配信したり、他の人の部屋を匿名で聴いたりする
  *
- * - 聴いても誰にも通知されず、誰が聴いているかは誰にも分からない（人数だけ分かる）
- * - 音楽向けにエコーキャンセル・ノイズ抑制・自動ゲイン・DTX を切り、ステレオ高ビットレートで送る
+ * 通話の中身（WebRTC、音声の取り込みと音楽向けの設定、キープアライブ、再生）は mogomogo/client が持つ。
+ * ここでは Misskey の API への橋渡しと、画面に出す状態（Vue のリアクティブな値）だけを扱う。
  */
 
 import { computed, reactive, ref } from 'vue';
-import { AUDIO_PROFILES, Mutterer, Tapper, getAudioStream } from 'mogomogo/client';
-import type { AudioProfile } from 'mogomogo/client';
-import type * as Misskey from 'misskey-js';
-import { apiErrorCode } from './api.js';
-import { misskeyApi } from '@/utility/misskey-api.js';
-import type { MogomogoClientConfig } from './api.js';
-import { $i } from '@/i.js';
+import { MutteringSession, TappingSession } from 'mogomogo/client';
 import { apiUrl } from '@@/js/config.js';
+import { apiErrorCode } from './api.js';
+import type { MutteringTransport, SessionEndReason, TappingTransport } from 'mogomogo/client';
+import type * as Misskey from 'misskey-js';
+import type { MogomogoClientConfig } from './api.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { $i } from '@/i.js';
+
+export { listAudioInputDevices } from 'mogomogo/client';
 
 const ROOMS_REFRESH_INTERVAL = 1000 * 60;
 
@@ -37,6 +39,13 @@ function loadConfig(): Promise<MogomogoClientConfig> {
 }
 
 export const mogomogoEnabled = computed(() => config.value?.enabled ?? false);
+
+function sessionOptions(cfg: MogomogoClientConfig) {
+	return {
+		rtcConfiguration: { iceServers: cfg.iceServers, bundlePolicy: 'max-bundle' } satisfies RTCConfiguration,
+		keepAliveInterval: cfg.keepAliveIntervalSec * 1000,
+	};
+}
 
 //#region 部屋を開いている人
 
@@ -87,9 +96,9 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 
 	// タブを閉じたときに後片付けする（失敗してもタイムアウトで閉じられる）
 	window.addEventListener('pagehide', () => {
-		if (hosting.status === 'live') beacon('mogomogo/host/close', {});
-		for (const session of listeningSessions.values()) {
-			if (session.listenerSessionId != null) beacon('mogomogo/listen/leave', { listenerSessionId: session.listenerSessionId });
+		if (muttering != null) beacon('mogomogo/host/close', { hostSessionId: muttering.mogomogoSessionId });
+		for (const session of tappingSessions.values()) {
+			if (session != null) beacon('mogomogo/listen/leave', { listenerSessionId: session.mogomogoSessionId });
 		}
 	});
 }
@@ -97,13 +106,6 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 function beacon(endpoint: string, data: Record<string, unknown>) {
 	const body = JSON.stringify({ ...data, i: $i?.token });
 	window.navigator.sendBeacon(`${apiUrl}/${endpoint}`, new Blob([body], { type: 'application/json' }));
-}
-
-function rtcConfiguration(cfg: MogomogoClientConfig): RTCConfiguration {
-	return {
-		iceServers: cfg.iceServers,
-		bundlePolicy: 'max-bundle',
-	};
 }
 
 //#endregion
@@ -120,24 +122,33 @@ export const hosting = reactive({
 	error: null as string | null,
 });
 
-let mutterer: Mutterer | null = null;
-let hostKeepAliveTimer: number | null = null;
+let muttering: MutteringSession | null = null;
 
-function musicProfile(cfg: MogomogoClientConfig): AudioProfile {
-	return {
-		...AUDIO_PROFILES.music,
-		opus: {
-			...AUDIO_PROFILES.music.opus,
-			maxAverageBitrate: cfg.maxBitrate,
-		},
-		maxBitrate: cfg.maxBitrate,
-	};
-}
+const hostTransport: MutteringTransport = {
+	start: async ({ sessionDescription, tracks }) => {
+		const res = await misskeyApi('mogomogo/host/open', { sdp: sessionDescription.sdp, tracks });
+		return { mogomogoSessionId: res.hostSessionId, sessionDescription: res.sessionDescription };
+	},
+	keepAlive: async ({ mogomogoSessionId }) => {
+		try {
+			const { listenersCount } = await misskeyApi('mogomogo/host/keep-alive', { hostSessionId: mogomogoSessionId });
+			return { isActive: true, tappersCount: listenersCount };
+		} catch (err) {
+			if (apiErrorCode(err) === 'NO_SUCH_ROOM') return { isActive: false };
+			throw err;
+		}
+	},
+	stop: async ({ mogomogoSessionId }) => {
+		await misskeyApi('mogomogo/host/close', { hostSessionId: mogomogoSessionId });
+	},
+};
 
-/** 音声入力デバイスの一覧。ラベルはマイクの許可後でないと取れないことがある */
-export async function listAudioInputDevices(): Promise<MediaDeviceInfo[]> {
-	const devices = await window.navigator.mediaDevices.enumerateDevices();
-	return devices.filter(device => device.kind === 'audioinput');
+function endReasonText(reason: SessionEndReason): string | null {
+	switch (reason) {
+		case 'stopped': return null;
+		case 'sessionLost': return 'timedOut';
+		case 'connectionFailed': return 'connectionFailed';
+	}
 }
 
 /** 自分の部屋を開いて配信を始める */
@@ -150,78 +161,47 @@ export async function startHosting(deviceId: string | null = hosting.deviceId): 
 	hosting.listenersCount = 0;
 	try {
 		const cfg = await loadConfig();
-		const profile = musicProfile(cfg);
-		const stream = await getAudioStream({ profile, deviceId: deviceId ?? undefined });
-
-		mutterer = await Mutterer.start({
-			stream,
-			profile,
-			rtcConfiguration: rtcConfiguration(cfg),
-			signaling: {
-				startMuttering: ({ sessionDescription, tracks }) => misskeyApi('mogomogo/host/open', { sdp: sessionDescription.sdp, tracks }),
-				stopMuttering: () => misskeyApi('mogomogo/host/close', {}),
-			},
-		}).catch(err => {
-			for (const track of stream.getTracks()) track.stop();
-			throw err;
+		// 音楽向け（ノイズ抑制などを切ってステレオ高音質）が既定
+		const session = await MutteringSession.start({
+			transport: hostTransport,
+			maxBitrate: cfg.maxBitrate,
+			deviceId: deviceId ?? undefined,
+			...sessionOptions(cfg),
 		});
-
-		mutterer.onConnectionStateChange(state => {
-			if (state === 'failed') stopHosting('connectionFailed');
+		muttering = session;
+		session.on('tappersCount', count => {
+			hosting.listenersCount = count;
+		});
+		session.on('end', reason => {
+			if (muttering === session) muttering = null;
+			hosting.status = 'idle';
+			hosting.listenersCount = 0;
+			hosting.error = endReasonText(reason);
+			if ($i) mogomogoingUserIds.delete($i.id);
 		});
 
 		hosting.deviceId = deviceId;
+		hosting.listenersCount = session.tappersCount;
 		hosting.status = 'live';
 		mogomogoingUserIds.add($i.id);
-
-		hostKeepAliveTimer = window.setInterval(async () => {
-			try {
-				const { listenersCount } = await misskeyApi('mogomogo/host/keep-alive', {});
-				hosting.listenersCount = listenersCount;
-			} catch (err) {
-				if (apiErrorCode(err) === 'NO_SUCH_ROOM') stopHosting('timedOut');
-			}
-		}, cfg.keepAliveIntervalSec * 1000);
 	} catch (err) {
 		hosting.status = 'idle';
-		mutterer = null;
 		throw err;
 	}
 }
 
 /** 配信中に入力デバイスを切り替える */
 export async function switchHostingDevice(deviceId: string | null): Promise<void> {
-	if (!mutterer || hosting.status !== 'live') {
-		hosting.deviceId = deviceId;
-		return;
-	}
-	const cfg = await loadConfig();
-	const oldStream = mutterer.stream;
-	const stream = await getAudioStream({ profile: musicProfile(cfg), deviceId: deviceId ?? undefined });
-	await mutterer.replaceStream(stream);
-	for (const track of oldStream.getTracks()) track.stop();
+	if (muttering != null) await muttering.switchInputDevice(deviceId ?? undefined);
 	hosting.deviceId = deviceId;
 }
 
 /** 部屋を閉じる */
-export async function stopHosting(reason: string | null = null): Promise<void> {
-	if (hosting.status !== 'live' || !mutterer) return;
+export async function stopHosting(): Promise<void> {
+	if (hosting.status !== 'live' || muttering == null) return;
 	hosting.status = 'stopping';
-	hosting.error = reason;
-
-	if (hostKeepAliveTimer != null) window.clearInterval(hostKeepAliveTimer);
-	hostKeepAliveTimer = null;
-
-	try {
-		await mutterer.stop();
-	} catch {
-		// 部屋はタイムアウトで閉じられる
-	} finally {
-		mutterer = null;
-		hosting.status = 'idle';
-		hosting.listenersCount = 0;
-		if ($i) mogomogoingUserIds.delete($i.id);
-	}
+	// 失敗しても部屋はタイムアウトで閉じられる
+	await muttering.stop().catch(() => {});
 }
 
 //#endregion
@@ -251,14 +231,37 @@ export const listeningRooms = reactive(new Map<string, ListeningRoom>());
 /** 聴いていた部屋が終わったときのお知らせ（トースト用） */
 export const listeningEnded = ref<{ host: Misskey.entities.UserLite; reason: ListeningEndedReason; } | null>(null);
 
-type ListeningSession = {
-	tapper: Tapper | null;
-	listenerSessionId: string | null;
-	audioElement: HTMLAudioElement | null;
-	keepAliveTimer: number | null;
-};
+/** 聴いている部屋のセッション（接続中は null） */
+const tappingSessions = new Map<string, TappingSession | null>();
+/** 接続中に退出したときに止めるため */
+const connectingControllers = new Map<string, AbortController>();
 
-const listeningSessions = new Map<string, ListeningSession>();
+function listenerTransport(hostId: string): TappingTransport {
+	return {
+		start: async () => {
+			const res = await misskeyApi('mogomogo/listen/join', { userId: hostId });
+			const common = { mogomogoSessionId: res.listenerSessionId, tracks: res.tracks };
+			return res.requiresImmediateRenegotiation && res.sessionDescription != null
+				? { ...common, requiresImmediateRenegotiation: true, sessionDescription: res.sessionDescription }
+				: { ...common, requiresImmediateRenegotiation: false };
+		},
+		renegotiate: async ({ mogomogoSessionId, sessionDescription }) => {
+			await misskeyApi('mogomogo/listen/renegotiate', { listenerSessionId: mogomogoSessionId, sdp: sessionDescription.sdp });
+		},
+		keepAlive: async ({ mogomogoSessionId }) => {
+			try {
+				const { isRoomOpen, listenersCount } = await misskeyApi('mogomogo/listen/keep-alive', { listenerSessionId: mogomogoSessionId });
+				return isRoomOpen ? { isActive: true, tappersCount: listenersCount } : { isActive: false };
+			} catch (err) {
+				if (apiErrorCode(err) === 'NO_SUCH_LISTENER_SESSION') return { isActive: false };
+				throw err;
+			}
+		},
+		stop: async ({ mogomogoSessionId }) => {
+			await misskeyApi('mogomogo/listen/leave', { listenerSessionId: mogomogoSessionId });
+		},
+	};
+}
 
 export function isListening(hostId: string): boolean {
 	return listeningRooms.has(hostId);
@@ -268,10 +271,11 @@ export function isListening(hostId: string): boolean {
 export async function startListening(host: Misskey.entities.UserLite): Promise<void> {
 	if (!$i) throw new Error('Not signed in');
 	if (host.id === $i.id) throw new Error('Cannot listen to your own room');
-	if (listeningSessions.has(host.id)) return;
+	if (tappingSessions.has(host.id)) return;
 
-	const session: ListeningSession = { tapper: null, listenerSessionId: null, audioElement: null, keepAliveTimer: null };
-	listeningSessions.set(host.id, session);
+	const controller = new AbortController();
+	tappingSessions.set(host.id, null);
+	connectingControllers.set(host.id, controller);
 	listeningRooms.set(host.id, {
 		host,
 		status: 'connecting',
@@ -280,125 +284,78 @@ export async function startListening(host: Misskey.entities.UserLite): Promise<v
 		needsUserGesture: false,
 	});
 
+	let session: TappingSession;
 	try {
 		const cfg = await loadConfig();
-		const tapper = await Tapper.start({
-			// 受信側の answer にも stereo=1 を入れてステレオで復号させる
-			opus: { stereo: true },
-			rtcConfiguration: rtcConfiguration(cfg),
-			signaling: {
-				startTapping: async () => {
-					const res = await misskeyApi('mogomogo/listen/join', { userId: host.id });
-					session.listenerSessionId = res.listenerSessionId;
-					return res.requiresImmediateRenegotiation && res.sessionDescription != null
-						? { tracks: res.tracks, requiresImmediateRenegotiation: true, sessionDescription: res.sessionDescription }
-						: { tracks: res.tracks, requiresImmediateRenegotiation: false };
-				},
-				renegotiate: async ({ sessionDescription }) => {
-					if (session.listenerSessionId == null) throw new Error('No listener session');
-					await misskeyApi('mogomogo/listen/renegotiate', { listenerSessionId: session.listenerSessionId, sdp: sessionDescription.sdp });
-				},
-				stopTapping: async () => {
-					const id = session.listenerSessionId;
-					session.listenerSessionId = null;
-					if (id != null) await misskeyApi('mogomogo/listen/leave', { listenerSessionId: id });
-				},
-			},
+		session = await TappingSession.start({
+			transport: listenerTransport(host.id),
+			volume: listeningRooms.get(host.id)?.volume ?? 1,
+			signal: controller.signal,
+			...sessionOptions(cfg),
 		});
-		session.tapper = tapper;
-
-		// 開始中に退出された
-		if (listeningSessions.get(host.id) !== session) {
-			await tapper.stop().catch(() => {});
-			return;
-		}
-
-		tapper.onConnectionStateChange(state => {
-			if (state === 'failed') stopListening(host.id, 'connectionFailed');
-		});
-
-		session.audioElement = new Audio();
-		session.audioElement.srcObject = tapper.stream;
-		session.audioElement.volume = listeningRooms.get(host.id)?.volume ?? 1;
-		await resumePlayback(host.id);
-
-		const room = listeningRooms.get(host.id);
-		if (room) room.status = 'live';
-
-		session.keepAliveTimer = window.setInterval(async () => {
-			if (session.listenerSessionId == null) return;
-			try {
-				const { isRoomOpen, listenersCount } = await misskeyApi('mogomogo/listen/keep-alive', { listenerSessionId: session.listenerSessionId });
-				const current = listeningRooms.get(host.id);
-				if (current) current.listenersCount = listenersCount;
-				if (!isRoomOpen) stopListening(host.id, 'roomClosed');
-			} catch (err) {
-				if (apiErrorCode(err) === 'NO_SUCH_LISTENER_SESSION') stopListening(host.id, 'roomClosed');
-			}
-		}, cfg.keepAliveIntervalSec * 1000);
-
-		// 入った直後の人数
-		misskeyApi('mogomogo/room', { userId: host.id }).then(({ listenersCount }) => {
-			const current = listeningRooms.get(host.id);
-			if (current?.status === 'live') current.listenersCount = listenersCount;
-		}).catch(() => {});
 	} catch (err) {
-		const id = session.listenerSessionId;
-		session.listenerSessionId = null;
-		if (id != null) misskeyApi('mogomogo/listen/leave', { listenerSessionId: id }).catch(() => {});
-		// 開始中に退出された場合はエラーにしない
-		if (listeningSessions.get(host.id) !== session) return;
-		listeningSessions.delete(host.id);
+		connectingControllers.delete(host.id);
+		// 接続中に退出した
+		if (controller.signal.aborted) return;
+		tappingSessions.delete(host.id);
 		listeningRooms.delete(host.id);
 		throw err;
 	}
+	connectingControllers.delete(host.id);
+	tappingSessions.set(host.id, session);
+
+	const room = listeningRooms.get(host.id);
+	if (room) {
+		room.status = 'live';
+		room.listenersCount = session.tappersCount;
+		room.needsUserGesture = session.playbackBlocked;
+	}
+	session.on('tappersCount', count => {
+		const current = listeningRooms.get(host.id);
+		if (current) current.listenersCount = count;
+	});
+	session.on('playbackBlocked', blocked => {
+		const current = listeningRooms.get(host.id);
+		if (current) current.needsUserGesture = blocked;
+	});
+	session.on('end', reason => {
+		if (tappingSessions.get(host.id) !== session) return;
+		const current = listeningRooms.get(host.id);
+		tappingSessions.delete(host.id);
+		listeningRooms.delete(host.id);
+		if (reason === 'sessionLost') mogomogoingUserIds.delete(host.id);
+		if (reason !== 'stopped' && current) {
+			listeningEnded.value = { host: current.host, reason: reason === 'sessionLost' ? 'roomClosed' : 'connectionFailed' };
+		}
+	});
 }
 
 /** 自動再生が止められていたら、ユーザー操作から呼んで再生する。hostId を省くと全部 */
 export async function resumePlayback(hostId?: string): Promise<void> {
-	const targets = hostId != null ? [hostId] : [...listeningSessions.keys()];
-	await Promise.all(targets.map(async id => {
-		const audioElement = listeningSessions.get(id)?.audioElement;
-		const room = listeningRooms.get(id);
-		if (!audioElement || !room) return;
-		try {
-			await audioElement.play();
-			room.needsUserGesture = false;
-		} catch {
-			room.needsUserGesture = true;
-		}
-	}));
+	const targets = hostId != null ? [hostId] : [...tappingSessions.keys()];
+	await Promise.all(targets.map(id => tappingSessions.get(id)?.resume()));
 }
 
 export function setListeningVolume(hostId: string, volume: number): void {
 	const room = listeningRooms.get(hostId);
 	if (room) room.volume = volume;
-	const audioElement = listeningSessions.get(hostId)?.audioElement;
-	if (audioElement) audioElement.volume = volume;
+	const session = tappingSessions.get(hostId);
+	if (session) session.volume = volume;
 }
 
 /** 部屋から出る */
-export async function stopListening(hostId: string, reason: ListeningEndedReason | null = null): Promise<void> {
-	const session = listeningSessions.get(hostId);
-	const room = listeningRooms.get(hostId);
-	listeningSessions.delete(hostId);
+export async function stopListening(hostId: string): Promise<void> {
+	connectingControllers.get(hostId)?.abort();
+	connectingControllers.delete(hostId);
+	const session = tappingSessions.get(hostId);
+	tappingSessions.delete(hostId);
 	listeningRooms.delete(hostId);
-	if (!session) return;
-
-	if (session.keepAliveTimer != null) window.clearInterval(session.keepAliveTimer);
-	if (session.audioElement) {
-		session.audioElement.pause();
-		session.audioElement.srcObject = null;
-	}
-	if (session.tapper) await session.tapper.stop().catch(() => {});
-
-	if (reason === 'roomClosed') mogomogoingUserIds.delete(hostId);
-	if (reason != null && room) listeningEnded.value = { host: room.host, reason };
+	if (session) await session.stop().catch(() => {});
 }
 
 /** 全部の部屋から出る */
 export async function stopAllListening(): Promise<void> {
-	await Promise.all([...listeningSessions.keys()].map(id => stopListening(id)));
+	await Promise.all([...tappingSessions.keys()].map(id => stopListening(id)));
 }
 
 //#endregion

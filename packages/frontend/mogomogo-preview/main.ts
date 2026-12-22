@@ -13,6 +13,7 @@ import MkAcct from './shims/components/MkAcct.vue';
 import MkA from './shims/components/MkA.vue';
 import MkLoading from './shims/components/MkLoading.vue';
 import PageWithHeader from './shims/components/PageWithHeader.vue';
+import './fake/webrtc.js';
 import { fakeStream, seedDemo } from './fake/backend.js';
 import { initMogomogo } from '@/utility/mogomogo/index.js';
 

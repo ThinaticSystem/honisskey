@@ -8,7 +8,8 @@
  *
  * 本物のフロントエンドのコード（utility/mogomogo, MkMogomogoNotes, MkMogomogoPlayer, pages/mogomogo.vue）と
  * 本物の mogomogo サーバーコア (Mogomogo + MemoryStorageProvider) を、ブラウザの中だけで動かす。
- * WebRTC と API サーバーはダミーに差し替え、音は WebAudio で合成した曲を流す。
+ * mogomogo/client も本物を使い、ブラウザの RTCPeerConnection・マイクと API サーバーだけをダミーに差し替える。
+ * 音は WebAudio で合成した曲を流す。
  *
  *   pnpm --filter frontend preview:mogomogo        # 開発サーバー
  *   pnpm --filter frontend build:mogomogo-preview  # mogomogo-preview/dist に静的ファイルを出力
@@ -52,9 +53,6 @@ export default defineConfig({
 			{ find: /^@@\/js\/config\.js$/, replacement: `${shims}/config.ts` },
 			{ find: /^misskey-js$/, replacement: `${shims}/misskey-js.ts` },
 
-			// WebRTC の代わり（AUDIO_PROFILES などは本物を使う）
-			{ find: /^mogomogo\/client$/, replacement: `${fake}/client.ts` },
-			{ find: /^mogomogo-real-client$/, replacement: resolve(here, '../node_modules/mogomogo/dist/client/index.js') },
 		],
 	},
 	build: {
