@@ -13511,37 +13511,49 @@ export interface Locale extends ILocale {
          */
         "mogomogo": string;
         /**
-         * 自分の部屋を開いて、音楽や声を届けられます。誰が聴いているかは誰にも分からず、人数だけが表示されます。部屋に入っても通知はされません。
+         * リアルタイムで声を共有できます。誰に聞かれているのかは何も分からず、聞かれている人数だけが分かっていきの中にあります。
          */
-        "description": string;
+        "tip": string;
         /**
-         * 音楽向けに、エコーキャンセル・ノイズ抑制・自動音量調整を切り、ステレオの高音質で送ります。ハウリングを防ぐため、ヘッドホンの利用をおすすめします。
+         * ハウリングを防ぐため、KTながらモゴモゴ時はイヤホンやヘッドホンの利用をおすすめします。
          */
-        "audioQualityNote": string;
+        "tipHeadphones": string;
         /**
-         * 部屋を開く
+         * モゴモゴオプション
          */
-        "openRoom": string;
+        "options": string;
         /**
-         * 部屋を閉じる
+         * モゴモゴする
          */
-        "closeRoom": string;
+        "start": string;
         /**
-         * あなたの部屋
+         * モゴモゴをやめる
          */
-        "yourRoom": string;
+        "stop": string;
         /**
-         * 聴く
+         * KT(聞き耳を立てる)
          */
         "listen": string;
         /**
-         * 退出
+         * kt(聞き耳を畳む)
          */
-        "leave": string;
+        "stopListening": string;
         /**
-         * {n}人が聴いています
+         * KT
+         */
+        "listenShort": string;
+        /**
+         * kt
+         */
+        "stopListeningShort": string;
+        /**
+         * {n}人が聞き耳を立てています
          */
         "listenersCount": ParameterizedString<"n">;
+        /**
+         * {n}人
+         */
+        "listenersCountShort": ParameterizedString<"n">;
         /**
          * 入力デバイス
          */
@@ -13551,13 +13563,37 @@ export interface Locale extends ILocale {
          */
         "defaultDevice": string;
         /**
-         * モゴモゴ中の人
+         * 送るチャンネル
          */
-        "openRooms": string;
+        "channelMode": string;
         /**
-         * いまモゴモゴしている人はいません
+         * L
          */
-        "noOpenRooms": string;
+        "channelModeLeft": string;
+        /**
+         * R
+         */
+        "channelModeRight": string;
+        /**
+         * L+R(モノラル)
+         */
+        "channelModeMono": string;
+        /**
+         * L+R(ステレオ)
+         */
+        "channelModeStereo": string;
+        /**
+         * このデバイスはモノラルなので、どれを選んでも同じ音が送られます。
+         */
+        "channelModeMonoInputNote": string;
+        /**
+         * モゴモゴしているユーザー
+         */
+        "mogomogoingUsers": string;
+        /**
+         * いまモゴモゴしているユーザーはいません
+         */
+        "noMogomogoingUsers": string;
         /**
          * モゴモゴ中
          */
@@ -13571,9 +13607,9 @@ export interface Locale extends ILocale {
          */
         "tapToPlay": string;
         /**
-         * 部屋が閉じられました
+         * モゴモゴが終わりました
          */
-        "roomClosed": string;
+        "ended": string;
         /**
          * 接続が切れました
          */
@@ -13587,7 +13623,7 @@ export interface Locale extends ILocale {
          */
         "failedToStart": string;
         /**
-         * 部屋に入れませんでした
+         * 聞き耳を立てられませんでした
          */
         "failedToListen": string;
         /**

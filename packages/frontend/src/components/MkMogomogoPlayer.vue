@@ -9,10 +9,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="hosting.status === 'live' && $i" :class="$style.row">
 		<MkAvatar :class="$style.avatar" :user="$i"/>
 		<MkA to="/mogomogo" :class="$style.body">
-			<div :class="$style.title">{{ i18n.ts._mogomogo.yourRoom }}</div>
-			<div :class="$style.sub"><i class="ti ti-headphones"></i> {{ i18n.tsx._mogomogo.listenersCount({ n: hosting.listenersCount }) }}</div>
+			<div :class="$style.title">{{ i18n.ts._mogomogo.mogomogoing }}</div>
+			<div :class="$style.sub" :title="i18n.tsx._mogomogo.listenersCount({ n: hosting.listenersCount })"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: hosting.listenersCount }) }}</div>
 		</MkA>
-		<button class="_button" :class="[$style.button, $style.danger]" :title="i18n.ts._mogomogo.closeRoom" @click="stopHosting()"><i class="ti ti-player-stop"></i></button>
+		<button class="_button" :class="[$style.button, $style.danger]" :title="i18n.ts._mogomogo.stop" @click="stopHosting()"><i class="ti ti-player-stop"></i></button>
 	</div>
 
 	<div v-for="room in listeningRooms.values()" :key="room.host.id" :class="$style.row">
@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.body">
 			<div :class="$style.title"><MkUserName :user="room.host" :nowrap="true"/></div>
 			<div v-if="room.status === 'connecting'" :class="$style.sub">{{ i18n.ts._mogomogo.connecting }}</div>
-			<div v-else :class="$style.sub"><i class="ti ti-headphones"></i> {{ i18n.tsx._mogomogo.listenersCount({ n: room.listenersCount }) }}</div>
+			<div v-else :class="$style.sub" :title="i18n.tsx._mogomogo.listenersCount({ n: room.listenersCount })"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: room.listenersCount }) }}</div>
 		</div>
 		<button v-if="room.needsUserGesture" class="_button" :class="$style.button" :title="i18n.ts._mogomogo.tapToPlay" @click="resumePlayback()"><i class="ti ti-player-play"></i></button>
 		<input
@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:aria-label="i18n.ts._mogomogo.volume"
 			@input="ev => setListeningVolume(room.host.id, Number((ev.target as HTMLInputElement).value))"
 		>
-		<button class="_button" :class="$style.button" :title="i18n.ts._mogomogo.leave" @click="stopListening(room.host.id)"><i class="ti ti-door-exit"></i></button>
+		<button class="_button" :class="$style.button" :title="i18n.ts._mogomogo.stopListening" :aria-label="i18n.ts._mogomogo.stopListening" @click="stopListening(room.host.id)"><MkMogomogoEars folded/></button>
 	</div>
 </div>
 </template>
@@ -45,6 +45,7 @@ import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { deviceKind } from '@/utility/device-kind.js';
+import MkMogomogoEars from '@/components/MkMogomogoEars.vue';
 import { hosting, listeningEnded, listeningRooms, resumePlayback, setListeningVolume, stopHosting, stopListening } from '@/utility/mogomogo/index.js';
 
 // スマホ表示ではフッターメニューの上、PC表示では左のナビゲーションを避けて右下に置く
@@ -62,7 +63,7 @@ onBeforeUnmount(() => {
 watch(listeningEnded, ended => {
 	if (ended == null) return;
 	const name = ended.host.name ?? ended.host.username;
-	os.toast(`${name}: ${ended.reason === 'roomClosed' ? i18n.ts._mogomogo.roomClosed : i18n.ts._mogomogo.connectionFailed}`);
+	os.toast(`${name}: ${ended.reason === 'ended' ? i18n.ts._mogomogo.ended : i18n.ts._mogomogo.connectionFailed}`);
 });
 
 watch(() => hosting.error, reason => {
@@ -125,6 +126,9 @@ watch(() => hosting.error, reason => {
 .sub {
 	font-size: 0.8em;
 	opacity: 0.8;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .volume {

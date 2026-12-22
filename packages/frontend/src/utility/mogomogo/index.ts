@@ -14,13 +14,16 @@ import { computed, reactive, ref } from 'vue';
 import { MutteringSession, TappingSession } from 'mogomogo/client';
 import { apiUrl } from '@@/js/config.js';
 import { apiErrorCode } from './api.js';
-import type { MutteringTransport, SessionEndReason, TappingTransport } from 'mogomogo/client';
+import type { ChannelMode, MutteringTransport, SessionEndReason, TappingTransport } from 'mogomogo/client';
 import type * as Misskey from 'misskey-js';
 import type { MogomogoClientConfig } from './api.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import * as os from '@/os.js';
+import { i18n } from '@/i18n.js';
 import { $i } from '@/i.js';
 
-export { listAudioInputDevices } from 'mogomogo/client';
+export { CHANNEL_MODES, listAudioInputDevices } from 'mogomogo/client';
+export type { ChannelMode } from 'mogomogo/client';
 
 const ROOMS_REFRESH_INTERVAL = 1000 * 60;
 
@@ -118,6 +121,10 @@ export const hosting = reactive({
 	status: 'idle' as HostingStatus,
 	listenersCount: 0,
 	deviceId: null as string | null,
+	/** 入力のどのチャンネルを送るか */
+	channelMode: 'stereo' as ChannelMode,
+	/** 入力デバイスのチャンネル数（配信中のみ）。1 ならどのモードでも同じ音が送られる */
+	inputChannelCount: null as number | null,
 	/** 配信が止まった理由（エラー時） */
 	error: null as string | null,
 });
@@ -166,6 +173,7 @@ export async function startHosting(deviceId: string | null = hosting.deviceId): 
 			transport: hostTransport,
 			maxBitrate: cfg.maxBitrate,
 			deviceId: deviceId ?? undefined,
+			channelMode: hosting.channelMode,
 			...sessionOptions(cfg),
 		});
 		muttering = session;
@@ -176,11 +184,13 @@ export async function startHosting(deviceId: string | null = hosting.deviceId): 
 			if (muttering === session) muttering = null;
 			hosting.status = 'idle';
 			hosting.listenersCount = 0;
+			hosting.inputChannelCount = null;
 			hosting.error = endReasonText(reason);
 			if ($i) mogomogoingUserIds.delete($i.id);
 		});
 
 		hosting.deviceId = deviceId;
+		hosting.inputChannelCount = session.inputChannelCount;
 		hosting.listenersCount = session.tappersCount;
 		hosting.status = 'live';
 		mogomogoingUserIds.add($i.id);
@@ -192,8 +202,17 @@ export async function startHosting(deviceId: string | null = hosting.deviceId): 
 
 /** 配信中に入力デバイスを切り替える */
 export async function switchHostingDevice(deviceId: string | null): Promise<void> {
-	if (muttering != null) await muttering.switchInputDevice(deviceId ?? undefined);
+	if (muttering != null) {
+		await muttering.switchInputDevice(deviceId ?? undefined);
+		hosting.inputChannelCount = muttering.inputChannelCount;
+	}
 	hosting.deviceId = deviceId;
+}
+
+/** 送るチャンネルを切り替える（配信中でも途切れずに切り替わる） */
+export async function setHostingChannelMode(mode: ChannelMode): Promise<void> {
+	if (muttering != null) await muttering.setChannelMode(mode);
+	hosting.channelMode = mode;
 }
 
 /** 部屋を閉じる */
@@ -214,7 +233,7 @@ export async function stopHosting(): Promise<void> {
  */
 
 export type ListeningStatus = 'connecting' | 'live';
-export type ListeningEndedReason = 'roomClosed' | 'connectionFailed';
+export type ListeningEndedReason = 'ended' | 'connectionFailed';
 
 export type ListeningRoom = {
 	host: Misskey.entities.UserLite;
@@ -325,7 +344,7 @@ export async function startListening(host: Misskey.entities.UserLite): Promise<v
 		listeningRooms.delete(host.id);
 		if (reason === 'sessionLost') mogomogoingUserIds.delete(host.id);
 		if (reason !== 'stopped' && current) {
-			listeningEnded.value = { host: current.host, reason: reason === 'sessionLost' ? 'roomClosed' : 'connectionFailed' };
+			listeningEnded.value = { host: current.host, reason: reason === 'sessionLost' ? 'ended' : 'connectionFailed' };
 		}
 	});
 }
@@ -359,3 +378,16 @@ export async function stopAllListening(): Promise<void> {
 }
 
 //#endregion
+
+/** KT（聞き耳を立てる）/ kt（聞き耳を畳む）を切り替える。失敗したら知らせる */
+export async function toggleListening(host: Misskey.entities.UserLite): Promise<void> {
+	if (isListening(host.id)) {
+		await stopListening(host.id);
+		return;
+	}
+	try {
+		await startListening(host);
+	} catch (err) {
+		os.alert({ type: 'error', title: i18n.ts._mogomogo.failedToListen, text: err instanceof Error ? err.message : String(err) });
+	}
+}

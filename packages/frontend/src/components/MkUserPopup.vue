@@ -47,6 +47,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>{{ number(user.followersCount) }}</div>
 				</MkA>
 			</div>
+			<button
+				v-if="$i && user.id != $i.id && isMogomogoing(user.id)"
+				class="_button"
+				:class="[$style.mogomogo, { [$style.mogomogoListening]: isListening(user.id) }]"
+				:title="isListening(user.id) ? i18n.ts._mogomogo.stopListening : i18n.ts._mogomogo.listen"
+				@click="toggleListening(user)"
+			>
+				<MkMogomogoEars :folded="isListening(user.id)"/> {{ isListening(user.id) ? i18n.ts._mogomogo.stopListeningShort : i18n.ts._mogomogo.listenShort }}
+			</button>
 			<button class="_button" :class="$style.menu" @click="showMenu"><i class="ti ti-dots"></i></button>
 			<MkFollowButton v-if="$i && user.id != $i.id" v-model:user="user" :class="$style.follow" mini/>
 		</div>
@@ -71,6 +80,8 @@ import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
+import { isListening, isMogomogoing, toggleListening } from '@/utility/mogomogo/index.js';
+import MkMogomogoEars from '@/components/MkMogomogoEars.vue';
 
 const props = defineProps<{
 	showing: boolean;
@@ -243,6 +254,26 @@ onMounted(() => {
 	padding: 6px;
 	background: var(--MI_THEME-panel);
 	border-radius: 999px;
+}
+
+.mogomogo {
+	position: absolute;
+	top: 8px;
+	right: 80px;
+	height: 31px;
+	padding: 0 10px;
+	box-sizing: border-box;
+	font-size: 0.9em;
+	font-weight: bold;
+	color: var(--MI_THEME-accent);
+	background: var(--MI_THEME-panel);
+	border: solid 1px var(--MI_THEME-accent);
+	border-radius: 999px;
+}
+
+.mogomogoListening {
+	color: var(--MI_THEME-fgOnAccent);
+	background: var(--MI_THEME-accent);
 }
 
 .follow {

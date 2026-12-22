@@ -18,6 +18,7 @@ export const TIPS = [
 	'tl.social',
 	'tl.global',
 	'abuses',
+	'mogomogo',
 ] as const;
 
 export function closeTip(tip: typeof TIPS[number]) {
