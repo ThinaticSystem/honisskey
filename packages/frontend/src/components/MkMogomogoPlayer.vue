@@ -36,8 +36,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</div>
 		<button v-if="ears.needsUserGesture" v-tooltip="i18n.ts._mogomogo.tapToPlay" class="_button" :class="$style.button" :aria-label="i18n.ts._mogomogo.tapToPlay" @click="resumePlayback()"><i class="ti ti-player-play" aria-hidden="true"></i></button>
+		<!-- iOS では音量を端末のボタンで決めるので、スライダーを出さない -->
 		<input
-			v-else
+			v-else-if="volumeAdjustable"
 			:class="$style.volume"
 			type="range"
 			min="0"
@@ -59,7 +60,9 @@ import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
-import { myMogomogo, prickedEars, resumePlayback, setEarsVolume, stopMogomogo, foldEars } from '@/utility/mogomogo/index.js';
+import { myMogomogo, prickedEars, resumePlayback, setEarsVolume, stopMogomogo, foldEars, isVolumeAdjustable } from '@/utility/mogomogo/index.js';
+
+const volumeAdjustable = isVolumeAdjustable();
 
 // スマホ表示ではフッターメニューの上、PC表示では左のナビゲーションを避けて右下に置く
 // （判定はui/universal.vueのMOBILE_THRESHOLDに合わせる）

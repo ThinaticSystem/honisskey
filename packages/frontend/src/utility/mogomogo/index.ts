@@ -29,7 +29,7 @@ import type { MogomogoingUsersEvent } from './users.js';
 import type * as Misskey from 'misskey-js';
 import { $i } from '@/i.js';
 
-export { CHANNEL_MODES, isAudioInputPermitted, listAudioInputDevices } from 'mogomogo/client';
+export { CHANNEL_MODES, isAudioInputPermitted, isVolumeAdjustable, listAudioInputDevices } from 'mogomogo/client';
 export type { ChannelMode } from 'mogomogo/client';
 export { errorText } from './api.js';
 export { canListen, canMogomogo, mogomogoEnabled } from './config.js';

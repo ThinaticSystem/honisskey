@@ -229,7 +229,10 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 						await Promise.all(data.listenSessionIds.map(sessionId => swos.api('mogomogo-listen/stop', loginId, { sessionId }).catch(() => {})));
 					}
 				} else {
+					// 本文を押したときは開くだけにする。モゴモゴ中は出しておく表示なので消さない
 					client = await swos.openClient('push', '/mogomogo', loginId);
+					client?.focus();
+					return;
 				}
 				break;
 			default:

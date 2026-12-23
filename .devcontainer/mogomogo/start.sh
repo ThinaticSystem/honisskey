@@ -21,9 +21,11 @@ if [ ! -d packages/backend/built ]; then
 	exit 0
 fi
 
-if curl -fs -o /dev/null http://127.0.0.1:3000/; then
-	echo "Misskey は起動済みです"
-	exit 0
+# ブランチを新しくした後に古いサーバーのまま試さないよう、動いていれば止めてから起動する
+if pgrep -f '^Misskey \(' >/dev/null; then
+	echo "起動中の Misskey を止めています…"
+	pkill -f '^Misskey \(' || true
+	while pgrep -f '^Misskey \(' >/dev/null; do sleep 1; done
 fi
 
 nohup pnpm start > "$LOG" 2>&1 &

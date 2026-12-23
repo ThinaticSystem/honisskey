@@ -45,7 +45,14 @@ let timer: number | null = null;
 /** 状態が変わったら少し待ってから置き換える（続けて変わったときに何度も出し直さない） */
 export function watchStatus(): void {
 	watch(
-		() => [myMogomogo.status, myMogomogo.listenersCount, [...prickedEars.values()].map(ears => `${ears.host.id}:${ears.status}`).join(), mogomogoNotificationSettings.value.statusNotification],
+		// つなぎ直すとセッションIDが変わるので、つなぎ直しの前後でも出し直す（通知のボタンが古いIDで止めようとしないように）
+		() => [
+			myMogomogo.status,
+			myMogomogo.listenersCount,
+			myMogomogo.reconnecting,
+			[...prickedEars.values()].map(ears => `${ears.host.id}:${ears.status}:${ears.reconnecting}`).join(),
+			mogomogoNotificationSettings.value.statusNotification,
+		],
 		() => {
 			if (timer != null) window.clearTimeout(timer);
 			timer = window.setTimeout(() => {
