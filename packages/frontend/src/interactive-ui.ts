@@ -60,6 +60,8 @@ type Host = {
 		show: (on: boolean) => void;
 	};
 	claimAchievement: (name: string) => void;
+	/** クライアント内のパスへ、ページを読み込み直さずに移る */
+	navigate: (path: string) => void;
 };
 
 const PLUGIN_URL = '/interactive-ui/boot.js';
@@ -120,6 +122,9 @@ const host: Host = {
 	claimAchievement: (name) => {
 		const type = ACHIEVEMENT_TYPES.find(x => x === name);
 		if (type != null) claimAchievement(type);
+	},
+	navigate: (path) => {
+		mainRouter.pushByPath(path);
 	},
 };
 
