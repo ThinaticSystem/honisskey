@@ -51,6 +51,12 @@ export { errorText } from './api.js';
 
 export const mogomogoEnabled = computed(() => config.value?.enabled ?? false);
 
+/** ロールのポリシーで、モゴモゴできるか */
+export const canMogomogo = computed(() => mogomogoEnabled.value && $i?.policies.mogomogoAvailability === 'available');
+
+/** ロールのポリシーで、聞き耳を立てられるか（聞くだけの人もいる） */
+export const canListen = computed(() => mogomogoEnabled.value && $i != null && $i.policies.mogomogoAvailability !== 'unavailable');
+
 function sessionOptions(cfg: MogomogoClientConfig) {
 	return {
 		rtcConfiguration: { iceServers: cfg.iceServers, bundlePolicy: 'max-bundle' } satisfies RTCConfiguration,
@@ -69,8 +75,22 @@ function notice(text: string): void {
 /** モゴモゴしているユーザーのID */
 export const mogomogoingUserIds = reactive(new Set<string>());
 
+/** 一覧に出ない人（ミュートしている人）を、プロフィールを開いたときに調べた結果 */
+const lookedUpMogomogoingUserIds = reactive(new Set<string>());
+
 export function isMogomogoing(userId: string): boolean {
-	return mogomogoingUserIds.has(userId);
+	return mogomogoingUserIds.has(userId) || lookedUpMogomogoingUserIds.has(userId);
+}
+
+/**
+ * 一覧に出ない人（ミュートしている人）がモゴモゴしているかを調べる。プロフィールからは聞けるようにするため。
+ * ミュートしている人が始めたことはストリームで届かないので、開いたときに調べる（やめたことは届く）
+ */
+export async function lookUpMogomogoing(user: Misskey.entities.UserDetailed): Promise<void> {
+	if (!user.isMuted || !mogomogoEnabled.value || mogomogoingUserIds.has(user.id)) return;
+	const { isMogomogoing: mogomogoing } = await misskeyApi('mogomogo/show', { userId: user.id });
+	if (mogomogoing) lookedUpMogomogoingUserIds.add(user.id);
+	else lookedUpMogomogoingUserIds.delete(user.id);
 }
 
 /** モゴモゴしているユーザーの情報（最近始めた順）。一覧のページとウィジェットで共有する */
@@ -117,6 +137,7 @@ function removeMogomogoingUser(userId: string): void {
 	if (userId === $i?.id) return;
 	mogomogoingUsers.value = mogomogoingUsers.value.filter(user => user.id !== userId);
 	mogomogoingUserIds.delete(userId);
+	lookedUpMogomogoingUserIds.delete(userId);
 }
 
 async function fetchMogomogoingUsers(): Promise<void> {
@@ -185,6 +206,11 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 		});
 		// 聞き耳を立てている相手にブロックされたら、やめたときと同じにすぐ畳む
 		main.on('mogomogoingUserStopped', ({ userId }) => onMogomogoingUsersEvent({ type: 'stopped', userId }));
+		// 自分のモゴモゴをモデレーターが止めたら、キープアライブを待たずにすぐ止める
+		main.on('mogomogoStoppedByModerator', () => {
+			if (myMogomogo.status !== 'live') return;
+			stopMogomogo().then(() => notice(i18n.ts._mogomogo.stoppedByModerator));
+		});
 		let disconnected = false;
 		stream.on('_disconnected_', () => {
 			disconnected = true;
@@ -277,6 +303,7 @@ const hostTransport: MutteringTransport = {
 			switch (apiErrorCode(err)) {
 				case 'NOT_MOGOMOGOING': return { isActive: false };
 				case 'MOGOMOGO_REPLACED': return { isActive: false, reason: 'replaced' };
+				case 'MOGOMOGO_NOT_ALLOWED': return { isActive: false, reason: 'rejected' };
 			}
 			throw err;
 		}
@@ -292,6 +319,7 @@ function endReasonText(reason: SessionEndReason): string | null {
 		case 'stopped': return null;
 		case 'sessionLost': return i18n.ts._mogomogo.endedSessionLost;
 		case 'replaced': return i18n.ts._mogomogo.endedReplaced;
+		case 'rejected': return i18n.ts._mogomogo._errors.notAllowed;
 		case 'backendUnreachable': return i18n.ts._mogomogo.endedBackendUnreachable;
 		case 'connectionFailed': return i18n.ts._mogomogo.connectionFailed;
 	}
@@ -608,6 +636,14 @@ export async function stopMogomogo(): Promise<void> {
 	if (mogomogoTransition === stopping) mogomogoTransition = null;
 }
 
+/** モデレーターが、ほかの人のモゴモゴを止める */
+export async function stopMogomogoAsModerator(user: Misskey.entities.UserLite): Promise<void> {
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.ts._mogomogo.stopAsModeratorConfirm });
+	if (canceled) return;
+	await os.apiWithDialog('admin/mogomogo/stop', { userId: user.id });
+	removeMogomogoingUser(user.id);
+}
+
 //#endregion
 
 //#region 聞き耳を立てる（KT）・畳む（kt）
@@ -646,6 +682,7 @@ function earsFoldedText(host: Misskey.entities.UserLite, reason: SessionEndReaso
 		// 相手がやめた（始め直したときは新しいほうに立て直すので、ここには来ない）
 		case 'sessionLost': case 'replaced': return `${hostName(host)}: ${i18n.ts._mogomogo.ended}`;
 		case 'backendUnreachable': return `${hostName(host)}: ${i18n.ts._mogomogo.earsFoldedBackendUnreachable}`;
+		case 'rejected': return i18n.ts._mogomogo._errors.listenNotAllowed;
 		case 'connectionFailed': return `${hostName(host)}: ${i18n.ts._mogomogo.connectionFailed}`;
 	}
 }
@@ -672,7 +709,10 @@ function listenerTransport(hostId: string): TappingTransport {
 				const { isMogomogoing, listenersCount } = await misskeyApi('mogomogo-listen/keep-alive', { sessionId: mogomogoSessionId });
 				return isMogomogoing ? { isActive: true, tappersCount: listenersCount } : { isActive: false };
 			} catch (err) {
-				if (apiErrorCode(err) === 'NO_SUCH_LISTEN_SESSION') return { isActive: false };
+				switch (apiErrorCode(err)) {
+					case 'NO_SUCH_LISTEN_SESSION': return { isActive: false };
+					case 'MOGOMOGO_LISTEN_NOT_ALLOWED': return { isActive: false, reason: 'rejected' };
+				}
 				throw err;
 			}
 		},

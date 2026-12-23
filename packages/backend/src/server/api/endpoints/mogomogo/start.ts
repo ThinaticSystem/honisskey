@@ -5,7 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MogomogoService, MogomogoUnavailableError } from '@/core/MogomogoService.js';
+import { MogomogoNotAllowedError, MogomogoService, MogomogoUnavailableError } from '@/core/MogomogoService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -39,6 +39,11 @@ export const meta = {
 	},
 
 	errors: {
+		notAllowed: {
+			message: 'You are not allowed to mogomogo.',
+			code: 'MOGOMOGO_NOT_ALLOWED',
+			id: '793f7b3a-2166-4cbe-b76a-ef261bf364fd',
+		},
 		mogomogoDisabled: {
 			message: 'Mogomogo is not enabled on this server.',
 			code: 'MOGOMOGO_DISABLED',
@@ -84,6 +89,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			try {
 				return await this.mogomogoService.start(me, { sdp: ps.sdp, tracks: ps.tracks });
 			} catch (err) {
+				if (err instanceof MogomogoNotAllowedError) throw new ApiError(meta.errors.notAllowed);
 				if (err instanceof MogomogoUnavailableError) throw new ApiError(meta.errors.mogomogoUnavailable);
 				throw err;
 			}

@@ -63,6 +63,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</XFolder>
 
+		<XFolder v-if="matchQuery([i18n.ts._role._options.mogomogoAvailability, 'mogomogoAvailability'])" v-model:policyMeta="policyMetaModel.mogomogoAvailability" :isBaseRole="isBaseRole" :readonly="readonly">
+			<template #label>{{ i18n.ts._role._options.mogomogoAvailability }}</template>
+			<template #valueText>{{ valuesModel.mogomogoAvailability === 'available' ? i18n.ts.yes : valuesModel.mogomogoAvailability === 'listenOnly' ? i18n.ts._mogomogo.listenOnly : i18n.ts.no }}</template>
+			<template #default="{ disabled }">
+				<MkSelect
+					v-model="valuesModel.mogomogoAvailability"
+					:disabled="disabled"
+					:items="[
+						{ label: i18n.ts.enabled, value: 'available' },
+						{ label: i18n.ts._mogomogo.listenOnly, value: 'listenOnly' },
+						{ label: i18n.ts.disabled, value: 'unavailable' },
+					]"
+				>
+					<template #label>{{ i18n.ts.enable }}</template>
+				</MkSelect>
+			</template>
+		</XFolder>
+
 		<XFolder v-if="matchQuery([i18n.ts._role._options.mentionMax, 'mentionLimit'])" v-model:policyMeta="policyMetaModel.mentionLimit" :isBaseRole="isBaseRole" :readonly="readonly">
 			<template #label>{{ i18n.ts._role._options.mentionMax }}</template>
 			<template #valueText>{{ valuesModel.mentionLimit }}</template>

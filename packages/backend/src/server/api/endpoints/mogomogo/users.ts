@@ -54,8 +54,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const userIds = await this.mogomogoService.getMogomogoingUserIds(ps.limit);
 			if (userIds.length === 0) return [];
 
-			const blockers = me ? await this.cacheService.userBlockedCache.fetch(me.id) : new Set<string>();
-			const users = await this.usersRepository.findBy({ id: In(userIds.filter(id => !blockers.has(id))), isSuspended: false });
+			// ブロックされている人と、ミュートしている人は一覧に出さない（ミュートしている人もプロフィールからは聞ける）
+			const [blockers, mutees] = me
+				? await Promise.all([this.cacheService.userBlockedCache.fetch(me.id), this.cacheService.userMutingsCache.fetch(me.id)])
+				: [new Set<string>(), new Set<string>()];
+			const users = await this.usersRepository.findBy({ id: In(userIds.filter(id => !blockers.has(id) && !mutees.has(id))), isSuspended: false });
 			const packed = await this.userEntityService.packMany(users, me);
 			// 開いた順（新しい順）に並べる
 			return userIds.flatMap(id => packed.filter(user => user.id === id));

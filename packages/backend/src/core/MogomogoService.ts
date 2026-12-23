@@ -18,6 +18,8 @@ import { CacheService } from '@/core/CacheService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { LoggerService } from '@/core/LoggerService.js';
+import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { WebRtcServerProvider, WebRtcServerProviderError } from 'mogomogo';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
@@ -42,6 +44,14 @@ export class MogomogoNoSuchListenSessionError extends Error {
 	constructor() {
 		super('No such listen session');
 		this.name = 'MogomogoNoSuchListenSessionError';
+	}
+}
+
+/** ロールのポリシーで、モゴモゴすること（または聞くこと）が許されていない */
+export class MogomogoNotAllowedError extends Error {
+	constructor() {
+		super('Mogomogo is not allowed for this user');
+		this.name = 'MogomogoNotAllowedError';
 	}
 }
 
@@ -70,6 +80,8 @@ export class MogomogoUnavailableError extends Error {
  * - どの SFU アダプターを使うか（設定ファイル）と、状態を Redis に置くこと
  * - モゴモゴはユーザー1人につき1つ（ライブラリのキー = ユーザーID）
  * - ブロックされている人には、モゴモゴしていないように見せる
+ * - ロールのポリシーで、モゴモゴできる人・聞くだけの人・使えない人を分ける（変わったら次のキープアライブで止める）
+ * - 凍結・削除されたらモゴモゴを止める。モデレーターも止められる
  * - 始めた・やめたをストリーミングで知らせる（聞き始めても誰にも知らせず、モゴモゴしている本人に人数だけ知らせる）
  */
 @Injectable()
@@ -93,6 +105,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		private globalEventService: GlobalEventService,
 		private userEntityService: UserEntityService,
 		private loggerService: LoggerService,
+		private roleService: RoleService,
+		private moderationLogService: ModerationLogService,
 	) {
 		this.logger = this.loggerService.getLogger('mogomogo');
 		this.mogomogoConfig = this.config.mogomogo;
@@ -134,9 +148,29 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		const obj = JSON.parse(data);
 		if (obj.channel !== 'internal') return;
 		const { type, body } = obj.message as GlobalEvents['internal']['payload'];
-		if (type === 'blockingCreated') {
-			await this.onBlocked(body.blockerId, body.blockeeId).catch(err => this.logger.warn('Failed to fold the ears of a blocked user', { error: err }));
+		switch (type) {
+			case 'blockingCreated': {
+				await this.onBlocked(body.blockerId, body.blockeeId).catch(err => this.logger.warn('Failed to fold the ears of a blocked user', { error: err }));
+				break;
+			}
+			case 'userChangeSuspendedState': {
+				if (body.isSuspended) await this.onUserGone(body.id).catch(err => this.logger.warn('Failed to stop the mogomogo of a suspended user', { error: err }));
+				break;
+			}
+			case 'userChangeDeletedState': {
+				if (body.isDeleted) await this.onUserGone(body.id).catch(err => this.logger.warn('Failed to stop the mogomogo of a deleted user', { error: err }));
+				break;
+			}
 		}
+	}
+
+	/**
+	 * 凍結・削除されたユーザーのモゴモゴをすぐ止める。
+	 * その人の聞き耳は、API がその人を受け付けなくなるのでキープアライブが通らず、片付けで止まる
+	 */
+	private async onUserGone(userId: MiUser['id']): Promise<void> {
+		const { wasOpen } = await this.core.closeMogomogo({ mogomogoKey: userId });
+		if (wasOpen) this.publishStopped(userId);
 	}
 
 	/**
@@ -190,6 +224,16 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		};
 	}
 
+	/** ロールのポリシーから、モゴモゴできるか・聞けるか */
+	@bindThis
+	public async getAvailability(userId: MiUser['id']): Promise<{ mogomogo: boolean; listen: boolean; }> {
+		const { mogomogoAvailability } = await this.roleService.getUserPolicies(userId);
+		return {
+			mogomogo: mogomogoAvailability === 'available',
+			listen: mogomogoAvailability !== 'unavailable',
+		};
+	}
+
 	private async isBlocked(hostId: MiUser['id'], viewerId: MiUser['id']): Promise<boolean> {
 		return (await this.cacheService.userBlockingCache.fetch(hostId)).has(viewerId);
 	}
@@ -216,10 +260,13 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 
 	/**
 	 * モゴモゴを始める。同じ人が既にモゴモゴしていれば（別のタブなど）そちらは止める
+	 * @throws {MogomogoNotAllowedError} ロールのポリシーで許されていない
 	 * @throws {MogomogoUnavailableError} SFU が使えない
 	 */
 	@bindThis
 	public async start(user: MiUser, fromBrowser: { sdp: string; tracks: { trackName: string; mid: string; }[]; }) {
+		if (!(await this.getAvailability(user.id)).mogomogo) throw new MogomogoNotAllowedError();
+
 		let opened;
 		try {
 			opened = await this.core.openMogomogo({
@@ -241,9 +288,15 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	 * @returns 聞き耳を立てている人数
 	 * @throws {MogomogoNotMogomogoingError} モゴモゴが止まった
 	 * @throws {MogomogoReplacedError} 別のタブや端末で始め直された
+	 * @throws {MogomogoNotAllowedError} 始めた後にロールのポリシーで許されなくなった（モゴモゴは止める）
 	 */
 	@bindThis
 	public async keepAlive(user: MiUser, sessionId: string): Promise<{ listenersCount: number }> {
+		if (!(await this.getAvailability(user.id)).mogomogo) {
+			await this.stop(user, sessionId);
+			throw new MogomogoNotAllowedError();
+		}
+
 		try {
 			const { tappersCount } = await this.core.keepMutteringAlive({ mogomogoSessionId: sessionId, mogomogoKey: user.id });
 			return { listenersCount: tappersCount };
@@ -275,6 +328,26 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		}
 	}
 
+	/**
+	 * モデレーターがほかの人のモゴモゴを止める。止められた人の画面にはすぐ知らせ、モデレーションログに残す。
+	 * 続けて始められないようにするのは、ロールのポリシーで行う
+	 * @returns モゴモゴしていたか
+	 */
+	@bindThis
+	public async stopByModerator(user: MiUser, moderator: MiUser): Promise<{ wasMogomogoing: boolean }> {
+		const { wasOpen } = await this.core.closeMogomogo({ mogomogoKey: user.id });
+		if (!wasOpen) return { wasMogomogoing: false };
+
+		this.publishStopped(user.id);
+		this.globalEventService.publishMainStream(user.id, 'mogomogoStoppedByModerator', {});
+		await this.moderationLogService.log(moderator, 'stopMogomogo', {
+			userId: user.id,
+			userUsername: user.username,
+			userHost: user.host,
+		});
+		return { wasMogomogoing: true };
+	}
+
 	//#endregion
 
 	//#region 聞き耳を立てる
@@ -289,10 +362,12 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	 * 聞き始める。モゴモゴしている本人にも誰にも、誰が聞き始めたかは知らせない
 	 * @returns 聞くセッションのID（ユーザーとは紐づけない。クライアントだけが知る）
 	 * @throws {MogomogoNotMogomogoingError} モゴモゴしていない、またはブロックされている
+	 * @throws {MogomogoNotAllowedError} ロールのポリシーで許されていない
 	 * @throws {MogomogoUnavailableError} SFU が使えない
 	 */
 	@bindThis
 	public async startListening(listener: MiUser, userId: MiUser['id']) {
+		if (!(await this.getAvailability(listener.id)).listen) throw new MogomogoNotAllowedError();
 		if (listener.id === userId) throw new MogomogoNotMogomogoingError();
 		if (await this.isBlocked(userId, listener.id)) throw new MogomogoNotMogomogoingError();
 
@@ -331,9 +406,16 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	/**
 	 * 聞いている側のキープアライブ。聞き始めた後にブロックされていたら、ここで止める（やめたのと同じに見せる）
 	 * @returns まだモゴモゴしているかと、聞き耳を立てている人数
+	 * @throws {MogomogoNoSuchListenSessionError}
+	 * @throws {MogomogoNotAllowedError} 聞き始めた後にロールのポリシーで許されなくなった（聞くのは止める）
 	 */
 	@bindThis
 	public async keepListeningAlive(listener: MiUser, sessionId: string): Promise<{ isMogomogoing: boolean; listenersCount: number; }> {
+		if (!(await this.getAvailability(listener.id)).listen) {
+			await this.stopListening(sessionId);
+			throw new MogomogoNotAllowedError();
+		}
+
 		try {
 			let blockedBy: MiUser['id'] | null = null;
 			const { isMuttererActive, tappersCount } = await this.core.keepTappingAlive({
@@ -364,6 +446,14 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	}
 
 	//#endregion
+
+	/** モゴモゴしているか（ブロックされている人には、していないように見せる） */
+	@bindThis
+	public async isMogomogoing(userId: MiUser['id'], viewer: MiUser | null): Promise<boolean> {
+		if (!this.isEnabled) return false;
+		if (viewer != null && await this.isBlocked(userId, viewer.id)) return false;
+		return (await this.core.getMogomogo({ mogomogoKey: userId })).isOpen;
+	}
 
 	/** モゴモゴしているユーザーのID（最近始めた順） */
 	@bindThis

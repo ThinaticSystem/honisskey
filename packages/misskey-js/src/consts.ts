@@ -98,6 +98,7 @@ export const permissions = [
 	'read:admin:show-moderation-log',
 	'read:admin:show-user',
 	'write:admin:suspend-user',
+	'write:admin:mogomogo',
 	'write:admin:unset-mfa',
 	'write:admin:unset-user-avatar',
 	'write:admin:unset-user-banner',
@@ -190,6 +191,7 @@ export const moderationLogTypes = [
 	'deleteGalleryPost',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
+	'stopMogomogo',
 ] as const;
 
 export const rolePolicies = [
@@ -228,6 +230,7 @@ export const rolePolicies = [
 	'canImportMuting',
 	'canImportUserLists',
 	'chatAvailability',
+	'mogomogoAvailability',
 	'uploadableFileTypes',
 	'noteDraftLimit',
 	'scheduledNoteLimit',
@@ -537,5 +540,10 @@ export type ModerationLogPayloads = {
 	updateProxyAccountDescription: {
 		before: string | null;
 		after: string | null;
-	}
+	};
+	stopMogomogo: {
+		userId: string;
+		userUsername: string;
+		userHost: string | null;
+	};
 };

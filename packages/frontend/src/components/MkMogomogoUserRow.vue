@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkButton v-if="listening" v-tooltip="i18n.ts._mogomogo.foldEars" :aria-label="i18n.ts._mogomogo.foldEars" rounded small :wait="connecting" @click="toggleEars(user)">
 		<MkMogomogoIcon type="foldEars"/> {{ i18n.ts._mogomogo.foldEarsShort }}
 	</MkButton>
-	<MkButton v-else-if="$i" v-tooltip="i18n.ts._mogomogo.prickEars" :aria-label="i18n.ts._mogomogo.prickEars" primary rounded small @click="toggleEars(user)">
+	<MkButton v-else-if="canListen" v-tooltip="i18n.ts._mogomogo.prickEars" :aria-label="i18n.ts._mogomogo.prickEars" primary rounded small @click="toggleEars(user)">
 		<MkMogomogoIcon type="prickEars"/> {{ i18n.ts._mogomogo.prickEarsShort }}
 	</MkButton>
 </div>
@@ -27,7 +27,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import { prickedEars, toggleEars } from '@/utility/mogomogo/index.js';
+import { canListen, prickedEars, toggleEars } from '@/utility/mogomogo/index.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserLite;

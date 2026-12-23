@@ -66,6 +66,8 @@ const API_ERRORS: Record<string, () => string> = {
 	MOGOMOGO_UNAVAILABLE: () => i18n.ts._mogomogo._errors.unavailable,
 	MOGOMOGO_REPLACED: () => i18n.ts._mogomogo.endedReplaced,
 	MOGOMOGO_DISABLED: () => i18n.ts._mogomogo.disabled,
+	MOGOMOGO_NOT_ALLOWED: () => i18n.ts._mogomogo._errors.notAllowed,
+	MOGOMOGO_LISTEN_NOT_ALLOWED: () => i18n.ts._mogomogo._errors.listenNotAllowed,
 	RATE_LIMIT_EXCEEDED: () => i18n.ts.cannotPerformTemporaryDescription,
 	INTERNAL_ERROR: () => i18n.ts.internalServerErrorDescription,
 };

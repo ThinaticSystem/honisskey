@@ -17,7 +17,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</MkTip>
 
-				<div class="_panel" :class="$style.section">
+				<MkInfo v-if="$i && !canMogomogo">{{ canListen ? i18n.ts._mogomogo.listenOnlyForThisAccount : i18n.ts._mogomogo.notAvailableForThisAccount }}</MkInfo>
+
+				<div v-else class="_panel" :class="$style.section">
 					<div :class="$style.sectionTitle">{{ i18n.ts._mogomogo.options }}</div>
 
 					<div v-if="$i" :class="$style.host">
@@ -103,6 +105,8 @@ import { useStream } from '@/stream.js';
 import { logMogomogoError } from '@/utility/mogomogo/logger.js';
 import {
 	myMogomogo,
+	canListen,
+	canMogomogo,
 	checkSavedDevice,
 	errorText,
 	isInputLocked,

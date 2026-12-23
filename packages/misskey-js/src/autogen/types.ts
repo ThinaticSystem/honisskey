@@ -485,6 +485,15 @@ export type paths = {
          */
         post: operations['admin___meta'];
     };
+    '/admin/mogomogo/stop': {
+        /**
+         * admin/mogomogo/stop
+         * @description Stop the mogomogo of a user. To keep the user from starting again, change the role policy.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:mogomogo*
+         */
+        post: operations['admin___mogomogo___stop'];
+    };
     '/admin/promo/create': {
         /**
          * admin/promo/create
@@ -3010,6 +3019,15 @@ export type paths = {
          */
         post: operations['mogomogo___keep-alive'];
     };
+    '/mogomogo/show': {
+        /**
+         * mogomogo/show
+         * @description Show whether a user is mogomogo-ing, also when the user is left out of mogomogo/users because you mute the user.
+         *
+         *     **Credential required**: *No*
+         */
+        post: operations['mogomogo___show'];
+    };
     '/mogomogo/start': {
         /**
          * mogomogo/start
@@ -5477,6 +5495,8 @@ export type components = {
             canImportUserLists: boolean;
             /** @enum {string} */
             chatAvailability: 'available' | 'readonly' | 'unavailable';
+            /** @enum {string} */
+            mogomogoAvailability: 'available' | 'listenOnly' | 'unavailable';
             noteDraftLimit: number;
             scheduledNoteLimit: number;
             watermarkAvailable: boolean;
@@ -9667,6 +9687,74 @@ export interface operations {
                         remoteNotesCleaningExpiryDaysForEachNotes: number;
                         remoteNotesCleaningMaxProcessingDurationInMinutes: number;
                         showRoleBadgesOfRemoteUsers: boolean;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___mogomogo___stop: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    userId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        wasMogomogoing: boolean;
                     };
                 };
             };
@@ -29539,6 +29627,74 @@ export interface operations {
             };
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    mogomogo___show: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** Format: misskey:id */
+                    userId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        isMogomogoing: boolean;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
                 headers: {
                     [name: string]: unknown;
                 };

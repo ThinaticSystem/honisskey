@@ -25,7 +25,7 @@ allowBuilds:
   msgpackr-extract: true
   # Git から入れる mogomogo は dist をビルドする。pnpm は解決済みのキーで許可する必要がある
   # （package.json の mogomogo のコミットを変えたら、ここも合わせる）
-  'mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/b0889893514129379d57a7927a8f8583b67120ab': true
+  'mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/345c01d296fcbb265cbd5c25a4af54ce5e1ab5e6': true
   msw: true
   nice-napi: true
   re2: true

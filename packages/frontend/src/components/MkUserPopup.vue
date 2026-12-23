@@ -48,7 +48,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkA>
 			</div>
 			<button
-				v-if="$i && user.id != $i.id && isMogomogoing(user.id)"
+				v-if="$i && user.id != $i.id && canListen && isMogomogoing(user.id)"
 				v-tooltip="areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEars : i18n.ts._mogomogo.prickEars"
 				class="_button"
 				:class="[$style.mogomogo, { [$style.mogomogoListening]: areEarsPricked(user.id) }]"
@@ -81,7 +81,7 @@ import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
-import { areEarsPricked, isMogomogoing, toggleEars } from '@/utility/mogomogo/index.js';
+import { areEarsPricked, canListen, isMogomogoing, lookUpMogomogoing, toggleEars } from '@/utility/mogomogo/index.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 
 const props = defineProps<{
@@ -112,6 +112,7 @@ async function fetchUser() {
 	if (typeof props.q === 'object') {
 		user.value = props.q;
 		error.value = false;
+		lookUpMogomogoing(props.q).catch(() => {});
 	} else {
 		const query: Misskey.entities.UsersShowRequest = props.q.startsWith('@') ?
 			Misskey.acct.parse(props.q.substring(1)) :
@@ -122,6 +123,7 @@ async function fetchUser() {
 			if (!props.showing) return;
 			user.value = res;
 			error.value = false;
+			lookUpMogomogoing(res).catch(() => {});
 		}, () => {
 			error.value = true;
 		});

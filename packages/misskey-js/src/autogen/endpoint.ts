@@ -74,6 +74,8 @@ import type {
 	AdminInviteListRequest,
 	AdminInviteListResponse,
 	AdminMetaResponse,
+	AdminMogomogoStopRequest,
+	AdminMogomogoStopResponse,
 	AdminPromoCreateRequest,
 	AdminQueueClearRequest,
 	AdminQueueDeliverDelayedResponse,
@@ -496,6 +498,8 @@ import type {
 	MogomogoConfigResponse,
 	MogomogoKeepAliveRequest,
 	MogomogoKeepAliveResponse,
+	MogomogoShowRequest,
+	MogomogoShowResponse,
 	MogomogoStartRequest,
 	MogomogoStartResponse,
 	MogomogoStopRequest,
@@ -735,6 +739,7 @@ export type Endpoints = {
 	'admin/invite/create': { req: AdminInviteCreateRequest; res: AdminInviteCreateResponse };
 	'admin/invite/list': { req: AdminInviteListRequest; res: AdminInviteListResponse };
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
+	'admin/mogomogo/stop': { req: AdminMogomogoStopRequest; res: AdminMogomogoStopResponse };
 	'admin/promo/create': { req: AdminPromoCreateRequest; res: EmptyResponse };
 	'admin/queue/clear': { req: AdminQueueClearRequest; res: EmptyResponse };
 	'admin/queue/deliver-delayed': { req: EmptyRequest; res: AdminQueueDeliverDelayedResponse };
@@ -1011,6 +1016,7 @@ export type Endpoints = {
 	'mogomogo-listen/stop': { req: MogomogoListenStopRequest; res: EmptyResponse };
 	'mogomogo/config': { req: EmptyRequest; res: MogomogoConfigResponse };
 	'mogomogo/keep-alive': { req: MogomogoKeepAliveRequest; res: MogomogoKeepAliveResponse };
+	'mogomogo/show': { req: MogomogoShowRequest; res: MogomogoShowResponse };
 	'mogomogo/start': { req: MogomogoStartRequest; res: MogomogoStartResponse };
 	'mogomogo/stop': { req: MogomogoStopRequest; res: EmptyResponse };
 	'mogomogo/users': { req: MogomogoUsersRequest; res: MogomogoUsersResponse };

@@ -51,6 +51,8 @@ export interface MainEventTypes {
 	mogomogoListenersCountUpdated: { listenersCount: number; };
 	/** 聞き耳を立てていた相手にブロックされた（相手がやめたのと同じに見せる） */
 	mogomogoingUserStopped: { userId: MiUser['id']; };
+	/** 自分のモゴモゴを、モデレーターが止めた */
+	mogomogoStoppedByModerator: Record<string, never>;
 	notification: Packed<'Notification'>;
 	mention: Packed<'Note'>;
 	reply: Packed<'Note'>;

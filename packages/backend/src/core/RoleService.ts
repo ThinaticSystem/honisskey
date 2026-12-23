@@ -69,6 +69,7 @@ export type RolePolicies = {
 	canImportMuting: boolean;
 	canImportUserLists: boolean;
 	chatAvailability: 'available' | 'readonly' | 'unavailable';
+	mogomogoAvailability: 'available' | 'listenOnly' | 'unavailable';
 	uploadableFileTypes: string[];
 	noteDraftLimit: number;
 	scheduledNoteLimit: number;
@@ -111,6 +112,7 @@ export const DEFAULT_POLICIES: RolePolicies = {
 	canImportMuting: false,
 	canImportUserLists: false,
 	chatAvailability: 'available',
+	mogomogoAvailability: 'available',
 	uploadableFileTypes: [
 		'text/*',
 		'application/json',
@@ -401,6 +403,12 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			return 'unavailable';
 		}
 
+		function aggregateMogomogoAvailability(vs: RolePolicies['mogomogoAvailability'][]) {
+			if (vs.some(v => v === 'available')) return 'available';
+			if (vs.some(v => v === 'listenOnly')) return 'listenOnly';
+			return 'unavailable';
+		}
+
 		const serverMaxFileSizeMb = Math.floor(this.config.maxFileSize / (1024 * 1024));
 
 		return {
@@ -439,6 +447,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			canImportMuting: calc('canImportMuting', vs => vs.some(v => v === true)),
 			canImportUserLists: calc('canImportUserLists', vs => vs.some(v => v === true)),
 			chatAvailability: calc('chatAvailability', aggregateChatAvailability),
+			mogomogoAvailability: calc('mogomogoAvailability', aggregateMogomogoAvailability),
 			uploadableFileTypes: calc('uploadableFileTypes', vs => {
 				const set = new Set<string>();
 				for (const v of vs) {

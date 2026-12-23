@@ -12,7 +12,7 @@ import Channel, { type ChannelRequest } from '../channel.js';
 
 /**
  * モゴモゴしているユーザーの出入り（始めた / やめた）を流す。
- * 自分をブロックしている人の出入りは流さない（mogomogo/users と同じ）。誰が聞き耳を立てているかは流さない
+ * 自分をブロックしている人の出入りと、ミュートしている人が始めたことは流さない（mogomogo/users と同じ）。誰が聞き耳を立てているかは流さない
  */
 @Injectable({ scope: Scope.TRANSIENT })
 export class MogomogoingUsersChannel extends Channel {
@@ -40,6 +40,8 @@ export class MogomogoingUsersChannel extends Channel {
 	private onEvent(data: GlobalEvents['mogomogoingUsers']['payload']) {
 		const userId = data.type === 'started' ? data.body.id : data.body.userId;
 		if (this.userIdsWhoBlockingMe.has(userId)) return;
+		// ミュートしている人が始めても一覧には出さない。やめたことは流す（ミュートする前から一覧に出ていたかもしれない）
+		if (data.type === 'started' && this.userIdsWhoMeMuting.has(userId)) return;
 		this.send(data.type, data.body);
 	}
 

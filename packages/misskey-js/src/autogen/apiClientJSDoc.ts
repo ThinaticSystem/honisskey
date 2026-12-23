@@ -593,6 +593,17 @@ declare module '../api.js' {
     ): Promise<SwitchCaseResponseType<E, P>>;
 
     /**
+     * Stop the mogomogo of a user. To keep the user from starting again, change the role policy.
+     * 
+     * **Credential required**: *Yes* / **Permission**: *write:admin:mogomogo*
+     */
+    request<E extends 'admin/mogomogo/stop', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
      * No description provided.
      * 
      * **Credential required**: *Yes* / **Permission**: *write:admin:promo*
@@ -3664,6 +3675,17 @@ declare module '../api.js' {
      * **Credential required**: *Yes* / **Permission**: *write:account*
      */
     request<E extends 'mogomogo/keep-alive', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * Show whether a user is mogomogo-ing, also when the user is left out of mogomogo/users because you mute the user.
+     * 
+     * **Credential required**: *No*
+     */
+    request<E extends 'mogomogo/show', P extends Endpoints[E]['req']>(
       endpoint: E,
       params: P,
       credential?: string | null,

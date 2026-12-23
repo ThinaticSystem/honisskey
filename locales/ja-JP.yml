@@ -2173,6 +2173,7 @@ _role:
     canImportMuting: "ミュートのインポートを許可"
     canImportUserLists: "リストのインポートを許可"
     chatAvailability: "ダイレクトメッセージを許可"
+    mogomogoAvailability: "モゴモゴを許可"
     uploadableFileTypes: "アップロード可能なファイル種別"
     uploadableFileTypes_caption: "MIMEタイプを指定します。改行で区切って複数指定できるほか、アスタリスク(*)でワイルドカード指定できます。(例: image/*)"
     uploadableFileTypes_caption2: "ファイルによっては種別を判定できないことがあります。そのようなファイルを許可する場合は {x} を指定に追加してください。"
@@ -2557,6 +2558,7 @@ _permissions:
   "read:admin:show-moderation-log": "モデレーションログを見る"
   "read:admin:show-user": "ユーザーのプライベートな情報を見る"
   "write:admin:suspend-user": "ユーザーを凍結する"
+  "write:admin:mogomogo": "モゴモゴを管理する"
   "write:admin:unset-mfa": "ユーザーの二要素認証を解除する"
   "write:admin:unset-user-avatar": "ユーザーのアバターを削除する"
   "write:admin:unset-user-banner": "ユーザーのバーナーを削除する"
@@ -3120,6 +3122,7 @@ _moderationLogTypes:
   deleteGalleryPost: "ギャラリーの投稿を削除"
   deleteChatRoom: "ダイレクトメッセージのグループを削除"
   updateProxyAccountDescription: "プロキシアカウントの説明を更新"
+  stopMogomogo: "モゴモゴを止める"
 
 _fileViewer:
   title: "ファイルの詳細"
@@ -3618,6 +3621,12 @@ _qr:
   mfm: "MFM"
 
 _mogomogo:
+  stopAsModerator: "モゴモゴを止める"
+  stopAsModeratorConfirm: "このユーザーのモゴモゴを止めますか？続けて始められないようにするには、ロールのポリシーで「モゴモゴを許可」を変えてください。"
+  stoppedByModerator: "モデレーターによってモゴモゴが止められました"
+  listenOnly: "聞くだけ"
+  listenOnlyForThisAccount: "このアカウントでは、聞き耳を立てることだけができます"
+  notAvailableForThisAccount: "このアカウントでは、モゴモゴを使えません"
   mogomogo: "モゴモゴ"
   tip: "リアルタイムで声を共有できます。誰に聞かれているのかは何も分からず、聞かれている人数だけが分かっていきの中にあります。"
   tipHeadphones: "ハウリングを防ぐため、KT(聞き耳を立て)ながらモゴモゴ時はイヤホンやヘッドホンの利用をおすすめします。"
@@ -3685,6 +3694,8 @@ _mogomogo:
     connectionFailed: "通話サーバーとの接続が切れました"
     trackNotReceived: "音声が届きませんでした。もう一度お試しください"
     negotiationFailed: "接続の準備に失敗しました。もう一度お試しください"
+    notAllowed: "このアカウントではモゴモゴできません"
+    listenNotAllowed: "このアカウントでは聞き耳を立てられません"
   volume: "音量"
   volumeOf: "{name}の音量"
   announceStarted: "モゴモゴを始めました"

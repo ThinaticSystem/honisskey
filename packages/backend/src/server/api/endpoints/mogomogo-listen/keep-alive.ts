@@ -5,7 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MogomogoService, MogomogoNoSuchListenSessionError } from '@/core/MogomogoService.js';
+import { MogomogoNotAllowedError, MogomogoService, MogomogoNoSuchListenSessionError } from '@/core/MogomogoService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -32,6 +32,11 @@ export const meta = {
 	},
 
 	errors: {
+		notAllowed: {
+			message: 'You are not allowed to listen to mogomogo.',
+			code: 'MOGOMOGO_LISTEN_NOT_ALLOWED',
+			id: 'dcd93b87-9b35-46f6-9885-8b72127824a9',
+		},
 		mogomogoDisabled: {
 			message: 'Mogomogo is not enabled on this server.',
 			code: 'MOGOMOGO_DISABLED',
@@ -64,6 +69,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			try {
 				return await this.mogomogoService.keepListeningAlive(me, ps.sessionId);
 			} catch (err) {
+				if (err instanceof MogomogoNotAllowedError) throw new ApiError(meta.errors.notAllowed);
 				if (err instanceof MogomogoNoSuchListenSessionError) throw new ApiError(meta.errors.noSuchListenSession);
 				throw err;
 			}

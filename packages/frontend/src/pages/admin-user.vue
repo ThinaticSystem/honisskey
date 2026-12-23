@@ -96,6 +96,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div class="_gaps">
 					<MkSwitch v-model="suspended" @update:modelValue="toggleSuspend">{{ i18n.ts.suspend }}</MkSwitch>
 
+					<div v-if="isMogomogoing(user.id)">
+						<MkButton inline danger @click="stopMogomogoAsModerator(user)"><i class="ti ti-microphone-off"></i> {{ i18n.ts._mogomogo.stopAsModerator }}</MkButton>
+					</div>
+
 					<div>
 						<MkButton v-if="user.host == null" inline style="margin-right: 8px;" @click="resetPassword"><i class="ti ti-key"></i> {{ i18n.ts.resetPassword }}</MkButton>
 						<MkButton v-if="user.host == null" inline @click="unsetMfa"><i class="ti ti-shield"></i> {{ i18n.ts.unsetMfa }}</MkButton>
@@ -233,6 +237,7 @@ import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
 import MkRolePreview from '@/components/MkRolePreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';
+import { isMogomogoing, lookUpMogomogoing, stopMogomogoAsModerator } from '@/utility/mogomogo/index.js';
 
 const $i = ensureSignin();
 
@@ -256,6 +261,8 @@ const {
 	initialValue: 'per-user-notes',
 });
 const user = ref(result.user);
+// ミュートしている人は一覧に出ないので、モゴモゴしているかを調べる
+watch(user, u => lookUpMogomogoing(u).catch(() => {}), { immediate: true });
 const info = ref(result.info);
 const ips = ref(result.ips);
 const ap = ref<Misskey.entities.ApGetResponse | null>(null);

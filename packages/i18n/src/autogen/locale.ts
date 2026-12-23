@@ -8377,6 +8377,10 @@ export interface Locale extends ILocale {
              */
             "chatAvailability": string;
             /**
+             * モゴモゴを許可
+             */
+            "mogomogoAvailability": string;
+            /**
              * アップロード可能なファイル種別
              */
             "uploadableFileTypes": string;
@@ -9733,6 +9737,10 @@ export interface Locale extends ILocale {
          * ユーザーを凍結する
          */
         "write:admin:suspend-user": string;
+        /**
+         * モゴモゴを管理する
+         */
+        "write:admin:mogomogo": string;
         /**
          * ユーザーの二要素認証を解除する
          */
@@ -11775,6 +11783,10 @@ export interface Locale extends ILocale {
          * プロキシアカウントの説明を更新
          */
         "updateProxyAccountDescription": string;
+        /**
+         * モゴモゴを止める
+         */
+        "stopMogomogo": string;
     };
     "_fileViewer": {
         /**
@@ -13511,6 +13523,30 @@ export interface Locale extends ILocale {
     };
     "_mogomogo": {
         /**
+         * モゴモゴを止める
+         */
+        "stopAsModerator": string;
+        /**
+         * このユーザーのモゴモゴを止めますか？続けて始められないようにするには、ロールのポリシーで「モゴモゴを許可」を変えてください。
+         */
+        "stopAsModeratorConfirm": string;
+        /**
+         * モデレーターによってモゴモゴが止められました
+         */
+        "stoppedByModerator": string;
+        /**
+         * 聞くだけ
+         */
+        "listenOnly": string;
+        /**
+         * このアカウントでは、聞き耳を立てることだけができます
+         */
+        "listenOnlyForThisAccount": string;
+        /**
+         * このアカウントでは、モゴモゴを使えません
+         */
+        "notAvailableForThisAccount": string;
+        /**
          * モゴモゴ
          */
         "mogomogo": string;
@@ -13775,6 +13811,14 @@ export interface Locale extends ILocale {
              * 接続の準備に失敗しました。もう一度お試しください
              */
             "negotiationFailed": string;
+            /**
+             * このアカウントではモゴモゴできません
+             */
+            "notAllowed": string;
+            /**
+             * このアカウントでは聞き耳を立てられません
+             */
+            "listenNotAllowed": string;
         };
         /**
          * 音量

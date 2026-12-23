@@ -20,6 +20,7 @@ import { mainRouter } from '@/router.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
+import { isMogomogoing, stopMogomogoAsModerator } from '@/utility/mogomogo/index.js';
 
 export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router = mainRouter) {
 	const meId = $i ? $i.id : null;
@@ -164,7 +165,16 @@ export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router 
 					},
 				});
 			},
-		}, { type: 'divider' });
+		});
+		if (isMogomogoing(user.id) && user.id !== $i?.id) {
+			menuItems.push({
+				icon: 'ti ti-microphone-off',
+				text: i18n.ts._mogomogo.stopAsModerator,
+				danger: true,
+				action: () => stopMogomogoAsModerator(user),
+			});
+		}
+		menuItems.push({ type: 'divider' });
 	}
 
 	menuItems.push({
