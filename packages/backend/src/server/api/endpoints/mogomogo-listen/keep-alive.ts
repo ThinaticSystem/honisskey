@@ -62,7 +62,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
 
 			try {
-				return await this.mogomogoService.keepListeningAlive(ps.sessionId);
+				return await this.mogomogoService.keepListeningAlive(me, ps.sessionId);
 			} catch (err) {
 				if (err instanceof MogomogoNoSuchListenSessionError) throw new ApiError(meta.errors.noSuchListenSession);
 				throw err;

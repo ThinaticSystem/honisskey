@@ -3552,7 +3552,7 @@ _mogomogo:
   endedBackendUnreachable: "Mogomogo stopped because the connection to the server was lost"
   earsFoldedBackendUnreachable: "Stopped eavesdropping because the connection to the server was lost"
   reconnecting: "The connection to the server is interrupted"
-  reconnectingConnection: "Reconnecting…"
+  reconnectingConnection: "Changing the angle of the ears…"
   inputEndedTitle: "The input device is no longer available"
   inputEndedText: "Silence is being sent now. Switch to the default device and keep mogomogo-ing?"
   switchToDefaultDevice: "Switch to the default device"

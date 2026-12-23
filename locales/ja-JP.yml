@@ -3667,7 +3667,7 @@ _mogomogo:
   endedBackendUnreachable: "サーバーとの通信が途切れたため、モゴモゴをやめました"
   earsFoldedBackendUnreachable: "サーバーとの通信が途切れたため、聞き耳を畳みました"
   reconnecting: "サーバーとの通信が途切れています"
-  reconnectingConnection: "つなぎ直しています…"
+  reconnectingConnection: "耳の角度を変更しています…"
   inputEndedTitle: "入力デバイスが使えなくなりました"
   inputEndedText: "いまは無音が送られています。既定のデバイスに切り替えてモゴモゴを続けますか？"
   switchToDefaultDevice: "既定のデバイスに切り替える"

@@ -49,6 +49,8 @@ export interface BroadcastTypes {
 export interface MainEventTypes {
 	/** モゴモゴしている本人に、聞き耳を立てている人数を知らせる */
 	mogomogoListenersCountUpdated: { listenersCount: number; };
+	/** 聞き耳を立てていた相手にブロックされた（相手がやめたのと同じに見せる） */
+	mogomogoingUserStopped: { userId: MiUser['id']; };
 	notification: Packed<'Notification'>;
 	mention: Packed<'Note'>;
 	reply: Packed<'Note'>;

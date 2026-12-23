@@ -16,6 +16,7 @@ import type { MiUser } from '@/models/User.js';
 import type Logger from '@/logger.js';
 import { CacheService } from '@/core/CacheService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
+import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { WebRtcServerProvider, WebRtcServerProviderError } from 'mogomogo';
@@ -85,6 +86,9 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
 
+		@Inject(DI.redisForSub)
+		private redisForSub: Redis.Redis,
+
 		private cacheService: CacheService,
 		private globalEventService: GlobalEventService,
 		private userEntityService: UserEntityService,
@@ -113,6 +117,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		}, CLEANUP_INTERVAL_MS);
 		this.cleanupTimer.unref();
 
+		this.redisForSub.on('message', this.onMessage);
+
 		this.logger.info(`Mogomogo is enabled (provider: ${this.mogomogoConfig.provider.type})`);
 	}
 
@@ -120,6 +126,27 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	public onApplicationShutdown(): void {
 		if (this.cleanupTimer) clearInterval(this.cleanupTimer);
 		this.cleanupTimer = null;
+		this.redisForSub.off('message', this.onMessage);
+	}
+
+	@bindThis
+	private async onMessage(_: string, data: string): Promise<void> {
+		const obj = JSON.parse(data);
+		if (obj.channel !== 'internal') return;
+		const { type, body } = obj.message as GlobalEvents['internal']['payload'];
+		if (type === 'blockingCreated') {
+			await this.onBlocked(body.blockerId, body.blockeeId).catch(err => this.logger.warn('Failed to fold the ears of a blocked user', { error: err }));
+		}
+	}
+
+	/**
+	 * モゴモゴしている人がブロックしたら、ブロックされた人の聞き耳をすぐ畳ませる（モゴモゴをやめたのと同じに見せる）。
+	 * 聞くセッションは誰とも紐づけていないので、ここではブロックされた人の画面に知らせるだけにする。
+	 * 従わない画面でも、次のキープアライブで止まり（keepListeningAlive）、キープアライブをやめても片付けで止まる
+	 */
+	private async onBlocked(blockerId: MiUser['id'], blockeeId: MiUser['id']): Promise<void> {
+		if (!(await this.core.getMogomogo({ mogomogoKey: blockerId })).isOpen) return;
+		this.globalEventService.publishMainStream(blockeeId, 'mogomogoingUserStopped', { userId: blockerId });
 	}
 
 	private async createWebRtcServerProvider(mogomogoConfig: MogomogoConfig): Promise<WebRtcServerProvider> {
@@ -302,13 +329,22 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	}
 
 	/**
-	 * 聞いている側のキープアライブ
+	 * 聞いている側のキープアライブ。聞き始めた後にブロックされていたら、ここで止める（やめたのと同じに見せる）
 	 * @returns まだモゴモゴしているかと、聞き耳を立てている人数
 	 */
 	@bindThis
-	public async keepListeningAlive(sessionId: string): Promise<{ isMogomogoing: boolean; listenersCount: number; }> {
+	public async keepListeningAlive(listener: MiUser, sessionId: string): Promise<{ isMogomogoing: boolean; listenersCount: number; }> {
 		try {
-			const { isMuttererActive, tappersCount } = await this.core.keepTappingAlive({ mogomogoSessionId: sessionId });
+			let blockedBy: MiUser['id'] | null = null;
+			const { isMuttererActive, tappersCount } = await this.core.keepTappingAlive({
+				mogomogoSessionId: sessionId,
+				canKeepTapping: async ({ mogomogoKey }) => {
+					if (mogomogoKey == null || !(await this.isBlocked(mogomogoKey, listener.id))) return true;
+					blockedBy = mogomogoKey;
+					return false;
+				},
+			});
+			if (blockedBy != null) this.publishListenersCount(blockedBy).catch(err => this.logger.warn('Failed to publish the listeners count', { error: err }));
 			return { isMogomogoing: isMuttererActive, listenersCount: tappersCount };
 		} catch (err) {
 			if (isMogomogoSessionNotFoundError(err)) throw new MogomogoNoSuchListenSessionError();

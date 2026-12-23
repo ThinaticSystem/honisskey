@@ -183,6 +183,8 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 		main.on('mogomogoListenersCountUpdated', ({ listenersCount }) => {
 			if (myMogomogo.status === 'live') myMogomogo.listenersCount = listenersCount;
 		});
+		// 聞き耳を立てている相手にブロックされたら、やめたときと同じにすぐ畳む
+		main.on('mogomogoingUserStopped', ({ userId }) => onMogomogoingUsersEvent({ type: 'stopped', userId }));
 		let disconnected = false;
 		stream.on('_disconnected_', () => {
 			disconnected = true;

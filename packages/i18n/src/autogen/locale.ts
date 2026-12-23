@@ -13707,7 +13707,7 @@ export interface Locale extends ILocale {
          */
         "reconnecting": string;
         /**
-         * つなぎ直しています…
+         * 耳の角度を変更しています…
          */
         "reconnectingConnection": string;
         /**
