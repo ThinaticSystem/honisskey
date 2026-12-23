@@ -14,8 +14,6 @@
 		"test:e2e": "playwright test --config playwright.config.ts",
 		"test:browser": "vitest --run --globals --config vitest.config.browser.ts",
 		"typecheck": "vue-tsc --noEmit",
-		"preview:mogomogo": "vite --config mogomogo-preview/vite.config.ts",
-		"build:mogomogo-preview": "vite build --config mogomogo-preview/vite.config.ts",
 		"eslint": "eslint --quiet \"src/**/*.{ts,vue}\"",
 		"lint": "pnpm typecheck && pnpm eslint"
 	},

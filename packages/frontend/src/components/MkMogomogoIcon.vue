@@ -18,11 +18,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts">
-/** 白いふち取りの太さ（px）の既定値 */
-export const DEFAULT_OUTLINE_WIDTH = 0.25;
+/** 白いふち取りの太さ（px） */
+const OUTLINE_WIDTH = 0.25;
 
 const FILTER_ID = 'mogomogoIconOutline';
-let morphology: SVGFEMorphologyElement | null = null;
+let outlineFilterAdded = false;
 
 /**
  * ふち取りの SVG フィルターを1つだけ置く。
@@ -30,22 +30,16 @@ let morphology: SVGFEMorphologyElement | null = null;
  * 形を太らせる feMorphology で全方向に同じ太さのふちを付ける
  */
 function ensureOutlineFilter(): void {
-	if (morphology != null || typeof window === 'undefined') return;
+	if (outlineFilterAdded || typeof window === 'undefined') return;
 	const ns = 'http://www.w3.org/2000/svg';
 	const svg = window.document.createElementNS(ns, 'svg');
 	svg.setAttribute('aria-hidden', 'true');
 	svg.setAttribute('width', '0');
 	svg.setAttribute('height', '0');
 	svg.style.position = 'absolute';
-	svg.innerHTML = `<filter id="${FILTER_ID}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="${DEFAULT_OUTLINE_WIDTH}" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+	svg.innerHTML = `<filter id="${FILTER_ID}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="${OUTLINE_WIDTH}" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
 	window.document.body.appendChild(svg);
-	morphology = svg.querySelector('feMorphology');
-}
-
-/** ふち取りの太さ（px）を変える（プレビューで見比べるため） */
-export function setOutlineWidth(width: number): void {
-	ensureOutlineFilter();
-	morphology?.setAttribute('radius', String(width));
+	outlineFilterAdded = true;
 }
 
 export const EMOJI = {
