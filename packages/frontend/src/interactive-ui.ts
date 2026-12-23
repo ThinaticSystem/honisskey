@@ -151,6 +151,9 @@ export async function launchInteractiveUi(): Promise<void> {
 	});
 	if (plugin == null) return;
 
+	// 本体のアイコンフォントは、本体で使っているアイコンだけのサブセット。プラグインが指定するアイコン（ページ・ナビゲーションバー・メニュー・画面の中）も出せるよう、全てのアイコンのCSSを読み込む
+	if (!import.meta.env.DEV) await import('@tabler/icons-webfont/dist/tabler-icons.min.css');
+
 	try {
 		await plugin.launch(host);
 	} catch (err) {
