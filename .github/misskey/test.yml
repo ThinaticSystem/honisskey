@@ -17,3 +17,10 @@ redis:
 id: aidx
 
 proxyRemoteFiles: true
+
+# 音を流さない偽物の通話サーバーで、モゴモゴの e2e テストをする
+mogomogo:
+  provider: custom
+  customProvider:
+    module: packages/backend/test/resources/mogomogo-fake-provider.mjs
+  sessionTimeoutSec: 30

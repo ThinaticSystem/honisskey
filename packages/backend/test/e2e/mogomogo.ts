@@ -1,0 +1,258 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+process.env.NODE_ENV = 'test';
+
+import * as assert from 'assert';
+import { describe, beforeAll, afterEach, test, vi } from 'vitest';
+import { api, castAsError, connectStream, role, signup } from '../utils.js';
+import type * as misskey from 'misskey-js';
+import type { WebSocket } from 'ws';
+
+// 通話サーバーは .config/test.yml の偽物（test/resources/mogomogo-fake-provider.mjs）を使う。
+// 音の中身や接続のしかたは mogomogo ライブラリのテストで確かめているので、ここでは誰が何をできるかだけを見る
+
+const OFFER = { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] };
+
+/** モゴモゴを始めて、セッションIDを返す */
+async function startMogomogo(user: misskey.entities.SignupResponse): Promise<string> {
+	const res = await api('mogomogo/start', OFFER, user);
+	assert.strictEqual(res.status, 200);
+	return res.body.sessionId;
+}
+
+/** 聞き耳を立てて、聞くセッションのIDを返す */
+async function startListening(listener: misskey.entities.SignupResponse, host: misskey.entities.SignupResponse): Promise<string> {
+	const res = await api('mogomogo-listen/start', { userId: host.id }, listener);
+	assert.strictEqual(res.status, 200);
+	return res.body.sessionId;
+}
+
+async function mogomogoingUserIds(viewer: misskey.entities.SignupResponse): Promise<string[]> {
+	const res = await api('mogomogo/users', {}, viewer);
+	assert.strictEqual(res.status, 200);
+	return res.body.map(user => user.id);
+}
+
+describe('Mogomogo', () => {
+	let root: misskey.entities.SignupResponse;
+
+	beforeAll(async () => {
+		// 最初に登録した人が管理者になる
+		root = await signup({ username: 'root' });
+	}, 1000 * 60 * 2);
+
+	/** ロールのポリシーを付ける */
+	async function assignMogomogoAvailability(user: misskey.entities.SignupResponse, value: 'available' | 'listenOnly' | 'unavailable') {
+		const created = await role(root, {}, { mogomogoAvailability: { useDefault: false, priority: 0, value } });
+		const res = await api('admin/roles/assign', { roleId: created.id, userId: user.id }, root);
+		assert.strictEqual(res.status, 204);
+	}
+
+	describe('匿名性', () => {
+		let alice: misskey.entities.SignupResponse;
+		let bob: misskey.entities.SignupResponse;
+		let ws: WebSocket | undefined;
+
+		beforeAll(async () => {
+			alice = await signup({ username: 'anon_alice' });
+			bob = await signup({ username: 'anon_bob' });
+		}, 1000 * 60 * 2);
+
+		afterEach(async () => {
+			ws?.close();
+			ws = undefined;
+			await api('mogomogo/stop', {}, alice);
+		});
+
+		test('聞き始めても、本人に届くのは人数だけで、誰かは届かない', async () => {
+			await startMogomogo(alice);
+			const messages: Record<string, unknown>[] = [];
+			ws = await connectStream(alice, 'main', msg => messages.push(msg));
+
+			await startListening(bob, alice);
+
+			await vi.waitFor(() => assert.ok(messages.some(msg => msg.type === 'mogomogoListenersCountUpdated')));
+			const counted = messages.find(msg => msg.type === 'mogomogoListenersCountUpdated');
+			assert.deepStrictEqual(counted?.body, { listenersCount: 1 });
+			assert.ok(!JSON.stringify(messages).includes(bob.id));
+		});
+
+		test('一覧には、モゴモゴしている人だけが出る', async () => {
+			await startMogomogo(alice);
+			await startListening(bob, alice);
+
+			assert.deepStrictEqual(await mogomogoingUserIds(root), [alice.id]);
+		});
+	});
+
+	describe('ブロック', () => {
+		let alice: misskey.entities.SignupResponse;
+		let bob: misskey.entities.SignupResponse;
+
+		beforeAll(async () => {
+			alice = await signup({ username: 'block_alice' });
+			bob = await signup({ username: 'block_bob' });
+		}, 1000 * 60 * 2);
+
+		afterEach(async () => {
+			await api('blocking/delete', { userId: bob.id }, alice);
+			await api('mogomogo/stop', {}, alice);
+		});
+
+		test('ブロックした相手には、一覧に出ない', async () => {
+			await startMogomogo(alice);
+			await api('blocking/create', { userId: bob.id }, alice);
+
+			assert.ok(!(await mogomogoingUserIds(bob)).includes(alice.id));
+		});
+
+		test('ブロックした相手は、聞き始められない', async () => {
+			await startMogomogo(alice);
+			await api('blocking/create', { userId: bob.id }, alice);
+
+			const res = await api('mogomogo-listen/start', { userId: alice.id }, bob);
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body).error.code, 'NOT_MOGOMOGOING');
+		});
+
+		test('聞いている途中でブロックすると、次のキープアライブで止まる', async () => {
+			await startMogomogo(alice);
+			const sessionId = await startListening(bob, alice);
+			await api('blocking/create', { userId: bob.id }, alice);
+
+			const res = await api('mogomogo-listen/keep-alive', { sessionId }, bob);
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(res.body.isMogomogoing, false);
+		});
+	});
+
+	describe('ロールのポリシー', () => {
+		test('使えない人は、聞き始められない', async () => {
+			const alice = await signup({ username: 'policy_alice1' });
+			const bob = await signup({ username: 'policy_bob1' });
+			await assignMogomogoAvailability(bob, 'unavailable');
+			await startMogomogo(alice);
+
+			const res = await api('mogomogo-listen/start', { userId: alice.id }, bob);
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_LISTEN_NOT_ALLOWED');
+		});
+
+		test('聞くだけの人は、モゴモゴを始められない', async () => {
+			const alice = await signup({ username: 'policy_alice2' });
+			await assignMogomogoAvailability(alice, 'listenOnly');
+
+			const res = await api('mogomogo/start', OFFER, alice);
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_NOT_ALLOWED');
+		});
+
+		test('始めた後に聞くだけにされると、次のキープアライブで止まる', async () => {
+			const alice = await signup({ username: 'policy_alice3' });
+			const sessionId = await startMogomogo(alice);
+			await assignMogomogoAvailability(alice, 'listenOnly');
+
+			const res = await api('mogomogo/keep-alive', { sessionId }, alice);
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_NOT_ALLOWED');
+			assert.ok(!(await mogomogoingUserIds(root)).includes(alice.id));
+		});
+	});
+
+	describe('凍結とモデレーター', () => {
+		test('凍結すると、モゴモゴが止まって一覧から消える', async () => {
+			const alice = await signup({ username: 'mod_alice1' });
+			await startMogomogo(alice);
+
+			await api('admin/suspend-user', { userId: alice.id }, root);
+
+			// 凍結の知らせは Redis を通って届く
+			await vi.waitFor(async () => assert.ok(!(await mogomogoingUserIds(root)).includes(alice.id)));
+		});
+
+		test('モデレーターは止められ、モデレーションログに残る', async () => {
+			const alice = await signup({ username: 'mod_alice2' });
+			await startMogomogo(alice);
+
+			const res = await api('admin/mogomogo/stop', { userId: alice.id }, root);
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(res.body.wasMogomogoing, true);
+			assert.ok(!(await mogomogoingUserIds(root)).includes(alice.id));
+
+			const logs = await api('admin/show-moderation-logs', { type: 'stopMogomogo' }, root);
+			assert.ok(logs.body.some(log => log.info.userId === alice.id));
+		});
+
+		test('モデレーターでない人は止められない', async () => {
+			const alice = await signup({ username: 'mod_alice3' });
+			const bob = await signup({ username: 'mod_bob3' });
+			await startMogomogo(alice);
+
+			const res = await api('admin/mogomogo/stop', { userId: alice.id }, bob);
+			assert.strictEqual(res.status, 403);
+			assert.ok((await mogomogoingUserIds(root)).includes(alice.id));
+
+			await api('mogomogo/stop', {}, alice);
+		});
+	});
+
+	describe('ほかの人のセッション', () => {
+		let alice: misskey.entities.SignupResponse;
+		let bob: misskey.entities.SignupResponse;
+
+		beforeAll(async () => {
+			alice = await signup({ username: 'session_alice' });
+			bob = await signup({ username: 'session_bob' });
+		}, 1000 * 60 * 2);
+
+		afterEach(async () => {
+			await api('mogomogo/stop', {}, alice);
+		});
+
+		test('ほかの人のセッションIDでは、キープアライブできない', async () => {
+			const sessionId = await startMogomogo(alice);
+
+			const res = await api('mogomogo/keep-alive', { sessionId }, bob);
+			assert.strictEqual(res.status, 400);
+			assert.strictEqual(castAsError(res.body).error.code, 'NOT_MOGOMOGOING');
+		});
+
+		test('ほかの人のセッションIDで止めても、止まらない', async () => {
+			const sessionId = await startMogomogo(alice);
+
+			await api('mogomogo/stop', { sessionId }, bob);
+
+			const res = await api('mogomogo/keep-alive', { sessionId }, alice);
+			assert.strictEqual(res.status, 200);
+		});
+	});
+
+	test('始め直すと、前のセッションのキープアライブは置き換えられたと返る', async () => {
+		const alice = await signup({ username: 'replace_alice' });
+		const first = await startMogomogo(alice);
+		await startMogomogo(alice);
+
+		const res = await api('mogomogo/keep-alive', { sessionId: first }, alice);
+		assert.strictEqual(res.status, 400);
+		assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_REPLACED');
+
+		await api('mogomogo/stop', {}, alice);
+	});
+
+	test('ミュートした相手は一覧に出ないが、mogomogo/show では分かる', async () => {
+		const alice = await signup({ username: 'mute_alice' });
+		const bob = await signup({ username: 'mute_bob' });
+		await api('mute/create', { userId: alice.id }, bob);
+		await startMogomogo(alice);
+
+		assert.ok(!(await mogomogoingUserIds(bob)).includes(alice.id));
+		const res = await api('mogomogo/show', { userId: alice.id }, bob);
+		assert.strictEqual(res.status, 200);
+		assert.strictEqual(res.body.isMogomogoing, true);
+
+		await api('mogomogo/stop', {}, alice);
+	});
+});

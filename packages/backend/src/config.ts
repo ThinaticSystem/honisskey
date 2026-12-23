@@ -423,7 +423,8 @@ function resolveMogomogoConfig(source: MogomogoSource | undefined): MogomogoConf
 				if (!source.customProvider?.module) {
 					throw new Error('mogomogo.customProvider.module is required when mogomogo.provider is "custom"');
 				}
-				return { type: 'custom', module: source.customProvider.module, options: source.customProvider.options ?? {} };
+				// 相対パスは、Misskey のディレクトリ（.config の親）から見た位置にする
+				return { type: 'custom', module: resolve(rootDir, source.customProvider.module), options: source.customProvider.options ?? {} };
 			}
 			default:
 				throw new Error(`Unknown mogomogo.provider: ${source.provider}`);

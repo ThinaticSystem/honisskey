@@ -298,7 +298,7 @@ fulltextSearch:
 #    appId: ''
 #    appToken: ''
 #
-#  # Custom adapter: an ES module (absolute path) that exports
+#  # Custom adapter: an ES module (an absolute path, or a path relative to the Misskey directory) that exports
 #  #   createWebRtcServerProvider(options): WebRtcServerProvider
 #  # where WebRtcServerProvider is the interface exported from the "mogomogo" package.
 #  #customProvider:
