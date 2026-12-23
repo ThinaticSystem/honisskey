@@ -8,6 +8,8 @@
  * ページに1つだけの polite なライブリージョンに文を書き込む（表示した要素をそのまま読ませるより確実に読まれる）
  */
 
+import * as os from '@/os.js';
+
 let region: HTMLElement | null = null;
 let timer: number | null = null;
 
@@ -40,4 +42,10 @@ export function announce(text: string): void {
 	timer = window.setTimeout(() => {
 		el.textContent = text;
 	}, 500);
+}
+
+/** 画面のどこにいても気づけるように知らせる（トーストは読み上げられないので、ライブリージョンでも伝える） */
+export function notice(text: string): void {
+	os.toast(text);
+	announce(text);
 }

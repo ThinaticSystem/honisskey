@@ -61,6 +61,8 @@ async function registration(): Promise<ServiceWorkerRegistration | undefined> {
 }
 
 let showing = false;
+/** 出している内容（お知らせのときに、同じ内容で鳴らし直すため） */
+let shown: Status = null;
 
 /** 今の状態で表示を置き換える。status が null なら消す。alert なら音や振動で知らせる */
 export async function updateStatusNotification(status: Status, { alert = false } = {}): Promise<boolean> {
@@ -90,6 +92,7 @@ export async function updateStatusNotification(status: Status, { alert = false }
 	try {
 		await reg.showNotification(status.title, options);
 		showing = true;
+		if (!alert) shown = status;
 		return true;
 	} catch {
 		return false;
@@ -100,8 +103,18 @@ export function isStatusNotificationShowing(): boolean {
 	return showing && isEnabled();
 }
 
+/**
+ * 常時表示の通知を、見出しを変えて鳴らす（お知らせを2件にしないため）
+ * @returns 鳴らせたか（常時表示を出していなければ false）
+ */
+export async function alertStatusNotification(title: string): Promise<boolean> {
+	if (shown == null || !isStatusNotificationShowing()) return false;
+	return await updateStatusNotification({ ...shown, title }, { alert: true });
+}
+
 async function closeOwn(reg: ServiceWorkerRegistration): Promise<void> {
 	showing = false;
+	shown = null;
 	for (const n of await reg.getNotifications({ tag: TAG })) n.close();
 }
 

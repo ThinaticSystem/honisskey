@@ -8072,6 +8072,44 @@ export interface Locale extends ILocale {
                  */
                 "flavor": string;
             };
+            "_mogomogo1": {
+                /**
+                 * はじめてのモゴモゴ
+                 */
+                "title": string;
+                /**
+                 * 初めてモゴモゴした
+                 */
+                "description": string;
+                /**
+                 * なにか聞こえる…？
+                 */
+                "flavor": string;
+            };
+            "_prickEars1": {
+                /**
+                 * 聞き耳
+                 */
+                "title": string;
+                /**
+                 * 初めて聞き耳を立てた
+                 */
+                "description": string;
+                /**
+                 * 壁に耳あり
+                 */
+                "flavor": string;
+            };
+            "_mogomogoListeners5": {
+                /**
+                 * ひそひそ話のはずが
+                 */
+                "title": string;
+                /**
+                 * 一度に5人に聞き耳を立てられた
+                 */
+                "description": string;
+            };
         };
     };
     "_role": {

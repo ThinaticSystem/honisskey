@@ -393,4 +393,7 @@ export const ACHIEVEMENT_TYPES = [
 	'tutorialCompleted',
 	'bubbleGameExplodingHead',
 	'bubbleGameDoubleExplodingHead',
+	'mogomogo1',
+	'prickEars1',
+	'mogomogoListeners5',
 ] as const;

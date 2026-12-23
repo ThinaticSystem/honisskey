@@ -2095,6 +2095,17 @@ _achievements:
       title: "ダブル🤯"
       description: "バブルゲームで最も大きいモノを2つ同時に出した"
       flavor: "これくらいの　おべんとばこに　🤯　🤯　ちょっとつめて"
+    _mogomogo1:
+      title: "はじめてのモゴモゴ"
+      description: "初めてモゴモゴした"
+      flavor: "なにか聞こえる…？"
+    _prickEars1:
+      title: "聞き耳"
+      description: "初めて聞き耳を立てた"
+      flavor: "壁に耳あり"
+    _mogomogoListeners5:
+      title: "ひそひそ話のはずが"
+      description: "一度に5人に聞き耳を立てられた"
 
 _role:
   new: "ロールの作成"

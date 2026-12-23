@@ -85,6 +85,9 @@ export const ACHIEVEMENT_TYPES = [
 	'tutorialCompleted',
 	'bubbleGameExplodingHead',
 	'bubbleGameDoubleExplodingHead',
+	'mogomogo1',
+	'prickEars1',
+	'mogomogoListeners5',
 ] as const;
 
 export const ACHIEVEMENT_BADGES = {
@@ -476,6 +479,21 @@ export const ACHIEVEMENT_BADGES = {
 	'bubbleGameDoubleExplodingHead': {
 		img: '/fluent-emoji/1f92f.png',
 		bg: 'linear-gradient(0deg, rgb(255 77 77), rgb(247 155 214))',
+		frame: 'silver',
+	},
+	'mogomogo1': {
+		img: '/fluent-emoji/1f399.png',
+		bg: 'linear-gradient(0deg, rgb(255 168 252), rgb(144 224 255))',
+		frame: 'bronze',
+	},
+	'prickEars1': {
+		img: '/fluent-emoji/1f430.png',
+		bg: 'linear-gradient(0deg, rgb(255 168 252), rgb(144 224 255))',
+		frame: 'bronze',
+	},
+	'mogomogoListeners5': {
+		img: '/fluent-emoji/1f442.png',
+		bg: 'linear-gradient(0deg, rgb(255 228 134), rgb(255 168 252))',
 		frame: 'silver',
 	},
 /* @see <https://github.com/misskey-dev/misskey/pull/10365#discussion_r1155511107>

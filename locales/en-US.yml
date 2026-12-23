@@ -2071,6 +2071,17 @@ _achievements:
       title: "Double🤯"
       description: "Two of the biggest objects in the bubble game at the same time"
       flavor: "You can fill a lunch box like this 🤯 🤯 a bit."
+    _mogomogo1:
+      title: "My first mogomogo"
+      description: "Mogomogo-ed for the first time"
+      flavor: "Can you hear something...?"
+    _prickEars1:
+      title: "All ears"
+      description: "Pricked up your ears for the first time"
+      flavor: "The walls have ears."
+    _mogomogoListeners5:
+      title: "Not so secret after all"
+      description: "Five people pricked up their ears to your mogomogo at once"
 _role:
   new: "New role"
   edit: "Edit role"
