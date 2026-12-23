@@ -16,9 +16,10 @@ export const meta = {
 
 	description: 'Start listening to a user who is mogomogo-ing. Nobody is told who is listening, and the listener is not recorded.',
 
+	// 回線が切り替わってつなぎ直すときにも呼ばれる
 	limit: {
 		duration: 1000 * 60,
-		max: 30,
+		max: 60,
 	},
 
 	res: {

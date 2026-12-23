@@ -11,7 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :class="$style.avatar" :user="$i"/>
 		<MkA to="/mogomogo" :class="$style.body">
 			<div :class="$style.title">{{ i18n.ts._mogomogo.mogomogoing }}</div>
-			<div v-if="!myMogomogo.backendReachable" :class="[$style.sub, $style.warn]" role="status"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._mogomogo.reconnecting }}</div>
+			<div v-if="myMogomogo.reconnecting" :class="[$style.sub, $style.warn]" role="status"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._mogomogo.reconnectingConnection }}</div>
+			<div v-else-if="!myMogomogo.backendReachable" :class="[$style.sub, $style.warn]" role="status"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._mogomogo.reconnecting }}</div>
 			<div v-else :class="$style.sub">
 				<span aria-hidden="true"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: myMogomogo.listenersCount }) }}</span>
 				<span :class="$style.srOnly">{{ i18n.tsx._mogomogo.listenersCount({ n: myMogomogo.listenersCount }) }}</span>
@@ -27,6 +28,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.body">
 			<div :class="$style.title"><MkUserName :user="ears.host" :nowrap="true"/></div>
 			<div v-if="ears.status === 'connecting'" :class="$style.sub">{{ i18n.ts._mogomogo.connecting }}</div>
+			<div v-else-if="ears.reconnecting" :class="[$style.sub, $style.warn]" role="status"><i class="ti ti-refresh" aria-hidden="true"></i> {{ i18n.ts._mogomogo.reconnectingConnection }}</div>
 			<div v-else-if="!ears.backendReachable" :class="[$style.sub, $style.warn]" role="status"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._mogomogo.reconnecting }}</div>
 			<div v-else :class="$style.sub">
 				<span aria-hidden="true"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: ears.listenersCount }) }}</span>

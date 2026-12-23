@@ -13707,6 +13707,10 @@ export interface Locale extends ILocale {
          */
         "reconnecting": string;
         /**
+         * つなぎ直しています…
+         */
+        "reconnectingConnection": string;
+        /**
          * 入力デバイスが使えなくなりました
          */
         "inputEndedTitle": string;

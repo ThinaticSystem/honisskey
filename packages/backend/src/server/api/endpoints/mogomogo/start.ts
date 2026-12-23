@@ -16,9 +16,10 @@ export const meta = {
 
 	description: 'Start mogomogo-ing (sharing your sound in real time). Your existing mogomogo elsewhere is stopped.',
 
+	// 回線が切り替わってつなぎ直すときにも呼ばれる
 	limit: {
 		duration: 1000 * 60,
-		max: 10,
+		max: 20,
 	},
 
 	res: {

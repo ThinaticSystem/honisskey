@@ -4,6 +4,7 @@
  */
 
 import type * as Misskey from 'misskey-js';
+import { isMediaInputError, isTransportError, isWebRtcError } from 'mogomogo/client';
 import type { MediaInputErrorReason, WebRtcErrorReason } from 'mogomogo/client';
 import { i18n } from '@/i18n.js';
 
@@ -30,11 +31,11 @@ function findApiError(err: unknown): ApiErrorLike | null {
 	return null;
 }
 
-/** mogomogo のエラーか（`code` で見るので、ライブラリが二重に読み込まれても判定できる） */
-function libraryErrorOf(err: unknown, code: string): (Error & { reason?: string; operation?: string; }) | null {
-	for (let current = err, depth = 0; current instanceof Error && depth < 8; depth++) {
-		if ('code' in current && current.code === code) return current;
-		current = current.cause;
+/** cause をたどって、条件に合うエラーを探す（ライブラリのエラーが別のエラーに包まれていても見つける） */
+function findInCauses<T>(err: unknown, test: (current: unknown) => current is T): T | null {
+	for (let current = err, depth = 0; current != null && depth < 8; depth++) {
+		if (test(current)) return current;
+		current = current instanceof Error ? current.cause : null;
 	}
 	return null;
 }
@@ -82,17 +83,17 @@ export function errorText(err: unknown): string {
 		return typeof apiError.id === 'string' ? `${i18n.ts.somethingHappened}\n${apiError.code}\n${apiError.id}` : `${i18n.ts.somethingHappened}\n${apiError.code}`;
 	}
 
-	const mediaInput = libraryErrorOf(err, 'MEDIA_INPUT_ERROR');
+	const mediaInput = findInCauses(err, isMediaInputError);
 	if (mediaInput) {
-		const key = MEDIA_INPUT_ERRORS[mediaInput.reason as MediaInputErrorReason];
+		const key = MEDIA_INPUT_ERRORS[mediaInput.reason];
 		return key ? i18n.ts._mogomogo._errors[key] : `${i18n.ts._mogomogo._errors.micUnknown}\n${mediaInput.cause instanceof Error ? mediaInput.cause.name : ''}`.trim();
 	}
 
-	const webRtc = libraryErrorOf(err, 'WEB_RTC_ERROR');
-	if (webRtc) return i18n.ts._mogomogo._errors[WEB_RTC_ERRORS[webRtc.reason as WebRtcErrorReason] ?? 'negotiationFailed'];
+	const webRtc = findInCauses(err, isWebRtcError);
+	if (webRtc) return i18n.ts._mogomogo._errors[WEB_RTC_ERRORS[webRtc.reason]];
 
 	// API に届かなかった（fetch が失敗した）
-	if (libraryErrorOf(err, 'TRANSPORT_ERROR') || (err instanceof TypeError && /fetch|network/i.test(err.message))) {
+	if (findInCauses(err, isTransportError) || (err instanceof TypeError && /fetch|network/i.test(err.message))) {
 		return i18n.ts._mogomogo._errors.network;
 	}
 

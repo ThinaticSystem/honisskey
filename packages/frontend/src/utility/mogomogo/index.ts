@@ -244,6 +244,8 @@ export const myMogomogo = reactive({
 	inputChannelCount: null as number | null,
 	/** キープアライブがサーバーに届いている（false: 通信が途切れている。続くとモゴモゴが止まる） */
 	backendReachable: true,
+	/** 接続が切れたので、つなぎ直している（回線が切り替わったときなど） */
+	reconnecting: false,
 	/** 入力デバイスか送信するチャンネルを切り替えている途中 */
 	changingInput: false,
 });
@@ -307,6 +309,7 @@ export async function startMogomogo(deviceId: string | null = myMogomogo.deviceI
 	myMogomogo.status = 'starting';
 	myMogomogo.listenersCount = 0;
 	myMogomogo.backendReachable = true;
+	myMogomogo.reconnecting = false;
 	const starting = start(deviceId);
 	mogomogoTransition = starting;
 	try {
@@ -372,6 +375,14 @@ function listenToMuttering(session: MutteringSession): void {
 		myMogomogo.backendReachable = reachable;
 		if (!reachable) logMogomogoWarning('The keep-alive of mogomogo failed. Retrying', err);
 	});
+	session.on('reconnecting', () => {
+		if (muttering !== session) return;
+		myMogomogo.reconnecting = true;
+		logMogomogoWarning('The connection of mogomogo was lost. Reconnecting');
+	});
+	session.on('reconnected', () => {
+		if (muttering === session) myMogomogo.reconnecting = false;
+	});
 	session.on('inputEnded', () => {
 		if (muttering === session) askToSwitchInputDevice(session);
 	});
@@ -382,6 +393,7 @@ function listenToMuttering(session: MutteringSession): void {
 		myMogomogo.listenersCount = 0;
 		myMogomogo.inputChannelCount = null;
 		myMogomogo.backendReachable = true;
+		myMogomogo.reconnecting = false;
 		if (err) logMogomogoError(`keep mogomogo-ing (${reason})`, err);
 		const text = endReasonText(reason);
 		if (text != null) notice(text);
@@ -614,6 +626,8 @@ export type PrickedEar = {
 	needsUserGesture: boolean;
 	/** キープアライブがサーバーに届いている（false: 通信が途切れている。続くと聞き耳が畳まれる） */
 	backendReachable: boolean;
+	/** 接続が切れたので、つなぎ直している（回線が切り替わったとき、相手が始め直したときなど） */
+	reconnecting: boolean;
 };
 
 /** 聞き耳を立てている相手（キー: 相手のユーザーID） */
@@ -689,6 +703,7 @@ export async function prickEars(host: Misskey.entities.UserLite, { volume = 1 }:
 		volume,
 		needsUserGesture: false,
 		backendReachable: true,
+		reconnecting: false,
 	});
 
 	let session: TappingSession;
@@ -737,6 +752,14 @@ export async function prickEars(host: Misskey.entities.UserLite, { volume = 1 }:
 		const now = current();
 		if (now) now.backendReachable = reachable;
 		if (!reachable) logMogomogoWarning(`The keep-alive of the ears to ${host.id} failed. Retrying`, err);
+	});
+	session.on('reconnecting', () => {
+		const now = current();
+		if (now) now.reconnecting = true;
+	});
+	session.on('reconnected', () => {
+		const now = current();
+		if (now) now.reconnecting = false;
 	});
 	session.on('end', (reason, err) => {
 		const now = current();

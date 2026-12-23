@@ -6,7 +6,7 @@
 import { pathToFileURL } from 'node:url';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { Mogomogo, MogomogoNotFoundError, MogomogoSessionNotFoundError, WebRtcServerProviderError } from 'mogomogo';
+import { isMogomogoNotFoundError, isMogomogoSessionNotFoundError, Mogomogo } from 'mogomogo';
 import { CfRealtimeWebRtcServerProvider } from 'mogomogo/cf-realtime';
 import { RedisStorageProvider } from 'mogomogo/redis';
 import { DI } from '@/di-symbols.js';
@@ -18,7 +18,7 @@ import { CacheService } from '@/core/CacheService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import type { WebRtcServerProvider } from 'mogomogo';
+import type { WebRtcServerProvider, WebRtcServerProviderError } from 'mogomogo';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 
 const CLEANUP_INTERVAL_MS = 1000 * 30;
@@ -172,10 +172,10 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	 * @param action 何をしていて失敗したか（ログ用）
 	 */
 	private sfuUnavailable(action: string, err: WebRtcServerProviderError): MogomogoUnavailableError {
+		// details はアダプターごとの中身（Cloudflare なら HTTP のステータスやエラーコード）
 		this.logger.error(`The WebRTC server failed to ${action} (${err.operation ?? 'unknown operation'})`, {
 			operation: err.operation,
-			status: 'status' in err ? err.status : undefined,
-			errorCode: 'errorCode' in err ? err.errorCode : undefined,
+			details: err.details,
 			error: err,
 		});
 		return new MogomogoUnavailableError({ cause: err });
@@ -200,7 +200,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 				fromBrowser: { sessionDescription: { sdp: fromBrowser.sdp }, tracks: fromBrowser.tracks },
 			});
 		} catch (err) {
-			if (err instanceof WebRtcServerProviderError) throw this.sfuUnavailable('start mogomogo', err);
+			if (this.core.isWebRtcServerProviderError(err)) throw this.sfuUnavailable('start mogomogo', err);
 			throw err;
 		}
 		const { session, toBrowser } = opened;
@@ -221,7 +221,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			const { tappersCount } = await this.core.keepMutteringAlive({ mogomogoSessionId: sessionId, mogomogoKey: user.id });
 			return { listenersCount: tappersCount };
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) {
+			if (isMogomogoSessionNotFoundError(err)) {
 				throw err.reason === 'replaced' ? new MogomogoReplacedError({ cause: err }) : new MogomogoNotMogomogoingError();
 			}
 			throw err;
@@ -243,7 +243,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			const { closedMogomogoKey } = await this.core.stopMuttering({ mogomogoSessionId: sessionId });
 			if (closedMogomogoKey != null) this.publishStopped(user.id);
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) return;
+			if (isMogomogoSessionNotFoundError(err)) return;
 			this.logger.warn('Failed to stop mogomogo', { error: err });
 		}
 	}
@@ -279,8 +279,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 				sessionDescription: toBrowser.requiresImmediateRenegotiation ? toBrowser.sessionDescription : null,
 			};
 		} catch (err) {
-			if (err instanceof MogomogoNotFoundError) throw new MogomogoNotMogomogoingError();
-			if (err instanceof WebRtcServerProviderError) throw this.sfuUnavailable('start listening', err);
+			if (isMogomogoNotFoundError(err)) throw new MogomogoNotMogomogoingError();
+			if (this.core.isWebRtcServerProviderError(err)) throw this.sfuUnavailable('start listening', err);
 			throw err;
 		}
 	}
@@ -295,8 +295,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		try {
 			await this.core.renegotiateTapperSession({ mogomogoSessionId: sessionId, sessionDescription: { sdp } });
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchListenSessionError();
-			if (err instanceof WebRtcServerProviderError) throw this.sfuUnavailable('renegotiate listening', err);
+			if (isMogomogoSessionNotFoundError(err)) throw new MogomogoNoSuchListenSessionError();
+			if (this.core.isWebRtcServerProviderError(err)) throw this.sfuUnavailable('renegotiate listening', err);
 			throw err;
 		}
 	}
@@ -311,7 +311,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			const { isMuttererActive, tappersCount } = await this.core.keepTappingAlive({ mogomogoSessionId: sessionId });
 			return { isMogomogoing: isMuttererActive, listenersCount: tappersCount };
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchListenSessionError();
+			if (isMogomogoSessionNotFoundError(err)) throw new MogomogoNoSuchListenSessionError();
 			throw err;
 		}
 	}
@@ -322,7 +322,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			const { mogomogoKey, tappersCount } = await this.core.stopTapping({ mogomogoSessionId: sessionId });
 			if (mogomogoKey != null) this.publishListenersCount(mogomogoKey, tappersCount).catch(err => this.logger.warn('Failed to publish the listeners count', { error: err }));
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) return;
+			if (isMogomogoSessionNotFoundError(err)) return;
 			this.logger.warn('Failed to stop listening', { error: err });
 		}
 	}
