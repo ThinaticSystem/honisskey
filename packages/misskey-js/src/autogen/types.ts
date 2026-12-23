@@ -5495,8 +5495,8 @@ export type components = {
             canImportUserLists: boolean;
             /** @enum {string} */
             chatAvailability: 'available' | 'readonly' | 'unavailable';
-            /** @enum {string} */
-            mogomogoAvailability: 'available' | 'listenOnly' | 'unavailable';
+            canMogomogo: boolean;
+            canListenMogomogo: boolean;
             noteDraftLimit: number;
             scheduledNoteLimit: number;
             watermarkAvailable: boolean;

@@ -8417,7 +8417,11 @@ export interface Locale extends ILocale {
             /**
              * モゴモゴを許可
              */
-            "mogomogoAvailability": string;
+            "canMogomogo": string;
+            /**
+             * 聞き耳を許可
+             */
+            "canListenMogomogo": string;
             /**
              * アップロード可能なファイル種別
              */
@@ -13573,10 +13577,6 @@ export interface Locale extends ILocale {
          */
         "stoppedByModerator": string;
         /**
-         * 聞くだけ
-         */
-        "listenOnly": string;
-        /**
          * このアカウントでは、聞き耳を立てることだけができます
          */
         "listenOnlyForThisAccount": string;
@@ -13584,6 +13584,10 @@ export interface Locale extends ILocale {
          * このアカウントでは、モゴモゴを使えません
          */
         "notAvailableForThisAccount": string;
+        /**
+         * このアカウントでは、聞き耳を立てられません
+         */
+        "listenNotAvailableForThisAccount": string;
         /**
          * モゴモゴ
          */
@@ -13669,7 +13673,7 @@ export interface Locale extends ILocale {
          */
         "channelModeMonoInputNote": string;
         /**
-         * モゴモゴ中は定期的にお知らせ
+         * モゴモゴ中のリマインド
          */
         "reminder": string;
         /**
@@ -13693,10 +13697,6 @@ export interface Locale extends ILocale {
          */
         "statusNotificationNotPermitted": string;
         /**
-         * 通知が許可されていないため、Misskeyを開いているときだけお知らせします
-         */
-        "reminderNotPermitted": string;
-        /**
          * モゴモゴ中です
          */
         "reminderTitle": string;
@@ -13713,7 +13713,7 @@ export interface Locale extends ILocale {
          */
         "statusPrickingEars": ParameterizedString<"names">;
         /**
-         * モゴモゴ中・聞き耳中を通知に表示する
+         * モゴモゴ中/聞き耳中
          */
         "statusNotification": string;
         /**

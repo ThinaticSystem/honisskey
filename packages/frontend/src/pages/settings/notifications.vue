@@ -13,64 +13,65 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<FormSection first>
 			<template #label>{{ i18n.ts.notificationRecieveConfig }}</template>
 			<div class="_gaps_s">
-				<MkFolder v-for="type in configurableNotificationTypes" :key="type">
-					<template #label>{{ i18n.ts._notification._types[type] }}</template>
-					<template #suffix>
-						{{
-							$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'never' ? i18n.ts.none :
-							$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'following' ? i18n.ts.following :
-							$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'follower' ? i18n.ts.followers :
-							$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'mutualFollow' ? i18n.ts.mutualFollow :
-							$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'followingOrFollower' ? i18n.ts.followingOrFollower :
-							$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'list' ? i18n.ts.userList :
-							i18n.ts.all
-						}}
+				<template v-for="type in configurableNotificationTypes" :key="type">
+					<MkFolder>
+						<template #label>{{ i18n.ts._notification._types[type] }}</template>
+						<template #suffix>
+							{{
+								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'never' ? i18n.ts.none :
+								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'following' ? i18n.ts.following :
+								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'follower' ? i18n.ts.followers :
+								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'mutualFollow' ? i18n.ts.mutualFollow :
+								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'followingOrFollower' ? i18n.ts.followingOrFollower :
+								$i.notificationRecieveConfig[type as (typeof configurableNotificationTypes)[number]]?.type === 'list' ? i18n.ts.userList :
+								i18n.ts.all
+							}}
+						</template>
+
+						<XNotificationConfig
+							:userLists="userLists"
+							:value="$i.notificationRecieveConfig[type] ?? { type: 'all' }"
+							:configurableTypes="(onlyOnOrOffNotificationTypes as string[]).includes(type) ? ['all', 'never'] : undefined"
+							@update="(res) => updateReceiveConfig(type, res)"
+						/>
+					</MkFolder>
+
+					<!-- モゴモゴの通知はこの端末に出すもの。ほかの種類と同じように畳み、「予約投稿が失敗した」の後に並べる -->
+					<template v-if="type === 'scheduledNotePostFailed' && mogomogoEnabled">
+						<SearchMarker :keywords="['mogomogo', 'reminder', 'notification']">
+							<MkFolder>
+								<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminder }}</SearchLabel></template>
+								<template #suffix>{{ mogomogoSettings.reminder ? i18n.tsx._mogomogo.reminderEvery({ n: mogomogoSettings.reminderIntervalMinutes }) : i18n.ts.none }}</template>
+
+								<div class="_gaps_m">
+									<MkSwitch :modelValue="mogomogoSettings.reminder" @update:modelValue="v => updateMogomogoNotificationSettings({ reminder: v })">
+										<template #label>{{ i18n.ts.enable }}</template>
+									</MkSwitch>
+									<SearchMarker :keywords="['mogomogo', 'reminder', 'interval']">
+										<MkInput v-model="mogomogoReminderIntervalMinutes" type="number" :min="REMINDER_INTERVAL_MINUTES_MIN" :max="REMINDER_INTERVAL_MINUTES_MAX" step="1" inputmode="numeric" manualSave :disabled="!mogomogoSettings.reminder">
+											<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminderInterval }}</SearchLabel></template>
+											<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
+										</MkInput>
+									</SearchMarker>
+								</div>
+							</MkFolder>
+						</SearchMarker>
+
+						<SearchMarker v-if="mogomogoStatusNotificationSupported" :keywords="['mogomogo', 'notification', 'status']">
+							<MkFolder>
+								<template #label><SearchLabel>{{ i18n.ts._mogomogo.statusNotification }}</SearchLabel></template>
+								<template #suffix>{{ mogomogoSettings.statusNotification ? i18n.ts.enabled : i18n.ts.none }}</template>
+
+								<div class="_gaps_m">
+									<MkInfo v-if="mogomogoNotificationLimited" warn>{{ i18n.ts._mogomogo.statusNotificationNotPermitted }}</MkInfo>
+									<MkSwitch :modelValue="mogomogoSettings.statusNotification" @update:modelValue="v => updateMogomogoNotificationSettings({ statusNotification: v })">
+										<template #label>{{ i18n.ts.enable }}</template>
+										<template #caption><SearchText>{{ i18n.ts._mogomogo.statusNotificationDescription }}</SearchText></template>
+									</MkSwitch>
+								</div>
+							</MkFolder>
+						</SearchMarker>
 					</template>
-
-					<XNotificationConfig
-						:userLists="userLists"
-						:value="$i.notificationRecieveConfig[type] ?? { type: 'all' }"
-						:configurableTypes="(onlyOnOrOffNotificationTypes as string[]).includes(type) ? ['all', 'never'] : undefined"
-						@update="(res) => updateReceiveConfig(type, res)"
-					/>
-				</MkFolder>
-
-				<!-- モゴモゴの通知はこの端末に出すもの。ほかの種類と同じように畳んで並べる -->
-				<template v-if="mogomogoEnabled">
-					<SearchMarker :keywords="['mogomogo', 'reminder', 'notification']">
-						<MkFolder>
-							<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminder }}</SearchLabel></template>
-							<template #suffix>{{ mogomogoSettings.reminder ? i18n.tsx._mogomogo.reminderEvery({ n: mogomogoSettings.reminderIntervalMinutes }) : i18n.ts.none }}</template>
-
-							<div class="_gaps_m">
-								<MkInfo v-if="mogomogoNotificationLimited" warn>{{ i18n.ts._mogomogo.reminderNotPermitted }}</MkInfo>
-								<MkSwitch :modelValue="mogomogoSettings.reminder" @update:modelValue="v => updateMogomogoNotificationSettings({ reminder: v })">
-									<template #label>{{ i18n.ts.enable }}</template>
-								</MkSwitch>
-								<SearchMarker :keywords="['mogomogo', 'reminder', 'interval']">
-									<MkInput v-model="mogomogoReminderIntervalMinutes" type="number" :min="REMINDER_INTERVAL_MINUTES_MIN" :max="REMINDER_INTERVAL_MINUTES_MAX" step="1" inputmode="numeric" manualSave :disabled="!mogomogoSettings.reminder">
-										<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminderInterval }}</SearchLabel></template>
-										<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
-									</MkInput>
-								</SearchMarker>
-							</div>
-						</MkFolder>
-					</SearchMarker>
-
-					<SearchMarker v-if="mogomogoStatusNotificationSupported" :keywords="['mogomogo', 'notification', 'status']">
-						<MkFolder>
-							<template #label><SearchLabel>{{ i18n.ts._mogomogo.statusNotification }}</SearchLabel></template>
-							<template #suffix>{{ mogomogoSettings.statusNotification ? i18n.ts.enabled : i18n.ts.none }}</template>
-
-							<div class="_gaps_m">
-								<MkInfo v-if="mogomogoNotificationLimited" warn>{{ i18n.ts._mogomogo.statusNotificationNotPermitted }}</MkInfo>
-								<MkSwitch :modelValue="mogomogoSettings.statusNotification" @update:modelValue="v => updateMogomogoNotificationSettings({ statusNotification: v })">
-									<template #label>{{ i18n.ts.enable }}</template>
-									<template #caption><SearchText>{{ i18n.ts._mogomogo.statusNotificationDescription }}</SearchText></template>
-								</MkSwitch>
-							</div>
-						</MkFolder>
-					</SearchMarker>
 				</template>
 			</div>
 		</FormSection>

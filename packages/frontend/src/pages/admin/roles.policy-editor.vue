@@ -63,21 +63,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</XFolder>
 
-		<XFolder v-if="matchQuery([i18n.ts._role._options.mogomogoAvailability, 'mogomogoAvailability'])" v-model:policyMeta="policyMetaModel.mogomogoAvailability" :isBaseRole="isBaseRole" :readonly="readonly">
-			<template #label>{{ i18n.ts._role._options.mogomogoAvailability }}</template>
-			<template #valueText>{{ valuesModel.mogomogoAvailability === 'available' ? i18n.ts.yes : valuesModel.mogomogoAvailability === 'listenOnly' ? i18n.ts._mogomogo.listenOnly : i18n.ts.no }}</template>
+		<XFolder v-if="matchQuery([i18n.ts._role._options.canMogomogo, 'canMogomogo'])" v-model:policyMeta="policyMetaModel.canMogomogo" :isBaseRole="isBaseRole" :readonly="readonly">
+			<template #label>{{ i18n.ts._role._options.canMogomogo }}</template>
+			<template #valueText>{{ valuesModel.canMogomogo ? i18n.ts.yes : i18n.ts.no }}</template>
 			<template #default="{ disabled }">
-				<MkSelect
-					v-model="valuesModel.mogomogoAvailability"
-					:disabled="disabled"
-					:items="[
-						{ label: i18n.ts.enabled, value: 'available' },
-						{ label: i18n.ts._mogomogo.listenOnly, value: 'listenOnly' },
-						{ label: i18n.ts.disabled, value: 'unavailable' },
-					]"
-				>
+				<MkSwitch v-model="valuesModel.canMogomogo" :disabled="disabled">
 					<template #label>{{ i18n.ts.enable }}</template>
-				</MkSelect>
+				</MkSwitch>
+			</template>
+		</XFolder>
+
+		<XFolder v-if="matchQuery([i18n.ts._role._options.canListenMogomogo, 'canListenMogomogo'])" v-model:policyMeta="policyMetaModel.canListenMogomogo" :isBaseRole="isBaseRole" :readonly="readonly">
+			<template #label>{{ i18n.ts._role._options.canListenMogomogo }}</template>
+			<template #valueText>{{ valuesModel.canListenMogomogo ? i18n.ts.yes : i18n.ts.no }}</template>
+			<template #default="{ disabled }">
+				<MkSwitch v-model="valuesModel.canListenMogomogo" :disabled="disabled">
+					<template #label>{{ i18n.ts.enable }}</template>
+				</MkSwitch>
 			</template>
 		</XFolder>
 

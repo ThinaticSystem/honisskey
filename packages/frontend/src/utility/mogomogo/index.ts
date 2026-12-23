@@ -36,7 +36,7 @@ export { canListen, canMogomogo, mogomogoEnabled } from './config.js';
 export { isMogomogoing, lookUpMogomogoing, stopMogomogoAsModerator, useMogomogoingUsers } from './users.js';
 export { checkSavedDevice, isInputLocked, myMogomogo, selectInputDevice, setInputChannelMode, startMogomogo, stopMogomogo } from './muttering.js';
 export type { InputDevice, MogomogoStatus } from './muttering.js';
-export { areEarsPricked, foldAllEars, foldEars, prickEars, prickedEars, resumePlayback, setEarsVolume, toggleEars } from './ears.js';
+export { areEarsConnecting, areEarsPricked, foldAllEars, foldEars, prickEars, prickedEars, resumePlayback, setEarsVolume, toggleEars } from './ears.js';
 export type { EarsStatus, PrickedEar } from './ears.js';
 export { isReminderLimitedToForeground, requestNotificationPermission } from './reminder.js';
 

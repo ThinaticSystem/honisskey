@@ -227,11 +227,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	/** ロールのポリシーから、モゴモゴできるか・聞けるか */
 	@bindThis
 	public async getAvailability(userId: MiUser['id']): Promise<{ mogomogo: boolean; listen: boolean; }> {
-		const { mogomogoAvailability } = await this.roleService.getUserPolicies(userId);
-		return {
-			mogomogo: mogomogoAvailability === 'available',
-			listen: mogomogoAvailability !== 'unavailable',
-		};
+		const { canMogomogo, canListenMogomogo } = await this.roleService.getUserPolicies(userId);
+		return { mogomogo: canMogomogo, listen: canListenMogomogo };
 	}
 
 	/**

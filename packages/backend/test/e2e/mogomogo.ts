@@ -44,9 +44,9 @@ describe('Mogomogo', () => {
 		root = await signup({ username: 'root' });
 	}, 1000 * 60 * 2);
 
-	/** ロールのポリシーを付ける */
-	async function assignMogomogoAvailability(user: misskey.entities.SignupResponse, value: 'available' | 'listenOnly' | 'unavailable') {
-		const created = await role(root, {}, { mogomogoAvailability: { useDefault: false, priority: 0, value } });
+	/** ロールのポリシー（モゴモゴを許可 / 聞き耳を許可）を付ける */
+	async function assignMogomogoPolicy(user: misskey.entities.SignupResponse, policy: 'canMogomogo' | 'canListenMogomogo', value: boolean) {
+		const created = await role(root, {}, { [policy]: { useDefault: false, priority: 0, value } });
 		const res = await api('admin/roles/assign', { roleId: created.id, userId: user.id }, root);
 		assert.strictEqual(res.status, 204);
 	}
@@ -146,10 +146,10 @@ describe('Mogomogo', () => {
 	});
 
 	describe('ロールのポリシー', () => {
-		test('使えない人は、聞き始められない', async () => {
+		test('聞き耳を許可されていない人は、聞き始められない', async () => {
 			const alice = await signup({ username: 'policy_alice1' });
 			const bob = await signup({ username: 'policy_bob1' });
-			await assignMogomogoAvailability(bob, 'unavailable');
+			await assignMogomogoPolicy(bob, 'canListenMogomogo', false);
 			await startMogomogo(alice);
 
 			const res = await api('mogomogo-listen/start', { userId: alice.id }, bob);
@@ -157,19 +157,28 @@ describe('Mogomogo', () => {
 			assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_LISTEN_NOT_ALLOWED');
 		});
 
-		test('聞くだけの人は、モゴモゴを始められない', async () => {
+		test('聞き耳を許可されていなくても、モゴモゴは始められる', async () => {
+			const alice = await signup({ username: 'policy_alice4' });
+			await assignMogomogoPolicy(alice, 'canListenMogomogo', false);
+
+			const res = await api('mogomogo/start', OFFER, alice);
+			assert.strictEqual(res.status, 200);
+			await api('mogomogo/stop', {}, alice);
+		});
+
+		test('モゴモゴを許可されていない人は、モゴモゴを始められない', async () => {
 			const alice = await signup({ username: 'policy_alice2' });
-			await assignMogomogoAvailability(alice, 'listenOnly');
+			await assignMogomogoPolicy(alice, 'canMogomogo', false);
 
 			const res = await api('mogomogo/start', OFFER, alice);
 			assert.strictEqual(res.status, 400);
 			assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_NOT_ALLOWED');
 		});
 
-		test('始めた後に聞くだけにされると、次のキープアライブで止まる', async () => {
+		test('始めた後にモゴモゴを許可されなくなると、次のキープアライブで止まる', async () => {
 			const alice = await signup({ username: 'policy_alice3' });
 			const sessionId = await startMogomogo(alice);
-			await assignMogomogoAvailability(alice, 'listenOnly');
+			await assignMogomogoPolicy(alice, 'canMogomogo', false);
 
 			const res = await api('mogomogo/keep-alive', { sessionId }, alice);
 			assert.strictEqual(res.status, 400);

@@ -26,10 +26,10 @@ export function loadConfig(): Promise<MogomogoClientConfig> {
 export const mogomogoEnabled = computed(() => config.value?.enabled ?? false);
 
 /** ロールのポリシーで、モゴモゴできるか */
-export const canMogomogo = computed(() => mogomogoEnabled.value && $i?.policies.mogomogoAvailability === 'available');
+export const canMogomogo = computed(() => mogomogoEnabled.value && $i?.policies.canMogomogo === true);
 
-/** ロールのポリシーで、聞き耳を立てられるか（聞くだけの人もいる） */
-export const canListen = computed(() => mogomogoEnabled.value && $i != null && $i.policies.mogomogoAvailability !== 'unavailable');
+/** ロールのポリシーで、聞き耳を立てられるか（モゴモゴできるかとは別に決まる） */
+export const canListen = computed(() => mogomogoEnabled.value && $i?.policies.canListenMogomogo === true);
 
 /** モゴモゴするときと聞き耳を立てるときに共通する、セッションの設定 */
 export function sessionOptions(cfg: MogomogoClientConfig) {

@@ -317,10 +317,13 @@ export const packedRolePoliciesSchema = {
 			optional: false, nullable: false,
 			enum: ['available', 'readonly', 'unavailable'],
 		},
-		mogomogoAvailability: {
-			type: 'string',
+		canMogomogo: {
+			type: 'boolean',
 			optional: false, nullable: false,
-			enum: ['available', 'listenOnly', 'unavailable'],
+		},
+		canListenMogomogo: {
+			type: 'boolean',
+			optional: false, nullable: false,
 		},
 		noteDraftLimit: {
 			type: 'integer',

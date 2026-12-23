@@ -17,6 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</MkTip>
 
+				<MkInfo v-if="$i && canMogomogo && !canListen">{{ i18n.ts._mogomogo.listenNotAvailableForThisAccount }}</MkInfo>
+
 				<MkInfo v-if="$i && !canMogomogo">{{ canListen ? i18n.ts._mogomogo.listenOnlyForThisAccount : i18n.ts._mogomogo.notAvailableForThisAccount }}</MkInfo>
 
 				<div v-else class="_panel" :class="$style.section">

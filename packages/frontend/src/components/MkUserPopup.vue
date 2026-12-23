@@ -51,7 +51,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				v-if="$i && user.id != $i.id && canListen && isMogomogoing(user.id)"
 				v-tooltip="areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEars : i18n.ts._mogomogo.prickEars"
 				class="_button"
-				:class="[$style.mogomogo, { [$style.mogomogoListening]: areEarsPricked(user.id) }]"
+				:class="[$style.mogomogo, { [$style.mogomogoListening]: areEarsPricked(user.id), [$style.mogomogoConnecting]: areEarsConnecting(user.id) }]"
+				:disabled="areEarsConnecting(user.id)"
 				:aria-label="areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEars : i18n.ts._mogomogo.prickEars"
 				@click="toggleEars(user)"
 			>
@@ -81,7 +82,7 @@ import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
-import { areEarsPricked, canListen, isMogomogoing, lookUpMogomogoing, toggleEars } from '@/utility/mogomogo/index.js';
+import { areEarsConnecting, areEarsPricked, canListen, isMogomogoing, lookUpMogomogoing, toggleEars } from '@/utility/mogomogo/index.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 
 const props = defineProps<{
@@ -278,6 +279,12 @@ onMounted(() => {
 .mogomogoListening {
 	color: var(--MI_THEME-fgOnAccent);
 	background: var(--MI_THEME-accent);
+}
+
+// つながるまでは押せない（ほかのボタンの wait と同じ見た目）
+.mogomogoConnecting {
+	opacity: 0.5;
+	cursor: wait !important;
 }
 
 .follow {

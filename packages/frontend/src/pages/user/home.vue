@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 							<span v-if="$i && $i.id != user.id && user.isFollowed" class="followed">{{ i18n.ts.followsYou }}</span>
 							<div class="actions">
-								<button v-if="$i && $i.id != user.id && canListen && isMogomogoing(user.id)" v-tooltip="areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEars : i18n.ts._mogomogo.prickEars" class="mogomogo _button" :aria-label="areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEars : i18n.ts._mogomogo.prickEars" @click="toggleEars(user)"><MkMogomogoIcon :type="areEarsPricked(user.id) ? 'foldEars' : 'prickEars'"/> {{ areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEarsShort : i18n.ts._mogomogo.prickEarsShort }}</button>
+								<button v-if="$i && $i.id != user.id && canListen && isMogomogoing(user.id)" v-tooltip="areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEars : i18n.ts._mogomogo.prickEars" class="mogomogo _button" :class="{ wait: areEarsConnecting(user.id) }" :disabled="areEarsConnecting(user.id)" :aria-label="areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEars : i18n.ts._mogomogo.prickEars" @click="toggleEars(user)"><MkMogomogoIcon :type="areEarsPricked(user.id) ? 'foldEars' : 'prickEars'"/> {{ areEarsPricked(user.id) ? i18n.ts._mogomogo.foldEarsShort : i18n.ts._mogomogo.prickEarsShort }}</button>
 								<!-- 自分のプロフィールでは、KT/kt の代わりにモゴモゴのページへの入り口を出す -->
 								<MkA v-if="$i && $i.id == user.id && canMogomogo" v-tooltip="i18n.ts._mogomogo.options" class="mogomogo _button" to="/mogomogo"><i class="ti ti-microphone" aria-hidden="true"></i> {{ i18n.ts._mogomogo.mogomogo }}</MkA>
 								<button class="menu _button" @click="menu"><i class="ti ti-dots"></i></button>
@@ -190,7 +190,7 @@ import MkSparkle from '@/components/MkSparkle.vue';
 import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import { isBirthday } from '@/utility/is-birthday.js';
-import { areEarsPricked, canListen, canMogomogo, isMogomogoing, lookUpMogomogoing, toggleEars } from '@/utility/mogomogo/index.js';
+import { areEarsConnecting, areEarsPricked, canListen, canMogomogo, isMogomogoing, lookUpMogomogoing, toggleEars } from '@/utility/mogomogo/index.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
 
@@ -447,6 +447,15 @@ onDeactivated(disposeBannerParallaxResizeObserver);
 							font-size: 14px;
 							font-weight: bold;
 							background: rgba(255, 255, 255, 0.15);
+
+							// つながるまでは押せない（ほかのボタンの wait と同じ見た目）
+							&:disabled {
+								opacity: 0.5;
+							}
+
+							&.wait {
+								cursor: wait !important;
+							}
 						}
 
 						> .menu {

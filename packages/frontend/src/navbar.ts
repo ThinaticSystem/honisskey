@@ -14,7 +14,7 @@ import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { unisonReload } from '@/utility/unison-reload.js';
-import { canListen, myMogomogo, prickedEars } from '@/utility/mogomogo/index.js';
+import { canListen, canMogomogo, myMogomogo, prickedEars } from '@/utility/mogomogo/index.js';
 
 export const navbarItemDef = reactive<{
 	[key: string]: {
@@ -141,17 +141,17 @@ export const navbarItemDef = reactive<{
 		show: computed(() => $i != null),
 		to: '/my/achievements',
 	},
+	mogomogo: {
+		title: i18n.ts._mogomogo.mogomogo,
+		icon: 'ti ti-microphone',
+		show: computed(() => canMogomogo.value || canListen.value),
+		indicated: computed(() => myMogomogo.status === 'live' || prickedEars.size > 0),
+		to: '/mogomogo',
+	},
 	games: {
 		title: 'Misskey Games',
 		icon: 'ti ti-device-gamepad',
 		to: '/games',
-	},
-	mogomogo: {
-		title: i18n.ts._mogomogo.mogomogo,
-		icon: 'ti ti-microphone',
-		show: computed(() => canListen.value),
-		indicated: computed(() => myMogomogo.status === 'live' || prickedEars.size > 0),
-		to: '/mogomogo',
 	},
 	ui: {
 		title: i18n.ts.switchUi,

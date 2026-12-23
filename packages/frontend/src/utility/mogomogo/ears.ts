@@ -52,6 +52,11 @@ export function areEarsPricked(hostId: string): boolean {
 	return prickedEars.has(hostId);
 }
 
+/** 聞き耳を立てている途中（つながるまでは KT / kt のボタンを押せない） */
+export function areEarsConnecting(hostId: string): boolean {
+	return prickedEars.get(hostId)?.status === 'connecting';
+}
+
 /** 聞いているセッションのID（接続中のものは含まない） */
 export function tappingSessionIds(): string[] {
 	return [...connections.values()].flatMap(c => (c.status === 'live' ? [c.session.mogomogoSessionId] : []));
