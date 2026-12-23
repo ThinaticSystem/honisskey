@@ -118,6 +118,22 @@ describe('Mogomogo', () => {
 			assert.strictEqual(castAsError(res.body).error.code, 'NOT_MOGOMOGOING');
 		});
 
+		test('ブロックした直後に始めても、ブロックした相手のストリームには流れない', async () => {
+			const messages: Record<string, unknown>[] = [];
+			// 先につないでおく（接続が持っているブロックの一覧は、ブロックする前のまま）
+			const ws = await connectStream(bob, 'mogomogoingUsers', msg => messages.push(msg));
+			try {
+				await api('blocking/create', { userId: bob.id }, alice);
+				await startMogomogo(alice);
+				// 届くならすぐ届く。ほかの人には届くことを確かめてから、bob に届いていないことを見る
+				await vi.waitFor(async () => assert.ok((await mogomogoingUserIds(root)).includes(alice.id)));
+				await new Promise(resolve => setTimeout(resolve, 1000));
+				assert.ok(!JSON.stringify(messages).includes(alice.id));
+			} finally {
+				ws.close();
+			}
+		});
+
 		test('聞いている途中でブロックすると、次のキープアライブで止まる', async () => {
 			await startMogomogo(alice);
 			const sessionId = await startListening(bob, alice);

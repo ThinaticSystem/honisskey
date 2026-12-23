@@ -37,9 +37,11 @@ export class MogomogoingUsersChannel extends Channel {
 	}
 
 	@bindThis
-	private onEvent(data: GlobalEvents['mogomogoingUsers']['payload']) {
+	private async onEvent(data: GlobalEvents['mogomogoingUsers']['payload']) {
 		const userId = data.type === 'started' ? data.body.id : data.body.userId;
 		if (this.userIdsWhoBlockingMe.has(userId)) return;
+		// 接続が持っているブロックの一覧は10秒ごとにしか読み直されないので、ブロックした直後に始めても出さないよう、始めたときはその場で確かめる
+		if (data.type === 'started' && this.user != null && await this.mogomogoService.isBlocked(userId, this.user.id)) return;
 		// ミュートしている人が始めても一覧には出さない。やめたことは流す（ミュートする前から一覧に出ていたかもしれない）
 		if (data.type === 'started' && this.userIdsWhoMeMuting.has(userId)) return;
 		this.send(data.type, data.body);

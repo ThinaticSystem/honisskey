@@ -234,7 +234,11 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		};
 	}
 
-	private async isBlocked(hostId: MiUser['id'], viewerId: MiUser['id']): Promise<boolean> {
+	/**
+	 * host が viewer をブロックしているか。ブロックしたときに更新されるキャッシュを見るので、ストリームの接続が持っている一覧（10秒ごとに読み直す）より新しい
+	 */
+	@bindThis
+	public async isBlocked(hostId: MiUser['id'], viewerId: MiUser['id']): Promise<boolean> {
 		return (await this.cacheService.userBlockingCache.fetch(hostId)).has(viewerId);
 	}
 
