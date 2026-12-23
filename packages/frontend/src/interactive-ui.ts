@@ -54,7 +54,11 @@ type Host = {
 	token: () => string | null;
 	noteMenu: (provide: NoteMenuProvider) => void;
 	page: (page: HostPage) => void;
-	navigation: (item: NavigationItem) => { indicate: (on: boolean) => void; };
+	navigation: (item: NavigationItem) => {
+		indicate: (on: boolean) => void;
+		/** 項目を出す・隠す（初めは出ている） */
+		show: (on: boolean) => void;
+	};
 	claimAchievement: (name: string) => void;
 };
 
@@ -93,12 +97,13 @@ const host: Host = {
 	},
 	navigation: (item) => {
 		const indicated = ref(false);
+		const shown = ref(true);
 
 		// ユーザーがナビゲーションバーに追加していなければ「もっと！」の中に出る
 		navbarItemDef['interactiveUi:' + item.path] = {
 			title: item.title,
 			icon: item.icon ?? 'ti ti-plug',
-			show: computed(() => $i != null),
+			show: computed(() => $i != null && shown.value),
 			indicated: computed(() => indicated.value),
 			to: item.path,
 		};
@@ -106,6 +111,9 @@ const host: Host = {
 		return {
 			indicate: (on) => {
 				indicated.value = on;
+			},
+			show: (on) => {
+				shown.value = on;
 			},
 		};
 	},
