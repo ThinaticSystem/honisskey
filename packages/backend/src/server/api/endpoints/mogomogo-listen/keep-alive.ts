@@ -16,9 +16,10 @@ export const meta = {
 
 	description: 'Keep listening. Returns whether the user is still mogomogo-ing, and the number of listeners.',
 
+	// 聞き耳ごとに数秒〜数十秒おきに呼ばれる。何人にも同時に聞き耳を立てても足りるようにしておく
 	limit: {
 		duration: 1000 * 60,
-		max: 60,
+		max: 600,
 	},
 
 	res: {

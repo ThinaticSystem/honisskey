@@ -3004,7 +3004,7 @@ export type paths = {
     '/mogomogo/keep-alive': {
         /**
          * mogomogo/keep-alive
-         * @description Keep mogomogo-ing. Returns the number of listeners (who they are is never exposed). Fails when your mogomogo has stopped or was started again elsewhere.
+         * @description Keep mogomogo-ing. Returns the number of listeners (who they are is never exposed). Fails when your mogomogo has stopped (NOT_MOGOMOGOING) or was started again elsewhere (MOGOMOGO_REPLACED).
          *
          *     **Credential required**: *Yes* / **Permission**: *write:account*
          */

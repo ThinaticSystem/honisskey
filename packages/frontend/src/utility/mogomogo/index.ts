@@ -14,6 +14,7 @@ import { computed, markRaw, onMounted, reactive, ref, shallowRef, watch } from '
 import { isAudioInputPermitted, MutteringSession, TappingSession } from 'mogomogo/client';
 import { apiUrl } from '@@/js/config.js';
 import { apiErrorCode, errorText } from './api.js';
+import { logMogomogoError, logMogomogoWarning } from './logger.js';
 import { announce } from './announce.js';
 import { isStatusNotificationShowing, isStatusNotificationSupported, setUpStatusNotification, updateStatusNotification } from './status-notification.js';
 import { mogomogoNotificationSettings } from './notification-settings.js';
@@ -55,6 +56,12 @@ function sessionOptions(cfg: MogomogoClientConfig) {
 		rtcConfiguration: { iceServers: cfg.iceServers, bundlePolicy: 'max-bundle' } satisfies RTCConfiguration,
 		keepAliveInterval: cfg.keepAliveIntervalSec * 1000,
 	};
+}
+
+/** 画面のどこにいても気づけるように知らせる（トーストは読み上げられないので、ライブリージョンでも伝える） */
+function notice(text: string): void {
+	os.toast(text);
+	announce(text);
 }
 
 //#region モゴモゴしているユーザー
@@ -101,6 +108,8 @@ function onMogomogoingUsersEvent(event: MogomogoingUsersEvent): void {
 	applyEvent(event);
 	// 聞き耳を立てていた相手がやめたら、キープアライブを待たずにすぐ畳む
 	if (event.type === 'stopped') foldEarsBecauseStopped(event.userId);
+	// 聞き耳を立てていた相手が（別のタブなどで）始め直したら、新しいほうに立て直す
+	if (event.type === 'started') reprickEarsBecauseRestarted(event.user);
 }
 
 /** モゴモゴをやめた人を一覧から外す */
@@ -233,8 +242,8 @@ export const myMogomogo = reactive({
 	channelMode: 'stereo' as ChannelMode,
 	/** 入力デバイスのチャンネル数（配信中のみ）。1 ならどのモードでも同じ音が送られる */
 	inputChannelCount: null as number | null,
-	/** 配信が止まった理由（エラー時） */
-	error: null as string | null,
+	/** キープアライブがサーバーに届いている（false: 通信が途切れている。続くとモゴモゴが止まる） */
+	backendReachable: true,
 	/** 入力デバイスか送信するチャンネルを切り替えている途中 */
 	changingInput: false,
 });
@@ -261,7 +270,10 @@ const hostTransport: MutteringTransport = {
 			const { listenersCount } = await misskeyApi('mogomogo/keep-alive', { sessionId: mogomogoSessionId });
 			return { isActive: true, tappersCount: listenersCount };
 		} catch (err) {
-			if (apiErrorCode(err) === 'NOT_MOGOMOGOING') return { isActive: false };
+			switch (apiErrorCode(err)) {
+				case 'NOT_MOGOMOGOING': return { isActive: false };
+				case 'MOGOMOGO_REPLACED': return { isActive: false, reason: 'replaced' };
+			}
 			throw err;
 		}
 	},
@@ -270,11 +282,14 @@ const hostTransport: MutteringTransport = {
 	},
 };
 
+/** モゴモゴが勝手に止まったときに知らせる文（自分でやめたときは null） */
 function endReasonText(reason: SessionEndReason): string | null {
 	switch (reason) {
 		case 'stopped': return null;
-		case 'sessionLost': return 'timedOut';
-		case 'connectionFailed': return 'connectionFailed';
+		case 'sessionLost': return i18n.ts._mogomogo.endedSessionLost;
+		case 'replaced': return i18n.ts._mogomogo.endedReplaced;
+		case 'backendUnreachable': return i18n.ts._mogomogo.endedBackendUnreachable;
+		case 'connectionFailed': return i18n.ts._mogomogo.connectionFailed;
 	}
 }
 
@@ -290,8 +305,8 @@ export async function startMogomogo(deviceId: string | null = myMogomogo.deviceI
 	if (myMogomogo.status !== 'idle') return;
 
 	myMogomogo.status = 'starting';
-	myMogomogo.error = null;
 	myMogomogo.listenersCount = 0;
+	myMogomogo.backendReachable = true;
 	const starting = start(deviceId);
 	mogomogoTransition = starting;
 	try {
@@ -303,10 +318,11 @@ export async function startMogomogo(deviceId: string | null = myMogomogo.deviceI
 
 async function start(deviceId: string | null): Promise<void> {
 	if (!$i) throw new Error('Not signed in');
+	let session: MutteringSession | null = null;
 	try {
 		const cfg = await loadConfig();
 		// 音楽向け（ノイズ抑制などを切ってステレオ高音質）が既定
-		const session = await MutteringSession.start({
+		session = await MutteringSession.start({
 			transport: hostTransport,
 			maxBitrate: cfg.maxBitrate,
 			deviceId: deviceId ?? undefined,
@@ -316,38 +332,101 @@ async function start(deviceId: string | null): Promise<void> {
 			reminderInterval: reminderInterval(),
 			...sessionOptions(cfg),
 		});
+		listenToMuttering(session);
 		muttering = session;
 		if (session.unavailableDeviceId != null) {
 			myMogomogo.deviceUnavailable = true;
 			deviceId = null;
 			await session.setChannelMode(channelModeOf(null));
 		}
-		session.on('reminder', elapsed => {
-			notifyStillMogomogoing(elapsed);
-		});
-		session.on('tappersCount', count => {
-			myMogomogo.listenersCount = count;
-		});
-		session.on('end', reason => {
-			if (muttering === session) muttering = null;
-			myMogomogo.status = 'idle';
-			myMogomogo.listenersCount = 0;
-			myMogomogo.inputChannelCount = null;
-			myMogomogo.error = endReasonText(reason);
-			announce(i18n.ts._mogomogo.announceStopped);
-			if ($i) mogomogoingUserIds.delete($i.id);
-		});
-
-		myMogomogo.deviceId = deviceId;
-		myMogomogo.channelMode = session.channelMode;
-		myMogomogo.inputChannelCount = session.inputChannelCount;
-		myMogomogo.listenersCount = session.tappersCount;
-		myMogomogo.status = 'live';
-		announce(myMogomogo.deviceUnavailable ? `${i18n.ts._mogomogo.announceStarted} ${i18n.ts._mogomogo.deviceUnavailable}` : i18n.ts._mogomogo.announceStarted);
-		mogomogoingUserIds.add($i.id);
 	} catch (err) {
+		// 始めきれなかったものは残さない（次に始めるときはまっさらな状態から）
+		if (session != null) {
+			if (muttering === session) muttering = null;
+			await session.stop().catch(() => {});
+		}
 		myMogomogo.status = 'idle';
+		logMogomogoError('start mogomogo', err);
 		throw err;
+	}
+
+	myMogomogo.deviceId = deviceId;
+	myMogomogo.channelMode = session.channelMode;
+	myMogomogo.inputChannelCount = session.inputChannelCount;
+	myMogomogo.listenersCount = session.tappersCount;
+	myMogomogo.status = 'live';
+	announce(myMogomogo.deviceUnavailable ? `${i18n.ts._mogomogo.announceStarted} ${i18n.ts._mogomogo.deviceUnavailable}` : i18n.ts._mogomogo.announceStarted);
+	mogomogoingUserIds.add($i.id);
+}
+
+/** モゴモゴのセッションの知らせを画面の状態に映す */
+function listenToMuttering(session: MutteringSession): void {
+	session.on('reminder', elapsed => {
+		notifyStillMogomogoing(elapsed);
+	});
+	session.on('tappersCount', count => {
+		myMogomogo.listenersCount = count;
+	});
+	session.on('backendReachable', (reachable, err) => {
+		if (muttering !== session) return;
+		myMogomogo.backendReachable = reachable;
+		if (!reachable) logMogomogoWarning('The keep-alive of mogomogo failed. Retrying', err);
+	});
+	session.on('inputEnded', () => {
+		if (muttering === session) askToSwitchInputDevice(session);
+	});
+	session.on('end', (reason, err) => {
+		if (muttering !== session) return;
+		muttering = null;
+		myMogomogo.status = 'idle';
+		myMogomogo.listenersCount = 0;
+		myMogomogo.inputChannelCount = null;
+		myMogomogo.backendReachable = true;
+		if (err) logMogomogoError(`keep mogomogo-ing (${reason})`, err);
+		const text = endReasonText(reason);
+		if (text != null) notice(text);
+		announce(i18n.ts._mogomogo.announceStopped);
+		if ($i) mogomogoingUserIds.delete($i.id);
+	});
+}
+
+let askingToSwitchInputDevice = false;
+
+/**
+ * 入力デバイスが外されるなどして使えなくなったので、既定のデバイスに切り替えるか尋ねる。
+ * 勝手に切り替えると、思わぬマイクの音が流れてしまうので尋ねる。端末に覚えたデバイスは変えない
+ */
+async function askToSwitchInputDevice(session: MutteringSession): Promise<void> {
+	if (askingToSwitchInputDevice) return;
+	askingToSwitchInputDevice = true;
+	try {
+		announce(i18n.ts._mogomogo.inputEndedTitle);
+		const { canceled } = await os.confirm({
+			type: 'warning',
+			title: i18n.ts._mogomogo.inputEndedTitle,
+			text: i18n.ts._mogomogo.inputEndedText,
+			okText: i18n.ts._mogomogo.switchToDefaultDevice,
+			cancelText: i18n.ts._mogomogo.stop,
+		});
+		if (muttering !== session) return;
+		if (canceled) {
+			await stopMogomogo();
+			return;
+		}
+		await changeInput(async () => {
+			if (muttering !== session) return;
+			await session.switchInputDevice(undefined);
+			await session.setChannelMode(channelModeOf(null));
+			myMogomogo.deviceId = null;
+			myMogomogo.channelMode = session.channelMode;
+			myMogomogo.inputChannelCount = session.inputChannelCount;
+			myMogomogo.deviceUnavailable = true;
+		});
+	} catch (err) {
+		logMogomogoError('switch to the default input device', err);
+		os.alert({ type: 'error', text: errorText(err) });
+	} finally {
+		askingToSwitchInputDevice = false;
 	}
 }
 
@@ -525,7 +604,6 @@ export async function stopMogomogo(): Promise<void> {
  */
 
 export type EarsStatus = 'connecting' | 'live';
-export type EarsFoldedReason = 'ended' | 'connectionFailed';
 
 export type PrickedEar = {
 	host: Misskey.entities.UserLite;
@@ -534,13 +612,27 @@ export type PrickedEar = {
 	volume: number;
 	/** ブラウザの自動再生制限で再生できていない */
 	needsUserGesture: boolean;
+	/** キープアライブがサーバーに届いている（false: 通信が途切れている。続くと聞き耳が畳まれる） */
+	backendReachable: boolean;
 };
 
 /** 聞き耳を立てている相手（キー: 相手のユーザーID） */
 export const prickedEars = reactive(new Map<string, PrickedEar>());
 
-/** 聞き耳を立てていた相手がモゴモゴをやめたときのお知らせ（トースト用） */
-export const earsFolded = ref<{ host: Misskey.entities.UserLite; reason: EarsFoldedReason; } | null>(null);
+function hostName(host: Misskey.entities.UserLite): string {
+	return host.name ?? host.username;
+}
+
+/** 聞き耳が勝手に畳まれたときに知らせる文（自分で畳んだときは null） */
+function earsFoldedText(host: Misskey.entities.UserLite, reason: SessionEndReason): string | null {
+	switch (reason) {
+		case 'stopped': return null;
+		// 相手がやめた（始め直したときは新しいほうに立て直すので、ここには来ない）
+		case 'sessionLost': case 'replaced': return `${hostName(host)}: ${i18n.ts._mogomogo.ended}`;
+		case 'backendUnreachable': return `${hostName(host)}: ${i18n.ts._mogomogo.earsFoldedBackendUnreachable}`;
+		case 'connectionFailed': return `${hostName(host)}: ${i18n.ts._mogomogo.connectionFailed}`;
+	}
+}
 
 /** 聞いているセッション（接続中は null） */
 const tappingSessions = new Map<string, TappingSession | null>();
@@ -578,8 +670,11 @@ export function areEarsPricked(hostId: string): boolean {
 	return prickedEars.has(hostId);
 }
 
-/** 聞き耳を立てる（KT）。誰にも知らせない。既に立てていれば何もしない */
-export async function prickEars(host: Misskey.entities.UserLite): Promise<void> {
+/**
+ * 聞き耳を立てる（KT）。誰にも知らせない。既に立てていれば何もしない
+ * @param opts.volume 音量（立て直すときに前の音量を引き継ぐ）
+ */
+export async function prickEars(host: Misskey.entities.UserLite, { volume = 1 }: { volume?: number; } = {}): Promise<void> {
 	if (!$i) throw new Error('Not signed in');
 	if (host.id === $i.id) throw new Error('Cannot listen to your own ears');
 	if (tappingSessions.has(host.id)) return;
@@ -591,8 +686,9 @@ export async function prickEars(host: Misskey.entities.UserLite): Promise<void> 
 		host,
 		status: 'connecting',
 		listenersCount: 0,
-		volume: 1,
+		volume,
 		needsUserGesture: false,
+		backendReachable: true,
 	});
 
 	let session: TappingSession;
@@ -600,45 +696,57 @@ export async function prickEars(host: Misskey.entities.UserLite): Promise<void> 
 		const cfg = await loadConfig();
 		session = await TappingSession.start({
 			transport: listenerTransport(host.id),
-			volume: prickedEars.get(host.id)?.volume ?? 1,
+			volume,
 			signal: controller.signal,
 			...sessionOptions(cfg),
 		});
 	} catch (err) {
-		connectingControllers.delete(host.id);
+		if (connectingControllers.get(host.id) === controller) connectingControllers.delete(host.id);
 		// 接続中に聞き耳を畳んだ
 		if (controller.signal.aborted) return;
 		tappingSessions.delete(host.id);
 		prickedEars.delete(host.id);
+		logMogomogoError('prick ears', err);
 		throw err;
+	}
+	// 接続し終わる直前に聞き耳を畳んだ（立て直しで別の接続に替わった）
+	if (controller.signal.aborted || connectingControllers.get(host.id) !== controller) {
+		await session.stop().catch(() => {});
+		return;
 	}
 	connectingControllers.delete(host.id);
 	tappingSessions.set(host.id, session);
 
 	const ears = prickedEars.get(host.id);
-	announce(i18n.tsx._mogomogo.announcePrickedEars({ name: host.name ?? host.username }));
+	announce(i18n.tsx._mogomogo.announcePrickedEars({ name: hostName(host) }));
 	if (ears) {
 		ears.status = 'live';
 		ears.listenersCount = session.tappersCount;
 		ears.needsUserGesture = session.playbackBlocked;
 	}
+	const current = () => (tappingSessions.get(host.id) === session ? prickedEars.get(host.id) : undefined);
 	session.on('tappersCount', count => {
-		const current = prickedEars.get(host.id);
-		if (current) current.listenersCount = count;
+		const now = current();
+		if (now) now.listenersCount = count;
 	});
 	session.on('playbackBlocked', blocked => {
-		const current = prickedEars.get(host.id);
-		if (current) current.needsUserGesture = blocked;
+		const now = current();
+		if (now) now.needsUserGesture = blocked;
 	});
-	session.on('end', reason => {
-		if (tappingSessions.get(host.id) !== session) return;
-		const current = prickedEars.get(host.id);
+	session.on('backendReachable', (reachable, err) => {
+		const now = current();
+		if (now) now.backendReachable = reachable;
+		if (!reachable) logMogomogoWarning(`The keep-alive of the ears to ${host.id} failed. Retrying`, err);
+	});
+	session.on('end', (reason, err) => {
+		const now = current();
+		if (now == null) return;
 		tappingSessions.delete(host.id);
 		prickedEars.delete(host.id);
 		if (reason === 'sessionLost') mogomogoingUserIds.delete(host.id);
-		if (reason !== 'stopped' && current) {
-			earsFolded.value = { host: current.host, reason: reason === 'sessionLost' ? 'ended' : 'connectionFailed' };
-		}
+		if (err) logMogomogoError(`keep the ears to ${host.id} (${reason})`, err);
+		const text = earsFoldedText(now.host, reason);
+		if (text != null) notice(text);
 	});
 }
 
@@ -676,8 +784,25 @@ function foldEarsBecauseStopped(hostId: string): void {
 	const session = tappingSessions.get(hostId);
 	tappingSessions.delete(hostId);
 	prickedEars.delete(hostId);
-	earsFolded.value = { host: ears.host, reason: 'ended' };
+	notice(`${hostName(ears.host)}: ${i18n.ts._mogomogo.ended}`);
 	if (session) session.stop().catch(() => {});
+}
+
+/**
+ * 聞き耳を立てていた相手が、別のタブや端末でモゴモゴを始め直した。
+ * 前のモゴモゴへの聞き耳は畳み、音量を引き継いで新しいほうに立て直す（知らせない）
+ */
+function reprickEarsBecauseRestarted(host: Misskey.entities.UserLite): void {
+	const ears = prickedEars.get(host.id);
+	const session = tappingSessions.get(host.id);
+	// 接続中なら、始め直した後のモゴモゴにつながる
+	if (ears == null || session == null) return;
+	tappingSessions.delete(host.id);
+	prickedEars.delete(host.id);
+	session.stop().catch(() => {});
+	prickEars(host, { volume: ears.volume }).catch(err => {
+		notice(`${hostName(host)}: ${errorText(err)}`);
+	});
 }
 
 /** 全部の聞き耳を畳む */

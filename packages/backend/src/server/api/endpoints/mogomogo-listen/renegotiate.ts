@@ -5,7 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MogomogoService, MogomogoNoSuchListenSessionError } from '@/core/MogomogoService.js';
+import { MogomogoService, MogomogoNoSuchListenSessionError, MogomogoUnavailableError } from '@/core/MogomogoService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -32,6 +32,11 @@ export const meta = {
 			code: 'NO_SUCH_LISTEN_SESSION',
 			id: 'c98a5ad8-3219-4260-98dd-db5a416921d2',
 		},
+		mogomogoUnavailable: {
+			message: 'The call server of mogomogo is not available now.',
+			code: 'MOGOMOGO_UNAVAILABLE',
+			id: 'e5f0c7a2-3b1d-4c8e-9f6a-2d7b4a1c9e30',
+		},
 	},
 } as const;
 
@@ -56,6 +61,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				await this.mogomogoService.renegotiateListening(ps.sessionId, ps.sdp);
 			} catch (err) {
 				if (err instanceof MogomogoNoSuchListenSessionError) throw new ApiError(meta.errors.noSuchListenSession);
+				if (err instanceof MogomogoUnavailableError) throw new ApiError(meta.errors.mogomogoUnavailable);
 				throw err;
 			}
 		});

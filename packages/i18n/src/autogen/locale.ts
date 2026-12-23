@@ -13687,21 +13687,91 @@ export interface Locale extends ILocale {
          */
         "failedToPrickEars": string;
         /**
-         * このユーザーはもうモゴモゴをやめています
+         * モゴモゴが止まりました
          */
-        "errorNotMogomogoing": string;
+        "endedSessionLost": string;
         /**
-         * マイクの使用が許可されていません。ブラウザーの設定でマイクを許可してください
+         * ほかのタブか端末でモゴモゴを始めたので、ここではやめました
          */
-        "errorMicNotAllowed": string;
+        "endedReplaced": string;
         /**
-         * 入力デバイスが見つかりません
+         * サーバーとの通信が途切れたため、モゴモゴをやめました
          */
-        "errorMicNotFound": string;
+        "endedBackendUnreachable": string;
         /**
-         * 入力デバイスを使えません。ほかのアプリが使っていないか確かめてください
+         * サーバーとの通信が途切れたため、聞き耳を畳みました
          */
-        "errorMicNotReadable": string;
+        "earsFoldedBackendUnreachable": string;
+        /**
+         * サーバーとの通信が途切れています
+         */
+        "reconnecting": string;
+        /**
+         * 入力デバイスが使えなくなりました
+         */
+        "inputEndedTitle": string;
+        /**
+         * いまは無音が送られています。既定のデバイスに切り替えてモゴモゴを続けますか？
+         */
+        "inputEndedText": string;
+        /**
+         * 既定のデバイスに切り替える
+         */
+        "switchToDefaultDevice": string;
+        "_errors": {
+            /**
+             * このユーザーはもうモゴモゴをやめています
+             */
+            "notMogomogoing": string;
+            /**
+             * 通話サーバーにつながりませんでした。しばらくしてからもう一度お試しください
+             */
+            "unavailable": string;
+            /**
+             * サーバーに届きませんでした。通信状態を確かめてください
+             */
+            "network": string;
+            /**
+             * マイクの使用が許可されていません。ブラウザーの設定でマイクを許可してください
+             */
+            "micNotAllowed": string;
+            /**
+             * 入力デバイスが見つかりません
+             */
+            "micNotFound": string;
+            /**
+             * 入力デバイスを使えません。ほかのアプリが使っていないか確かめてください
+             */
+            "micNotReadable": string;
+            /**
+             * このブラウザーではマイクを使えません。HTTPSで開いているか、アプリ内のブラウザーで開いていないか確かめてください
+             */
+            "micNotSupported": string;
+            /**
+             * 入力デバイスを使えませんでした
+             */
+            "micUnknown": string;
+            /**
+             * 音声の処理を始められませんでした
+             */
+            "audioProcessingFailed": string;
+            /**
+             * 通話サーバーとつながりませんでした。ネットワークの制限（ファイアウォールなど）でつながらないことがあります
+             */
+            "connectionTimedOut": string;
+            /**
+             * 通話サーバーとの接続が切れました
+             */
+            "connectionFailed": string;
+            /**
+             * 音声が届きませんでした。もう一度お試しください
+             */
+            "trackNotReceived": string;
+            /**
+             * 接続の準備に失敗しました。もう一度お試しください
+             */
+            "negotiationFailed": string;
+        };
         /**
          * 音量
          */

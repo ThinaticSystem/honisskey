@@ -100,6 +100,7 @@ import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
 import { store } from '@/store.js';
 import { useStream } from '@/stream.js';
+import { logMogomogoError } from '@/utility/mogomogo/logger.js';
 import {
 	myMogomogo,
 	checkSavedDevice,
@@ -144,6 +145,7 @@ async function loadDevices(requestPermission = true) {
 		devices.value = await listAudioInputDevices({ requestPermission });
 		checkSavedDevice(devices.value);
 	} catch (err) {
+		logMogomogoError('list the input devices', err);
 		os.alert({ type: 'error', text: errorText(err) });
 	}
 }
@@ -151,6 +153,7 @@ async function loadDevices(requestPermission = true) {
 async function selectDevice(value: string) {
 	const device = value === '' ? null : { id: value, label: devices.value.find(d => d.deviceId === value)?.label ?? '' };
 	await selectInputDevice(device).catch(err => {
+		logMogomogoError('switch the input device', err);
 		deviceListKey.value++;
 		os.alert({ type: 'error', text: errorText(err) });
 	});
@@ -168,6 +171,7 @@ const channelMode = computed<ChannelMode>({
 	get: () => myMogomogo.channelMode,
 	set: mode => {
 		setInputChannelMode(mode).catch(err => {
+			logMogomogoError('change the channel mode', err);
 			os.alert({ type: 'error', text: errorText(err) });
 		});
 	},

@@ -6,7 +6,7 @@
 import { pathToFileURL } from 'node:url';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { Mogomogo, MogomogoNotFoundError, MogomogoSessionNotFoundError } from 'mogomogo';
+import { Mogomogo, MogomogoNotFoundError, MogomogoSessionNotFoundError, WebRtcServerProviderError } from 'mogomogo';
 import { CfRealtimeWebRtcServerProvider } from 'mogomogo/cf-realtime';
 import { RedisStorageProvider } from 'mogomogo/redis';
 import { DI } from '@/di-symbols.js';
@@ -41,6 +41,22 @@ export class MogomogoNoSuchListenSessionError extends Error {
 	constructor() {
 		super('No such listen session');
 		this.name = 'MogomogoNoSuchListenSessionError';
+	}
+}
+
+/** 別のタブや端末でモゴモゴを始め直した */
+export class MogomogoReplacedError extends Error {
+	constructor(options?: ErrorOptions) {
+		super('The mogomogo was started again elsewhere', options);
+		this.name = 'MogomogoReplacedError';
+	}
+}
+
+/** 通話サーバー（SFU）が使えない。詳しいことはログに出し、クライアントには種類だけ返す */
+export class MogomogoUnavailableError extends Error {
+	constructor(options?: ErrorOptions) {
+		super('The WebRTC server of mogomogo is not available', options);
+		this.name = 'MogomogoUnavailableError';
 	}
 }
 
@@ -87,6 +103,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			storageProvider: new RedisStorageProvider({ redis: this.redisClient, keyPrefix: 'mogomogo' }),
 			config: {
 				sessionTimeout: this.mogomogoConfig.sessionTimeoutSec * 1000,
+				// ライブラリが自分で乗り越えた失敗（片付けで SFU が失敗したなど）
+				reportError: err => this.logger.warn(`Recovered from a mogomogo error: ${err.message}`, { error: err }),
 			},
 		});
 
@@ -149,19 +167,43 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		return (await this.cacheService.userBlockingCache.fetch(hostId)).has(viewerId);
 	}
 
+	/**
+	 * SFU の失敗を記録し、クライアントに返すエラーにする（SFU の種類や応答の中身は返さない）
+	 * @param action 何をしていて失敗したか（ログ用）
+	 */
+	private sfuUnavailable(action: string, err: WebRtcServerProviderError): MogomogoUnavailableError {
+		this.logger.error(`The WebRTC server failed to ${action} (${err.operation ?? 'unknown operation'})`, {
+			operation: err.operation,
+			status: 'status' in err ? err.status : undefined,
+			errorCode: 'errorCode' in err ? err.errorCode : undefined,
+			error: err,
+		});
+		return new MogomogoUnavailableError({ cause: err });
+	}
+
 	private publishStopped(hostId: MiUser['id']): void {
 		this.globalEventService.publishMogomogoingUsersStream('stopped', { userId: hostId });
 	}
 
 	//#region モゴモゴする
 
-	/** モゴモゴを始める。同じ人が既にモゴモゴしていれば（別のタブなど）そちらは止める */
+	/**
+	 * モゴモゴを始める。同じ人が既にモゴモゴしていれば（別のタブなど）そちらは止める
+	 * @throws {MogomogoUnavailableError} SFU が使えない
+	 */
 	@bindThis
 	public async start(user: MiUser, fromBrowser: { sdp: string; tracks: { trackName: string; mid: string; }[]; }) {
-		const { session, toBrowser } = await this.core.openMogomogo({
-			mogomogoKey: user.id,
-			fromBrowser: { sessionDescription: { sdp: fromBrowser.sdp }, tracks: fromBrowser.tracks },
-		});
+		let opened;
+		try {
+			opened = await this.core.openMogomogo({
+				mogomogoKey: user.id,
+				fromBrowser: { sessionDescription: { sdp: fromBrowser.sdp }, tracks: fromBrowser.tracks },
+			});
+		} catch (err) {
+			if (err instanceof WebRtcServerProviderError) throw this.sfuUnavailable('start mogomogo', err);
+			throw err;
+		}
+		const { session, toBrowser } = opened;
 		// 受け取る側でブロックなどを見て絞るので、閲覧者によらない形で送る
 		this.globalEventService.publishMogomogoingUsersStream('started', await this.userEntityService.pack(user));
 		return { sessionId: session.mogomogoSessionId, sessionDescription: toBrowser.sessionDescription };
@@ -170,7 +212,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	/**
 	 * モゴモゴのキープアライブ
 	 * @returns 聞き耳を立てている人数
-	 * @throws {MogomogoNotMogomogoingError} モゴモゴが止まった、または別のタブで始め直された
+	 * @throws {MogomogoNotMogomogoingError} モゴモゴが止まった
+	 * @throws {MogomogoReplacedError} 別のタブや端末で始め直された
 	 */
 	@bindThis
 	public async keepAlive(user: MiUser, sessionId: string): Promise<{ listenersCount: number }> {
@@ -178,7 +221,9 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			const { tappersCount } = await this.core.keepMutteringAlive({ mogomogoSessionId: sessionId, mogomogoKey: user.id });
 			return { listenersCount: tappersCount };
 		} catch (err) {
-			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNotMogomogoingError();
+			if (err instanceof MogomogoSessionNotFoundError) {
+				throw err.reason === 'replaced' ? new MogomogoReplacedError({ cause: err }) : new MogomogoNotMogomogoingError();
+			}
 			throw err;
 		}
 	}
@@ -217,6 +262,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	 * 聞き始める。モゴモゴしている本人にも誰にも、誰が聞き始めたかは知らせない
 	 * @returns 聞くセッションのID（ユーザーとは紐づけない。クライアントだけが知る）
 	 * @throws {MogomogoNotMogomogoingError} モゴモゴしていない、またはブロックされている
+	 * @throws {MogomogoUnavailableError} SFU が使えない
 	 */
 	@bindThis
 	public async startListening(listener: MiUser, userId: MiUser['id']) {
@@ -234,16 +280,23 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			};
 		} catch (err) {
 			if (err instanceof MogomogoNotFoundError) throw new MogomogoNotMogomogoingError();
+			if (err instanceof WebRtcServerProviderError) throw this.sfuUnavailable('start listening', err);
 			throw err;
 		}
 	}
 
+	/**
+	 * 聞くセッションの SDP の answer を SFU に渡す
+	 * @throws {MogomogoNoSuchListenSessionError}
+	 * @throws {MogomogoUnavailableError} SFU が使えない
+	 */
 	@bindThis
 	public async renegotiateListening(sessionId: string, sdp: string): Promise<void> {
 		try {
 			await this.core.renegotiateTapperSession({ mogomogoSessionId: sessionId, sessionDescription: { sdp } });
 		} catch (err) {
 			if (err instanceof MogomogoSessionNotFoundError) throw new MogomogoNoSuchListenSessionError();
+			if (err instanceof WebRtcServerProviderError) throw this.sfuUnavailable('renegotiate listening', err);
 			throw err;
 		}
 	}
@@ -270,7 +323,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			if (mogomogoKey != null) this.publishListenersCount(mogomogoKey, tappersCount).catch(err => this.logger.warn('Failed to publish the listeners count', { error: err }));
 		} catch (err) {
 			if (err instanceof MogomogoSessionNotFoundError) return;
-			this.logger.warn('Failed to close the tracks of a listener', { error: err });
+			this.logger.warn('Failed to stop listening', { error: err });
 		}
 	}
 

@@ -5,7 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MogomogoService, MogomogoNotMogomogoingError } from '@/core/MogomogoService.js';
+import { MogomogoService, MogomogoNotMogomogoingError, MogomogoReplacedError } from '@/core/MogomogoService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -14,11 +14,12 @@ export const meta = {
 	requireCredential: true,
 	kind: 'write:account',
 
-	description: 'Keep mogomogo-ing. Returns the number of listeners (who they are is never exposed). Fails when your mogomogo has stopped or was started again elsewhere.',
+	description: 'Keep mogomogo-ing. Returns the number of listeners (who they are is never exposed). Fails when your mogomogo has stopped (NOT_MOGOMOGOING) or was started again elsewhere (MOGOMOGO_REPLACED).',
 
+	// 数秒〜数十秒ごとに呼ばれる。別のタブや端末で同時に使っても足りるようにしておく
 	limit: {
 		duration: 1000 * 60,
-		max: 60,
+		max: 300,
 	},
 
 	res: {
@@ -39,6 +40,11 @@ export const meta = {
 			message: 'The user is not mogomogo-ing.',
 			code: 'NOT_MOGOMOGOING',
 			id: 'bcadb055-a8ad-4d8a-ad2c-d96a0e42abe5',
+		},
+		replaced: {
+			message: 'Your mogomogo was started again elsewhere.',
+			code: 'MOGOMOGO_REPLACED',
+			id: '4a9d2e61-7c3b-4f05-8e1a-b6c2d9f30a17',
 		},
 	},
 } as const;
@@ -63,6 +69,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				return await this.mogomogoService.keepAlive(me, ps.sessionId);
 			} catch (err) {
 				if (err instanceof MogomogoNotMogomogoingError) throw new ApiError(meta.errors.notMogomogoing);
+				if (err instanceof MogomogoReplacedError) throw new ApiError(meta.errors.replaced);
 				throw err;
 			}
 		});

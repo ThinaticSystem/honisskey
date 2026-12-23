@@ -5,7 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MogomogoService } from '@/core/MogomogoService.js';
+import { MogomogoService, MogomogoUnavailableError } from '@/core/MogomogoService.js';
 import { ApiError } from '../../error.js';
 
 export const meta = {
@@ -43,6 +43,11 @@ export const meta = {
 			code: 'MOGOMOGO_DISABLED',
 			id: '7d01988f-1de9-47cf-9ae7-276b7bdf6ad5',
 		},
+		mogomogoUnavailable: {
+			message: 'The call server of mogomogo is not available now.',
+			code: 'MOGOMOGO_UNAVAILABLE',
+			id: 'e5f0c7a2-3b1d-4c8e-9f6a-2d7b4a1c9e30',
+		},
 	},
 } as const;
 
@@ -75,7 +80,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		super(meta, paramDef, async (ps, me) => {
 			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
 
-			return await this.mogomogoService.start(me, { sdp: ps.sdp, tracks: ps.tracks });
+			try {
+				return await this.mogomogoService.start(me, { sdp: ps.sdp, tracks: ps.tracks });
+			} catch (err) {
+				if (err instanceof MogomogoUnavailableError) throw new ApiError(meta.errors.mogomogoUnavailable);
+				throw err;
+			}
 		});
 	}
 }

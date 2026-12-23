@@ -11,7 +11,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkAvatar :class="$style.avatar" :user="$i"/>
 		<MkA to="/mogomogo" :class="$style.body">
 			<div :class="$style.title">{{ i18n.ts._mogomogo.mogomogoing }}</div>
-			<div :class="$style.sub">
+			<div v-if="!myMogomogo.backendReachable" :class="[$style.sub, $style.warn]" role="status"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._mogomogo.reconnecting }}</div>
+			<div v-else :class="$style.sub">
 				<span aria-hidden="true"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: myMogomogo.listenersCount }) }}</span>
 				<span :class="$style.srOnly">{{ i18n.tsx._mogomogo.listenersCount({ n: myMogomogo.listenersCount }) }}</span>
 			</div>
@@ -26,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div :class="$style.body">
 			<div :class="$style.title"><MkUserName :user="ears.host" :nowrap="true"/></div>
 			<div v-if="ears.status === 'connecting'" :class="$style.sub">{{ i18n.ts._mogomogo.connecting }}</div>
+			<div v-else-if="!ears.backendReachable" :class="[$style.sub, $style.warn]" role="status"><i class="ti ti-wifi-off" aria-hidden="true"></i> {{ i18n.ts._mogomogo.reconnecting }}</div>
 			<div v-else :class="$style.sub">
 				<span aria-hidden="true"><i class="ti ti-ear"></i> {{ i18n.tsx._mogomogo.listenersCountShort({ n: ears.listenersCount }) }}</span>
 				<span :class="$style.srOnly">{{ i18n.tsx._mogomogo.listenersCount({ n: ears.listenersCount }) }}</span>
@@ -51,13 +53,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
-import * as os from '@/os.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
-import { announce } from '@/utility/mogomogo/announce.js';
-import { myMogomogo, earsFolded, prickedEars, resumePlayback, setEarsVolume, stopMogomogo, foldEars } from '@/utility/mogomogo/index.js';
+import { myMogomogo, prickedEars, resumePlayback, setEarsVolume, stopMogomogo, foldEars } from '@/utility/mogomogo/index.js';
 
 // スマホ表示ではフッターメニューの上、PC表示では左のナビゲーションを避けて右下に置く
 // （判定はui/universal.vueのMOBILE_THRESHOLDに合わせる）
@@ -101,21 +101,6 @@ onBeforeUnmount(() => {
 	resizeObserver.disconnect();
 	window.document.documentElement.style.removeProperty(INSET_LEFT);
 	window.document.documentElement.style.removeProperty(INSET_RIGHT);
-});
-
-watch(earsFolded, ended => {
-	if (ended == null) return;
-	const name = ended.host.name ?? ended.host.username;
-	const text = `${name}: ${ended.reason === 'ended' ? i18n.ts._mogomogo.ended : i18n.ts._mogomogo.connectionFailed}`;
-	os.toast(text);
-	// トーストは読み上げられないので、ライブリージョンでも伝える
-	announce(text);
-});
-
-watch(() => myMogomogo.error, reason => {
-	if (reason == null) return;
-	os.toast(i18n.ts._mogomogo.connectionFailed);
-	announce(i18n.ts._mogomogo.connectionFailed);
 });
 </script>
 
@@ -196,6 +181,10 @@ watch(() => myMogomogo.error, reason => {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.warn {
+	color: var(--MI_THEME-warn);
 }
 
 .volume {
