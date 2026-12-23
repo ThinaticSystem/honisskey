@@ -3,19 +3,21 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defineComponent, h } from 'vue';
+import { computed, defineComponent, h, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { lang, isSafeMode } from '@@/js/config.js';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import { $i } from '@/i.js';
+import { navbarItemDef } from '@/navbar.js';
+import { mainRouter } from '@/router.js';
 import { ROUTE_DEF } from '@/router.definition.js';
 import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
 import XPage from '@/pages/interactive-ui.vue';
 
 // interactive-ui のプラグインに渡すホストの口
 // プラグインのコードはビルドに含めず、決まったURLから読み込む。同意・権限・語彙はここでは持たない
-// ホストが持つのは入口の枠（ノートメニューの項目の位置とページの枠）だけで、処理中やエラーのダイアログはプラグインが描画する
+// ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目）だけで、処理中やエラーのダイアログはプラグインが描画する
 
 type MenuEntry = {
 	text: string;
@@ -38,13 +40,21 @@ export type HostPage = {
 	mount: (container: Element) => () => void;
 };
 
+type NavigationItem = {
+	/** 遷移先 */
+	path: string;
+	title: string;
+	icon?: string;
+};
+
 type Host = {
-	user: () => { id: string; username: string; } | null;
+	user: () => { id: string; username: string; name: string | null; avatarUrl: string | null; } | null;
 	language: () => string;
 	origin: string;
 	token: () => string | null;
 	noteMenu: (provide: NoteMenuProvider) => void;
 	page: (page: HostPage) => void;
+	navigation: (item: NavigationItem) => { indicate: (on: boolean) => void; };
 	claimAchievement: (name: string) => void;
 };
 
@@ -53,7 +63,7 @@ const PLUGIN_URL = '/interactive-ui/boot.js';
 let noteMenuProvider: NoteMenuProvider | null = null;
 
 const host: Host = {
-	user: () => $i == null ? null : { id: $i.id, username: $i.username },
+	user: () => $i == null ? null : { id: $i.id, username: $i.username, name: $i.name, avatarUrl: $i.avatarUrl },
 	language: () => lang,
 	origin: window.location.origin,
 	token: () => $i?.token ?? null,
@@ -61,13 +71,43 @@ const host: Host = {
 		noteMenuProvider = provide;
 	},
 	page: (page) => {
+		const component = defineComponent(() => () => h(XPage, { page }));
 		const route: RouteDef | undefined = ROUTE_DEF.find(x => x.path === page.path);
-		if (route == null || !('component' in route)) throw new Error('no page route for: ' + page.path);
+
+		if (route == null) {
+			// 既存のルートにないパスは、ログインが必要なルートとして追加する（末尾の `/:(*)` より前に置く）
+			const added: RouteDef = { path: page.path, component, loginRequired: true };
+			(ROUTE_DEF as RouteDef[]).splice(ROUTE_DEF.length - 1, 0, added);
+
+			// 追加したパスを直接開いていた場合、起動時にはnot-foundに解決されているので解決し直す
+			if (mainRouter.resolve(mainRouter.getCurrentFullPath())?.route === added) mainRouter.init();
+			return;
+		}
+
+		if (!('component' in route)) throw new Error('no page route for: ' + page.path);
 
 		// 未ログインなら、ルーターのログイン誘導に任せる
 		if (route.loginRequired && $i == null) return;
 
-		route.component = defineComponent(() => () => h(XPage, { page }));
+		route.component = component;
+	},
+	navigation: (item) => {
+		const indicated = ref(false);
+
+		// ユーザーがナビゲーションバーに追加していなければ「もっと！」の中に出る
+		navbarItemDef['interactiveUi:' + item.path] = {
+			title: item.title,
+			icon: item.icon ?? 'ti ti-plug',
+			show: computed(() => $i != null),
+			indicated: computed(() => indicated.value),
+			to: item.path,
+		};
+
+		return {
+			indicate: (on) => {
+				indicated.value = on;
+			},
+		};
 	},
 	claimAchievement: (name) => {
 		const type = ACHIEVEMENT_TYPES.find(x => x === name);
