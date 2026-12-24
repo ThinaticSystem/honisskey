@@ -9,7 +9,7 @@ export class PluginHost1798200000000 {
 	async up(queryRunner) {
 		await queryRunner.query(`CREATE TABLE "plugin_state" ("name" character varying(32) NOT NULL, "enabled" boolean NOT NULL DEFAULT false, "config" jsonb NOT NULL DEFAULT '{}', CONSTRAINT "PK_plugin_state_name" PRIMARY KEY ("name"))`);
 		await queryRunner.query(`CREATE TABLE "plugin_user_setting" ("userId" character varying(32) NOT NULL, "plugin" character varying(32) NOT NULL, "value" jsonb NOT NULL DEFAULT '{}', CONSTRAINT "PK_plugin_user_setting" PRIMARY KEY ("userId", "plugin"))`);
-		await queryRunner.query('ALTER TABLE "plugin_user_setting" ADD CONSTRAINT "FK_plugin_user_setting_userId" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE NO ACTION');
+		await queryRunner.query('ALTER TABLE "plugin_user_setting" ADD CONSTRAINT "FK_2af8f8ce87b2b17e5a132370839" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE NO ACTION');
 	}
 
 	async down(queryRunner) {

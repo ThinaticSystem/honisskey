@@ -187,7 +187,7 @@ function loadOne(dir: string, name: string): InstalledPlugin {
 		if (!fs.existsSync(resolve(dir, manifest.component))) return fail(`component not found: ${manifest.component}`);
 		return { id: name, dir, manifest, error: null };
 	} catch (err) {
-		return fail(err instanceof Error ? err.message : String(err));
+		return fail(`invalid manifest: ${err instanceof Error ? err.message : String(err)}`);
 	}
 }
 

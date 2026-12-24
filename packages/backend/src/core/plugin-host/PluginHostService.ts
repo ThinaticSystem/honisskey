@@ -131,6 +131,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			try {
 				await plugin.runtime.start();
 				this.logger.info(`Plugin "${plugin.manifest.id}" ${plugin.manifest.version} started in ${Math.round(performance.now() - started)}ms`);
+				const { config } = await this.pluginStateService.status(plugin.manifest);
+				// A plugin with a bad or incomplete config stays off; Misskey keeps running
+				if (!config.ok) this.logger.error(`Plugin "${plugin.manifest.id}" is unavailable: ${config.error}`);
+				else if (config.missing.length > 0) this.logger.warn(`Plugin "${plugin.manifest.id}" is not configured yet: ${config.missing.join(', ')}`);
 			} catch (err) {
 				plugin.error = err instanceof Error ? err.message : String(err);
 				this.logger.error({ message: `Plugin "${plugin.manifest.id}" cannot be started`, error: err });

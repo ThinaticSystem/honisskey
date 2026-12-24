@@ -49,12 +49,26 @@ function secretPaths(schema: Schema, prefix = ''): string[] {
 const valueAt = (object: unknown, path: string): unknown =>
 	path.split('.').reduce<unknown>((value, key) => isObject(value) ? value[key] : undefined, object);
 
+const ajv = new Ajv({ strict: false });
+// PERF: compiling a schema costs milliseconds and this runs for every plugin request
+const validators = new WeakMap<Schema, ReturnType<typeof ajv.compile>>();
+
+function validatorOf(schema: Schema) {
+	let validate = validators.get(schema);
+	if (validate == null) {
+		// NOTE: two manifests may use the same `$id`, so nothing is kept in the shared instance
+		validate = new Ajv({ strict: false }).compile(schema as Record<string, unknown>);
+		validators.set(schema, validate);
+	}
+	return validate;
+}
+
 export function resolvePluginConfig(manifest: PluginManifest, adminValue: unknown, env: NodeJS.ProcessEnv = process.env): ResolvedConfig {
 	const schema = (manifest.config ?? { type: 'object', properties: {} }) as Schema;
 	const value = merge(defaultsOf(schema), adminValue ?? {}) as Record<string, unknown>;
-	const ajv = new Ajv({ strict: false });
 	try {
-		if (!ajv.validate(schema as Record<string, unknown>, value)) return { ok: false, error: `invalid config: ${ajv.errorsText()}` };
+		const validate = validatorOf(schema);
+		if (!validate(value)) return { ok: false, error: `invalid config: ${ajv.errorsText(validate.errors)}` };
 	} catch (err) {
 		return { ok: false, error: `invalid config definition: ${err instanceof Error ? err.message : String(err)}` };
 	}
