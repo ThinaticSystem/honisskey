@@ -219,6 +219,22 @@ describe('Mogomogo', () => {
 			assert.strictEqual(castAsError(started.body).error.code, 'MOGOMOGO_DISABLED');
 		});
 
+		test('使っている途中で切ると、キープアライブは断られ、やめることはできる', async () => {
+			const alice = await signup({ username: 'meta_alice3' });
+			const sessionId = await startMogomogo(alice);
+			await api('admin/update-meta', { enableMogomogo: false }, root);
+
+			const kept = await api('mogomogo/speak/keep-alive', { sessionId }, alice);
+			assert.strictEqual(kept.status, 400);
+			assert.strictEqual(castAsError(kept.body).error.code, 'MOGOMOGO_DISABLED');
+			const stopped = await api('mogomogo/speak/stop', { sessionId }, alice);
+			assert.strictEqual(stopped.status, 204);
+
+			// 有効に戻しても、さっきのモゴモゴは残っていない
+			await api('admin/update-meta', { enableMogomogo: true }, root);
+			assert.ok(!(await mogomogoingUserIds(root)).includes(alice.id));
+		});
+
 		test('始めるときの設定（ICE サーバー）は、ログインしていないと取れない', async () => {
 			const res = await api('mogomogo/config', {});
 			assert.strictEqual(res.status, 401);

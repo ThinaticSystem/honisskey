@@ -40,7 +40,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private mogomogoService: MogomogoService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			if (!this.mogomogoService.isEnabled) throw new ApiError(meta.errors.mogomogoDisabled);
+			// コントロールパネルで切られたあとも、やめる・畳むことはできる（残ったセッションを片付けるため）
+			if (!this.mogomogoService.isConfigured) throw new ApiError(meta.errors.mogomogoDisabled);
 
 			await this.mogomogoService.stop(me, ps.sessionId);
 		});

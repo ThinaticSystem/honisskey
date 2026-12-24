@@ -206,6 +206,12 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		return this.mogomogo;
 	}
 
+	/** やめる・畳むときだけは、コントロールパネルで切られたあとも通す（通話サーバーのセッションを残さないため） */
+	private get coreForStopping(): Mogomogo {
+		if (this.mogomogo == null) throw new MogomogoDisabledError();
+		return this.mogomogo;
+	}
+
 	@bindThis
 	public getClientConfig() {
 		return {
@@ -304,15 +310,15 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	@bindThis
 	public async stop(user: MiUser, sessionId?: string): Promise<void> {
 		if (sessionId == null) {
-			const { wasOpen } = await this.core.closeMogomogo({ mogomogoKey: user.id });
+			const { wasOpen } = await this.coreForStopping.closeMogomogo({ mogomogoKey: user.id });
 			if (wasOpen) this.publishStopped(user.id);
 			return;
 		}
 
 		try {
 			// 他人のセッションは止められないようにする
-			await this.core.keepMutteringAlive({ mogomogoSessionId: sessionId, mogomogoKey: user.id });
-			const { closedMogomogoKey } = await this.core.stopMuttering({ mogomogoSessionId: sessionId });
+			await this.coreForStopping.keepMutteringAlive({ mogomogoSessionId: sessionId, mogomogoKey: user.id });
+			const { closedMogomogoKey } = await this.coreForStopping.stopMuttering({ mogomogoSessionId: sessionId });
 			if (closedMogomogoKey != null) this.publishStopped(user.id);
 		} catch (err) {
 			if (isMogomogoSessionNotFoundError(err)) return;
@@ -429,7 +435,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	@bindThis
 	public async stopListening(sessionId: string): Promise<void> {
 		try {
-			const { mogomogoKey, tappersCount } = await this.core.stopTapping({ mogomogoSessionId: sessionId });
+			const { mogomogoKey, tappersCount } = await this.coreForStopping.stopTapping({ mogomogoSessionId: sessionId });
 			if (mogomogoKey != null) this.publishListenersCount(mogomogoKey, tappersCount).catch(err => this.logger.warn({ message: 'Failed to publish the listeners count', error: err }));
 		} catch (err) {
 			if (isMogomogoSessionNotFoundError(err)) return;

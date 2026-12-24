@@ -10,8 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #func="{ buttonStyleClass }"><MkA v-tooltip="i18n.ts._mogomogo.mogomogo" to="/mogomogo" :class="buttonStyleClass" :aria-label="i18n.ts._mogomogo.mogomogo"><i class="ti ti-arrow-right" aria-hidden="true"></i></MkA></template>
 
 	<div :class="$style.root">
-		<div v-if="!mogomogoEnabled" :class="$style.empty">{{ i18n.ts._mogomogo.disabled }}</div>
-		<MkLoading v-else-if="!fetched"/>
+		<!-- モゴモゴが使えないサーバーでは、ウィジェットそのものを出さない（MkWidgets.vue） -->
+		<MkLoading v-if="!fetched"/>
 		<div v-else-if="users.length === 0" :class="$style.empty">{{ i18n.ts._mogomogo.noMogomogoingUsers }}</div>
 		<div v-else :class="$style.users">
 			<MkMogomogoUserRow v-for="user in users" :key="user.id" :user="user"/>
@@ -27,7 +27,6 @@ import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
 import MkMogomogoUserRow from '@/components/MkMogomogoUserRow.vue';
 import { i18n } from '@/i18n.js';
-import { mogomogoEnabled } from '@/utility/mogomogo/config.js';
 import { useMogomogoingUsers } from '@/utility/mogomogo/users.js';
 
 const name = 'mogomogo';

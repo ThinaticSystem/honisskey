@@ -45,6 +45,11 @@ export const federationWidgets = [
 	'instanceCloud',
 ] as const;
 
+// モゴモゴのウィジェット（モゴモゴが使えないサーバーでは隠す）
+export const mogomogoWidgets = [
+	'mogomogo',
+] as const;
+
 export const widgets = [
 	'profile',
 	'instanceInfo',
@@ -73,7 +78,7 @@ export const widgets = [
 	'clicker',
 	'birthdayFollowings',
 	'chat',
-	'mogomogo',
+	...mogomogoWidgets,
 
 	...federationWidgets,
 ] as const;

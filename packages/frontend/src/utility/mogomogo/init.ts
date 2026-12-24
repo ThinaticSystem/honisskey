@@ -19,7 +19,7 @@
  * まとめて書き出すファイルは置かず、使う側はそれぞれのファイルから読み込む（ファイル名に index を使わない決まりのため）
  */
 
-import { markRaw } from 'vue';
+import { markRaw, watch } from 'vue';
 import { apiUrl } from '@@/js/config.js';
 import { mogomogoEnabled } from './config.js';
 import { applyMogomogoingUsersEvent, fetchMogomogoingUsers } from './users.js';
@@ -34,6 +34,7 @@ import { prefer } from '@/preferences.js';
 
 /** リアルタイムモードを切っているときに一覧を取り直す間隔（タイムラインと同じく、設定の「ポーリング間隔」に従う） */
 const MIN_POLLING_INTERVAL = 1000 * 10;
+
 function pollingInterval(): number {
 	return prefer.s.pollingInterval === 1 ? MIN_POLLING_INTERVAL * 1.5 * 1.5 :
 		prefer.s.pollingInterval === 2 ? MIN_POLLING_INTERVAL * 1.5 :
@@ -104,6 +105,14 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 		}, pollingInterval());
 	}
 	await fetchMogomogoingUsers().catch(() => {});
+
+	// コントロールパネルで切られたと分かったら（管理者が自分の画面で切ったときなど）、その場でやめて畳む。
+	// プレイヤーが先に消えて、マイクや音だけが残らないようにする。ほかの画面では、次のキープアライブで終わる
+	watch(mogomogoEnabled, enabled => {
+		if (enabled) return;
+		stopMogomogo().catch(() => {});
+		foldAllEars().catch(() => {});
+	});
 
 	// 常時表示の通知と、そのボタン（モゴモゴをやめる / kt）
 	watchStatus();
