@@ -16,6 +16,10 @@ import type * as Misskey from 'misskey-js';
 type Pointed = {
 	/** ユーザーのアバター（MkAvatar）の中。オンラインインジケーターの次 */
 	avatar: Misskey.entities.User;
+	/** ユーザーページのヘッダーの操作の並び（メニューボタンの手前）。ログインしているときだけ */
+	'user.header': Misskey.entities.UserDetailed;
+	/** ユーザーのポップアップの右上（メニューボタンの左）。ログインしているときだけ */
+	'user.popup': Misskey.entities.UserDetailed;
 };
 
 export type PlaceName = keyof Pointed;
@@ -29,16 +33,20 @@ export type PlaceProvider<T> = {
 	subscribe?: (changed: () => void) => () => void;
 };
 
-/** 置き場所ごとのコンテナの属性 */
-const CONTAINER: Record<PlaceName, Record<string, string>> = {
+/** 置き場所ごとのコンテナの属性。wrapper があれば、その置き場所のコンテナをまとめて包む（描画するものがないときは、どちらも作らない） */
+const PLACE: Record<PlaceName, { container: Record<string, string>; wrapper?: Record<string, string>; }> = {
 	// アバターと同じ大きさで重ねる。クリックはアバターに通し、支援技術からは隠す（装飾のための置き場所）
-	avatar: { style: 'position: absolute; inset: 0; pointer-events: none;', 'aria-hidden': 'true' },
+	avatar: { container: { style: 'position: absolute; inset: 0; pointer-events: none;', 'aria-hidden': 'true' } },
+	// メニューボタン（pages/user/home.vue の .actions > .menu）と同じ行に、下端をそろえて並べる
+	'user.header': { container: { style: 'display: inline-flex; vertical-align: bottom; margin-right: 4px;' } },
+	// メニューボタン（components/MkUserPopup.vue の .menu, right: 44px）の左に並べる
+	'user.popup': { container: { style: 'display: flex;' }, wrapper: { style: 'position: absolute; top: 8px; right: 76px; display: flex; gap: 4px;' } },
 };
 
 type Registered<T> = { id: number; provider: PlaceProvider<T>; };
 
 // 登録が増えたとき・wants の答えが変わったときに、出ている置き場所を描画し直せるよう、refで持つ
-const registered: { [K in PlaceName]: ShallowRef<Registered<Pointed[K]>[]> } = { avatar: shallowRef([]) };
+const registered: { [K in PlaceName]: ShallowRef<Registered<Pointed[K]>[]> } = { avatar: shallowRef([]), 'user.header': shallowRef([]), 'user.popup': shallowRef([]) };
 let lastId = 0;
 
 /** 置き場所に描画するものを登録する。置き場所ごとに、いくつでも登録できる */
@@ -83,7 +91,7 @@ const XContainer = defineComponent({
 			unmount?.();
 		});
 
-		return () => h('div', { ref: containerEl, ...CONTAINER[props.name] });
+		return () => h('div', { ref: containerEl, ...PLACE[props.name].container });
 	},
 });
 
@@ -95,11 +103,15 @@ export const InteractiveUiPlace = defineComponent({
 	},
 	setup(props) {
 		return () => {
-			const wanted = registered[props.name].value.filter(x => wants(x.provider, props.pointed));
+			// 名前と指されたものの組み合わせは、置き場所を置くテンプレートの側で守る
+			const providers = registered[props.name].value as Registered<Pointed[PlaceName]>[];
+			const wanted = providers.filter(x => wants(x.provider, props.pointed));
 			if (wanted.length === 0) return null;
 
 			// 指されたものが替わったら、コンテナを作り直す
-			return wanted.map(x => h(XContainer, { key: `${x.id}:${props.pointed.id}`, name: props.name, provider: x.provider, pointed: props.pointed }));
+			const containers = wanted.map(x => h(XContainer, { key: `${x.id}:${props.pointed.id}`, name: props.name, provider: x.provider, pointed: props.pointed }));
+			const { wrapper } = PLACE[props.name];
+			return wrapper == null ? containers : h('div', wrapper, containers);
 		};
 	},
 });
