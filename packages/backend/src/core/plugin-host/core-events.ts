@@ -6,7 +6,6 @@
 // Things that happened in core, told once, in the process that did them (not broadcast to every process).
 // Core services only call `emitCoreEvent`; they do not depend on the plugin host.
 
-
 export type CoreEvents = {
 	userSuspended: { userId: string };
 	userDeleted: { userId: string };
