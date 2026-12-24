@@ -27,6 +27,12 @@ describe('plugin host', () => {
 
 	afterAll(() => sfu.close());
 
+	/** Turns a plugin on the way an admin screen does: with the digest of what it showed */
+	const enable = async (name: string, config?: Record<string, unknown>) => {
+		const declarationDigest = (await call('admin/plugins/list', {}, root)).body.find((p: any) => p.name === name).declarationDigest;
+		return call('admin/plugins/update', { name, enabled: true, declarationDigest, ...(config === undefined ? {} : { config }) }, root);
+	};
+
 	const probe = async (op: string, me: any, target?: string) => {
 		const res = await call('probe/run', { op, ...(target === undefined ? {} : { target }) }, me);
 		assert.strictEqual(res.status, 200, JSON.stringify(res.body));
@@ -49,7 +55,7 @@ describe('plugin host', () => {
 		assert.strictEqual(off.body.error.code, 'PLUGIN_UNAVAILABLE');
 		assert.strictEqual((await call('admin/plugins/update', { name: 'probe', enabled: true }, alice)).status, 403);
 		assert.strictEqual((await call('admin/plugins/list', {}, alice)).status, 403);
-		assert.strictEqual((await call('admin/plugins/update', { name: 'probe', enabled: true }, root)).status, 204);
+		assert.strictEqual((await enable('probe')).status, 204);
 		assert.deepStrictEqual(await probe('greeting', alice), { ok: true, value: 'hello' });
 	});
 
@@ -100,12 +106,12 @@ describe('plugin host', () => {
 		// The settings of a plugin that is not turned on cannot be reached (R-08)
 		const invalid = () => call('i/plugin-settings/update', { name: 'mogomogo', value: { reminderIntervalMinutes: 0 } }, alice);
 		assert.strictEqual((await invalid()).body.error.code, 'NO_SUCH_PLUGIN');
-		assert.strictEqual((await call('admin/plugins/update', { name: 'mogomogo', enabled: true }, root)).status, 204);
+		assert.strictEqual((await enable('mogomogo')).status, 204);
 		assert.strictEqual((await invalid()).body.error.code, 'INVALID_SETTINGS');
 	});
 
 	test('a suspension reaches the plugin once', async () => {
-		await call('admin/plugins/update', { name: 'mogomogo', enabled: true, config: { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl } } }, root);
+		await enable('mogomogo', { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl } });
 		const carol = await signup({ username: 'host_carol' });
 		assert.strictEqual((await call('mogomogo/speak/start', { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] }, carol)).status, 200);
 		const messages: any[] = [];
@@ -125,7 +131,7 @@ describe('plugin host', () => {
 	});
 
 	test('an account deletion reaches the plugin once', async () => {
-		await call('admin/plugins/update', { name: 'mogomogo', enabled: true, config: { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl } } }, root);
+		await enable('mogomogo', { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl } });
 		const dave = await signup({ username: 'host_dave' });
 		assert.strictEqual((await call('mogomogo/speak/start', { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] }, dave)).status, 200);
 		const messages: any[] = [];

@@ -9,6 +9,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
+import { hasUndeclared, type ValueSchema } from '@/core/plugin-host/plugin-schema.js';
 
 const Ajv = _Ajv.default;
 
@@ -51,8 +52,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const manifest = this.pluginHostService.manifest(ps.name);
 			if (manifest?.userSettings == null || !(await this.pluginStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
 			const value = ps.value as Record<string, unknown>;
-			// Unknown keys are refused, so a user cannot grow the stored value at will
-			if (!new Ajv({ strict: false }).validate({ ...manifest.userSettings, additionalProperties: false }, value)) {
+			// Unknown keys are refused at every depth, so a user cannot grow the stored value at will
+			if (hasUndeclared(manifest.userSettings as ValueSchema, value) || !new Ajv({ strict: false }).validate(structuredClone(manifest.userSettings) as Record<string, unknown>, value)) {
 				throw new ApiError(meta.errors.invalidSettings);
 			}
 			await this.pluginStateService.updateUserSettings(me.id, manifest.id, value);

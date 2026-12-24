@@ -15,6 +15,8 @@ import { availableParallelism } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
+import { capModule } from './wasm-limits.js';
+import { PluginHostError } from './plugin-error.js';
 
 // NOTE: the backend's type libraries declare `WebAssembly` as types only
 const wasm = (globalThis as unknown as { WebAssembly: { compile(bytes: Uint8Array): Promise<WebAssembly.Module> } }).WebAssembly;
@@ -24,11 +26,15 @@ const TRANSPILER = 'jco-transpile-0.25.0';
 const POOL_SIZE = Math.min(4, Math.max(2, availableParallelism()));
 const CALL_TIMEOUT_MS = 30_000;
 const RECYCLE_AFTER_CALLS = 500;
+/** JavaScript heap of a worker: the generated glue code and what a component keeps outside linear memory */
+const WORKER_HEAP_MB = 256;
 
-export type PluginLimits = { prepareTimeoutMs: number; initTimeoutMs: number };
+export type PluginLimits = { prepareTimeoutMs: number; initTimeoutMs: number; memoryBytes: number };
 
 export type PluginPlaces = {
 	componentPath: string;
+	/** Of the bytes the manifest was loaded with, and approved with: other bytes are not run */
+	componentSha256: string;
 	/** Below this directory the transpiled files are kept */
 	cacheRoot: string;
 	/** `cacheRoot` must not be inside this: whoever installs plugins must not be able to write there */
@@ -41,6 +47,18 @@ export type PluginReply =
 
 export type HostCall<TContext> = (context: TContext, method: string, args: unknown[]) => Promise<unknown>;
 export type GuestLog<TContext> = (context: TContext | null, level: string, message: string, attributes: string | undefined) => void;
+/** Told what a host function ran into that the component is not told */
+export type HostFailure = (method: string, error: unknown) => void;
+
+type Compiled = { componentJs: string; modules: Record<string, WebAssembly.Module>; memories: Record<string, number> };
+
+/** A worker with no standard streams of the server's, and a bounded heap */
+function isolatedWorker(options: ConstructorParameters<typeof Worker>[1]): Worker {
+	const worker = new Worker(new URL('./plugin-worker.js', import.meta.url), { ...options, env: {}, stdout: true, stderr: true });
+	worker.stdout.resume();
+	worker.stderr.resume();
+	return worker;
+}
 
 type Slot<TContext> = {
 	worker: Worker;
@@ -60,7 +78,9 @@ async function within<T>(promise: Promise<T>, ms: number, what: string): Promise
 }
 
 export class PluginRuntime<TContext> {
-	private compiled: Promise<{ componentJs: string; modules: Record<string, WebAssembly.Module> }> | null = null;
+	private compiled: Promise<Compiled> | null = null;
+	/** Raised by `stop`: instances started before it are thrown away */
+	private generation = 0;
 	private slots: Slot<TContext>[] = [];
 	private idle: Slot<TContext>[] = [];
 	private workers = new Set<Worker>();
@@ -79,6 +99,7 @@ export class PluginRuntime<TContext> {
 		private readonly onFailure: (reason: string | null) => void,
 		/** Told when the first start of the instances begins and ends */
 		private readonly onPreparing: (preparing: boolean) => void,
+		private readonly onHostFailure: HostFailure,
 	) {}
 
 	private track(worker: Worker): Worker {
@@ -89,10 +110,7 @@ export class PluginRuntime<TContext> {
 	}
 
 	private async transpile(component: Buffer, outDir: string): Promise<void> {
-		const worker = this.track(new Worker(new URL('./plugin-worker.js', import.meta.url), {
-			workerData: { pluginTranspiler: true, component, outDir },
-			env: {},
-		}));
+		const worker = this.track(isolatedWorker({ workerData: { pluginTranspiler: true, component, outDir } }));
 		try {
 			await within(new Promise<void>((resolve, reject) => {
 				worker.on('message', () => resolve());
@@ -107,6 +125,7 @@ export class PluginRuntime<TContext> {
 	private async compile() {
 		const component = await fs.readFile(this.places.componentPath);
 		const hash = createHash('sha256').update(component).digest('hex');
+		if (hash !== this.places.componentSha256) throw new Error('the component changed on disk since the server loaded it: restart to review it');
 		const fromPlugins = relative(this.places.pluginsDir, this.places.cacheRoot);
 		if (fromPlugins === '' || (!fromPlugins.startsWith('..') && !isAbsolute(fromPlugins))) {
 			throw new Error('the plugin cache directory must be outside the plugins directory');
@@ -132,22 +151,26 @@ export class PluginRuntime<TContext> {
 			}
 		}
 		const modules: Record<string, WebAssembly.Module> = {};
+		const memories: Record<string, number> = {};
 		for (const file of await fs.readdir(dir)) {
-			if (file.endsWith('.wasm')) modules[file] = await wasm.compile(await fs.readFile(join(dir, file)));
+			if (!file.endsWith('.wasm')) continue;
+			const capped = capModule(await fs.readFile(join(dir, file)), this.limits.memoryBytes);
+			modules[file] = await wasm.compile(capped.bytes);
+			memories[file] = capped.memories;
 		}
-		return { componentJs, modules };
+		return { componentJs, modules, memories };
 	}
 
 	private async spawn(): Promise<Slot<TContext>> {
 		this.compiled ??= within(this.compile(), this.limits.prepareTimeoutMs, 'preparation');
-		const { componentJs, modules } = await this.compiled;
+		const { componentJs, modules, memories } = await this.compiled;
 		if (this.closed) throw new Error('the plugin host is closing');
 		const { port1, port2 } = new MessageChannel();
 		const signal = new Int32Array(new SharedArrayBuffer(4));
-		const worker = this.track(new Worker(new URL('./plugin-worker.js', import.meta.url), {
-			workerData: { pluginWorker: true, componentJs, modules, port: port2 as MessagePort, signal: signal.buffer },
+		const worker = this.track(isolatedWorker({
+			workerData: { pluginWorker: true, componentJs, modules, memories, port: port2 as MessagePort, signal: signal.buffer },
 			transferList: [port2],
-			env: {},
+			resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
 		}));
 		let ready!: () => void;
 		let failed!: (error: Error) => void;
@@ -163,7 +186,8 @@ export class PluginRuntime<TContext> {
 					if (slot.context == null) throw new Error('no invocation context');
 					reply = { ok: true, value: await this.hostCall(slot.context, message.method, message.args) };
 				} catch (err) {
-					reply = { ok: false, value: err instanceof Error ? err.message : String(err) };
+					if (!(err instanceof PluginHostError)) this.onHostFailure(message.method, err);
+					reply = { ok: false, value: err instanceof PluginHostError ? err.message : 'the host could not do this' };
 				}
 				port1.postMessage(reply);
 				Atomics.store(signal, 0, 1);
@@ -198,11 +222,12 @@ export class PluginRuntime<TContext> {
 	public start(): Promise<void> {
 		if (this.starting == null) {
 			this.onPreparing(true);
+			const generation = this.generation;
 			this.starting = (async () => {
 				try {
-					for (let i = 0; i < POOL_SIZE; i++) await this.add();
+					for (let i = 0; i < POOL_SIZE && generation === this.generation; i++) await this.add();
 				} catch (err) {
-					this.fail(err as Error);
+					if (generation === this.generation) this.fail(err as Error);
 					throw err;
 				} finally {
 					this.onPreparing(false);
@@ -231,7 +256,21 @@ export class PluginRuntime<TContext> {
 		this.onFailure(null);
 	}
 
+	/** Ends every instance, also in the middle of a call. The next call starts over */
+	public stop(): void {
+		this.generation++;
+		this.starting = null;
+		this.failed = false;
+		const stopped = new Error('the plugin was stopped');
+		for (const waiter of this.waiting.splice(0)) waiter.reject(stopped);
+		for (const worker of this.workers) void worker.terminate();
+		this.slots = [];
+		this.idle = [];
+		this.onFailure(null);
+	}
+
 	private async add(): Promise<void> {
+		const generation = this.generation;
 		const slot = await this.spawn();
 		try {
 			const reply = await this.run(slot, 'init', [], await this.systemContext(), this.limits.initTimeoutMs);
@@ -240,7 +279,7 @@ export class PluginRuntime<TContext> {
 			void slot.worker.terminate();
 			throw err;
 		}
-		if (this.closed) {
+		if (this.closed || generation !== this.generation) {
 			await slot.worker.terminate();
 			return;
 		}
@@ -271,9 +310,13 @@ export class PluginRuntime<TContext> {
 	}
 
 	public async call(fn: string, args: unknown[], context: TContext): Promise<PluginReply> {
+		const generation = this.generation;
 		await this.start();
+		if (generation !== this.generation) throw new Error('the plugin was stopped');
 		const slot = this.idle.pop() ?? await new Promise<Slot<TContext>>((resolve, reject) => this.waiting.push({ resolve, reject }));
 		const reply = await this.run(slot, fn, args, context);
+		// `stop` has ended this instance already: nothing replaces it
+		if (generation !== this.generation) return reply;
 		if ((!reply.ok && reply.trap) || slot.calls >= RECYCLE_AFTER_CALLS) {
 			const index = this.slots.indexOf(slot);
 			if (index >= 0) this.slots.splice(index, 1);

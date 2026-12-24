@@ -45,13 +45,16 @@ describe('Mogomogo', () => {
 		// 最初に登録した人が管理者になる
 		root = await signup({ username: 'root' });
 		sfu = await startFakeSfu();
-		const enabled = await api('admin/plugins/update', { name: 'mogomogo', enabled: true, config: { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl }, sessionTimeoutSec: 30 } }, root);
+		const enabled = await api('admin/plugins/update', { name: 'mogomogo', enabled: true, declarationDigest: await reviewed(), config: { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl }, sessionTimeoutSec: 30 } }, root);
 		assert.strictEqual(enabled.status, 204);
 	}, 1000 * 60 * 2);
 
 	afterAll(() => {
 		sfu.close();
 	});
+
+	// 有効化は承認なので、一覧で見た digest を渡す
+	async function reviewed(): Promise<string> { return (await api('admin/plugins/list', {}, root)).body.find(plugin => plugin.name === 'mogomogo')!.declarationDigest!; }
 
 	/** ロールのポリシー（モゴモゴを許可 / 聞き耳を許可）を付ける */
 	async function assignMogomogoPolicy(user: misskey.entities.SignupResponse, policy: 'canMogomogo' | 'canListenMogomogo', value: boolean) {
@@ -203,7 +206,7 @@ describe('Mogomogo', () => {
 
 	describe('コントロールパネルと公開範囲', () => {
 		afterEach(async () => {
-			await api('admin/plugins/update', { name: 'mogomogo', enabled: true }, root);
+			await api('admin/plugins/update', { name: 'mogomogo', enabled: true, declarationDigest: await reviewed() }, root);
 			await api('admin/update-meta', { ugcVisibilityForVisitor: 'local' }, root);
 		});
 
@@ -237,7 +240,7 @@ describe('Mogomogo', () => {
 			assert.strictEqual(stopped.status, 204);
 
 			// 有効に戻しても、さっきのモゴモゴは残っていない
-			await api('admin/plugins/update', { name: 'mogomogo', enabled: true }, root);
+			await api('admin/plugins/update', { name: 'mogomogo', enabled: true, declarationDigest: await reviewed() }, root);
 			assert.ok(!(await mogomogoingUserIds(root)).includes(alice.id));
 		});
 

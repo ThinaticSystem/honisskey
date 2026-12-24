@@ -7,11 +7,12 @@
 // Secret fields (`"secret": true`) only ever hold a reference to an environment variable.
 
 import _Ajv from 'ajv';
-import type { PluginManifest } from './plugin-registry.js';
+import { hasUndeclared, isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
+import { isPlainHttpUrl, type PluginManifest } from './plugin-registry.js';
 
 const Ajv = _Ajv.default;
 
-type Schema = { type?: string; properties?: Record<string, Schema>; default?: unknown; secret?: boolean };
+type Schema = ValueSchema;
 
 export type ResolvedConfig =
 	| {
@@ -22,8 +23,6 @@ export type ResolvedConfig =
 		missing: string[];
 	}
 	| { ok: false; error: string };
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function merge(base: unknown, over: unknown): unknown {
 	if (over === undefined) return base;
@@ -47,7 +46,18 @@ function secretPaths(schema: Schema, prefix = ''): string[] {
 }
 
 const valueAt = (object: unknown, path: string): unknown =>
-	path.split('.').reduce<unknown>((value, key) => isObject(value) ? value[key] : undefined, object);
+	path.split('.').reduce<unknown>((value, key) => isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined, object);
+
+const schemaOf = (manifest: PluginManifest): Schema => (manifest.config ?? { type: 'object', properties: {} }) as Schema;
+
+/** The manifest's defaults with the admin's values on top, declared fields only. Nothing is validated */
+export function effectiveConfig(manifest: PluginManifest, adminValue: unknown): Record<string, unknown> {
+	const schema = schemaOf(manifest);
+	return pickDeclared(schema, merge(defaultsOf(schema), adminValue ?? {})) as Record<string, unknown> ?? {};
+}
+
+/** Whether an admin's value holds anything the manifest does not declare */
+export const undeclaredConfig = (manifest: PluginManifest, adminValue: unknown): boolean => hasUndeclared(schemaOf(manifest), adminValue);
 
 const ajv = new Ajv({ strict: false });
 // PERF: compiling a schema costs milliseconds and this runs for every plugin request
@@ -64,8 +74,9 @@ function validatorOf(schema: Schema) {
 }
 
 export function resolvePluginConfig(manifest: PluginManifest, adminValue: unknown, env: NodeJS.ProcessEnv = process.env): ResolvedConfig {
-	const schema = (manifest.config ?? { type: 'object', properties: {} }) as Schema;
-	const value = merge(defaultsOf(schema), adminValue ?? {}) as Record<string, unknown>;
+	const schema = schemaOf(manifest);
+	// What was stored for an earlier version of the manifest is left out, not handed to the plugin
+	const value = effectiveConfig(manifest, adminValue);
 	try {
 		const validate = validatorOf(schema);
 		if (!validate(value)) return { ok: false, error: `invalid config: ${ajv.errorsText(validate.errors)}` };
@@ -84,6 +95,11 @@ export function resolvePluginConfig(manifest: PluginManifest, adminValue: unknow
 		if (!isObject(reference) || typeof reference.env !== 'string' || Object.keys(reference).length !== 1 || !reference.env.startsWith(reserved)) {
 			return { ok: false, error: `invalid config: ${path} must be {"env": "${reserved}..."}` };
 		}
+	}
+
+	for (const { name, baseUrlConfig } of manifest.upstreams ?? []) {
+		const url = baseUrlConfig == null ? undefined : valueAt(value, baseUrlConfig);
+		if (typeof url === 'string' && url !== '' && !isPlainHttpUrl(url)) return { ok: false, error: `invalid config: the URL of upstream "${name}" is not a plain http(s) URL` };
 	}
 
 	const secret = (path: string): string | null => {

@@ -9,8 +9,12 @@
 // Every host function that concerns a user is bound to the invocation: the component can only name the caller,
 // user ids that came in as validated params, and users who recently used the plugin.
 //
-// No code of a plugin runs before an admin has approved its declaration (by turning it on). Once approved,
-// turning it off leaves only what the manifest declares for that state (`whenDisabled`, timers, core events).
+// A plugin receives only what it declares: request params, config values and user settings are picked out by
+// its schemas, and errors of the host's own parts are not passed on.
+//
+// No code of a plugin runs before an admin has approved what it is (by turning it on). Once approved, turning
+// it off leaves only what the manifest declares for that state (`whenDisabled`, timers, core events).
+// Revoking the approval leaves nothing.
 
 import { dirname, resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
@@ -33,7 +37,11 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import type { IEndpoint } from '@/server/api/endpoints.js';
-import { approvalSubject, installedPlugins, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
+import { afterTurnOffOf, approvalSubject, componentHash, installedPlugins, outboundOf, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
+import { effectiveConfig } from './plugin-config.js';
+import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
+import { LogBudget, oneLine } from './plugin-log.js';
+import { PluginHostError } from './plugin-error.js';
 import { PluginStateService, type PluginStatus } from './PluginStateService.js';
 import { PluginRuntime, type PluginReply } from './plugin-runtime.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
@@ -64,6 +72,26 @@ const redisBound = (bound: Bound, side: 'min' | 'max'): string | number =>
 
 class PluginEndpoint extends Endpoint<any, any> {}
 
+const unavailableFallback = {
+	message: 'This feature is not available on this server.',
+	code: 'PLUGIN_UNAVAILABLE',
+	id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71',
+};
+
+type EndpointErrors = Record<string, { code: string; id: string; message: string }>;
+
+/** The declared error to answer with when an endpoint may not run */
+const unavailable = (declared: PluginEndpointDeclaration, errors: EndpointErrors) => new ApiError(
+	declared.unavailableError != null && Object.hasOwn(errors, declared.unavailableError) ? errors[declared.unavailableError] : unavailableFallback);
+
+const cleanForLog = (value: unknown): unknown => typeof value === 'string' ? oneLine(value)
+	: Array.isArray(value) ? value.map(cleanForLog)
+	: isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [oneLine(key, 128), cleanForLog(item)]))
+	: value;
+
+/** What of a plugin runs now: everything, only what it declares for the time it is turned off, or nothing */
+type Runs = 'all' | 'cleanup' | 'nothing';
+
 function subjectsOf(schema: Record<string, unknown>, params: Record<string, unknown>): Set<string> {
 	const properties = (schema.properties ?? {}) as Record<string, { format?: string }>;
 	return new Set(Object.entries(properties)
@@ -77,6 +105,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 	private plugins = new Map<string, Plugin>();
 	private timers: NodeJS.Timeout[] = [];
 	private unsubscribes: (() => void)[] = [];
+	private logBudget = new LogBudget();
 
 	constructor(
 		@Inject(DI.config)
@@ -111,6 +140,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		const limits = {
 			prepareTimeoutMs: positiveNumber(process.env.MISSKEY_PLUGIN_PREPARE_TIMEOUT_MS, 60_000),
 			initTimeoutMs: positiveNumber(process.env.MISSKEY_PLUGIN_INIT_TIMEOUT_MS, 10_000),
+			memoryBytes: positiveNumber(process.env.MISSKEY_PLUGIN_MAX_MEMORY_MB, 256) * 1024 * 1024,
 		};
 		for (const installed of reloadInstalledPlugins()) {
 			if (installed.manifest == null) {
@@ -119,16 +149,17 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			}
 			const manifest = installed.manifest;
 			const runtime = new PluginRuntime<Invocation>(
-				{ componentPath: `${installed.dir}/${manifest.component}`, cacheRoot, pluginsDir: root },
+				{ componentPath: `${installed.dir}/${manifest.component}`, componentSha256: componentHash(manifest), cacheRoot, pluginsDir: root },
 				limits,
 				async () => this.systemInvocation(manifest),
 				this.hostCall,
 				(_, level, message, attributes) => this.writeLog(manifest.id, level, message, attributes),
 				reason => {
 					this.pluginStateService.setFailure(manifest.id, reason);
-					if (reason != null) this.logger.error(`Plugin "${manifest.id}" is unavailable: ${reason}`);
+					if (reason != null) this.pluginLog(manifest.id, 'error', `Plugin "${manifest.id}" is unavailable: ${reason}`);
 				},
 				preparing => this.pluginStateService.setPreparing(manifest.id, preparing),
+				(method, error) => this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${method} failed: ${error instanceof Error ? error.message : String(error)}`),
 			);
 			this.plugins.set(manifest.id, { manifest, runtime });
 		}
@@ -166,7 +197,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				else if (status.config.missing.length > 0) this.logger.warn(`Plugin "${id}" is not configured yet: ${status.config.missing.join(', ')}`);
 				await this.start(plugin);
 			} catch (err) {
-				this.logger.error({ message: `Plugin "${id}" cannot be started`, error: err as Error });
+				// The message can quote the plugin
+				this.pluginLog(id, 'error', `Plugin "${id}" cannot be started: ${err instanceof Error ? err.message : String(err)}`);
 			}
 		}
 	}
@@ -188,13 +220,21 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		if (status.active) void this.start(plugin).catch(() => {});
 	}
 
+	/** After the approval was revoked: ends the instances and whatever the revocation should not leave behind */
+	@bindThis
+	public async revoke(pluginId: string): Promise<void> {
+		// Who used the plugin before is not reachable by it after a new approval
+		await this.redisClient.incr(this.reachEpochKey(pluginId));
+		this.plugins.get(pluginId)?.runtime.stop();
+	}
+
 	/** Runs the manifests' timers. Called under the same conditions as the core daemons. */
 	@bindThis
 	public startTimers(): void {
 		for (const plugin of this.plugins.values()) {
 			for (const [name, { intervalSec }] of Object.entries(plugin.manifest.timers ?? {})) {
 				const timer = setInterval(() => {
-					void this.runTimer(plugin.manifest.id, name).catch(err => this.logger.error({ message: `Timer "${name}" of plugin "${plugin.manifest.id}" failed`, error: err }));
+					void this.runTimer(plugin.manifest.id, name).catch(err => this.pluginLog(plugin.manifest.id, 'error', `Timer "${name}" of plugin "${plugin.manifest.id}" failed: ${err instanceof Error ? err.message : String(err)}`));
 				}, intervalSec * 1000);
 				timer.unref();
 				this.timers.push(timer);
@@ -224,7 +264,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				if (!approved || !configured || failure != null) continue;
 				this.expectOk(plugin.manifest.id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify({ userId })], invocation));
 			} catch (err) {
-				this.logger.error({ message: `Plugin "${plugin.manifest.id}" failed to handle ${name}`, error: err as Error });
+				this.pluginLog(plugin.manifest.id, 'error', `Plugin "${plugin.manifest.id}" failed to handle ${name}: ${err instanceof Error ? err.message : String(err)}`);
 			}
 		}
 	}
@@ -234,21 +274,27 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 	}
 
 	private expectOk(pluginId: string, what: string, reply: PluginReply): void {
-		if (!reply.ok) this.logger.error(`Plugin "${pluginId}" failed (${what}): ${JSON.stringify(reply.error)}`);
+		if (!reply.ok) this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" failed (${what}): ${JSON.stringify(reply.error)}`);
+	}
+
+	/** Everything a plugin can make the server log goes through here: capped per plugin, one line each */
+	private pluginLog(pluginId: string, level: 'debug' | 'info' | 'warn' | 'error', message: string, attributes?: Record<string, unknown>): void {
+		const { allowed, droppedBefore } = this.logBudget.take(pluginId);
+		if (droppedBefore > 0) this.logger.warn(`Plugin "${pluginId}": ${droppedBefore} lines were not logged in the minute before`);
+		if (!allowed) return;
+		this.logger.write({ level, message: oneLine(message), ...(attributes === undefined ? {} : { attributes: attributes as never }) });
 	}
 
 	private writeLog(pluginId: string, level: string, message: string, attributes: string | undefined): void {
-		let parsed: Record<string, unknown> | undefined;
+		let parsed: unknown;
 		try {
 			parsed = attributes === undefined ? undefined : JSON.parse(attributes);
 		} catch {
 			parsed = { raw: attributes };
 		}
-		this.logger.write({
-			level: level as 'debug' | 'info' | 'warn' | 'error',
-			message: `[${pluginId}] ${message}`,
-			attributes: { ...parsed, 'plugin.id': pluginId } as never,
-		});
+		// Keys and strings of the plugin's choosing are printed with the line, so they are cleaned like the message
+		const cleaned = isObject(parsed) ? cleanForLog(parsed) as Record<string, unknown> : {};
+		this.pluginLog(pluginId, level as 'debug' | 'info' | 'warn' | 'error', `[${pluginId}] ${message}`, { ...cleaned, 'plugin.id': pluginId });
 	}
 
 	//#region API endpoints
@@ -264,9 +310,16 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		}
 		return [...this.plugins.values()].flatMap(plugin => Object.entries(plugin.manifest.endpoints ?? {}).map(([name, declared]) => {
 			const meta = this.endpointMeta(plugin.manifest.id, declared);
-			const endpoint = new PluginEndpoint(meta, declared.params as never, (async (params: Record<string, unknown>, me: MiLocalUser | null) =>
+			const endpoint = new PluginEndpoint(meta, structuredClone(declared.params) as never, (async (params: Record<string, unknown>, me: MiLocalUser | null) =>
 				this.handleRequest(plugin, name, declared, meta, params, me)) as never);
-			return { name, meta, params: declared.params as never, exec: endpoint.exec } as never;
+			// The params are not even validated (which compiles the schema) before an admin approved the plugin
+			const exec: Endpoint<any, any>['exec'] = async (...args) => {
+				// Core keeps the request's body for its error log: the login token does not stay in it
+				if (isObject(args[0])) delete args[0].i;
+				if (!(await this.pluginStateService.status(plugin.manifest)).approved) throw unavailable(declared, meta.errors);
+				return endpoint.exec(...args);
+			};
+			return { name, meta, params: declared.params as never, exec } as never;
 		}));
 	}
 
@@ -278,26 +331,25 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			requireAdmin: declared.requireAdmin ?? false,
 			...(declared.permission ? { kind: `${declared.permission}:plugin:${pluginId}` } : {}),
 			...(declared.limit ? { limit: { duration: declared.limit.durationMs, max: declared.limit.max } } : {}),
-			errors: Object.fromEntries(Object.entries(declared.errors ?? {}).map(([code, error]) => [code, { code, id: error.id, message: error.message }])),
+			errors: Object.fromEntries(Object.entries(declared.errors ?? {}).map(([code, error]) => [code, { code, id: error.id, message: error.message }])) as EndpointErrors,
 		};
 	}
 
-	private async handleRequest(plugin: Plugin, name: string, declared: PluginEndpointDeclaration, meta: ReturnType<PluginHostService['endpointMeta']>, params: Record<string, unknown>, me: MiLocalUser | null): Promise<unknown> {
+	private async handleRequest(plugin: Plugin, name: string, declared: PluginEndpointDeclaration, meta: ReturnType<PluginHostService['endpointMeta']>, body: Record<string, unknown>, me: MiLocalUser | null): Promise<unknown> {
 		const pluginId = plugin.manifest.id;
 		const declaredError = (code: string) => Object.hasOwn(meta.errors, code) ? meta.errors[code] : null;
+		// NOTE: `body` is the request's body: it holds the login token (`i`) and whatever else a client sent
+		const params = pickDeclared(declared.params as ValueSchema, body) as Record<string, unknown>;
 		const status = await this.pluginStateService.status(plugin.manifest);
 		const mode = declared.whenDisabled ?? 'reject';
 		// `whenDisabled` is about a plugin that an admin turned on once: before that, nothing of it runs
 		if (!status.approved || status.failure != null || (mode === 'reject' && !status.usable) || (mode === 'run-if-configured' && !status.configured)) {
-			throw new ApiError(declaredError(declared.unavailableError ?? '') ?? {
-				message: 'This feature is not available on this server.',
-				code: 'PLUGIN_UNAVAILABLE',
-				id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71',
-			});
+			throw unavailable(declared, meta.errors);
 		}
 
 		if (me != null && declared.reachableForSec != null) {
-			await this.redisClient.set(this.reachableKey(pluginId, me.id), '1', 'EX', declared.reachableForSec);
+			const epoch = await this.redisClient.get(this.reachEpochKey(pluginId)) ?? '0';
+			await this.redisClient.set(this.reachableKey(pluginId, me.id), epoch, 'EX', declared.reachableForSec);
 		}
 
 		let reply: PluginReply;
@@ -311,12 +363,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			});
 		} catch (err) {
 			// The instances could not be started
-			this.logger.error({ message: `Plugin "${pluginId}" cannot run`, error: err as Error });
-			throw new ApiError(declaredError(declared.unavailableError ?? '') ?? {
-				message: 'This feature is not available on this server.',
-				code: 'PLUGIN_UNAVAILABLE',
-				id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71',
-			});
+			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" cannot run: ${err instanceof Error ? err.message : String(err)}`);
+			throw unavailable(declared, meta.errors);
 		}
 		if (reply.ok) {
 			const body = JSON.parse(reply.value as string);
@@ -327,7 +375,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			const error = declaredError(failure.val ?? '');
 			if (error != null) throw new ApiError(error);
 		}
-		throw new Error(`Plugin "${pluginId}" failed: ${JSON.stringify(reply.error)}`);
+		// The detail stays in the log: it can hold what the plugin knows about others, and paths of the server
+		this.expectOk(pluginId, name, reply);
+		throw new Error(`Plugin "${pluginId}" failed`);
 	}
 
 	//#endregion
@@ -359,18 +409,26 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 	public async list() {
 		return Promise.all(installedPlugins().map(async installed => {
 			if (installed.manifest == null) {
-				return { name: installed.id, version: null, description: null, error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, configSchema: null, config: null };
+				return { name: installed.id, version: null, description: null, error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
 			}
-			const status = await this.pluginStateService.status(installed.manifest);
-			const { declaration, digest } = approvalSubject(installed.manifest);
+			const manifest = installed.manifest;
+			const status = await this.pluginStateService.status(manifest);
+			const { declaration, digest } = approvalSubject(manifest);
+			const afterTurnOff = afterTurnOffOf(manifest);
+			const hasCleanup = afterTurnOff.endpoints.length + afterTurnOff.timers.length + afterTurnOff.events.length > 0;
 			const problem = status.failure
-				?? (status.approval === 'changed' ? `review required: the declaration changed (${status.changed.join(', ')})` : null)
+				?? (status.approval === 'changed' ? `review required: what was approved changed (${status.changed.join(', ')}). Nothing runs, clean-up included, and events that happen meanwhile are not delivered later` : null)
 				?? (status.preparing ? 'preparing' : null)
-				?? (status.config.ok ? (status.config.missing.length > 0 ? `not set: ${status.config.missing.join(', ')}` : null) : status.config.error);
+				?? (!status.approved ? null : status.config.ok ? (status.config.missing.length > 0 ? `not set: ${status.config.missing.join(', ')}` : null) : status.config.error);
+			// While not configured, only endpoints that run in any state (`run`) still answer
+			const runsUnconfigured = afterTurnOff.endpoints.some(endpoint => endpoint.whenDisabled === 'run');
+			const runs: Runs = !status.approved || status.failure != null ? 'nothing'
+				: status.enabled && status.configured ? 'all'
+				: (status.configured ? hasCleanup : runsUnconfigured) ? 'cleanup' : 'nothing';
 			return {
 				name: installed.id,
-				version: installed.manifest.version,
-				description: installed.manifest.description ?? null,
+				version: manifest.version,
+				description: manifest.description ?? null,
 				error: problem,
 				enabled: status.enabled,
 				configured: status.configured,
@@ -378,7 +436,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				approval: { status: status.approval, changed: status.changed },
 				declaration,
 				declarationDigest: digest,
-				configSchema: installed.manifest.config ?? null,
+				outbound: outboundOf(manifest, effectiveConfig(manifest, status.adminConfig)),
+				runs,
+				afterTurnOff,
+				configSchema: manifest.config ?? null,
 				config: status.adminConfig,
 			};
 		}));
@@ -397,8 +458,19 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		return `plugin:${pluginId}:reachable:${userId}`;
 	}
 
+	/** Raised by a revocation, which makes what was stored before it void */
+	private reachEpochKey(pluginId: string): string {
+		return `plugin:${pluginId}:reach-epoch`;
+	}
+
 	private async isReachable(pluginId: string, userId: string): Promise<boolean> {
-		return await this.redisClient.exists(this.reachableKey(pluginId, userId)) === 1;
+		const [stored, epoch] = await this.redisClient.mget(this.reachableKey(pluginId, userId), this.reachEpochKey(pluginId));
+		return stored != null && stored === (epoch ?? '0');
+	}
+
+	/** An instance may still be running when the approval is revoked: nothing of it leaves the server then */
+	private async requireStillApproved(manifest: PluginManifest): Promise<void> {
+		if (!(await this.pluginStateService.status(manifest)).approved) throw new PluginHostError('the plugin is not approved any more');
 	}
 
 	/** The ids among `userIds` this invocation may name */
@@ -406,7 +478,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		const allowed = await Promise.all(userIds.map(async id =>
 			id === invocation.caller?.id || invocation.subjects.has(id) || await this.isReachable(invocation.manifest.id, id)));
 		const dropped = allowed.filter(ok => !ok).length;
-		if (dropped > 0) this.logger.warn(`Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
+		if (dropped > 0) this.pluginLog(invocation.manifest.id, 'warn', `Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
 		return userIds.filter((_, i) => allowed[i]);
 	}
 
@@ -457,7 +529,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		const pluginId = manifest.id;
 		const key = (name: string) => `plugin:${pluginId}:data:${name}`;
 		const config = () => {
-			if (!status.config.ok) throw new Error(status.config.error);
+			if (!status.config.ok) throw new PluginHostError(status.config.error);
 			return status.config;
 		};
 
@@ -486,8 +558,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			case 'events.sendToUser': {
 				const [userId, type, body] = args as [string, string, string];
 				const declared = Object.hasOwn(manifest.userEvents ?? {}, type) ? manifest.userEvents![type] : null;
-				if (declared == null) throw new Error(`undeclared user event: ${type}`);
-				if (!await this.recipientAllowed(invocation, userId, declared.to)) throw new Error('recipient is outside the declared scope');
+				if (declared == null) throw new PluginHostError(`undeclared user event: ${type}`);
+				await this.requireStillApproved(manifest);
+				if (!await this.recipientAllowed(invocation, userId, declared.to)) throw new PluginHostError('recipient is outside the declared scope');
 				// Dropped without telling the component, which would otherwise learn who blocks whom.
 				// A moderator's action reaches its target whatever they block.
 				if (caller != null && caller.id !== userId && !invocation.asModerator && await this.blockBetween(userId, caller.id)) return undefined;
@@ -498,9 +571,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				const [channel, type, body, subject] = args as [string, string, string, string | undefined];
 				const events = Object.hasOwn(manifest.channels ?? {}, channel) ? manifest.channels![channel].events : {};
 				const declared = Object.hasOwn(events, type) ? events[type] : null;
-				if (declared == null) throw new Error(`undeclared channel event: ${channel}/${type}`);
+				if (declared == null) throw new PluginHostError(`undeclared channel event: ${channel}/${type}`);
+				await this.requireStillApproved(manifest);
 				if (declared.filter === 'subject' && (subject === undefined || !await this.recipientAllowed(invocation, subject, ['caller', 'reachable']))) {
-					throw new Error('a filtered event needs the caller or a reachable user as its subject');
+					throw new PluginHostError('a filtered event needs the caller or a reachable user as its subject');
 				}
 				this.globalEventService.publishPluginStream(`${pluginId}:${channel}`, type, {
 					body: JSON.parse(body),
@@ -515,7 +589,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			case 'users.getLite': return this.getLite(invocation, args[0]);
 
 			case 'policies.getOfCaller': {
-				if (!Object.hasOwn(manifest.policies ?? {}, args[0])) throw new Error(`undeclared policy: ${args[0]}`);
+				if (!Object.hasOwn(manifest.policies ?? {}, args[0])) throw new PluginHostError(`undeclared policy: ${args[0]}`);
 				// Also while the plugin is off: its cleanup endpoints may ask
 				const policies = await this.roleService.getUserPolicies(caller?.id ?? null, pluginId) as unknown as Record<string, unknown>;
 				return JSON.stringify(policies[`${pluginId}:${args[0]}`]);
@@ -527,14 +601,15 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 
 			case 'userSettings.get': {
 				// Stricter than the other `users` calls: an id the caller merely put in a param is not enough
-				if (!await this.recipientAllowed(invocation, args[0], ['caller', 'reachable'])) throw new Error('user is outside the scope of the request');
+				if (!await this.recipientAllowed(invocation, args[0], ['caller', 'reachable'])) throw new PluginHostError('user is outside the scope of the request');
 				return JSON.stringify(await this.pluginStateService.userSettings(args[0], manifest));
 			}
 
 			case 'moderation.log': {
 				const [type, targetUserId, info] = args as [string, string | undefined, string];
-				if (!manifest.moderationLogTypes?.includes(type)) throw new Error(`undeclared moderation log type: ${type}`);
-				if (!invocation.asModerator || caller == null) throw new Error('only a moderator endpoint can write the moderation log');
+				if (!manifest.moderationLogTypes?.includes(type)) throw new PluginHostError(`undeclared moderation log type: ${type}`);
+				if (!invocation.asModerator || caller == null) throw new PluginHostError('only a moderator endpoint can write the moderation log');
+				await this.requireStillApproved(manifest);
 				const target = targetUserId === undefined ? null : await this.usersRepository.findOneByOrFail({ id: (await this.inScope(invocation, [targetUserId]))[0] ?? '' });
 				// Who was acted on is filled in by the host, never taken from the plugin
 				const { userId: _id, userUsername: _username, userHost: _host, ...rest } = JSON.parse(info) as Record<string, unknown>;
@@ -547,10 +622,11 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 
 			case 'httpOut.send': {
 				const [requestMethod, url, headers, body] = args as [string, string, PluginHttpRequest['headers'], string | undefined];
+				await this.requireStillApproved(manifest);
 				return sendPluginHttp(manifest, config(), { method: requestMethod, url, headers, body }, { httpRequestService: this.httpRequestService, config: this.config });
 			}
 
-			default: throw new Error(`unknown host function: ${method}`);
+			default: throw new PluginHostError(`unknown host function: ${method}`);
 		}
 	}
 

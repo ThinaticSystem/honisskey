@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
+import { canonicalJson, isObject, schemaProblem, sizeProblem, type ValueSchema } from './plugin-schema.js';
 
 const Ajv = _Ajv.default;
 
@@ -63,11 +64,20 @@ export type InstalledPlugin =
 	| { id: string; dir: string; manifest: null; error: string };
 
 /**
- * Everything a manifest lets a plugin do. An admin approves exactly this (its digest) when turning the
- * plugin on; values the admin types into `config` are not part of it.
+ * The only parts of a manifest that are not part of what an admin approves: text for display, which changes
+ * nothing the plugin can do. Everything else is, so a new kind of declaration is covered without listing it.
+ */
+const DESCRIPTIVE_FIELDS: readonly string[] = ['description'];
+
+/**
+ * What an admin approves when turning a plugin on (its digest): the whole manifest except `DESCRIPTIVE_FIELDS`
+ * and the component's bytes. Values the admin types into `config` are not part of it. The other fields are a
+ * summary of `manifest` for reading.
  */
 export type PluginDeclaration = {
-	upstreams: { name: string; baseUrl: string; baseUrlConfig: string | null; secretHeader: { name: string; value: string } | null; timeoutMs: number }[];
+	manifest: Record<string, unknown>;
+	componentSha256: string;
+	upstreams: { name: string; baseUrl: string; defaultBaseUrl: string; baseUrlConfig: string | null; secretHeader: { name: string; value: string } | null; timeoutMs: number }[];
 	secrets: { path: string; default: unknown }[];
 	permissions: string[];
 	endpoints: { name: string; requireCredential: boolean; requireModerator: boolean; requireAdmin: boolean; permission: string | null; whenDisabled: string; reachableForSec: number | null }[];
@@ -80,10 +90,15 @@ export type PluginDeclaration = {
 	userSettings: Record<string, unknown> | null;
 };
 
+const MAX_MANIFEST_BYTES = 256 * 1024;
+const MAX_COMPONENT_BYTES = 64 * 1024 * 1024;
+/** The host adds or removes these itself */
+export const FORBIDDEN_HEADERS = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'cookie', 'proxy-authorization', 'upgrade']);
+
 const localName = '^[A-Za-z][A-Za-z0-9-]{0,63}$';
 /** Longest time one request can keep its caller reachable */
 const MAX_REACHABLE_SEC = 60 * 60;
-const objectOf = (additionalProperties: unknown) => ({ type: 'object', propertyNames: { pattern: localName }, additionalProperties });
+const objectOf = (additionalProperties: unknown, maxProperties = 64) => ({ type: 'object', maxProperties, propertyNames: { pattern: localName }, additionalProperties });
 
 const manifestSchema = {
 	type: 'object',
@@ -97,9 +112,10 @@ const manifestSchema = {
 		description: { type: 'string', maxLength: 512 },
 		component: { type: 'string', pattern: '^[A-Za-z0-9._-]+\\.wasm$' },
 		config: { type: 'object' },
-		requires: { type: 'array', items: { type: 'string' } },
+		requires: { type: 'array', maxItems: 64, items: { type: 'string' } },
 		upstreams: {
 			type: 'array',
+			maxItems: 16,
 			items: {
 				type: 'object',
 				additionalProperties: false,
@@ -120,6 +136,7 @@ const manifestSchema = {
 		},
 		endpoints: {
 			type: 'object',
+			maxProperties: 128,
 			additionalProperties: {
 				type: 'object',
 				additionalProperties: false,
@@ -168,27 +185,25 @@ const manifestSchema = {
 			required: ['type', 'default', 'aggregate'],
 			properties: { type: { enum: ['boolean', 'integer'] }, default: {}, aggregate: { enum: ['any', 'all', 'max', 'min'] } },
 		}),
-		moderationLogTypes: { type: 'array', items: { type: 'string', pattern: localName } },
+		moderationLogTypes: { type: 'array', maxItems: 64, items: { type: 'string', pattern: localName } },
 		// NOTE: an interval beyond 2^31 ms would make `setInterval` fire continuously
-		timers: objectOf({ type: 'object', required: ['intervalSec'], properties: { intervalSec: { type: 'integer', minimum: 1, maximum: 86400 } } }),
-		subscribes: { type: 'array', items: { enum: ['userSuspended', 'userDeleted'] } },
+		timers: objectOf({ type: 'object', required: ['intervalSec'], properties: { intervalSec: { type: 'integer', minimum: 1, maximum: 86400 } } }, 16),
+		subscribes: { type: 'array', maxItems: 2, items: { enum: ['userSuspended', 'userDeleted'] } },
 		userSettings: { type: 'object' },
 	},
 };
 
 const validateManifest = new Ajv({ strict: false }).compile(manifestSchema);
 
-type Schema = { type?: unknown; properties?: Record<string, Schema>; default?: unknown; secret?: boolean };
+const fieldAt = (schema: ValueSchema | undefined, path: string): ValueSchema | undefined =>
+	path.split('.').reduce<ValueSchema | undefined>((field, key) => field?.properties && Object.hasOwn(field.properties, key) ? field.properties[key] : undefined, schema);
 
-const fieldAt = (schema: Schema | undefined, path: string): Schema | undefined =>
-	path.split('.').reduce<Schema | undefined>((field, key) => field?.properties && Object.hasOwn(field.properties, key) ? field.properties[key] : undefined, schema);
-
-function secretFields(schema: Schema, prefix = ''): { path: string; default: unknown }[] {
+function secretFields(schema: ValueSchema, prefix = ''): { path: string; default: unknown }[] {
 	return Object.entries(schema.properties ?? {}).flatMap(([key, field]) =>
 		field.secret ? [{ path: `${prefix}${key}`, default: field.default ?? null }] : secretFields(field, `${prefix}${key}.`));
 }
 
-function isPlainHttpUrl(value: string): boolean {
+export function isPlainHttpUrl(value: string): boolean {
 	try {
 		const url = new URL(value);
 		return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password;
@@ -197,17 +212,56 @@ function isPlainHttpUrl(value: string): boolean {
 	}
 }
 
-/** Why a manifest that has the right shape still cannot work, or null */
+type Upstream = NonNullable<PluginManifest['upstreams']>[number];
+
+const valueAt = (object: unknown, path: string): unknown =>
+	path.split('.').reduce<unknown>((value, key) => isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined, object);
+
+/**
+ * Where requests of an upstream go, and its secret header with them: the URL in the config (the manifest's
+ * default with the admin's value on top), or `defaultBaseUrl` when that is empty. The list shown to admins
+ * and the requests both use this.
+ */
+export function upstreamBase(upstream: Upstream, config: unknown): string {
+	const configured = upstream.baseUrlConfig == null ? undefined : valueAt(config, upstream.baseUrlConfig);
+	return typeof configured === 'string' && configured !== '' ? configured : upstream.defaultBaseUrl;
+}
+
+const secretPathsIn = (template: string): string[] => [...template.matchAll(/\{([\w.]+)\}/g)].map(([, path]) => path);
+
+/** Every place a plugin can send requests to, with `config` as it would be used now */
+export function outboundOf(manifest: PluginManifest, config: unknown) {
+	return (manifest.upstreams ?? []).map(upstream => ({
+		upstream: upstream.name,
+		sendsTo: upstreamBase(upstream, config),
+		/** The admin can change the destination with this config field; the secrets go wherever it points */
+		setting: upstream.baseUrlConfig ?? null,
+		whenSettingIsEmpty: upstream.defaultBaseUrl,
+		secretHeader: upstream.secretHeader?.name ?? null,
+		secretsSentThere: secretPathsIn(upstream.secretHeader?.value ?? ''),
+	}));
+}
+
+/** What of a plugin goes on after an admin turns it off (nothing does once the approval is revoked) */
+export function afterTurnOffOf(manifest: PluginManifest) {
+	return {
+		endpoints: Object.entries(manifest.endpoints ?? {})
+			.filter(([, endpoint]) => (endpoint.whenDisabled ?? 'reject') !== 'reject')
+			.map(([name, endpoint]) => ({ name, whenDisabled: endpoint.whenDisabled! })),
+		timers: Object.entries(manifest.timers ?? {}).map(([name, { intervalSec }]) => ({ name, intervalSec })),
+		events: manifest.subscribes ?? [],
+	};
+}
+
+/**
+ * Why a manifest that has the right shape still cannot work, or null. This runs at boot for plugins nobody
+ * has approved, so it only looks at the manifest's shape, in time linear in its size: no schema is compiled
+ * and no value is validated against one (see `deepProblem`).
+ */
 function inconsistency(manifest: PluginManifest): string | null {
-	// The same options as the API's own validator, so that a bad schema is found here and not at the first request
-	const params = new Ajv({ useDefaults: true });
-	params.addFormat('misskey:id', /^[a-zA-Z0-9]+$/);
 	for (const [name, endpoint] of Object.entries(manifest.endpoints ?? {})) {
-		try {
-			params.compile(endpoint.params);
-		} catch (err) {
-			return `endpoint "${name}": invalid params: ${err instanceof Error ? err.message : String(err)}`;
-		}
+		const problem = schemaProblem(endpoint.params, 'params');
+		if (problem != null) return `endpoint "${name}": invalid params: ${problem}`;
 		if (endpoint.unavailableError != null && !Object.hasOwn(endpoint.errors ?? {}, endpoint.unavailableError)) {
 			return `endpoint "${name}": unavailableError is not one of its errors`;
 		}
@@ -221,23 +275,12 @@ function inconsistency(manifest: PluginManifest): string | null {
 		if (boolean ? typeof policy.default !== 'boolean' : !Number.isSafeInteger(policy.default)) return `policy "${name}": default is not of type ${policy.type}`;
 		if (boolean !== (policy.aggregate === 'any' || policy.aggregate === 'all')) return `policy "${name}": aggregate "${policy.aggregate}" does not fit type ${policy.type}`;
 	}
-	const config = (manifest.config ?? {}) as Schema;
-	for (const [what, schema] of [['config', manifest.config], ['userSettings', manifest.userSettings]] as const) {
-		try {
-			if (schema != null) new Ajv({ strict: false }).compile(schema);
-		} catch (err) {
-			return `${what}: invalid schema: ${err instanceof Error ? err.message : String(err)}`;
-		}
+	for (const what of ['config', 'userSettings'] as const) {
+		const problem = manifest[what] == null ? null : schemaProblem(manifest[what], what);
+		if (problem != null) return `${what}: invalid schema: ${problem}`;
 	}
-	if (manifest.userSettings != null) {
-		const settings = manifest.userSettings as Schema;
-		if (settings.type !== 'object' || settings.properties == null) return 'userSettings: must be an object schema with properties';
-		for (const [key, field] of Object.entries(settings.properties)) {
-			if (field.default !== undefined && !new Ajv({ strict: false }).validate(field as Record<string, unknown>, structuredClone(field.default))) {
-				return `userSettings "${key}": default does not match its schema`;
-			}
-		}
-	}
+	if (manifest.userSettings != null && (manifest.userSettings as ValueSchema).properties == null) return 'userSettings: must be an object schema with properties';
+	const config = (manifest.config ?? {}) as ValueSchema;
 	const missing = (manifest.requires ?? []).find(path => fieldAt(config, path) == null);
 	if (missing != null) return `requires: "${missing}" is not a config field`;
 	const secrets = new Set(secretFields(config).map(field => field.path));
@@ -247,8 +290,39 @@ function inconsistency(manifest: PluginManifest): string | null {
 		names.add(upstream.name);
 		if (!isPlainHttpUrl(upstream.defaultBaseUrl)) return `upstream "${upstream.name}": defaultBaseUrl is not a plain http(s) URL`;
 		if (upstream.baseUrlConfig != null && fieldAt(config, upstream.baseUrlConfig)?.type !== 'string') return `upstream "${upstream.name}": baseUrlConfig is not a string config field`;
-		for (const [, path] of upstream.secretHeader?.value.matchAll(/\{([\w.]+)\}/g) ?? []) {
+		if (upstream.secretHeader != null && FORBIDDEN_HEADERS.has(upstream.secretHeader.name.toLowerCase())) return `upstream "${upstream.name}": the header "${upstream.secretHeader.name}" cannot carry a secret`;
+		for (const path of secretPathsIn(upstream.secretHeader?.value ?? '')) {
 			if (!secrets.has(path)) return `upstream "${upstream.name}": "${path}" is not a secret config field`;
+		}
+	}
+	return null;
+}
+
+/**
+ * The checks whose time depends on more than the size of the manifest (compiling its schemas, validating its
+ * defaults). Run when an admin approves it, never for a plugin nobody approved.
+ */
+export function deepProblem(manifest: PluginManifest): string | null {
+	// The same options as the API's own validator, so that a bad schema is found here and not at the first request
+	const params = new Ajv({ useDefaults: true });
+	params.addFormat('misskey:id', /^[a-zA-Z0-9]+$/);
+	for (const [name, endpoint] of Object.entries(manifest.endpoints ?? {})) {
+		try {
+			params.compile(structuredClone(endpoint.params));
+		} catch (err) {
+			return `endpoint "${name}": invalid params: ${err instanceof Error ? err.message : String(err)}`;
+		}
+	}
+	for (const [what, schema] of [['config', manifest.config], ['userSettings', manifest.userSettings]] as const) {
+		try {
+			if (schema != null) new Ajv({ strict: false }).compile(structuredClone(schema));
+		} catch (err) {
+			return `${what}: invalid schema: ${err instanceof Error ? err.message : String(err)}`;
+		}
+	}
+	for (const [key, field] of Object.entries((manifest.userSettings as ValueSchema | undefined)?.properties ?? {})) {
+		if (field.default !== undefined && !new Ajv({ strict: false }).validate(structuredClone(field) as Record<string, unknown>, structuredClone(field.default))) {
+			return `userSettings "${key}": default does not match its schema`;
 		}
 	}
 	return null;
@@ -256,8 +330,8 @@ function inconsistency(manifest: PluginManifest): string | null {
 
 const byName = <T extends { name: string }>(items: T[]): T[] => items.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
-function declarationOf(manifest: PluginManifest): PluginDeclaration {
-	const config = (manifest.config ?? {}) as Schema;
+function declarationOf(manifest: PluginManifest, componentSha256: string): PluginDeclaration {
+	const config = (manifest.config ?? {}) as ValueSchema;
 	const endpoints = Object.entries(manifest.endpoints ?? {});
 	const channels = Object.entries(manifest.channels ?? {});
 	const permissions = [
@@ -265,11 +339,14 @@ function declarationOf(manifest: PluginManifest): PluginDeclaration {
 		...channels.flatMap(([, channel]) => channel.requireCredential ? [`read:plugin:${manifest.id}`] : []),
 	];
 	return {
+		manifest: Object.fromEntries(Object.entries(manifest).filter(([key]) => !DESCRIPTIVE_FIELDS.includes(key))),
+		componentSha256,
 		upstreams: byName((manifest.upstreams ?? []).map(upstream => {
 			const configured = upstream.baseUrlConfig == null ? undefined : fieldAt(config, upstream.baseUrlConfig)?.default;
 			return {
 				name: upstream.name,
 				baseUrl: typeof configured === 'string' && configured !== '' ? configured : upstream.defaultBaseUrl,
+				defaultBaseUrl: upstream.defaultBaseUrl,
 				baseUrlConfig: upstream.baseUrlConfig ?? null,
 				secretHeader: upstream.secretHeader ?? null,
 				timeoutMs: upstream.timeoutMs,
@@ -300,30 +377,38 @@ function declarationOf(manifest: PluginManifest): PluginDeclaration {
 	};
 }
 
-/** JSON with sorted keys, so that the order of a file's keys does not matter */
-const canonical = (value: unknown): string => JSON.stringify(value, (_, item) =>
-	typeof item === 'object' && item !== null && !Array.isArray(item)
-		? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => a < b ? -1 : 1))
-		: item);
-
 export type ApprovalSubject = { declaration: PluginDeclaration; digest: string };
 
+/** Of the component each loaded manifest came with: approving a manifest approves these bytes */
+const componentHashes = new WeakMap<PluginManifest, string>();
 const approvalSubjects = new WeakMap<PluginManifest, ApprovalSubject>();
+
+export function componentHash(manifest: PluginManifest): string {
+	const hash = componentHashes.get(manifest);
+	if (hash == null) throw new Error(`plugin "${manifest.id}" was not loaded from disk`);
+	return hash;
+}
 
 export function approvalSubject(manifest: PluginManifest): ApprovalSubject {
 	let subject = approvalSubjects.get(manifest);
 	if (subject == null) {
-		const declaration = declarationOf(manifest);
-		subject = { declaration, digest: createHash('sha256').update(canonical(declaration)).digest('hex') };
+		const declaration = declarationOf(manifest, componentHash(manifest));
+		const approved = { manifest: declaration.manifest, componentSha256: declaration.componentSha256 };
+		subject = { declaration, digest: createHash('sha256').update(canonicalJson(approved)).digest('hex') };
 		approvalSubjects.set(manifest, subject);
 	}
 	return subject;
 }
 
-/** Which parts of an approved declaration are different now */
+/** Which parts of an approved manifest (or the component) are different now */
 export function changedParts(approved: unknown, current: PluginDeclaration): string[] {
-	const before = (approved ?? {}) as Record<string, unknown>;
-	return Object.entries(current).filter(([part, value]) => canonical(before[part]) !== canonical(value)).map(([part]) => part);
+	const before = (approved ?? {}) as Partial<PluginDeclaration>;
+	// Approved by an earlier version of the host, which did not keep the manifest
+	if (before.manifest == null) return ['manifest'];
+	const keys = new Set([...Object.keys(before.manifest), ...Object.keys(current.manifest)]);
+	const changed = [...keys].filter(key => canonicalJson(before.manifest![key] ?? null) !== canonicalJson(current.manifest[key] ?? null));
+	if (before.componentSha256 !== current.componentSha256) changed.push('componentSha256');
+	return changed;
 }
 
 export function pluginsDir(): string {
@@ -342,10 +427,20 @@ const RESERVED_IDS = ['admin', 'api', 'core', 'i', 'meta', 'plugin', 'plugins', 
 let coreNames: ReadonlySet<string> = new Set();
 const reservedError = (name: string) => `invalid manifest: the id "${name}" is reserved by the server`;
 
+/** Reads a regular file of at most `maxBytes`: not a link, and not something that never ends like a FIFO */
+function readBounded(path: string, maxBytes: number, what: string): Buffer {
+	const found = fs.lstatSync(path);
+	if (!found.isFile()) throw new Error(`${what} must be a regular file, not a link or anything else`);
+	if (found.size > maxBytes) throw new Error(`${what} is larger than ${maxBytes} bytes`);
+	return fs.readFileSync(path);
+}
+
 function loadOne(dir: string, name: string): InstalledPlugin {
 	const fail = (error: string): InstalledPlugin => ({ id: name, dir, manifest: null, error });
 	try {
-		const manifest = JSON.parse(fs.readFileSync(resolve(dir, 'manifest.json'), 'utf8')) as PluginManifest;
+		const manifest = JSON.parse(readBounded(resolve(dir, 'manifest.json'), MAX_MANIFEST_BYTES, 'manifest.json').toString('utf8')) as PluginManifest;
+		const oversized = sizeProblem(manifest);
+		if (oversized != null) return fail(`invalid manifest: ${oversized}`);
 		if (!validateManifest(manifest)) {
 			const first = validateManifest.errors?.[0];
 			return fail(`invalid manifest: ${first?.instancePath} ${first?.message}`);
@@ -363,6 +458,7 @@ function loadOne(dir: string, name: string): InstalledPlugin {
 		if (!fs.existsSync(resolve(dir, manifest.component))) return fail(`component not found: ${manifest.component}`);
 		const problem = inconsistency(manifest);
 		if (problem != null) return fail(`invalid manifest: ${problem}`);
+		componentHashes.set(manifest, createHash('sha256').update(readBounded(resolve(dir, manifest.component), MAX_COMPONENT_BYTES, manifest.component)).digest('hex'));
 		return { id: name, dir, manifest, error: null };
 	} catch (err) {
 		return fail(`invalid manifest: ${err instanceof Error ? err.message : String(err)}`);
@@ -375,8 +471,11 @@ export function reloadInstalledPlugins(): readonly InstalledPlugin[] {
 	const root = pluginsDir();
 	installed = fs.existsSync(root)
 		? fs.readdirSync(root, { withFileTypes: true })
-			.filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
-			.map(entry => loadOne(resolve(root, entry.name), entry.name))
+			.filter(entry => (entry.isDirectory() || entry.isSymbolicLink()) && !entry.name.startsWith('.'))
+			.map((entry): InstalledPlugin => entry.isDirectory()
+				? loadOne(resolve(root, entry.name), entry.name)
+				// Said, so that an admin does not wonder why the plugin is missing
+				: { id: entry.name, dir: resolve(root, entry.name), manifest: null, error: 'a symbolic link is not loaded: put the directory itself here' })
 		: [];
 	return installed;
 }

@@ -13,6 +13,22 @@ import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/mod
 import { bindThis } from '@/decorators.js';
 import { approvalSubject, changedParts, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginManifest } from './plugin-registry.js';
 import { resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
+import { pickDeclared, type ValueSchema } from './plugin-schema.js';
+import _Ajv from 'ajv';
+
+const Ajv = _Ajv.default;
+const fieldValidators = new WeakMap<ValueSchema, (value: unknown) => boolean>();
+
+/** Whether a stored value still fits what the manifest declares now */
+function fits(field: ValueSchema, value: unknown): boolean {
+	let validate = fieldValidators.get(field);
+	if (validate == null) {
+		const compiled = new Ajv({ strict: false }).compile(structuredClone(field) as Record<string, unknown>);
+		validate = candidate => compiled(candidate) as boolean;
+		fieldValidators.set(field, validate);
+	}
+	return validate(value);
+}
 
 /** Role policies are resolved very often; another process sees a change within this time */
 const ACTIVE_CACHE_MS = 2000;
@@ -59,11 +75,12 @@ export class PluginStateService {
 	@bindThis
 	public async status(manifest: PluginManifest): Promise<PluginStatus> {
 		const state = await this.pluginStatesRepository.findOneBy({ name: manifest.id });
-		const config = resolvePluginConfig(manifest, state?.config);
 		const enabled = state?.enabled ?? false;
 		const subject = approvalSubject(manifest);
 		const approval = state?.approvedDigest == null ? 'none' : state.approvedDigest === subject.digest ? 'approved' : 'changed';
 		const approved = approval === 'approved';
+		// NOTE: checking a config compiles the manifest's schema, which is only done for what an admin approved
+		const config: ResolvedConfig = approved ? resolvePluginConfig(manifest, state?.config) : { ok: false, error: 'not approved' };
 		const active = enabled && approved;
 		const configured = config.ok && config.missing.length === 0;
 		const failure = this.failures.get(manifest.id) ?? null;
@@ -87,6 +104,19 @@ export class PluginStateService {
 			approvedDeclaration: (changes.approve?.declaration ?? state?.approvedDeclaration ?? null) as never,
 		}, ['name']);
 		this.activeCache = null;
+	}
+
+	/** Turns the plugin off and forgets the approval: nothing of it runs until an admin approves it again */
+	@bindThis
+	public async revoke(name: string): Promise<void> {
+		await this.pluginStatesRepository.update({ name }, { enabled: false, approvedDigest: null, approvedDeclaration: null as never });
+		this.activeCache = null;
+	}
+
+	/** Whether the admin's switch or approval of any process is stored for this name */
+	@bindThis
+	public async hasState(name: string): Promise<boolean> {
+		return await this.pluginStatesRepository.existsBy({ name });
 	}
 
 	@bindThis
@@ -129,9 +159,12 @@ export class PluginStateService {
 	@bindThis
 	public async userSettings(userId: string, manifest: PluginManifest): Promise<Record<string, unknown>> {
 		const stored = await this.pluginUserSettingsRepository.findOneBy({ userId, plugin: manifest.id });
-		const properties = (manifest.userSettings?.properties ?? {}) as Record<string, { default?: unknown }>;
-		const defaults = Object.fromEntries(Object.entries(properties).map(([key, field]) => [key, field.default]));
-		return { ...defaults, ...stored?.value };
+		const properties = (manifest.userSettings?.properties ?? {}) as Record<string, ValueSchema>;
+		// Declared settings only: what an earlier version of the manifest stored is left out
+		return Object.fromEntries(Object.entries(properties).map(([key, field]) => {
+			const value = stored?.value != null && Object.hasOwn(stored.value, key) ? pickDeclared(field, (stored.value as Record<string, unknown>)[key]) : undefined;
+			return [key, value !== undefined && fits(field, value) ? value : field.default];
+		}));
 	}
 
 	@bindThis
