@@ -101,7 +101,7 @@ function closedCli(streams: { InputStream: { prototype: object }; OutputStream: 
 		const dispose = () => {};
 		return Object.assign(Object.create(prototype), methods, {
 			subscribe: () => monotonicClock.subscribeDuration(0n),
-			[Symbol.dispose ?? Symbol.for('dispose')]: dispose,
+			[Symbol.dispose]: dispose,
 			[Symbol.for('dispose')]: dispose,
 		});
 	};
@@ -117,8 +117,8 @@ function closedCli(streams: { InputStream: { prototype: object }; OutputStream: 
 		blockingSplice: () => 0n,
 	});
 	const closed = () => {
-		// eslint-disable-next-line @typescript-eslint/only-throw-error
-		throw { tag: 'closed' };
+		// The `payload` of an Error is the `err` case of the `result`
+		throw Object.assign(new Error('closed'), { payload: { tag: 'closed' } });
 	};
 	const empty = () => stream(streams.InputStream.prototype, { read: closed, blockingRead: closed, skip: closed, blockingSkip: closed });
 	return {
@@ -140,7 +140,6 @@ async function run(main: MessagePort, data: WorkerInput) {
 			checkSize(args);
 		} catch (err) {
 			// The `err` case of the `result`, like any refusal of the host
-			// eslint-disable-next-line @typescript-eslint/only-throw-error
 			throw (err as Error).message;
 		}
 		Atomics.store(signal, 0, 0);
