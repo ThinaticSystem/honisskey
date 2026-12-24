@@ -20,6 +20,8 @@ type Pointed = {
 	'user.header': Misskey.entities.UserDetailed;
 	/** ユーザーのポップアップの右上（メニューボタンの左）。ログインしているときだけ */
 	'user.popup': Misskey.entities.UserDetailed;
+	/** 管理のユーザーページの「モデレーション」の、凍結のスイッチの下。そのページを開ける人（モデレーター）だけが見る */
+	'admin.user': Misskey.entities.UserDetailed;
 };
 
 export type PlaceName = keyof Pointed;
@@ -41,12 +43,14 @@ const PLACE: Record<PlaceName, { container: Record<string, string>; wrapper?: Re
 	'user.header': { container: { style: 'display: inline-flex; vertical-align: bottom; margin-right: 4px;' } },
 	// メニューボタン（components/MkUserPopup.vue の .menu, right: 44px）の左に並べる
 	'user.popup': { container: { style: 'display: flex;' }, wrapper: { style: 'position: absolute; top: 8px; right: 76px; display: flex; gap: 4px;' } },
+	// 凍結のスイッチ（pages/admin-user.vue）の下に、登録ごとに1行。行の間隔は、並びの親（._gaps）が持つ
+	'admin.user': { container: {} },
 };
 
 type Registered<T> = { id: number; provider: PlaceProvider<T>; };
 
 // 登録が増えたとき・wants の答えが変わったときに、出ている置き場所を描画し直せるよう、refで持つ
-const registered: { [K in PlaceName]: ShallowRef<Registered<Pointed[K]>[]> } = { avatar: shallowRef([]), 'user.header': shallowRef([]), 'user.popup': shallowRef([]) };
+const registered: { [K in PlaceName]: ShallowRef<Registered<Pointed[K]>[]> } = { avatar: shallowRef([]), 'user.header': shallowRef([]), 'user.popup': shallowRef([]), 'admin.user': shallowRef([]) };
 let lastId = 0;
 
 /** 置き場所に描画するものを登録する。置き場所ごとに、いくつでも登録できる */
