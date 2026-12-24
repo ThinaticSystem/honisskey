@@ -300,7 +300,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		console.error('Failed to launch plugins:', error);
 	}
 
-	await launchInteractiveUi();
+	await launchInteractiveUi(app);
 
 	app.mount(rootEl);
 

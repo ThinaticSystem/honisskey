@@ -6,8 +6,10 @@
 import { computed, defineComponent, h, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { lang, isSafeMode } from '@@/js/config.js';
+import type { App } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
+import type { HostWidget } from '@/interactive-ui-widget.js';
 import { $i } from '@/i.js';
 import { navbarItemDef } from '@/navbar.js';
 import { mainRouter } from '@/router.js';
@@ -16,11 +18,12 @@ import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
 import { registerPlace } from '@/interactive-ui-place.js';
+import { registerMissingWidgets, registerWidget } from '@/interactive-ui-widget.js';
 import XPage from '@/pages/interactive-ui.vue';
 
 // interactive-ui のプラグインに渡すホストの口
 // プラグインのコードはビルドに含めず、決まったURLから読み込む。同意・権限・語彙はここでは持たない
-// ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所、本体の画面の中の名前つきの置き場所）だけで、処理中やエラーのダイアログはプラグインが描画する
+// ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所、本体の画面の中の名前つきの置き場所、ウィジェットの枠）だけで、処理中やエラーのダイアログはプラグインが描画する
 
 type MenuEntry = {
 	text: string;
@@ -74,6 +77,8 @@ type Host = {
 	};
 	/** 本体の画面の中の、名前つきの置き場所（interactive-ui-place.ts）に描画するものを登録する。置き場所ごとに、いくつでも登録できる */
 	place: typeof registerPlace;
+	/** ウィジェットを1つ足す（interactive-ui-widget.ts）。ウィジェットの一覧に名前が出て、ユーザーが置くと、本体のウィジェットと同じ枠の中に描画される */
+	widget: (widget: HostWidget) => void;
 	/** アニメーションの設定。falseなら、動く装飾を止まった形にする */
 	animation: () => boolean;
 	claimAchievement: (name: string) => void;
@@ -124,7 +129,7 @@ function getPersistentStack(): HTMLElement {
 	return stack;
 }
 
-const host: Host = {
+const createHost = (app: App): Host => ({
 	user: () => $i == null ? null : { id: $i.id, username: $i.username, name: $i.name, avatarUrl: $i.avatarUrl },
 	language: () => lang,
 	origin: window.location.origin,
@@ -189,6 +194,9 @@ const host: Host = {
 		};
 	},
 	place: registerPlace,
+	widget: (widget) => {
+		registerWidget(app, widget);
+	},
 	animation: () => prefer.s.animation,
 	claimAchievement: (name) => {
 		const type = ACHIEVEMENT_TYPES.find(x => x === name);
@@ -197,7 +205,7 @@ const host: Host = {
 	navigate: (path) => {
 		mainRouter.pushByPath(path);
 	},
-};
+});
 
 /** ノートメニューの「お気に入り」の位置に出す項目。プラグインが登録していなければ null */
 export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknown>): MenuItem[] | null {
@@ -211,7 +219,14 @@ export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknow
 	}
 }
 
-export async function launchInteractiveUi(): Promise<void> {
+export async function launchInteractiveUi(app: App): Promise<void> {
+	await launchPlugin(app);
+
+	// プラグインが足さなかった（置かれていない・壊れている・セーフモード）のに、保存された並びに残っているウィジェットには、代わりの枠を用意する
+	registerMissingWidgets(app, prefer.s.widgets.map(x => x.name));
+}
+
+async function launchPlugin(app: App): Promise<void> {
 	if (isSafeMode) return;
 
 	// プラグインが置かれていないサーバーでは読み込みに失敗する。その場合は何もしない
@@ -226,7 +241,7 @@ export async function launchInteractiveUi(): Promise<void> {
 	if (!import.meta.env.DEV) await import('@tabler/icons-webfont/dist/tabler-icons.min.css');
 
 	try {
-		await plugin.launch(host);
+		await plugin.launch(createHost(app));
 	} catch (err) {
 		console.error('Failed to launch interactive-ui plugin:', err);
 	}

@@ -53,6 +53,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { widgets as widgetDefs, federationWidgets } from '@/widgets/index.js';
+import { pluginWidgetNames, pluginWidgetTitle } from '@/interactive-ui-widget.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
@@ -65,9 +66,9 @@ const props = defineProps<{
 
 const _widgetDefs = computed(() => {
 	if (instance.federation === 'none') {
-		return widgetDefs.filter(x => !federationWidgets.includes(x as any));
+		return [...widgetDefs, ...pluginWidgetNames.value].filter(x => !federationWidgets.includes(x as any));
 	} else {
-		return widgetDefs;
+		return [...widgetDefs, ...pluginWidgetNames.value];
 	}
 });
 
@@ -91,7 +92,7 @@ const {
 	model: widgetAdderSelected,
 	def: widgetAdderSelectedDef,
 } = useMkSelect({
-	items: computed(() => [{ label: i18n.ts.none, value: null }, ..._widgetDefs.value.map(x => ({ label: i18n.ts._widgets[x], value: x }))]),
+	items: computed(() => [{ label: i18n.ts.none, value: null }, ..._widgetDefs.value.map(x => ({ label: pluginWidgetTitle(x) ?? i18n.ts._widgets[x], value: x }))]),
 	initialValue: null,
 });
 
@@ -123,7 +124,7 @@ function onContextmenu(widget: Widget, ev: PointerEvent) {
 
 	os.contextMenu([{
 		type: 'label',
-		text: i18n.ts._widgets[widget.name as typeof widgetDefs[number]],
+		text: pluginWidgetTitle(widget.name) ?? i18n.ts._widgets[widget.name as typeof widgetDefs[number]],
 	}, {
 		icon: 'ti ti-settings',
 		text: i18n.ts.settings,
