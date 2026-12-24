@@ -14,11 +14,13 @@ import { mainRouter } from '@/router.js';
 import { ROUTE_DEF } from '@/router.definition.js';
 import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
 import { deviceKind } from '@/utility/device-kind.js';
+import { prefer } from '@/preferences.js';
+import { registerPlace } from '@/interactive-ui-place.js';
 import XPage from '@/pages/interactive-ui.vue';
 
 // interactive-ui のプラグインに渡すホストの口
 // プラグインのコードはビルドに含めず、決まったURLから読み込む。同意・権限・語彙はここでは持たない
-// ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所）だけで、処理中やエラーのダイアログはプラグインが描画する
+// ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所、本体の画面の中の名前つきの置き場所）だけで、処理中やエラーのダイアログはプラグインが描画する
 
 type MenuEntry = {
 	text: string;
@@ -70,6 +72,10 @@ type Host = {
 		/** 面を出す・消す（初めは消えている） */
 		show: (on: boolean) => void;
 	};
+	/** 本体の画面の中の、名前つきの置き場所（interactive-ui-place.ts）に描画するものを登録する。置き場所ごとに、いくつでも登録できる */
+	place: typeof registerPlace;
+	/** アニメーションの設定。falseなら、動く装飾を止まった形にする */
+	animation: () => boolean;
 	claimAchievement: (name: string) => void;
 	/** クライアント内のパスへ、ページを読み込み直さずに移る */
 	navigate: (path: string) => void;
@@ -182,6 +188,8 @@ const host: Host = {
 			},
 		};
 	},
+	place: registerPlace,
+	animation: () => prefer.s.animation,
 	claimAchievement: (name) => {
 		const type = ACHIEVEMENT_TYPES.find(x => x === name);
 		if (type != null) claimAchievement(type);
