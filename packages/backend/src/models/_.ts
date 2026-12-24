@@ -60,6 +60,8 @@ import { MiPromoNote } from '@/models/PromoNote.js';
 import { MiPromoRead } from '@/models/PromoRead.js';
 import { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import { MiRegistryItem } from '@/models/RegistryItem.js';
+import { MiPluginState } from '@/models/PluginState.js';
+import { MiPluginUserSetting } from '@/models/PluginUserSetting.js';
 import { MiRelay } from '@/models/Relay.js';
 import { MiRenoteMuting } from '@/models/RenoteMuting.js';
 import { MiRetentionAggregation } from '@/models/RetentionAggregation.js';
@@ -165,6 +167,8 @@ export {
 	MiPromoRead,
 	MiRegistrationTicket,
 	MiRegistryItem,
+	MiPluginState,
+	MiPluginUserSetting,
 	MiRelay,
 	MiSignin,
 	MiSwSubscription,
@@ -244,6 +248,8 @@ export type PollVotesRepository = Repository<MiPollVote> & MiRepository<MiPollVo
 export type PromoNotesRepository = Repository<MiPromoNote> & MiRepository<MiPromoNote>;
 export type PromoReadsRepository = Repository<MiPromoRead> & MiRepository<MiPromoRead>;
 export type RegistrationTicketsRepository = Repository<MiRegistrationTicket> & MiRepository<MiRegistrationTicket>;
+export type PluginStatesRepository = Repository<MiPluginState> & MiRepository<MiPluginState>;
+export type PluginUserSettingsRepository = Repository<MiPluginUserSetting> & MiRepository<MiPluginUserSetting>;
 export type RegistryItemsRepository = Repository<MiRegistryItem> & MiRepository<MiRegistryItem>;
 export type RelaysRepository = Repository<MiRelay> & MiRepository<MiRelay>;
 export type SigninsRepository = Repository<MiSignin> & MiRepository<MiSignin>;

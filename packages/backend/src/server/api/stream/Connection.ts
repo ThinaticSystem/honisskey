@@ -16,6 +16,8 @@ import type { GlobalEvents, StreamEventEmitter } from '@/core/GlobalEventService
 import { MiFollowing, MiUserProfile } from '@/models/_.js';
 import type { MiMeta } from '@/models/_.js';
 import { CacheService } from '@/core/CacheService.js';
+import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
+import { PluginStreamChannel } from '@/server/api/stream/plugin-channel.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
@@ -77,6 +79,7 @@ export default class Connection {
 		private cacheService: CacheService,
 		private channelFollowingService: ChannelFollowingService,
 		private channelMutingService: ChannelMutingService,
+		private pluginHostService: PluginHostService,
 		@Inject(DI.meta)
 		private meta: MiMeta,
 		@Inject(REQUEST)
@@ -311,7 +314,8 @@ export default class Connection {
 			return;
 		}
 
-		const channelConstructor = this.getChannelConstructor(channel);
+		const pluginChannel = this.pluginHostService.channel(channel);
+		const channelConstructor = pluginChannel == null ? this.getChannelConstructor(channel) : { shouldShare: true, requireCredential: pluginChannel.requireCredential, kind: null };
 
 		if (channelConstructor.requireCredential && this.user == null) {
 			return;
@@ -331,12 +335,17 @@ export default class Connection {
 			}
 		}
 
-		const contextId = ContextIdFactory.create();
-		this.moduleRef.registerRequestByContextId<ChannelRequest>({
-			id: id,
-			connection: this,
-		}, contextId);
-		const ch: Channel = await this.moduleRef.create<Channel>(channelConstructor, contextId);
+		let ch: Channel;
+		if (pluginChannel == null) {
+			const contextId = ContextIdFactory.create();
+			this.moduleRef.registerRequestByContextId<ChannelRequest>({
+				id: id,
+				connection: this,
+			}, contextId);
+			ch = await this.moduleRef.create<Channel>(channelConstructor as ChannelConstructor<boolean>, contextId);
+		} else {
+			ch = new PluginStreamChannel({ id: id, connection: this }, channel, pluginChannel, this.pluginHostService, this.meta, this.cacheService);
+		}
 		if (this.wsConnection.readyState !== WebSocket.WebSocket.OPEN) return;
 
 		this.channels.set(ch.id, ch);

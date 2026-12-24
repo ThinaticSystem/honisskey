@@ -1,0 +1,86 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// The `config` of a manifest: field definitions and defaults, with the admin's values layered on top.
+// Secret fields (`"secret": true`) only ever hold a reference to an environment variable.
+
+import _Ajv from 'ajv';
+import type { PluginManifest } from './plugin-registry.js';
+
+const Ajv = _Ajv.default;
+
+type Schema = { type?: string; properties?: Record<string, Schema>; default?: unknown; secret?: boolean };
+
+export type ResolvedConfig =
+	| {
+		ok: true;
+		value: Record<string, unknown>;
+		isSet: (path: string) => boolean;
+		secret: (path: string) => string | null;
+		missing: string[];
+	}
+	| { ok: false; error: string };
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function merge(base: unknown, over: unknown): unknown {
+	if (over === undefined) return base;
+	if (!isObject(base) || !isObject(over)) return over;
+	const merged: Record<string, unknown> = { ...base };
+	for (const [key, value] of Object.entries(over)) merged[key] = merge(base[key], value);
+	return merged;
+}
+
+function defaultsOf(schema: Schema): unknown {
+	if (!schema.properties) return schema.default === undefined ? undefined : structuredClone(schema.default);
+	const entries = Object.entries(schema.properties)
+		.map(([key, field]) => [key, defaultsOf(field)] as const)
+		.filter(([, value]) => value !== undefined);
+	return Object.fromEntries(entries);
+}
+
+function secretPaths(schema: Schema, prefix = ''): string[] {
+	return Object.entries(schema.properties ?? {}).flatMap(([key, field]) =>
+		field.secret ? [`${prefix}${key}`] : secretPaths(field, `${prefix}${key}.`));
+}
+
+const valueAt = (object: unknown, path: string): unknown =>
+	path.split('.').reduce<unknown>((value, key) => isObject(value) ? value[key] : undefined, object);
+
+export function resolvePluginConfig(manifest: PluginManifest, adminValue: unknown, env: NodeJS.ProcessEnv = process.env): ResolvedConfig {
+	const schema = (manifest.config ?? { type: 'object', properties: {} }) as Schema;
+	const value = merge(defaultsOf(schema), adminValue ?? {}) as Record<string, unknown>;
+	const ajv = new Ajv({ strict: false });
+	try {
+		if (!ajv.validate(schema as Record<string, unknown>, value)) return { ok: false, error: `invalid config: ${ajv.errorsText()}` };
+	} catch (err) {
+		return { ok: false, error: `invalid config definition: ${err instanceof Error ? err.message : String(err)}` };
+	}
+
+	// NOTE: a reference may only name variables reserved for this plugin, so that no other secret of the
+	// server can be sent to the plugin's upstream
+	// The double underscore ends the id, so plugin `a` cannot name a variable of plugin `a-b`
+	const reserved = `PLUGIN_${manifest.id.toUpperCase().replaceAll('-', '_')}__`;
+	const secrets = new Set(secretPaths(schema));
+	for (const path of secrets) {
+		const reference = valueAt(value, path);
+		if (reference === undefined) continue;
+		if (!isObject(reference) || typeof reference.env !== 'string' || Object.keys(reference).length !== 1 || !reference.env.startsWith(reserved)) {
+			return { ok: false, error: `invalid config: ${path} must be {"env": "${reserved}..."}` };
+		}
+	}
+
+	const secret = (path: string): string | null => {
+		if (!secrets.has(path)) return null;
+		const reference = valueAt(value, path) as { env: string } | undefined;
+		return (reference && env[reference.env]) || null;
+	};
+	const isSet = (path: string): boolean => {
+		const found = secrets.has(path) ? secret(path) : valueAt(value, path);
+		return found !== undefined && found !== null && found !== '';
+	};
+
+	return { ok: true, value, isSet, secret, missing: (manifest.requires ?? []).filter(path => !isSet(path)) };
+}

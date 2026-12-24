@@ -32,6 +32,9 @@ export async function server() {
 	const serverService = app.get(ServerService);
 	await serverService.launch();
 
+	const { PluginHostService } = await import('../core/plugin-host/PluginHostService.js');
+	await app.get(PluginHostService).warmUp();
+
 	if (process.env.NODE_ENV !== 'test' && !envOption.noDaemons) {
 		const { ChartManagementService } = await import('../core/chart/ChartManagementService.js');
 		const { QueueStatsService } = await import('../daemons/QueueStatsService.js');
@@ -40,6 +43,7 @@ export async function server() {
 		app.get(ChartManagementService).start();
 		app.get(QueueStatsService).start();
 		app.get(ServerStatsService).start();
+		app.get(PluginHostService).startTimers();
 	}
 
 	return app;

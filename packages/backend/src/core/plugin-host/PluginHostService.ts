@@ -1,0 +1,461 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// The plugin host: turns manifests into API endpoints, stream channels and timers, runs the WASM components,
+// and implements the host interfaces (WIT `honi:plugin-host`). Nothing here knows what a plugin is for.
+//
+// Every host function that concerns a user is bound to the invocation: the component can only name the caller,
+// user ids that came in as validated params, and users who recently used the plugin.
+
+import { Inject, Injectable } from '@nestjs/common';
+import * as Redis from 'ioredis';
+import { In } from 'typeorm';
+import { DI } from '@/di-symbols.js';
+import type { MiMeta } from '@/models/Meta.js';
+import type { MiLocalUser, MiUser } from '@/models/User.js';
+import type { UsersRepository } from '@/models/_.js';
+import type Logger from '@/logger.js';
+import { bindThis } from '@/decorators.js';
+import { CacheService } from '@/core/CacheService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { LoggerService } from '@/core/LoggerService.js';
+import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { RoleService } from '@/core/RoleService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { Endpoint } from '@/server/api/endpoint-base.js';
+import { ApiError } from '@/server/api/error.js';
+import type { IEndpoint } from '@/server/api/endpoints.js';
+import { installedPlugins, reloadInstalledPlugins, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
+import { PluginStateService, type PluginStatus } from './PluginStateService.js';
+import { PluginRuntime, type PluginReply } from './plugin-runtime.js';
+import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
+import { onCoreEvent } from './core-events.js';
+import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+
+type Invocation = {
+	manifest: PluginManifest;
+	status: PluginStatus;
+	caller: MiLocalUser | null;
+	/** User ids the request itself names (validated `misskey:id` params, or the user of a core event) */
+	subjects: ReadonlySet<string>;
+	/** True only inside an endpoint that requires a moderator */
+	asModerator: boolean;
+};
+
+type Plugin = {
+	manifest: PluginManifest;
+	runtime: PluginRuntime<Invocation>;
+	error: string | null;
+};
+
+type Bound = { tag: 'unbounded' } | { tag: 'inclusive' | 'exclusive'; val: number };
+
+const redisBound = (bound: Bound, side: 'min' | 'max'): string | number =>
+	bound.tag === 'unbounded' ? (side === 'min' ? '-inf' : '+inf') : bound.tag === 'exclusive' ? `(${bound.val}` : bound.val;
+
+class PluginEndpoint extends Endpoint<any, any> {}
+
+function subjectsOf(schema: Record<string, unknown>, params: Record<string, unknown>): Set<string> {
+	const properties = (schema.properties ?? {}) as Record<string, { format?: string }>;
+	return new Set(Object.entries(properties)
+		.filter(([name, field]) => field.format === 'misskey:id' && typeof params[name] === 'string')
+		.map(([name]) => params[name] as string));
+}
+
+@Injectable()
+export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
+	private logger: Logger;
+	private plugins = new Map<string, Plugin>();
+	private timers: NodeJS.Timeout[] = [];
+	private unsubscribes: (() => void)[] = [];
+
+	constructor(
+		@Inject(DI.redis)
+		private redisClient: Redis.Redis,
+
+		@Inject(DI.meta)
+		private meta: MiMeta,
+
+		@Inject(DI.usersRepository)
+		private usersRepository: UsersRepository,
+
+		private pluginStateService: PluginStateService,
+		private cacheService: CacheService,
+		private globalEventService: GlobalEventService,
+		private userEntityService: UserEntityService,
+		private roleService: RoleService,
+		private moderationLogService: ModerationLogService,
+		private loggerService: LoggerService,
+	) {
+		this.logger = this.loggerService.getLogger('plugin');
+	}
+
+	@bindThis
+	public async onModuleInit(): Promise<void> {
+		for (const installed of reloadInstalledPlugins()) {
+			if (installed.manifest == null) {
+				this.logger.error(`Plugin "${installed.id}" is disabled: ${installed.error}`);
+				continue;
+			}
+			const manifest = installed.manifest;
+			const runtime = new PluginRuntime<Invocation>(
+				`${installed.dir}/${manifest.component}`,
+				async () => this.systemInvocation(manifest),
+				this.hostCall,
+				(_, level, message, attributes) => this.writeLog(manifest.id, level, message, attributes),
+			);
+			this.plugins.set(manifest.id, { manifest, runtime, error: null });
+		}
+		for (const name of ['userSuspended', 'userDeleted'] as const) {
+			this.unsubscribes.push(onCoreEvent(name, ({ userId }) => {
+				void this.deliverEvent(name, userId);
+			}));
+		}
+	}
+
+	@bindThis
+	public async onApplicationShutdown(): Promise<void> {
+		for (const timer of this.timers) clearInterval(timer);
+		for (const unsubscribe of this.unsubscribes) unsubscribe();
+		await Promise.all([...this.plugins.values()].map(plugin => plugin.runtime.close()));
+		this.plugins.clear();
+	}
+
+	/** Compiles the components now instead of at the first call. A plugin that cannot run does not stop the server. */
+	@bindThis
+	public async warmUp(): Promise<void> {
+		for (const plugin of this.plugins.values()) {
+			const started = performance.now();
+			try {
+				await plugin.runtime.start();
+				this.logger.info(`Plugin "${plugin.manifest.id}" ${plugin.manifest.version} started in ${Math.round(performance.now() - started)}ms`);
+			} catch (err) {
+				plugin.error = err instanceof Error ? err.message : String(err);
+				this.logger.error({ message: `Plugin "${plugin.manifest.id}" cannot be started`, error: err });
+			}
+		}
+	}
+
+	/** Runs the manifests' timers. Called under the same conditions as the core daemons. */
+	@bindThis
+	public startTimers(): void {
+		for (const plugin of this.plugins.values()) {
+			for (const [name, { intervalSec }] of Object.entries(plugin.manifest.timers ?? {})) {
+				const timer = setInterval(() => {
+					void this.runTimer(plugin.manifest.id, name).catch(err => this.logger.error({ message: `Timer "${name}" of plugin "${plugin.manifest.id}" failed`, error: err }));
+				}, intervalSec * 1000);
+				timer.unref();
+				this.timers.push(timer);
+			}
+		}
+	}
+
+	@bindThis
+	public async runTimer(pluginId: string, name: string): Promise<void> {
+		const plugin = this.plugins.get(pluginId);
+		if (plugin == null) return;
+		const invocation = await this.systemInvocation(plugin.manifest);
+		if (!invocation.status.configured) return;
+		// One process per interval, however many processes run timers
+		const intervalMs = (plugin.manifest.timers?.[name]?.intervalSec ?? 1) * 1000;
+		if (await this.redisClient.set(`plugin:${pluginId}:timer:${name}`, '1', 'PX', Math.max(intervalMs - 500, 500), 'NX') == null) return;
+		this.expectOk(pluginId, `timer ${name}`, await plugin.runtime.call('onTimer', [name], invocation));
+	}
+
+	private async deliverEvent(name: 'userSuspended' | 'userDeleted', userId: string): Promise<void> {
+		for (const plugin of this.plugins.values()) {
+			if (!plugin.manifest.subscribes?.includes(name)) continue;
+			try {
+				const invocation = { ...await this.systemInvocation(plugin.manifest), subjects: new Set([userId]) };
+				if (!invocation.status.configured) continue;
+				this.expectOk(plugin.manifest.id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify({ userId })], invocation));
+			} catch (err) {
+				this.logger.error({ message: `Plugin "${plugin.manifest.id}" failed to handle ${name}`, error: err });
+			}
+		}
+	}
+
+	private async systemInvocation(manifest: PluginManifest): Promise<Invocation> {
+		return { manifest, status: await this.pluginStateService.status(manifest), caller: null, subjects: new Set(), asModerator: false };
+	}
+
+	private expectOk(pluginId: string, what: string, reply: PluginReply): void {
+		if (!reply.ok) this.logger.error(`Plugin "${pluginId}" failed (${what}): ${JSON.stringify(reply.error)}`);
+	}
+
+	private writeLog(pluginId: string, level: string, message: string, attributes: string | undefined): void {
+		let parsed: Record<string, unknown> | undefined;
+		try {
+			parsed = attributes === undefined ? undefined : JSON.parse(attributes);
+		} catch {
+			parsed = { raw: attributes };
+		}
+		this.logger.write({
+			level: level as 'debug' | 'info' | 'warn' | 'error',
+			message: `[${pluginId}] ${message}`,
+			attributes: { ...parsed, 'plugin.id': pluginId } as never,
+		});
+	}
+
+	//#region API endpoints
+
+	@bindThis
+	public endpoints(): (IEndpoint & { exec: Endpoint<any, any>['exec'] })[] {
+		return [...this.plugins.values()].flatMap(plugin => Object.entries(plugin.manifest.endpoints ?? {}).map(([name, declared]) => {
+			const meta = this.endpointMeta(plugin.manifest.id, declared);
+			const endpoint = new PluginEndpoint(meta, declared.params as never, (async (params: Record<string, unknown>, me: MiLocalUser | null) =>
+				this.handleRequest(plugin, name, declared, meta, params, me)) as never);
+			return { name, meta, params: declared.params as never, exec: endpoint.exec } as never;
+		}));
+	}
+
+	private endpointMeta(pluginId: string, declared: PluginEndpointDeclaration) {
+		return {
+			tags: [`plugin:${pluginId}`],
+			requireCredential: declared.requireCredential ?? false,
+			requireModerator: declared.requireModerator ?? false,
+			requireAdmin: declared.requireAdmin ?? false,
+			...(declared.permission ? { kind: `${declared.permission}:plugin:${pluginId}` } : {}),
+			...(declared.limit ? { limit: { duration: declared.limit.durationMs, max: declared.limit.max } } : {}),
+			errors: Object.fromEntries(Object.entries(declared.errors ?? {}).map(([code, error]) => [code, { code, id: error.id, message: error.message }])),
+		};
+	}
+
+	private async handleRequest(plugin: Plugin, name: string, declared: PluginEndpointDeclaration, meta: ReturnType<PluginHostService['endpointMeta']>, params: Record<string, unknown>, me: MiLocalUser | null): Promise<unknown> {
+		const pluginId = plugin.manifest.id;
+		const declaredError = (code: string) => meta.errors[code] ?? null;
+		const status = await this.pluginStateService.status(plugin.manifest);
+		const mode = declared.whenDisabled ?? 'reject';
+		if (plugin.error != null || (mode === 'reject' && !status.usable) || (mode === 'run-if-configured' && !status.configured)) {
+			throw new ApiError(declaredError(declared.unavailableError ?? '') ?? {
+				message: 'This feature is not available on this server.',
+				code: 'PLUGIN_UNAVAILABLE',
+				id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71',
+			});
+		}
+
+		if (me != null && declared.reachableForSec != null) {
+			await this.redisClient.set(this.reachableKey(pluginId, me.id), '1', 'EX', declared.reachableForSec);
+		}
+
+		const reply = await plugin.runtime.call('handleRequest', [name, me?.id, JSON.stringify(params)], {
+			manifest: plugin.manifest,
+			status,
+			caller: me,
+			subjects: subjectsOf(declared.params, params),
+			asModerator: (declared.requireModerator ?? false) || (declared.requireAdmin ?? false),
+		});
+		if (reply.ok) {
+			const body = JSON.parse(reply.value as string);
+			return body ?? undefined;
+		}
+		const failure = reply.error as { tag?: string; val?: string };
+		if (failure?.tag === 'declared') {
+			const error = declaredError(failure.val ?? '');
+			if (error != null) throw new ApiError(error);
+		}
+		throw new Error(`Plugin "${pluginId}" failed: ${JSON.stringify(reply.error)}`);
+	}
+
+	//#endregion
+
+	//#region Stream channels
+
+	/** `<plugin id>:<channel>` */
+	@bindThis
+	public channel(name: string): { pluginId: string; requireCredential: boolean; events: Record<string, { filter: 'none' | 'subject' }> } | null {
+		const separator = name.indexOf(':');
+		const plugin = this.plugins.get(name.slice(0, separator));
+		const local = name.slice(separator + 1);
+		if (separator < 0 || plugin == null || !Object.hasOwn(plugin.manifest.channels ?? {}, local)) return null;
+		const declared = plugin.manifest.channels![local];
+		return { pluginId: plugin.manifest.id, requireCredential: declared.requireCredential ?? false, events: declared.events };
+	}
+
+	@bindThis
+	public async isUsable(pluginId: string): Promise<boolean> {
+		const plugin = this.plugins.get(pluginId);
+		return plugin != null && (await this.pluginStateService.status(plugin.manifest)).usable;
+	}
+
+	//#endregion
+
+	//#region Admin
+
+	@bindThis
+	public async list() {
+		return Promise.all(installedPlugins().map(async installed => {
+			if (installed.manifest == null) {
+				return { name: installed.id, version: null, description: null, error: installed.error, enabled: false, configured: false, usable: false, configSchema: null, config: null };
+			}
+			const status = await this.pluginStateService.status(installed.manifest);
+			const runtimeError = this.plugins.get(installed.id)?.error ?? null;
+			return {
+				name: installed.id,
+				version: installed.manifest.version,
+				description: installed.manifest.description ?? null,
+				error: runtimeError ?? (status.config.ok ? (status.config.missing.length > 0 ? `not set: ${status.config.missing.join(', ')}` : null) : status.config.error),
+				enabled: status.enabled,
+				configured: status.configured,
+				usable: status.usable && runtimeError == null,
+				configSchema: installed.manifest.config ?? null,
+				config: status.adminConfig,
+			};
+		}));
+	}
+
+	@bindThis
+	public manifest(pluginId: string): PluginManifest | null {
+		return this.plugins.get(pluginId)?.manifest ?? null;
+	}
+
+	//#endregion
+
+	//#region Host interfaces
+
+	private reachableKey(pluginId: string, userId: string): string {
+		return `plugin:${pluginId}:reachable:${userId}`;
+	}
+
+	private async isReachable(pluginId: string, userId: string): Promise<boolean> {
+		return await this.redisClient.exists(this.reachableKey(pluginId, userId)) === 1;
+	}
+
+	/** The ids among `userIds` this invocation may name */
+	private async inScope(invocation: Invocation, userIds: string[]): Promise<string[]> {
+		const allowed = await Promise.all(userIds.map(async id =>
+			id === invocation.caller?.id || invocation.subjects.has(id) || await this.isReachable(invocation.manifest.id, id)));
+		const dropped = allowed.filter(ok => !ok).length;
+		if (dropped > 0) this.logger.warn(`Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
+		return userIds.filter((_, i) => allowed[i]);
+	}
+
+	private async recipientAllowed(invocation: Invocation, userId: string, to: ('caller' | 'reachable')[]): Promise<boolean> {
+		if (to.includes('caller') && userId === invocation.caller?.id) return true;
+		return to.includes('reachable') && await this.isReachable(invocation.manifest.id, userId);
+	}
+
+	private async visibleToCaller(invocation: Invocation, userIds: string[], excludeMuted: boolean): Promise<string[]> {
+		const me = invocation.caller;
+		if (me == null && this.meta.ugcVisibilityForVisitor === 'none') return [];
+		const ids = await this.inScope(invocation, userIds);
+		if (ids.length === 0) return [];
+		const [users, blockers, mutees] = await Promise.all([
+			this.usersRepository.findBy({ id: In(ids), isSuspended: false }),
+			me ? this.cacheService.userBlockedCache.fetch(me.id) : new Set<string>(),
+			me && excludeMuted ? this.cacheService.userMutingsCache.fetch(me.id) : new Set<string>(),
+		]);
+		const visible = new Set(users
+			.filter(user => me != null || this.meta.ugcVisibilityForVisitor !== 'local' || user.host == null)
+			.map(user => user.id));
+		return ids.filter(id => visible.has(id) && !blockers.has(id) && !mutees.has(id));
+	}
+
+	private async getLite(invocation: Invocation, userIds: string[]): Promise<string[]> {
+		const ids = await this.inScope(invocation, userIds);
+		if (ids.length === 0) return [];
+		const users = await this.usersRepository.findBy({ id: In(ids), isSuspended: false });
+		const packed = await this.userEntityService.packMany(users as MiUser[], invocation.caller);
+		return ids.flatMap(id => packed.filter(user => user.id === id)).map(user => JSON.stringify(user));
+	}
+
+	@bindThis
+	private async hostCall(invocation: Invocation, method: string, args: any[]): Promise<unknown> {
+		const { manifest, status, caller } = invocation;
+		const pluginId = manifest.id;
+		const key = (name: string) => `plugin:${pluginId}:data:${name}`;
+		const config = () => {
+			if (!status.config.ok) throw new Error(status.config.error);
+			return status.config;
+		};
+
+		switch (method) {
+			case 'kv.get': return await this.redisClient.get(key(args[0])) ?? undefined;
+			case 'kv.set': {
+				const [name, value, ttlMs, onlyIfAbsent] = args as [string, string, bigint | undefined, boolean];
+				const result = ttlMs === undefined
+					? (onlyIfAbsent ? await this.redisClient.set(key(name), value, 'NX') : await this.redisClient.set(key(name), value))
+					: (onlyIfAbsent ? await this.redisClient.set(key(name), value, 'PX', Number(ttlMs), 'NX') : await this.redisClient.set(key(name), value, 'PX', Number(ttlMs)));
+				return result !== null;
+			}
+			case 'kv.delete': return (args[0] as string[]).length === 0 ? 0 : await this.redisClient.del(...(args[0] as string[]).map(key));
+			case 'kv.expire': return await this.redisClient.pexpire(key(args[0]), Number(args[1])) === 1;
+			case 'index.add': await this.redisClient.zadd(key(args[0]), args[1] as number, args[2] as string); return undefined;
+			case 'index.remove': return (args[1] as string[]).length === 0 ? 0 : await this.redisClient.zrem(key(args[0]), ...(args[1] as string[]));
+			case 'index.count': return await this.redisClient.zcount(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
+			case 'index.range': {
+				const [name, min, max, descending, offset, limit] = args as [string, Bound, Bound, boolean, number, number | undefined];
+				return descending
+					? await this.redisClient.zrevrangebyscore(key(name), redisBound(max, 'max'), redisBound(min, 'min'), 'LIMIT', offset, limit ?? -1)
+					: await this.redisClient.zrangebyscore(key(name), redisBound(min, 'min'), redisBound(max, 'max'), 'LIMIT', offset, limit ?? -1);
+			}
+			case 'index.removeRange': return await this.redisClient.zremrangebyscore(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
+
+			case 'events.sendToUser': {
+				const [userId, type, body] = args as [string, string, string];
+				const declared = manifest.userEvents?.[type];
+				if (declared == null) throw new Error(`undeclared user event: ${type}`);
+				if (!await this.recipientAllowed(invocation, userId, declared.to)) throw new Error('recipient is outside the declared scope');
+				this.globalEventService.publishMainStream(userId, `${pluginId}:${type}` as never, JSON.parse(body) as never);
+				return undefined;
+			}
+			case 'events.publish': {
+				const [channel, type, body, subject] = args as [string, string, string, string | undefined];
+				const declared = manifest.channels?.[channel]?.events[type];
+				if (declared == null) throw new Error(`undeclared channel event: ${channel}/${type}`);
+				if (declared.filter === 'subject' && (subject === undefined || !await this.recipientAllowed(invocation, subject, ['caller', 'reachable']))) {
+					throw new Error('a filtered event needs the caller or a reachable user as its subject');
+				}
+				this.globalEventService.publishPluginStream(`${pluginId}:${channel}`, type, {
+					body: JSON.parse(body),
+					subject: declared.filter === 'subject' ? subject! : null,
+				});
+				return undefined;
+			}
+
+			case 'users.exists': return (await this.inScope(invocation, [args[0]])).length === 1 && await this.usersRepository.existsBy({ id: args[0] });
+			case 'users.visibleToCaller': return this.visibleToCaller(invocation, args[0], args[1]);
+			case 'users.getLite': return this.getLite(invocation, args[0]);
+
+			case 'policies.getOfCaller': {
+				if (!Object.hasOwn(manifest.policies ?? {}, args[0])) throw new Error(`undeclared policy: ${args[0]}`);
+				const policies = await this.roleService.getUserPolicies(caller?.id ?? null) as unknown as Record<string, unknown>;
+				return JSON.stringify(policies[`${pluginId}:${args[0]}`]);
+			}
+
+			case 'config.get': return JSON.stringify(config().value);
+			case 'config.isSet': return config().isSet(args[0]);
+			case 'config.isEnabled': return status.usable;
+
+			case 'userSettings.get': {
+				if ((await this.inScope(invocation, [args[0]])).length === 0) throw new Error('user is outside the scope of the request');
+				return JSON.stringify(await this.pluginStateService.userSettings(args[0], manifest));
+			}
+
+			case 'moderation.log': {
+				const [type, targetUserId, info] = args as [string, string | undefined, string];
+				if (!manifest.moderationLogTypes?.includes(type)) throw new Error(`undeclared moderation log type: ${type}`);
+				if (!invocation.asModerator || caller == null) throw new Error('only a moderator endpoint can write the moderation log');
+				const target = targetUserId === undefined ? null : await this.usersRepository.findOneByOrFail({ id: (await this.inScope(invocation, [targetUserId]))[0] ?? '' });
+				// Who was acted on is filled in by the host, never taken from the plugin
+				const { userId: _id, userUsername: _username, userHost: _host, ...rest } = JSON.parse(info) as Record<string, unknown>;
+				await this.moderationLogService.log(caller, `${pluginId}:${type}` as never, {
+					...rest,
+					...(target ? { userId: target.id, userUsername: target.username, userHost: target.host } : {}),
+				} as never);
+				return undefined;
+			}
+
+			case 'httpOut.send': {
+				const [requestMethod, url, headers, body] = args as [string, string, PluginHttpRequest['headers'], string | undefined];
+				return sendPluginHttp(manifest, config(), { method: requestMethod, url, headers, body });
+			}
+
+			default: throw new Error(`unknown host function: ${method}`);
+		}
+	}
+
+	//#endregion
+}

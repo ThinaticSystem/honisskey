@@ -1,0 +1,61 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { Injectable } from '@nestjs/common';
+import _Ajv from 'ajv';
+import { Endpoint } from '@/server/api/endpoint-base.js';
+import { ApiError } from '@/server/api/error.js';
+import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
+import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
+
+const Ajv = _Ajv.default;
+
+export const meta = {
+	tags: ['account'],
+
+	requireCredential: true,
+	kind: 'write:account',
+
+	errors: {
+		noSuchPlugin: {
+			message: 'No such plugin.',
+			code: 'NO_SUCH_PLUGIN',
+			id: '6b7f2a36-2f0c-4d5e-9f1a-3f3b6a2c9d10',
+		},
+		invalidSettings: {
+			message: 'Invalid settings.',
+			code: 'INVALID_SETTINGS',
+			id: '2e9d9c61-7a0f-4a1d-bc3e-5b0d6f4e8a27',
+		},
+	},
+} as const;
+
+export const paramDef = {
+	type: 'object',
+	properties: {
+		name: { type: 'string' },
+		value: { type: 'object' },
+	},
+	required: ['name', 'value'],
+} as const;
+
+@Injectable()
+export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
+	constructor(
+		private pluginHostService: PluginHostService,
+		private pluginStateService: PluginStateService,
+	) {
+		super(meta, paramDef, async (ps, me) => {
+			const manifest = this.pluginHostService.manifest(ps.name);
+			if (manifest?.userSettings == null) throw new ApiError(meta.errors.noSuchPlugin);
+			const value = ps.value as Record<string, unknown>;
+			// Unknown keys are refused, so a user cannot grow the stored value at will
+			if (!new Ajv({ strict: false }).validate({ ...manifest.userSettings, additionalProperties: false }, value)) {
+				throw new ApiError(meta.errors.invalidSettings);
+			}
+			await this.pluginStateService.updateUserSettings(me.id, manifest.id, value);
+		});
+	}
+}

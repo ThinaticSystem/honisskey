@@ -27,6 +27,7 @@ import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { aggregatePluginPolicy, pluginRolePolicies } from '@/core/plugin-host/plugin-registry.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NotificationService } from '@/core/NotificationService.js';
@@ -375,7 +376,12 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 
 	@bindThis
 	public async getUserPolicies(userId: MiUser['id'] | null): Promise<RolePolicies> {
-		const basePolicies = { ...DEFAULT_POLICIES, ...this.meta.policies };
+		const pluginPolicies = pluginRolePolicies();
+		const basePolicies: RolePolicies = {
+			...DEFAULT_POLICIES,
+			...Object.fromEntries(pluginPolicies.map(policy => [policy.key, policy.default])),
+			...this.meta.policies,
+		};
 
 		if (userId == null) return basePolicies;
 
@@ -452,6 +458,10 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			noteDraftLimit: calc('noteDraftLimit', vs => Math.max(...vs)),
 			scheduledNoteLimit: calc('scheduledNoteLimit', vs => Math.max(...vs)),
 			watermarkAvailable: calc('watermarkAvailable', vs => vs.some(v => v === true)),
+			...Object.fromEntries(pluginPolicies.map(policy => [
+				policy.key,
+				calc(policy.key as keyof RolePolicies, vs => aggregatePluginPolicy(policy.aggregate, vs)),
+			])),
 		};
 	}
 

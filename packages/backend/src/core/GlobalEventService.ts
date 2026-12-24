@@ -318,6 +318,10 @@ export type GlobalEvents = {
 		name: `adminStream:${MiUser['id']}`;
 		payload: EventTypesToEventPayload<AdminEventTypes>;
 	};
+	plugin: {
+		name: `pluginStream:${string}`;
+		payload: { type: string; body: { body: unknown; subject: MiUser['id'] | null; }; };
+	};
 	notes: {
 		name: 'notesStream';
 		payload: Serialized<Packed<'Note'>>;
@@ -431,6 +435,11 @@ export class GlobalEventService {
 	@bindThis
 	public publishNotesStream(note: Packed<'Note'>): void {
 		this.publish('notesStream', null, note);
+	}
+
+	@bindThis
+	public publishPluginStream(channel: string, type: string, value: { body: unknown; subject: MiUser['id'] | null; }): void {
+		this.publish(`pluginStream:${channel}`, type, value);
 	}
 
 	@bindThis

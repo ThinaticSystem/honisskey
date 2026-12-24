@@ -51,6 +51,8 @@
 	},
 	"dependencies": {
 		"@aws-sdk/client-s3": "3.1186.0",
+		"@bytecodealliance/jco-transpile": "0.25.0",
+		"@bytecodealliance/preview2-shim": "0.32.1",
 		"@fastify/cors": "11.4.3",
 		"@fastify/http-proxy": "11.7.2",
 		"@fastify/multipart": "10.1.9",
