@@ -31,7 +31,8 @@ fi
 # Codespaces のシークレットの名前はそのままにして、Misskey が読む名前（MISSKEY_ で始まる）で渡す
 export MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID="$MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID"
 export MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN="$MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN"
-nohup pnpm start > "$LOG" 2>&1 &
+# ブランチを新しくしたときに DB が古いままにならないよう、マイグレーションしてから起動する
+nohup pnpm migrateandstart > "$LOG" 2>&1 &
 
 for _ in $(seq 1 120); do
 	if curl -fs -o /dev/null http://127.0.0.1:3000/; then
