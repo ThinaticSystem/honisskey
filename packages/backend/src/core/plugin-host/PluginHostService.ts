@@ -229,7 +229,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 
 	private async handleRequest(plugin: Plugin, name: string, declared: PluginEndpointDeclaration, meta: ReturnType<PluginHostService['endpointMeta']>, params: Record<string, unknown>, me: MiLocalUser | null): Promise<unknown> {
 		const pluginId = plugin.manifest.id;
-		const declaredError = (code: string) => meta.errors[code] ?? null;
+		const declaredError = (code: string) => Object.hasOwn(meta.errors, code) ? meta.errors[code] : null;
 		const status = await this.pluginStateService.status(plugin.manifest);
 		const mode = declared.whenDisabled ?? 'reject';
 		if (plugin.error != null || (mode === 'reject' && !status.usable) || (mode === 'run-if-configured' && !status.configured)) {
@@ -361,7 +361,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		const ids = await this.inScope(invocation, userIds);
 		if (ids.length === 0) return [];
 		const users = await this.usersRepository.findBy({ id: In(ids), isSuspended: false });
-		const packed = await this.userEntityService.packMany(users as MiUser[], invocation.caller);
+		// The server's rule for visitors holds even if the plugin does not ask through `visible-to-caller`
+		const shown = users.filter(user => invocation.caller != null || this.meta.ugcVisibilityForVisitor === 'all'
+			|| (this.meta.ugcVisibilityForVisitor === 'local' && user.host == null));
+		const packed = await this.userEntityService.packMany(shown as MiUser[], invocation.caller);
 		return ids.flatMap(id => packed.filter(user => user.id === id)).map(user => JSON.stringify(user));
 	}
 
@@ -399,7 +402,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 
 			case 'events.sendToUser': {
 				const [userId, type, body] = args as [string, string, string];
-				const declared = manifest.userEvents?.[type];
+				const declared = Object.hasOwn(manifest.userEvents ?? {}, type) ? manifest.userEvents![type] : null;
 				if (declared == null) throw new Error(`undeclared user event: ${type}`);
 				if (!await this.recipientAllowed(invocation, userId, declared.to)) throw new Error('recipient is outside the declared scope');
 				this.globalEventService.publishMainStream(userId, `${pluginId}:${type}` as never, JSON.parse(body) as never);
@@ -407,7 +410,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			}
 			case 'events.publish': {
 				const [channel, type, body, subject] = args as [string, string, string, string | undefined];
-				const declared = manifest.channels?.[channel]?.events[type];
+				const events = Object.hasOwn(manifest.channels ?? {}, channel) ? manifest.channels![channel].events : {};
+				const declared = Object.hasOwn(events, type) ? events[type] : null;
 				if (declared == null) throw new Error(`undeclared channel event: ${channel}/${type}`);
 				if (declared.filter === 'subject' && (subject === undefined || !await this.recipientAllowed(invocation, subject, ['caller', 'reachable']))) {
 					throw new Error('a filtered event needs the caller or a reachable user as its subject');
@@ -434,7 +438,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			case 'config.isEnabled': return status.usable;
 
 			case 'userSettings.get': {
-				if ((await this.inScope(invocation, [args[0]])).length === 0) throw new Error('user is outside the scope of the request');
+				// Stricter than the other `users` calls: an id the caller merely put in a param is not enough
+				if (!await this.recipientAllowed(invocation, args[0], ['caller', 'reachable'])) throw new Error('user is outside the scope of the request');
 				return JSON.stringify(await this.pluginStateService.userSettings(args[0], manifest));
 			}
 

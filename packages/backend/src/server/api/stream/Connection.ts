@@ -315,7 +315,7 @@ export default class Connection {
 		}
 
 		const pluginChannel = this.pluginHostService.channel(channel);
-		const channelConstructor = pluginChannel == null ? this.getChannelConstructor(channel) : { shouldShare: true, requireCredential: pluginChannel.requireCredential, kind: null };
+		const channelConstructor = pluginChannel == null ? this.getChannelConstructor(channel) : { shouldShare: true, requireCredential: pluginChannel.requireCredential, kind: pluginChannel.requireCredential ? `read:plugin:${pluginChannel.pluginId}` : null };
 
 		if (channelConstructor.requireCredential && this.user == null) {
 			return;
