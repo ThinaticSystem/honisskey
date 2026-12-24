@@ -14,6 +14,7 @@
  * - ボタンは service worker が受け、表示したタブに止めてもらう。タブが応えなければ service worker が API で止める
  */
 
+import { logMogomogoWarning } from './logger.js';
 import { TAB_ID } from '@/tab-id.js';
 
 export const STATUS_TAG_PREFIX = 'mogomogo-status:';
@@ -127,7 +128,7 @@ export function setUpStatusNotification(onAction: (action: StatusAction) => Prom
 	try {
 		setUp(onAction);
 	} catch (err) {
-		console.warn('mogomogo: status notification is not available', err);
+		logMogomogoWarning('The status notification is not available', err);
 	}
 }
 

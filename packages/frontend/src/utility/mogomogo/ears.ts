@@ -48,6 +48,9 @@ type Connection =
 	| { status: 'live'; session: TappingSession; };
 const connections = new Map<string, Connection>();
 
+/** KT が失敗しても、ふつうに起きるもの（ログは warn にする） */
+const EXPECTED_PRICK_EARS_ERRORS = new Set(['NOT_MOGOMOGOING', 'MOGOMOGO_LISTEN_NOT_ALLOWED']);
+
 export function areEarsPricked(hostId: string): boolean {
 	return prickedEars.has(hostId);
 }
@@ -142,7 +145,10 @@ export async function prickEars(host: Misskey.entities.UserLite, { volume = 1 }:
 		// 接続中に聞き耳を畳んだ
 		if (connections.get(host.id) !== connecting) return;
 		release(host.id);
-		logMogomogoError('prick ears', err);
+		// 相手がもうやめていた・聞き耳を許可されていないは、ふつうに起きる。それ以外は調べるべき失敗
+		const code = apiErrorCode(err);
+		if (code != null && EXPECTED_PRICK_EARS_ERRORS.has(code)) logMogomogoWarning(`Could not prick ears to ${host.id} (${code})`);
+		else logMogomogoError('prick ears', err);
 		throw err;
 	}
 	// 接続し終わる直前に聞き耳を畳んだ（立て直しで別の接続に替わった）
@@ -183,7 +189,9 @@ function listenTo(host: Misskey.entities.UserLite, connection: Connection & { st
 	});
 	session.on('reconnecting', () => {
 		const ears = current();
-		if (ears) ears.reconnecting = true;
+		if (ears == null) return;
+		ears.reconnecting = true;
+		logMogomogoWarning(`The connection of the ears to ${host.id} was lost. Reconnecting`);
 	});
 	session.on('reconnected', () => {
 		const ears = current();
