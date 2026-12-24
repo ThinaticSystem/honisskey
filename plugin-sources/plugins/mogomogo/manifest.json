@@ -1,0 +1,516 @@
+{
+  "apiVersion": 1,
+  "id": "mogomogo",
+  "version": "0.1.0",
+  "description": "One-to-many audio streaming (server half)",
+  "component": "plugin.component.wasm",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "cloudflareRealtime": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "appId": {
+            "type": "string",
+            "default": ""
+          },
+          "appToken": {
+            "type": "object",
+            "secret": true,
+            "default": {
+              "env": "PLUGIN_MOGOMOGO__APP_TOKEN"
+            }
+          },
+          "baseUrl": {
+            "type": "string",
+            "default": "https://rtc.live.cloudflare.com/v1"
+          }
+        }
+      },
+      "iceServers": {
+        "type": "array",
+        "default": [
+          {
+            "urls": "stun:stun.cloudflare.com:3478"
+          }
+        ],
+        "items": {
+          "type": "object",
+          "required": [
+            "urls"
+          ],
+          "properties": {
+            "urls": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "username": {
+              "type": "string"
+            },
+            "credential": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "sessionTimeoutSec": {
+        "type": "number",
+        "minimum": 10,
+        "default": 60
+      },
+      "audio": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maxBitrate": {
+            "type": "integer",
+            "default": 256000
+          }
+        }
+      }
+    }
+  },
+  "requires": [
+    "cloudflareRealtime.appId",
+    "cloudflareRealtime.appToken"
+  ],
+  "upstreams": [
+    {
+      "name": "sfu",
+      "baseUrlConfig": "cloudflareRealtime.baseUrl",
+      "defaultBaseUrl": "https://rtc.live.cloudflare.com/v1",
+      "secretHeader": {
+        "name": "authorization",
+        "value": "Bearer {cloudflareRealtime.appToken}"
+      },
+      "timeoutMs": 10000
+    }
+  ],
+  "endpoints": {
+    "mogomogo/config": {
+      "requireCredential": true,
+      "permission": "read",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "whenDisabled": "run"
+    },
+    "mogomogo/users": {
+      "requireCredential": false,
+      "permission": "read",
+      "params": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 30
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          }
+        },
+        "required": []
+      },
+      "whenDisabled": "run"
+    },
+    "mogomogo/show": {
+      "requireCredential": false,
+      "permission": "read",
+      "params": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "misskey:id"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "whenDisabled": "run"
+    },
+    "mogomogo/speak/start": {
+      "requireCredential": true,
+      "permission": "write",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sdp": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536
+          },
+          "tracks": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "properties": {
+                "trackName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "mid": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "trackName",
+                "mid"
+              ]
+            }
+          }
+        },
+        "required": [
+          "sdp",
+          "tracks"
+        ]
+      },
+      "errors": {
+        "MOGOMOGO_NOT_ALLOWED": {
+          "id": "793f7b3a-2166-4cbe-b76a-ef261bf364fd",
+          "message": "You are not allowed to mogomogo."
+        },
+        "MOGOMOGO_DISABLED": {
+          "id": "7d01988f-1de9-47cf-9ae7-276b7bdf6ad5",
+          "message": "Mogomogo is not enabled on this server."
+        },
+        "MOGOMOGO_UNAVAILABLE": {
+          "id": "e5f0c7a2-3b1d-4c8e-9f6a-2d7b4a1c9e30",
+          "message": "The call server of mogomogo is not available now."
+        }
+      },
+      "unavailableError": "MOGOMOGO_DISABLED",
+      "limit": {
+        "durationMs": 60000,
+        "max": 20
+      },
+      "reachableForSec": 3600
+    },
+    "mogomogo/speak/keep-alive": {
+      "requireCredential": true,
+      "permission": "write",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "sessionId"
+        ]
+      },
+      "errors": {
+        "MOGOMOGO_NOT_ALLOWED": {
+          "id": "793f7b3a-2166-4cbe-b76a-ef261bf364fd",
+          "message": "You are not allowed to mogomogo."
+        },
+        "MOGOMOGO_DISABLED": {
+          "id": "7d01988f-1de9-47cf-9ae7-276b7bdf6ad5",
+          "message": "Mogomogo is not enabled on this server."
+        },
+        "NOT_MOGOMOGOING": {
+          "id": "bcadb055-a8ad-4d8a-ad2c-d96a0e42abe5",
+          "message": "The user is not mogomogo-ing."
+        },
+        "MOGOMOGO_REPLACED": {
+          "id": "4a9d2e61-7c3b-4f05-8e1a-b6c2d9f30a17",
+          "message": "Your mogomogo was started again elsewhere."
+        }
+      },
+      "unavailableError": "MOGOMOGO_DISABLED",
+      "limit": {
+        "durationMs": 60000,
+        "max": 300
+      },
+      "reachableForSec": 3600
+    },
+    "mogomogo/speak/stop": {
+      "requireCredential": true,
+      "permission": "write",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": []
+      },
+      "errors": {
+        "MOGOMOGO_DISABLED": {
+          "id": "7d01988f-1de9-47cf-9ae7-276b7bdf6ad5",
+          "message": "Mogomogo is not enabled on this server."
+        }
+      },
+      "unavailableError": "MOGOMOGO_DISABLED",
+      "whenDisabled": "run-if-configured"
+    },
+    "mogomogo/listen/start": {
+      "requireCredential": true,
+      "permission": "write",
+      "params": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "misskey:id"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "errors": {
+        "MOGOMOGO_LISTEN_NOT_ALLOWED": {
+          "id": "dcd93b87-9b35-46f6-9885-8b72127824a9",
+          "message": "You are not allowed to listen to mogomogo."
+        },
+        "MOGOMOGO_DISABLED": {
+          "id": "7d01988f-1de9-47cf-9ae7-276b7bdf6ad5",
+          "message": "Mogomogo is not enabled on this server."
+        },
+        "NOT_MOGOMOGOING": {
+          "id": "bcadb055-a8ad-4d8a-ad2c-d96a0e42abe5",
+          "message": "The user is not mogomogo-ing."
+        },
+        "MOGOMOGO_UNAVAILABLE": {
+          "id": "e5f0c7a2-3b1d-4c8e-9f6a-2d7b4a1c9e30",
+          "message": "The call server of mogomogo is not available now."
+        }
+      },
+      "unavailableError": "MOGOMOGO_DISABLED",
+      "limit": {
+        "durationMs": 60000,
+        "max": 60
+      }
+    },
+    "mogomogo/listen/renegotiate": {
+      "requireCredential": true,
+      "permission": "write",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "sdp": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536
+          }
+        },
+        "required": [
+          "sessionId",
+          "sdp"
+        ]
+      },
+      "errors": {
+        "MOGOMOGO_DISABLED": {
+          "id": "7d01988f-1de9-47cf-9ae7-276b7bdf6ad5",
+          "message": "Mogomogo is not enabled on this server."
+        },
+        "NO_SUCH_LISTEN_SESSION": {
+          "id": "c98a5ad8-3219-4260-98dd-db5a416921d2",
+          "message": "No such listen session."
+        },
+        "MOGOMOGO_UNAVAILABLE": {
+          "id": "e5f0c7a2-3b1d-4c8e-9f6a-2d7b4a1c9e30",
+          "message": "The call server of mogomogo is not available now."
+        }
+      },
+      "unavailableError": "MOGOMOGO_DISABLED",
+      "limit": {
+        "durationMs": 60000,
+        "max": 30
+      }
+    },
+    "mogomogo/listen/keep-alive": {
+      "requireCredential": true,
+      "permission": "write",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "sessionId"
+        ]
+      },
+      "errors": {
+        "MOGOMOGO_LISTEN_NOT_ALLOWED": {
+          "id": "dcd93b87-9b35-46f6-9885-8b72127824a9",
+          "message": "You are not allowed to listen to mogomogo."
+        },
+        "MOGOMOGO_DISABLED": {
+          "id": "7d01988f-1de9-47cf-9ae7-276b7bdf6ad5",
+          "message": "Mogomogo is not enabled on this server."
+        },
+        "NO_SUCH_LISTEN_SESSION": {
+          "id": "c98a5ad8-3219-4260-98dd-db5a416921d2",
+          "message": "No such listen session."
+        }
+      },
+      "unavailableError": "MOGOMOGO_DISABLED",
+      "limit": {
+        "durationMs": 60000,
+        "max": 600
+      }
+    },
+    "mogomogo/listen/stop": {
+      "requireCredential": true,
+      "permission": "write",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "sessionId"
+        ]
+      },
+      "errors": {
+        "MOGOMOGO_DISABLED": {
+          "id": "7d01988f-1de9-47cf-9ae7-276b7bdf6ad5",
+          "message": "Mogomogo is not enabled on this server."
+        }
+      },
+      "unavailableError": "MOGOMOGO_DISABLED",
+      "whenDisabled": "run-if-configured"
+    },
+    "admin/mogomogo/stop": {
+      "requireCredential": true,
+      "permission": "write:admin",
+      "params": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "misskey:id"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "errors": {
+        "MOGOMOGO_DISABLED": {
+          "id": "7d01988f-1de9-47cf-9ae7-276b7bdf6ad5",
+          "message": "Mogomogo is not enabled on this server."
+        },
+        "NO_SUCH_USER": {
+          "id": "c3a8e2f1-5b7d-4e9a-8f2c-1d6b0a4e7c93",
+          "message": "No such user."
+        }
+      },
+      "unavailableError": "MOGOMOGO_DISABLED",
+      "requireModerator": true
+    }
+  },
+  "channels": {
+    "mogomogoingUsers": {
+      "requireCredential": false,
+      "events": {
+        "started": {
+          "filter": "subject"
+        },
+        "stopped": {
+          "filter": "none"
+        }
+      }
+    }
+  },
+  "userEvents": {
+    "mogomogoListenersCountUpdated": {
+      "to": [
+        "reachable"
+      ]
+    },
+    "mogomogoStoppedByModerator": {
+      "to": [
+        "reachable"
+      ]
+    }
+  },
+  "policies": {
+    "canMogomogo": {
+      "type": "boolean",
+      "default": true,
+      "aggregate": "any"
+    },
+    "canListenMogomogo": {
+      "type": "boolean",
+      "default": true,
+      "aggregate": "any"
+    }
+  },
+  "moderationLogTypes": [
+    "stopMogomogo"
+  ],
+  "timers": {
+    "cleanup": {
+      "intervalSec": 30
+    }
+  },
+  "subscribes": [
+    "userSuspended",
+    "userDeleted"
+  ],
+  "userSettings": {
+    "type": "object",
+    "properties": {
+      "reminder": {
+        "type": "boolean",
+        "default": true
+      },
+      "reminderIntervalMinutes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1440,
+        "default": 15
+      },
+      "statusNotification": {
+        "type": "boolean",
+        "default": true
+      }
+    }
+  }
+}

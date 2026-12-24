@@ -320,7 +320,7 @@ export type GlobalEvents = {
 	};
 	plugin: {
 		name: `pluginStream:${string}`;
-		payload: { type: string; body: { body: unknown; subject: MiUser['id'] | null; }; };
+		payload: { type: string; body: { body: unknown; subject: MiUser['id'] | null; actor: MiUser['id'] | null; }; };
 	};
 	notes: {
 		name: 'notesStream';
@@ -438,7 +438,7 @@ export class GlobalEventService {
 	}
 
 	@bindThis
-	public publishPluginStream(channel: string, type: string, value: { body: unknown; subject: MiUser['id'] | null; }): void {
+	public publishPluginStream(channel: string, type: string, value: { body: unknown; subject: MiUser['id'] | null; actor: MiUser['id'] | null; }): void {
 		this.publish(`pluginStream:${channel}`, type, value);
 	}
 

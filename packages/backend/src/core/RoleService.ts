@@ -27,7 +27,7 @@ import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { aggregatePluginPolicy, pluginRolePolicies } from '@/core/plugin-host/plugin-registry.js';
+import { activePluginIds, aggregatePluginPolicy, pluginRolePolicies, withoutHiddenPolicies } from '@/core/plugin-host/plugin-registry.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NotificationService } from '@/core/NotificationService.js';
@@ -375,12 +375,14 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	@bindThis
-	public async getUserPolicies(userId: MiUser['id'] | null): Promise<RolePolicies> {
-		const pluginPolicies = pluginRolePolicies();
+	public async getUserPolicies(userId: MiUser['id'] | null, includePluginId?: string): Promise<RolePolicies> {
+		// Policies of active plugins only (and of the plugin asking about its own)
+		const active = await activePluginIds();
+		const pluginPolicies = pluginRolePolicies(includePluginId == null ? active : new Set([...active, includePluginId]));
 		const basePolicies: RolePolicies = {
 			...DEFAULT_POLICIES,
 			...Object.fromEntries(pluginPolicies.map(policy => [policy.key, policy.default])),
-			...this.meta.policies,
+			...withoutHiddenPolicies(this.meta.policies, pluginPolicies),
 		};
 
 		if (userId == null) return basePolicies;

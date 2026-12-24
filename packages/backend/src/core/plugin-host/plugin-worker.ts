@@ -6,14 +6,32 @@
 // One WASM component instance per worker thread. Host functions are asynchronous on the main thread;
 // the component calls them synchronously, so this thread sleeps (Atomics.wait) until the answer arrives.
 // The component gets no filesystem, no environment variables and no network of its own.
+// The same file also transpiles components, so that this work does not block the server's event loop.
 
 import { parentPort, workerData, receiveMessageOnPort, type MessagePort } from 'node:worker_threads';
-import { basename } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WASIShim } from '@bytecodealliance/preview2-shim/instantiation';
 
+/** The only WASI interfaces a component is given. No sockets and no outgoing HTTP: those would bypass `http-out` */
+const WASI_ALLOWED = /^wasi:(cli|clocks|filesystem|io|random)\/|^wasi:http\/types$/;
+
 if (parentPort != null && workerData?.pluginWorker === true) {
 	await run(parentPort, workerData as { componentJs: string; modules: Record<string, WebAssembly.Module>; port: MessagePort; signal: SharedArrayBuffer });
+} else if (parentPort != null && workerData?.pluginTranspiler === true) {
+	await transpile(parentPort, workerData as { component: Uint8Array; outDir: string });
+}
+
+async function transpile(main: MessagePort, data: { component: Uint8Array; outDir: string }) {
+	const { transpileBytes } = await import('@bytecodealliance/jco-transpile');
+	const { files } = await transpileBytes(data.component, { name: 'component', instantiation: 'async' });
+	for (const [name, content] of Object.entries(files)) {
+		await mkdir(dirname(join(data.outDir, name)), { recursive: true });
+		await writeFile(join(data.outDir, name), content as Uint8Array);
+	}
+	await writeFile(join(data.outDir, 'package.json'), '{"type":"module"}');
+	main.postMessage({ type: 'transpiled' });
 }
 
 async function run(main: MessagePort, data: { componentJs: string; modules: Record<string, WebAssembly.Module>; port: MessagePort; signal: SharedArrayBuffer }) {
@@ -31,9 +49,12 @@ async function run(main: MessagePort, data: { componentJs: string; modules: Reco
 	const bridge = (iface: string, names: string[]) =>
 		Object.fromEntries(names.map(name => [name, (...args: unknown[]) => call(`${iface}.${name}`, args)]));
 
-	const shim = new WASIShim({ sandbox: { preopens: {}, env: {}, args: [] } }).getImportObject() as unknown as Record<string, unknown>;
+	const shim = new WASIShim({ sandbox: { preopens: {}, env: {}, args: [], enableNetwork: false } } as never).getImportObject() as unknown as Record<string, unknown>;
 	const imports: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(shim)) imports[key.replace(/@.*$/, '')] = value;
+	for (const [key, value] of Object.entries(shim)) {
+		const name = key.replace(/@.*$/, '');
+		if (WASI_ALLOWED.test(name)) imports[name] = value;
+	}
 	// The engine links wasi:filesystem, so hand it an empty list of directories
 	imports['wasi:filesystem/preopens'] = { getDirectories: () => [] };
 	imports['honi:plugin-host/kv'] = bridge('kv', ['get', 'set', 'delete', 'expire']);
@@ -51,7 +72,10 @@ async function run(main: MessagePort, data: { componentJs: string; modules: Reco
 	};
 
 	const { instantiate } = await import(pathToFileURL(data.componentJs).href);
-	const instance = await instantiate((name: string) => data.modules[basename(name)], imports);
+	const instance = await instantiate((name: string) => data.modules[basename(name)], imports).catch((err: unknown) => {
+		// Typically an import the host does not give, such as a socket
+		throw new Error(`the component cannot be instantiated with what the host provides: ${err instanceof Error ? err.message : String(err)}`);
+	});
 	const handler = instance.handler ?? instance;
 
 	main.on('message', (message: { fn: string; args: unknown[] }) => {

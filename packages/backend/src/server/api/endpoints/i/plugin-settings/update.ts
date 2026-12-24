@@ -49,7 +49,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const manifest = this.pluginHostService.manifest(ps.name);
-			if (manifest?.userSettings == null) throw new ApiError(meta.errors.noSuchPlugin);
+			if (manifest?.userSettings == null || !(await this.pluginStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
 			const value = ps.value as Record<string, unknown>;
 			// Unknown keys are refused, so a user cannot grow the stored value at will
 			if (!new Ajv({ strict: false }).validate({ ...manifest.userSettings, additionalProperties: false }, value)) {

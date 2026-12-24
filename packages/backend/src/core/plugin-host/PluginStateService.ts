@@ -3,28 +3,49 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// What the host stores about plugins: on/off, the admin's config values and each user's settings.
-// Read from the database every time, so that every process sees a change at once.
+// What the host stores about plugins: on/off, what the admin approved, the admin's config values and each
+// user's settings. Read from the database every time, so that every process sees a change at once
+// (except the list of active plugins used for role policies, which may lag by a few seconds).
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
-import { installedPlugins, type PluginManifest } from './plugin-registry.js';
+import { approvalSubject, changedParts, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginManifest } from './plugin-registry.js';
 import { resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
 
+/** Role policies are resolved very often; another process sees a change within this time */
+const ACTIVE_CACHE_MS = 2000;
+
 export type PluginStatus = {
+	/** The admin's switch */
 	enabled: boolean;
+	/** `none`: never turned on. `changed`: the declaration is not the one the admin approved */
+	approval: 'none' | 'approved' | 'changed';
+	/** The parts of the declaration that differ from the approved one */
+	changed: string[];
+	/** The admin approved what is installed now. Without this no code of the plugin runs */
+	approved: boolean;
+	/** Approved and turned on: its settings and policies are shown */
+	active: boolean;
 	adminConfig: Record<string, unknown>;
 	config: ResolvedConfig;
 	/** The config is valid and everything the manifest requires is set */
 	configured: boolean;
-	/** Configured and turned on */
+	/** Why this process could not run the plugin, or null */
+	failure: string | null;
+	/** This process is starting the plugin: not yet known whether it can run */
+	preparing: boolean;
+	/** Active, configured and not known to fail: requests are accepted (and wait while it is preparing) */
 	usable: boolean;
 };
 
 @Injectable()
 export class PluginStateService {
+	private failures = new Map<string, string>();
+	private preparing = new Set<string>();
+	private activeCache: { at: number; ids: Promise<ReadonlySet<string>> } | null = null;
+
 	constructor(
 		@Inject(DI.pluginStatesRepository)
 		private pluginStatesRepository: PluginStatesRepository,
@@ -32,6 +53,7 @@ export class PluginStateService {
 		@Inject(DI.pluginUserSettingsRepository)
 		private pluginUserSettingsRepository: PluginUserSettingsRepository,
 	) {
+		setActivePluginProvider(this.activePluginIds);
 	}
 
 	@bindThis
@@ -39,24 +61,67 @@ export class PluginStateService {
 		const state = await this.pluginStatesRepository.findOneBy({ name: manifest.id });
 		const config = resolvePluginConfig(manifest, state?.config);
 		const enabled = state?.enabled ?? false;
+		const subject = approvalSubject(manifest);
+		const approval = state?.approvedDigest == null ? 'none' : state.approvedDigest === subject.digest ? 'approved' : 'changed';
+		const approved = approval === 'approved';
+		const active = enabled && approved;
 		const configured = config.ok && config.missing.length === 0;
-		return { enabled, adminConfig: state?.config ?? {}, config, configured, usable: enabled && configured };
+		const failure = this.failures.get(manifest.id) ?? null;
+		return {
+			enabled, approval, approved, active, config, configured, failure,
+			preparing: this.preparing.has(manifest.id),
+			changed: approval === 'changed' ? changedParts(state!.approvedDeclaration, subject.declaration) : [],
+			adminConfig: state?.config ?? {},
+			usable: active && configured && failure == null,
+		};
 	}
 
 	@bindThis
-	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown> }): Promise<void> {
+	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown>; approve?: ApprovalSubject }): Promise<void> {
 		const state = await this.pluginStatesRepository.findOneBy({ name });
 		await this.pluginStatesRepository.upsert({
 			name,
 			enabled: changes.enabled ?? state?.enabled ?? false,
 			config: changes.config ?? state?.config ?? {},
+			approvedDigest: changes.approve?.digest ?? state?.approvedDigest ?? null,
+			approvedDeclaration: (changes.approve?.declaration ?? state?.approvedDeclaration ?? null) as never,
 		}, ['name']);
+		this.activeCache = null;
 	}
 
 	@bindThis
+	public setPreparing(name: string, preparing: boolean): void {
+		if (preparing) this.preparing.add(name);
+		else this.preparing.delete(name);
+	}
+
+	@bindThis
+	public setFailure(name: string, reason: string | null): void {
+		if (reason == null) this.failures.delete(name);
+		else this.failures.set(name, reason);
+	}
+
+	/** Approved and turned on */
+	@bindThis
+	public activePluginIds(): Promise<ReadonlySet<string>> {
+		if (this.activeCache == null || Date.now() - this.activeCache.at > ACTIVE_CACHE_MS) {
+			const ids = Promise.all(installedPlugins().map(async plugin =>
+				plugin.manifest != null && (await this.status(plugin.manifest)).active ? plugin.id : null))
+				.then(found => new Set(found.filter(id => id != null)));
+			// A failed read is not kept
+			ids.catch(() => this.activeCache = null);
+			this.activeCache = { at: Date.now(), ids };
+		}
+		return this.activeCache.ids;
+	}
+
+	/** What clients are told they can use: usable and not still starting */
+	@bindThis
 	public async usablePluginIds(): Promise<string[]> {
-		const statuses = await Promise.all(installedPlugins().map(async plugin =>
-			plugin.manifest != null && (await this.status(plugin.manifest)).usable ? plugin.id : null));
+		const statuses = await Promise.all(installedPlugins().map(async plugin => {
+			const status = plugin.manifest == null ? null : await this.status(plugin.manifest);
+			return status?.usable && !status.preparing ? plugin.id : null;
+		}));
 		return statuses.filter(id => id != null);
 	}
 
@@ -74,10 +139,12 @@ export class PluginStateService {
 		await this.pluginUserSettingsRepository.upsert({ userId, plugin, value: value as never }, ['userId', 'plugin']);
 	}
 
+	/** The settings of the active plugins that have any; undefined when there is none */
 	@bindThis
-	public async allUserSettings(userId: string): Promise<Record<string, Record<string, unknown>> | null> {
-		const declaring = installedPlugins().flatMap(plugin => plugin.manifest?.userSettings != null ? [plugin.manifest] : []);
-		if (declaring.length === 0) return null;
+	public async allUserSettings(userId: string): Promise<Record<string, Record<string, unknown>> | undefined> {
+		const active = await this.activePluginIds();
+		const declaring = installedPlugins().flatMap(plugin => active.has(plugin.id) && plugin.manifest?.userSettings != null ? [plugin.manifest] : []);
+		if (declaring.length === 0) return undefined;
 		return Object.fromEntries(await Promise.all(declaring.map(async manifest => [manifest.id, await this.userSettings(userId, manifest)] as const)));
 	}
 }

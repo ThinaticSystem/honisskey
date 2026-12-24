@@ -1,0 +1,9 @@
+{
+  "name": "honi-plugins",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@bytecodealliance/componentize-js": "0.25.1",
+    "esbuild": "0.28.2"
+  }
+}

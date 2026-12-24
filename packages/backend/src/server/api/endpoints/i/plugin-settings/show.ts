@@ -45,7 +45,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const manifest = this.pluginHostService.manifest(ps.name);
-			if (manifest?.userSettings == null) throw new ApiError(meta.errors.noSuchPlugin);
+			if (manifest?.userSettings == null || !(await this.pluginStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
 			return await this.pluginStateService.userSettings(me.id, manifest);
 		});
 	}

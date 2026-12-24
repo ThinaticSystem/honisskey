@@ -22,4 +22,17 @@ export class MiPluginState {
 		default: {},
 	})
 	public config: Record<string, any>;
+
+	/** Digest of the declaration the admin approved when turning the plugin on; null: never turned on */
+	@Column('varchar', {
+		length: 64,
+		nullable: true,
+	})
+	public approvedDigest: string | null;
+
+	/** That declaration, to say what has changed since */
+	@Column('jsonb', {
+		nullable: true,
+	})
+	public approvedDeclaration: Record<string, any> | null;
 }

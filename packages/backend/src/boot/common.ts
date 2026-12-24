@@ -33,7 +33,8 @@ export async function server() {
 	await serverService.launch();
 
 	const { PluginHostService } = await import('../core/plugin-host/PluginHostService.js');
-	await app.get(PluginHostService).warmUp();
+	// Not awaited: the server and the job queue never wait for plugins
+	void app.get(PluginHostService).warmUp();
 
 	if (process.env.NODE_ENV !== 'test' && !envOption.noDaemons) {
 		const { ChartManagementService } = await import('../core/chart/ChartManagementService.js');

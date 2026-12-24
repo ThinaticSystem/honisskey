@@ -187,7 +187,7 @@ export class ApiServerService {
 		// so it cannot imitate a core endpoint.
 		const area = (name: string) => name.replace(/^admin\//, '').split('/')[0];
 		const coreAreas = new Set(endpointRegistry.map(endpoint => area(endpoint.name)).concat('admin'));
-		for (const endpoint of this.pluginHostService.endpoints()) {
+		for (const endpoint of this.pluginHostService.endpoints(coreAreas)) {
 			if (!coreAreas.has(area(endpoint.name))) endpointsByName.set(endpoint.name, endpoint);
 		}
 

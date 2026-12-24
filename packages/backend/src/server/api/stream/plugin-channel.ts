@@ -50,6 +50,12 @@ export class PluginStreamChannel extends Channel {
 			if (this.userIdsWhoBlockingMe.has(subject) || this.userIdsWhoMeMuting.has(subject)) return;
 			// NOTE: the connection reloads its block list only every 10 seconds
 			if (this.user != null && (await this.cacheService.userBlockingCache.fetch(subject)).has(this.user.id)) return;
+			// Nor does a viewer get what someone on the other side of a block caused about a third user
+			const actor = data.body.actor;
+			if (this.user != null && actor != null && actor !== subject && actor !== this.user.id) {
+				if (this.userIdsWhoBlockingMe.has(actor) || (await this.cacheService.userBlockingCache.fetch(actor)).has(this.user.id)) return;
+				if ((await this.cacheService.userBlockingCache.fetch(this.user.id)).has(actor)) return;
+			}
 		}
 		this.send(data.type, data.body.body as JsonValue);
 	}
