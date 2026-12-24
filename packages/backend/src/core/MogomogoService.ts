@@ -139,12 +139,21 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			},
 		});
 
+		this.logger.info(`Mogomogo is ready (provider: ${this.mogomogoConfig.provider.type})${this.meta.enableMogomogo ? '' : '. It is turned off in the control panel'}`);
+	}
+
+	/**
+	 * 途切れたモゴモゴと聞き耳の片付けを始める。本家の常駐（ChartManagementService など）と同じく、
+	 * boot/common.ts が、テストでなく MK_NO_DAEMONS も付いていないサーバーのプロセスでだけ呼ぶ
+	 */
+	@bindThis
+	public startCleanup(): void {
+		if (this.mogomogo == null || this.cleanupTimer != null) return;
+
 		this.cleanupTimer = setInterval(() => {
 			this.cleanUp().catch(err => this.logger.error({ message: 'Failed to clean up mogomogo sessions', error: err }));
 		}, CLEANUP_INTERVAL_MS);
 		this.cleanupTimer.unref();
-
-		this.logger.info(`Mogomogo is ready (provider: ${this.mogomogoConfig.provider.type})${this.meta.enableMogomogo ? '' : '. It is turned off in the control panel'}`);
 	}
 
 	@bindThis
