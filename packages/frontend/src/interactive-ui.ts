@@ -13,11 +13,12 @@ import { navbarItemDef } from '@/navbar.js';
 import { mainRouter } from '@/router.js';
 import { ROUTE_DEF } from '@/router.definition.js';
 import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
+import { deviceKind } from '@/utility/device-kind.js';
 import XPage from '@/pages/interactive-ui.vue';
 
 // interactive-ui のプラグインに渡すホストの口
 // プラグインのコードはビルドに含めず、決まったURLから読み込む。同意・権限・語彙はここでは持たない
-// ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目）だけで、処理中やエラーのダイアログはプラグインが描画する
+// ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所）だけで、処理中やエラーのダイアログはプラグインが描画する
 
 type MenuEntry = {
 	text: string;
@@ -40,6 +41,11 @@ export type HostPage = {
 	mount: (container: Element) => () => void;
 };
 
+type HostPersistent = {
+	/** コンテナに描画し、取り外す関数を返す。コンテナはページを移っても残る */
+	mount: (container: Element) => () => void;
+};
+
 type NavigationItem = {
 	/** 遷移先 */
 	path: string;
@@ -59,6 +65,11 @@ type Host = {
 		/** 項目を出す・隠す（初めは出ている） */
 		show: (on: boolean) => void;
 	};
+	/** どのページにも残る面（再生中の曲、続いている通話、送信中のファイルなど）を1つ足す */
+	persistent: (surface: HostPersistent) => {
+		/** 面を出す・消す（初めは消えている） */
+		show: (on: boolean) => void;
+	};
 	claimAchievement: (name: string) => void;
 	/** クライアント内のパスへ、ページを読み込み直さずに移る */
 	navigate: (path: string) => void;
@@ -67,6 +78,45 @@ type Host = {
 const PLUGIN_URL = '/interactive-ui/boot.js';
 
 let noteMenuProvider: NoteMenuProvider | null = null;
+
+// どのページにも残る面の置き場所。足された面を、同じ角に縦に積む
+// ホストが決めるのは置き場所だけで、箱の見た目（背景・影・角丸・余白・幅）はプラグインが描画する
+// 重なり順: ページより上、ドロワーメニュー（z-index: 1001）・ウィンドウ・ダイアログ・メニュー・ツールチップ・トーストより下
+const PERSISTENT_MARGIN = 16;
+// スマホ表示の判定は ui/universal.vue の MOBILE_THRESHOLD に合わせる
+const MOBILE_THRESHOLD = 500;
+let persistentStack: HTMLElement | null = null;
+
+function placePersistentStack(stack: HTMLElement): void {
+	// スマホ表示ではフッターメニューの上、PC表示では左のナビゲーションバーを避けて右下に置く
+	const isMobile = deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD;
+	const bottomSpacing = isMobile ? 'var(--MI-minBottomSpacing, 0px)' : '0px';
+	stack.style.left = isMobile ? `${PERSISTENT_MARGIN}px` : 'auto';
+	stack.style.right = isMobile ? 'auto' : `${PERSISTENT_MARGIN}px`;
+	stack.style.bottom = `calc(${bottomSpacing} + ${PERSISTENT_MARGIN}px)`;
+	stack.style.maxHeight = `calc(100dvh - ${bottomSpacing} - ${PERSISTENT_MARGIN * 2}px)`;
+
+	// 下の角に出る通知のポップアップと接続状態の表示を、面の高さぶん上にずらす（ui/_common_/common.vue, stream-indicator.vue）
+	const inset = stack.offsetHeight > 0 ? `${stack.offsetHeight + PERSISTENT_MARGIN}px` : '0px';
+	const rootStyle = window.document.documentElement.style;
+	// スマホ表示では画面の幅いっぱいになりうるので、左右どちらの角も占める
+	rootStyle.setProperty('--MI-interactiveUiPersistentInsetLeft', isMobile ? inset : '0px');
+	rootStyle.setProperty('--MI-interactiveUiPersistentInsetRight', inset);
+}
+
+function getPersistentStack(): HTMLElement {
+	if (persistentStack != null) return persistentStack;
+
+	const stack = window.document.createElement('div');
+	stack.style.cssText = `position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - ${PERSISTENT_MARGIN * 2}px);`;
+	window.document.body.appendChild(stack);
+	new ResizeObserver(() => placePersistentStack(stack)).observe(stack);
+	window.addEventListener('resize', () => placePersistentStack(stack), { passive: true });
+	placePersistentStack(stack);
+
+	persistentStack = stack;
+	return stack;
+}
 
 const host: Host = {
 	user: () => $i == null ? null : { id: $i.id, username: $i.username, name: $i.name, avatarUrl: $i.avatarUrl },
@@ -116,6 +166,19 @@ const host: Host = {
 			},
 			show: (on) => {
 				shown.value = on;
+			},
+		};
+	},
+	persistent: (surface) => {
+		// 面が画面に収まらないときは、プラグインが描画した箱の中でスクロールできるよう、高さを縮められるコンテナにする
+		const container = window.document.createElement('div');
+		container.style.cssText = 'display: none; flex-direction: column; min-height: 0;';
+		getPersistentStack().appendChild(container);
+		surface.mount(container);
+
+		return {
+			show: (on) => {
+				container.style.display = on ? 'flex' : 'none';
 			},
 		};
 	},
