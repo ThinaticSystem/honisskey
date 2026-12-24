@@ -210,3 +210,11 @@ allowedPrivateNetworks:
 
 # Upload or download file size limits (bytes)
 #maxFileSize: 262144000
+
+# Mogomogo (one-to-many audio streaming) with Cloudflare Realtime.
+# The App ID and the App token are read from the environment variables
+# MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID and MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN
+# (in GitHub Codespaces, set them as the recommended secrets of this dev container).
+# Without them, Misskey still starts and mogomogo stays unavailable.
+mogomogo:
+  provider: cloudflare-realtime

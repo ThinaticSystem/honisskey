@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { describe, beforeAll, afterEach, test, vi } from 'vitest';
-import { api, castAsError, connectStream, role, signup } from '../utils.js';
+import { api, castAsError, connectStream, role, signup, waitFire } from '../utils.js';
 import type * as misskey from 'misskey-js';
 import type { WebSocket } from 'ws';
 
@@ -119,34 +119,30 @@ describe('Mogomogo', () => {
 		});
 
 		test('ブロックした直後に始めても、ブロックした相手のストリームには流れない', async () => {
-			const messages: Record<string, unknown>[] = [];
-			// 先につないでおく（接続が持っているブロックの一覧は、ブロックする前のまま）
-			const ws = await connectStream(bob, 'mogomogoingUsers', msg => messages.push(msg));
-			try {
-				await api('blocking/create', { userId: bob.id }, alice);
-				await startMogomogo(alice);
-				// 届くならすぐ届く。ほかの人には届くことを確かめてから、bob に届いていないことを見る
-				await vi.waitFor(async () => assert.ok((await mogomogoingUserIds(root)).includes(alice.id)));
-				await new Promise(resolve => setTimeout(resolve, 1000));
-				assert.ok(!JSON.stringify(messages).includes(alice.id));
-			} finally {
-				ws.close();
-			}
+			// 先につないでから（接続が持っているブロックの一覧は、ブロックする前のまま）、ブロックして始める
+			const fired = await waitFire(
+				bob, 'mogomogoingUsers',
+				async () => {
+					await api('blocking/create', { userId: bob.id }, alice);
+					await startMogomogo(alice);
+				},
+				msg => JSON.stringify(msg).includes(alice.id),
+			);
+			assert.strictEqual(fired, false);
+			// ほかの人には出ている（届かないのは、モゴモゴが始まっていないからではない）
+			assert.ok((await mogomogoingUserIds(root)).includes(alice.id));
 		});
 
 		test('聞いている途中でブロックすると、次のキープアライブで止まり、その前には何も知らせない', async () => {
 			await startMogomogo(alice);
 			const sessionId = await startListening(bob, alice);
-			const messages: Record<string, unknown>[] = [];
 			// ブロックされたことがその場で伝わらないよう、ブロックした瞬間には何も届けない（UserBlockingService と同じ方針）
-			const ws = await connectStream(bob, 'main', msg => messages.push(msg));
-			try {
-				await api('blocking/create', { userId: bob.id }, alice);
-				await new Promise(resolve => setTimeout(resolve, 1000));
-				assert.ok(!JSON.stringify(messages).includes(alice.id));
-			} finally {
-				ws.close();
-			}
+			const fired = await waitFire(
+				bob, 'main',
+				() => api('blocking/create', { userId: bob.id }, alice),
+				msg => JSON.stringify(msg).includes(alice.id),
+			);
+			assert.strictEqual(fired, false);
 
 			const res = await api('mogomogo/listen/keep-alive', { sessionId }, bob);
 			assert.strictEqual(res.status, 200);

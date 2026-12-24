@@ -4,6 +4,16 @@
 	"service": "app",
 	"workspaceFolder": "/workspace",
 	"forwardPorts": [3000],
+	"secrets": {
+		"MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID": {
+			"description": "Mogomogo: the App ID of an SFU app made at Cloudflare dashboard > Realtime > Serverless SFU (optional)",
+			"documentationUrl": "https://developers.cloudflare.com/realtime/get-started/"
+		},
+		"MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN": {
+			"description": "Mogomogo: the App Secret of the same app (optional)",
+			"documentationUrl": "https://developers.cloudflare.com/realtime/get-started/"
+		}
+	},
 	"onCreateCommand": "/bin/bash .devcontainer/install-toolchain.sh",
 	"postCreateCommand": "/bin/bash .devcontainer/init.sh",
 	"customizations": {
