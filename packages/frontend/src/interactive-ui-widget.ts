@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, withDirectives } from 'vue';
+import { computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, withDirectives } from 'vue';
 import type { App, PropType } from 'vue';
 import type { WidgetName } from '@/widgets/index.js';
 import type { Widget, WidgetComponentExpose } from '@/widgets/widget.js';
@@ -49,11 +49,19 @@ const widgetPropsDef = {
 
 type WidgetProps = GetFormResultType<typeof widgetPropsDef>;
 
+export type WidgetHandle = {
+	/** ウィジェットを出す・隠す。はじめは出ている。隠している間は、ウィジェットの一覧に名前が出ず、置いてあるウィジェットも表示されない（保存された並びからは消えない。編集モードでは、表示されて削除できる） */
+	show: (on: boolean) => void;
+};
+
 const titles = new Map<string, string>();
 
 // 本体のウィジェットの名前（WidgetName）は、ビルド時に決まる一覧。プラグインが足す名前は、同じ所で同じように扱えるよう、その型として渡す
-/** プラグインが足したウィジェットの名前。足された順 */
-export const pluginWidgetNames = shallowRef<WidgetName[]>([]);
+const registeredNames = shallowRef<WidgetName[]>([]);
+const hiddenNames = shallowRef<ReadonlySet<string>>(new Set());
+
+/** プラグインが足したウィジェットのうち、いま出しているものの名前。足された順。本体が、この機能を使えないサーバーでウィジェットを出さないのと同じように、プラグインが隠したウィジェットは、一覧にも置いた先にも出さない（MkWidgets.vue） */
+export const pluginWidgetNames = computed<WidgetName[]>(() => registeredNames.value.filter(name => !hiddenNames.value.has(name)));
 
 /** プラグインが足したウィジェットの、表示する名前。プラグインが足した名前でなければ undefined */
 export function pluginWidgetTitle(name: string): string | undefined {
@@ -132,7 +140,7 @@ function createMissingWidgetComponent(name: string) {
 }
 
 /** ウィジェットを1つ足す。同じ名前では、1度だけ足せる */
-export function registerWidget(app: App, widget: HostWidget): void {
+export function registerWidget(app: App, widget: HostWidget): WidgetHandle {
 	// 保存された名前は、プラグインが読み込まれていないとき、要素の名前として使われる（MkWidgets.vue の `widget-${name}`）。要素の名前にできる文字だけを受ける
 	if (!/^[A-Za-z0-9_.-]+$/.test(widget.name)) throw new Error('invalid widget name: ' + widget.name);
 
@@ -141,7 +149,17 @@ export function registerWidget(app: App, widget: HostWidget): void {
 
 	app.component(`widget-${name}`, createWidgetComponent(widget, name as WidgetName));
 	titles.set(name, widget.title);
-	pluginWidgetNames.value = [...pluginWidgetNames.value, name as WidgetName];
+	registeredNames.value = [...registeredNames.value, name as WidgetName];
+
+	return {
+		show: (on) => {
+			if (on !== hiddenNames.value.has(name)) return;
+			const next = new Set(hiddenNames.value);
+			if (on) next.delete(name);
+			else next.add(name);
+			hiddenNames.value = next;
+		},
+	};
 }
 
 /** 保存された並びに残っているのに、プラグインが足さなかったウィジェットに、代わりの枠を用意する（プラグインの起動が終わってから呼ぶ） */

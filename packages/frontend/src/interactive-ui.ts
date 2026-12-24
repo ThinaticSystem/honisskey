@@ -9,7 +9,7 @@ import { lang, isSafeMode } from '@@/js/config.js';
 import type { App } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
-import type { HostWidget } from '@/interactive-ui-widget.js';
+import type { HostWidget, WidgetHandle } from '@/interactive-ui-widget.js';
 import { $i } from '@/i.js';
 import { navbarItemDef } from '@/navbar.js';
 import { mainRouter } from '@/router.js';
@@ -78,7 +78,7 @@ type Host = {
 	/** 本体の画面の中の、名前つきの置き場所（interactive-ui-place.ts）に描画するものを登録する。置き場所ごとに、いくつでも登録できる */
 	place: typeof registerPlace;
 	/** ウィジェットを1つ足す（interactive-ui-widget.ts）。ウィジェットの一覧に名前が出て、ユーザーが置くと、本体のウィジェットと同じ枠の中に描画される */
-	widget: (widget: HostWidget) => void;
+	widget: (widget: HostWidget) => WidgetHandle;
 	/** アニメーションの設定。falseなら、動く装飾を止まった形にする */
 	animation: () => boolean;
 	claimAchievement: (name: string) => void;
@@ -194,9 +194,7 @@ const createHost = (app: App): Host => ({
 		};
 	},
 	place: registerPlace,
-	widget: (widget) => {
-		registerWidget(app, widget);
-	},
+	widget: (widget) => registerWidget(app, widget),
 	animation: () => prefer.s.animation,
 	claimAchievement: (name) => {
 		const type = ACHIEVEMENT_TYPES.find(x => x === name);
