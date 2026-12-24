@@ -669,9 +669,6 @@ export type Channels = {
             mogomogoListenersCountUpdated: (payload: {
                 listenersCount: number;
             }) => void;
-            mogomogoingUserStopped: (payload: {
-                userId: string;
-            }) => void;
             mogomogoStoppedByModerator: () => void;
             notification: (payload: Notification_2) => void;
             mention: (payload: Note) => void;
@@ -2056,20 +2053,20 @@ declare namespace entities {
         MetaResponse,
         MiauthGenTokenRequest,
         MiauthGenTokenResponse,
+        MogomogoConfigResponse,
         MogomogoListenKeepAliveRequest,
         MogomogoListenKeepAliveResponse,
         MogomogoListenRenegotiateRequest,
         MogomogoListenStartRequest,
         MogomogoListenStartResponse,
         MogomogoListenStopRequest,
-        MogomogoConfigResponse,
-        MogomogoKeepAliveRequest,
-        MogomogoKeepAliveResponse,
         MogomogoShowRequest,
         MogomogoShowResponse,
-        MogomogoStartRequest,
-        MogomogoStartResponse,
-        MogomogoStopRequest,
+        MogomogoSpeakKeepAliveRequest,
+        MogomogoSpeakKeepAliveResponse,
+        MogomogoSpeakStartRequest,
+        MogomogoSpeakStartResponse,
+        MogomogoSpeakStopRequest,
         MogomogoUsersRequest,
         MogomogoUsersResponse,
         MuteCreateRequest,
@@ -2957,28 +2954,22 @@ export const moderationLogTypes: readonly ["updateServerSettings", "suspend", "u
 type MogomogoConfigResponse = operations['mogomogo___config']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoKeepAliveRequest = operations['mogomogo___keep-alive']['requestBody']['content']['application/json'];
+type MogomogoListenKeepAliveRequest = operations['mogomogo___listen___keep-alive']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoKeepAliveResponse = operations['mogomogo___keep-alive']['responses']['200']['content']['application/json'];
+type MogomogoListenKeepAliveResponse = operations['mogomogo___listen___keep-alive']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenKeepAliveRequest = operations['mogomogo-listen___keep-alive']['requestBody']['content']['application/json'];
+type MogomogoListenRenegotiateRequest = operations['mogomogo___listen___renegotiate']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenKeepAliveResponse = operations['mogomogo-listen___keep-alive']['responses']['200']['content']['application/json'];
+type MogomogoListenStartRequest = operations['mogomogo___listen___start']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenRenegotiateRequest = operations['mogomogo-listen___renegotiate']['requestBody']['content']['application/json'];
+type MogomogoListenStartResponse = operations['mogomogo___listen___start']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoListenStartRequest = operations['mogomogo-listen___start']['requestBody']['content']['application/json'];
-
-// @public (undocumented)
-type MogomogoListenStartResponse = operations['mogomogo-listen___start']['responses']['200']['content']['application/json'];
-
-// @public (undocumented)
-type MogomogoListenStopRequest = operations['mogomogo-listen___stop']['requestBody']['content']['application/json'];
+type MogomogoListenStopRequest = operations['mogomogo___listen___stop']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type MogomogoShowRequest = operations['mogomogo___show']['requestBody']['content']['application/json'];
@@ -2987,13 +2978,19 @@ type MogomogoShowRequest = operations['mogomogo___show']['requestBody']['content
 type MogomogoShowResponse = operations['mogomogo___show']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoStartRequest = operations['mogomogo___start']['requestBody']['content']['application/json'];
+type MogomogoSpeakKeepAliveRequest = operations['mogomogo___speak___keep-alive']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoStartResponse = operations['mogomogo___start']['responses']['200']['content']['application/json'];
+type MogomogoSpeakKeepAliveResponse = operations['mogomogo___speak___keep-alive']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type MogomogoStopRequest = operations['mogomogo___stop']['requestBody']['content']['application/json'];
+type MogomogoSpeakStartRequest = operations['mogomogo___speak___start']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoSpeakStartResponse = operations['mogomogo___speak___start']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type MogomogoSpeakStopRequest = operations['mogomogo___speak___stop']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type MogomogoUsersRequest = operations['mogomogo___users']['requestBody']['content']['application/json'];
@@ -3303,7 +3300,7 @@ type PartialRolePolicyOverride = Partial<{
 }>;
 
 // @public (undocumented)
-export const permissions: readonly ["read:account", "write:account", "read:blocks", "write:blocks", "read:drive", "write:drive", "read:favorites", "write:favorites", "read:following", "write:following", "read:messaging", "write:messaging", "read:mutes", "write:mutes", "write:notes", "read:notifications", "write:notifications", "read:reactions", "write:reactions", "write:votes", "read:pages", "write:pages", "write:page-likes", "read:page-likes", "read:user-groups", "write:user-groups", "read:channels", "write:channels", "read:gallery", "write:gallery", "read:gallery-likes", "write:gallery-likes", "read:flash", "write:flash", "read:flash-likes", "write:flash-likes", "read:admin:abuse-user-reports", "write:admin:delete-account", "write:admin:delete-all-files-of-a-user", "read:admin:index-stats", "read:admin:table-stats", "read:admin:user-ips", "read:admin:meta", "write:admin:reset-password", "write:admin:resolve-abuse-user-report", "write:admin:send-email", "read:admin:server-info", "read:admin:show-moderation-log", "read:admin:show-user", "write:admin:suspend-user", "write:admin:mogomogo", "write:admin:unset-mfa", "write:admin:unset-user-avatar", "write:admin:unset-user-banner", "write:admin:unsuspend-user", "write:admin:meta", "write:admin:user-note", "write:admin:roles", "read:admin:roles", "write:admin:relays", "read:admin:relays", "write:admin:invite-codes", "read:admin:invite-codes", "write:admin:announcements", "read:admin:announcements", "write:admin:avatar-decorations", "read:admin:avatar-decorations", "write:admin:federation", "write:admin:account", "read:admin:account", "write:admin:emoji", "read:admin:emoji", "write:admin:queue", "read:admin:queue", "write:admin:promo", "write:admin:drive", "read:admin:drive", "write:admin:ad", "read:admin:ad", "write:invite-codes", "read:invite-codes", "write:clip-favorite", "read:clip-favorite", "read:federation", "write:report-abuse", "write:chat", "read:chat"];
+export const permissions: readonly ["read:account", "write:account", "read:blocks", "write:blocks", "read:drive", "write:drive", "read:favorites", "write:favorites", "read:following", "write:following", "read:messaging", "write:messaging", "read:mutes", "write:mutes", "write:notes", "read:notifications", "write:notifications", "read:reactions", "write:reactions", "write:votes", "read:pages", "write:pages", "write:page-likes", "read:page-likes", "read:user-groups", "write:user-groups", "read:channels", "write:channels", "read:gallery", "write:gallery", "read:gallery-likes", "write:gallery-likes", "read:flash", "write:flash", "read:flash-likes", "write:flash-likes", "read:admin:abuse-user-reports", "write:admin:delete-account", "write:admin:delete-all-files-of-a-user", "read:admin:index-stats", "read:admin:table-stats", "read:admin:user-ips", "read:admin:meta", "write:admin:reset-password", "write:admin:resolve-abuse-user-report", "write:admin:send-email", "read:admin:server-info", "read:admin:show-moderation-log", "read:admin:show-user", "write:admin:suspend-user", "write:admin:mogomogo", "write:admin:unset-mfa", "write:admin:unset-user-avatar", "write:admin:unset-user-banner", "write:admin:unsuspend-user", "write:admin:meta", "write:admin:user-note", "write:admin:roles", "read:admin:roles", "write:admin:relays", "read:admin:relays", "write:admin:invite-codes", "read:admin:invite-codes", "write:admin:announcements", "read:admin:announcements", "write:admin:avatar-decorations", "read:admin:avatar-decorations", "write:admin:federation", "write:admin:account", "read:admin:account", "write:admin:emoji", "read:admin:emoji", "write:admin:queue", "read:admin:queue", "write:admin:promo", "write:admin:drive", "read:admin:drive", "write:admin:ad", "read:admin:ad", "write:invite-codes", "read:invite-codes", "write:clip-favorite", "read:clip-favorite", "read:federation", "write:report-abuse", "write:chat", "read:chat", "write:mogomogo", "read:mogomogo"];
 
 // @public (undocumented)
 type PingResponse = operations['ping']['responses']['200']['content']['application/json'];
@@ -3870,8 +3867,8 @@ type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:57:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:242:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:257:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:240:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:255:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

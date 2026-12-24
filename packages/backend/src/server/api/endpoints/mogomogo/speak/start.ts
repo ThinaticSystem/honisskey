@@ -4,21 +4,22 @@
  */
 
 import { Injectable } from '@nestjs/common';
+import ms from 'ms';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MogomogoNotAllowedError, MogomogoService, MogomogoUnavailableError } from '@/core/MogomogoService.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['mogomogo'],
 
 	requireCredential: true,
-	kind: 'write:account',
+	kind: 'write:mogomogo',
 
 	description: 'Start mogomogo-ing (sharing your sound in real time). Your existing mogomogo elsewhere is stopped.',
 
 	// 回線が切り替わってつなぎ直すときにも呼ばれる
 	limit: {
-		duration: 1000 * 60,
+		duration: ms('1min'),
 		max: 20,
 	},
 

@@ -10,15 +10,14 @@ import { MogomogoService } from '@/core/MogomogoService.js';
 export const meta = {
 	tags: ['mogomogo'],
 
-	requireCredential: false,
-	allowGet: true,
-	cacheSec: 60,
+	// ICE サーバー（TURN の認証情報を含むことがある）は、モゴモゴする・聞き耳を立てる人にだけ渡す
+	requireCredential: true,
+	kind: 'read:mogomogo',
 
 	res: {
 		type: 'object',
 		optional: false, nullable: false,
 		properties: {
-			enabled: { type: 'boolean', optional: false, nullable: false },
 			iceServers: {
 				type: 'array',
 				optional: false, nullable: false,

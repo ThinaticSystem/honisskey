@@ -249,6 +249,7 @@ export const paramDef = {
 				reminderIntervalMinutes: { type: 'integer', minimum: 1, maximum: 1440 },
 				statusNotification: { type: 'boolean' },
 			},
+			required: ['reminder', 'reminderIntervalMinutes', 'statusNotification'],
 		},
 		alsoKnownAs: {
 			type: 'array',
@@ -396,7 +397,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (typeof ps.autoSensitive === 'boolean') profileUpdates.autoSensitive = ps.autoSensitive;
 			if (ps.emailNotificationTypes !== undefined) profileUpdates.emailNotificationTypes = ps.emailNotificationTypes;
-			if (ps.mogomogoNotificationSettings !== undefined) profileUpdates.mogomogoNotificationSettings = { ...profile.mogomogoNotificationSettings, ...ps.mogomogoNotificationSettings };
+			if (ps.mogomogoNotificationSettings !== undefined) profileUpdates.mogomogoNotificationSettings = ps.mogomogoNotificationSettings;
 
 			if (ps.avatarId) {
 				policies ??= await this.roleService.getUserPolicies(user.id);

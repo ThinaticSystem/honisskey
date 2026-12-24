@@ -35,26 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<template #label>{{ i18n.ts._mogomogo.inputDevice }}</template>
 								<!-- 選んでいるデバイスは見出しの下に1行で出す。長い名前は省略して、マウスを乗せる（スマホは長押しする）と全文を出す。開くと全文の一覧が出る -->
 								<template #caption><span v-tooltip="deviceLabel" :class="$style.deviceCaption">{{ deviceLabel }}</span></template>
-								<div :key="deviceListKey" :class="$style.deviceList" role="radiogroup" :aria-label="i18n.ts._mogomogo.inputDevice" :aria-busy="isInputLocked">
-									<!-- ネイティブのラジオボタンにして、キーボード（矢印キー）と読み上げで選べるようにする -->
-									<label
-										v-for="option in deviceOptions"
-										:key="option.value"
-										:class="[$style.deviceOption, { [$style.deviceOptionActive]: option.value === (myMogomogo.deviceId ?? ''), [$style.deviceOptionDisabled]: isInputLocked }]"
-									>
-										<input
-											type="radio"
-											name="mogomogoInputDevice"
-											:value="option.value"
-											:checked="option.value === (myMogomogo.deviceId ?? '')"
-											:disabled="isInputLocked"
-											:class="$style.srOnly"
-											@change="selectDevice(option.value)"
-										>
-										<i :class="option.value === (myMogomogo.deviceId ?? '') ? 'ti ti-circle-check' : 'ti ti-circle'" aria-hidden="true"></i>
-										<span :class="$style.deviceName">{{ option.label }}</span>
-									</label>
-								</div>
+								<MkRadios v-model="deviceModel" :options="deviceRadioOptions" vertical/>
 							</MkFolder>
 							<MkInfo v-if="myMogomogo.deviceUnavailable" id="mogomogoDeviceUnavailable" warn>{{ i18n.ts._mogomogo.deviceUnavailable }}</MkInfo>
 							<MkRadios v-model="channelMode" :options="channelModeOptions">
@@ -91,7 +72,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onMounted, ref } from 'vue';
-import type { ChannelMode } from '@/utility/mogomogo/index.js';
+import type { ChannelMode } from 'mogomogo/client';
 import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkFolder from '@/components/MkFolder.vue';
@@ -105,28 +86,16 @@ import { definePage } from '@/page.js';
 import { store } from '@/store.js';
 import { useStream } from '@/stream.js';
 import { logMogomogoError } from '@/utility/mogomogo/logger.js';
-import {
-	myMogomogo,
-	canListen,
-	canMogomogo,
-	checkSavedDevice,
-	errorText,
-	isInputLocked,
-	initMogomogo,
-	listAudioInputDevices,
-	mogomogoEnabled,
-	requestNotificationPermission,
-	selectInputDevice,
-	setInputChannelMode,
-	startMogomogo,
-	stopMogomogo,
-	useMogomogoingUsers,
-} from '@/utility/mogomogo/index.js';
+import { myMogomogo, checkSavedDevice, isInputLocked, selectInputDevice, setInputChannelMode, startMogomogo, stopMogomogo } from '@/utility/mogomogo/muttering.js';
+import { canListen, canMogomogo, mogomogoEnabled } from '@/utility/mogomogo/config.js';
+import { errorText } from '@/utility/mogomogo/api.js';
+import { initMogomogo } from '@/utility/mogomogo/init.js';
+import { listAudioInputDevices } from 'mogomogo/client';
+import { requestNotificationPermission } from '@/utility/mogomogo/reminder.js';
+import { useMogomogoingUsers } from '@/utility/mogomogo/users.js';
 
 const loaded = ref(false);
 const devices = ref<MediaDeviceInfo[]>([]);
-// 切り替えに失敗したとき、選んだ表示のまま残ったラジオボタンを今の設定に戻すために描き直す
-const deviceListKey = ref(0);
 
 // 一覧はウィジェットと同じ取得元を使う
 const { users: otherUsers, fetched: usersFetched } = useMogomogoingUsers();
@@ -145,6 +114,13 @@ const deviceOptions = computed(() => [
 	...devices.value.map((device, i) => ({ value: device.deviceId, label: device.label || `${i18n.ts._mogomogo.inputDevice} ${i + 1}` })),
 ]);
 
+// 選んでいるデバイス（切り替えに失敗したときは、今の設定のまま表示される）。始める・やめる途中や切り替え中は選べなくする
+const deviceModel = computed({
+	get: () => myMogomogo.deviceId ?? '',
+	set: (value: string) => { selectDevice(value); },
+});
+const deviceRadioOptions = computed(() => deviceOptions.value.map(option => ({ ...option, disabled: isInputLocked.value })));
+
 /** 入力デバイスの一覧を取る。requestPermission ならマイクの許可を先に求める（許可前は名前もIDも取れないため） */
 async function loadDevices(requestPermission = true) {
 	try {
@@ -160,7 +136,6 @@ async function selectDevice(value: string) {
 	const device = value === '' ? null : { id: value, label: devices.value.find(d => d.deviceId === value)?.label ?? '' };
 	await selectInputDevice(device).catch(err => {
 		logMogomogoError('switch the input device', err);
-		deviceListKey.value++;
 		os.alert({ type: 'error', text: errorText(err) });
 	});
 }
@@ -255,71 +230,6 @@ definePage(() => ({
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.deviceList {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 4px;
-}
-
-.deviceOption {
-	display: flex;
-	align-items: flex-start;
-	gap: 8px;
-	box-sizing: border-box;
-	min-width: 0;
-	padding: 8px 10px;
-	border-radius: 8px;
-	text-align: left;
-	cursor: pointer;
-
-	&:hover:not(.deviceOptionDisabled) {
-		background: var(--MI_THEME-buttonHoverBg);
-	}
-
-	> i {
-		flex-shrink: 0;
-		margin-top: 0.2em;
-	}
-}
-
-.deviceOption:has(:focus-visible) {
-	outline: var(--MI_THEME-focus) solid 2px;
-	outline-offset: -2px;
-}
-
-.deviceOptionDisabled {
-	opacity: 0.6;
-	cursor: default;
-}
-
-.deviceOptionActive {
-	font-weight: bold;
-	background: var(--MI_THEME-accentedBg);
-
-	> i {
-		color: var(--MI_THEME-accent);
-	}
-}
-
-// 見た目は隠し、読み上げとキーボードには残す
-.srOnly:where(:not(:focus-within, :active)) {
-	position: absolute !important;
-	clip-path: inset(50%) !important;
-	overflow: hidden !important;
-	width: 1px !important;
-	height: 1px !important;
-	margin: -1px !important;
-	padding: 0 !important;
-	border: 0 !important;
-	white-space: nowrap !important;
-}
-
-// 長いデバイス名も折り返して全文を見せる
-.deviceName {
-	min-width: 0;
-	overflow-wrap: anywhere;
 }
 
 .users {

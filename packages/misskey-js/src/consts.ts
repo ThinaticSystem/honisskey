@@ -135,6 +135,8 @@ export const permissions = [
 	'write:report-abuse',
 	'write:chat',
 	'read:chat',
+	'write:mogomogo',
+	'read:mogomogo',
 ] as const;
 
 export const moderationLogTypes = [

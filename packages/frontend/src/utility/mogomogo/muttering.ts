@@ -75,16 +75,19 @@ export async function loadSavedInput(): Promise<void> {
 
 const transport: MutteringTransport = {
 	start: async ({ sessionDescription, tracks }) => {
-		const res = await misskeyApi('mogomogo/start', { sdp: sessionDescription.sdp, tracks });
+		const res = await misskeyApi('mogomogo/speak/start', { sdp: sessionDescription.sdp, tracks });
 		return { mogomogoSessionId: res.sessionId, sessionDescription: res.sessionDescription };
 	},
 	keepAlive: async ({ mogomogoSessionId }) => {
 		try {
-			const { listenersCount } = await misskeyApi('mogomogo/keep-alive', { sessionId: mogomogoSessionId });
+			const { listenersCount } = await misskeyApi('mogomogo/speak/keep-alive', { sessionId: mogomogoSessionId });
 			return { isActive: true, tappersCount: listenersCount };
 		} catch (err) {
 			switch (apiErrorCode(err)) {
-				case 'NOT_MOGOMOGOING': return { isActive: false };
+				// コントロールパネルでモゴモゴが切られたときも、終わったのと同じに扱う
+				case 'NOT_MOGOMOGOING':
+				case 'MOGOMOGO_DISABLED':
+					return { isActive: false };
 				case 'MOGOMOGO_REPLACED': return { isActive: false, reason: 'replaced' };
 				case 'MOGOMOGO_NOT_ALLOWED': return { isActive: false, reason: 'rejected' };
 			}
@@ -92,7 +95,7 @@ const transport: MutteringTransport = {
 		}
 	},
 	stop: async ({ mogomogoSessionId }) => {
-		await misskeyApi('mogomogo/stop', { sessionId: mogomogoSessionId });
+		await misskeyApi('mogomogo/speak/stop', { sessionId: mogomogoSessionId });
 	},
 };
 

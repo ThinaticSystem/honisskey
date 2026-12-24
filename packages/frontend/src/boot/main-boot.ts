@@ -29,7 +29,7 @@ import { prefer } from '@/preferences.js';
 import { updateCurrentAccount } from '@/accounts.js';
 import { unisonReload } from '@/utility/unison-reload.js';
 import { isBirthday } from '@/utility/is-birthday.js';
-import { initMogomogo } from '@/utility/mogomogo/index.js';
+import { mogomogoEnabled } from '@/utility/mogomogo/config.js';
 
 export async function mainBoot() {
 	const { isClientUpdated, lastVersion } = await common(async () => {
@@ -292,8 +292,12 @@ export async function mainBoot() {
 			});
 		}
 
-		// モゴモゴ中の人を把握する（アバターの🎶など）
-		initMogomogo({ stream: store.s.realtimeMode ? useStream() : null }).catch(() => {});
+		// モゴモゴ中の人を把握する（アバターの🎶など）。使えないサーバーでは読み込まない
+		if (mogomogoEnabled.value) {
+			import('@/utility/mogomogo/init.js')
+				.then(({ initMogomogo }) => initMogomogo({ stream: store.s.realtimeMode ? useStream() : null }))
+				.catch(() => {});
+		}
 
 		if (store.s.realtimeMode) {
 			const stream = useStream();

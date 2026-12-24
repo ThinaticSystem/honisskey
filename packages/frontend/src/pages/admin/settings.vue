@@ -146,6 +146,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 				</SearchMarker>
 
+				<SearchMarker v-slot="slotProps" :keywords="['mogomogo']">
+					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
+						<template #icon><SearchIcon><i class="ti ti-microphone"></i></SearchIcon></template>
+						<template #label><SearchLabel>{{ i18n.ts._mogomogo.mogomogo }}</SearchLabel></template>
+						<template v-if="mogomogoForm.modified.value" #footer>
+							<MkFormFooter :form="mogomogoForm"/>
+						</template>
+
+						<div class="_gaps">
+							<SearchMarker>
+								<div v-tooltip="meta.mogomogoConfigured ? null : i18n.ts._mogomogo.notConfigured">
+									<MkSwitch v-model="mogomogoForm.state.enableMogomogo" :disabled="!meta.mogomogoConfigured">
+										<template #label><SearchLabel>{{ i18n.ts._mogomogo.enableMogomogo }}</SearchLabel><span v-if="mogomogoForm.modifiedStates.enableMogomogo" class="_modified">{{ i18n.ts.modified }}</span></template>
+										<template #caption><SearchText>{{ i18n.ts._mogomogo.enableMogomogoDescription }}</SearchText></template>
+									</MkSwitch>
+								</div>
+							</SearchMarker>
+						</div>
+					</MkFolder>
+				</SearchMarker>
+
 				<SearchMarker v-slot="slotProps" :keywords="['ads']">
 					<MkFolder :defaultOpen="slotProps.isParentOfTarget">
 						<template #icon><SearchIcon><i class="ti ti-ad"></i></SearchIcon></template>
@@ -451,6 +472,16 @@ const serviceWorkerForm = useForm({
 		enableServiceWorker: state.enableServiceWorker,
 		swPublicKey: state.swPublicKey,
 		swPrivateKey: state.swPrivateKey,
+	});
+	fetchInstance(true);
+});
+
+// 設定ファイルで設定されていないか不備があるときは、切り替えても使えないので、切ったまま押せなくする（理由は起動時のログに出る）
+const mogomogoForm = useForm({
+	enableMogomogo: meta.mogomogoConfigured && meta.enableMogomogo,
+}, async (state) => {
+	await os.apiWithDialog('admin/update-meta', {
+		enableMogomogo: state.enableMogomogo,
 	});
 	fetchInstance(true);
 });

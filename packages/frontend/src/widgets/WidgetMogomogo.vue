@@ -27,7 +27,8 @@ import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
 import MkContainer from '@/components/MkContainer.vue';
 import MkMogomogoUserRow from '@/components/MkMogomogoUserRow.vue';
 import { i18n } from '@/i18n.js';
-import { mogomogoEnabled, useMogomogoingUsers } from '@/utility/mogomogo/index.js';
+import { mogomogoEnabled } from '@/utility/mogomogo/config.js';
+import { useMogomogoingUsers } from '@/utility/mogomogo/users.js';
 
 const name = 'mogomogo';
 

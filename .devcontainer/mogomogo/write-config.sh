@@ -19,7 +19,7 @@ sed "s|^url: .*|url: ${URL}|" .devcontainer/devcontainer.yml > .config/default.y
 cat >> .config/default.yml <<'YAML'
 
 # モゴモゴ（.devcontainer/mogomogo/write-config.sh が追記）
-# App ID と App Secret は環境変数 MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID / MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN から読む
+# App ID と App Secret は、start.sh が Codespaces のシークレットから環境変数 MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID / MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN に渡す
 mogomogo:
   provider: cloudflare-realtime
   iceServers:

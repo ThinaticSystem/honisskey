@@ -82,7 +82,9 @@ import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
-import { areEarsConnecting, areEarsPricked, canListen, isMogomogoing, lookUpMogomogoing, toggleEars } from '@/utility/mogomogo/index.js';
+import { areEarsConnecting, areEarsPricked, toggleEars } from '@/utility/mogomogo/ears.js';
+import { canListen } from '@/utility/mogomogo/config.js';
+import { isMogomogoing, lookUpMogomogoing } from '@/utility/mogomogo/users.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 
 const props = defineProps<{

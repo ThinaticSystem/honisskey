@@ -1,7 +1,10 @@
 ## 2026.12.1
 
 ### General
--
+- Feat: 声をリアルタイムで共有できる「モゴモゴ」を追加
+  - 聞いている人（聞き耳を立てている人）が誰かは分からず、人数だけが分かります
+  - 使うには、設定ファイルで通話サーバー（Cloudflare Realtime など）を設定し、コントロールパネルで有効にします
+  - ロールのポリシー「モゴモゴを許可」「聞き耳を許可」で、使える人を決められます
 
 ### Client
 - Fix: 高度なMFMをオフにしているとき、 `$[position]` が構文のまま表示される問題を修正
@@ -13,6 +16,7 @@
 - Fix: 一部のモバイル端末で画像エフェクトの「ティアリング」「ブロックノイズ」が描画されない問題を修正  
   (Cherry-picked from https://github.com/MisskeyIO/misskey/pull/1716)
 - Fix: ソフトワードミュートに合致したノートの文面が、通知のトースト表示で省略されない問題を修正
+- Feat: モゴモゴのページ・ウィジェット・プレイヤーを追加し、アバターに🎶を出すように
 
 ### Server
 - Enhance: パフォーマンスの改善
@@ -21,6 +25,7 @@
 - Fix: 凍結・移行済みのアカウントの予約投稿が予定時刻に投稿される問題を修正
 - Fix: ActivityPub の featured コレクションでノートを返信先込みで出力しないように
 - Fix: 承認済みフォローリクエストの通知が再表示される問題を修正
+- Feat: モゴモゴの API（`mogomogo/*`、`admin/mogomogo/stop`）と、権限 `read:mogomogo`・`write:mogomogo`・`write:admin:mogomogo` を追加
 
 ### Misskey.js
 - Fix: プレリリース版を `latest` タグでpublishしないように

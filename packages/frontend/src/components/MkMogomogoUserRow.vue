@@ -27,7 +27,8 @@ import MkButton from '@/components/MkButton.vue';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import { canListen, prickedEars, toggleEars } from '@/utility/mogomogo/index.js';
+import { canListen } from '@/utility/mogomogo/config.js';
+import { prickedEars, toggleEars } from '@/utility/mogomogo/ears.js';
 
 const props = defineProps<{
 	user: Misskey.entities.UserLite;

@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- モゴモゴの配信中・聴取中にどのページでも表示する小さなプレイヤー -->
 <template>
-<div v-if="myMogomogo.status === 'live' || prickedEars.size > 0" ref="rootEl" :class="[$style.root, { [$style.withSidebar]: !isMobile }]" class="_acrylic" role="region" :aria-label="i18n.ts._mogomogo.mogomogo">
+<div v-if="myMogomogo.status === 'live' || prickedEars.size > 0" ref="rootEl" :class="[$style.root, { [$style.withSidebar]: !isMobile }]" :style="{ zIndex }" class="_acrylic" role="region" :aria-label="i18n.ts._mogomogo.mogomogo">
 	<!-- 自分のモゴモゴは常にいちばん上。聞き耳との間は線で区切る -->
 	<div v-if="myMogomogo.status === 'live' && $i" :class="$style.row">
 		<MkAvatar :class="$style.avatar" :user="$i"/>
@@ -37,19 +37,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<button v-if="ears.needsUserGesture" v-tooltip="i18n.ts._mogomogo.tapToPlay" class="_button" :class="$style.button" :aria-label="i18n.ts._mogomogo.tapToPlay" @click="resumePlayback()"><i class="ti ti-player-play" aria-hidden="true"></i></button>
 		<!-- iOS では音量を端末のボタンで決めるので、スライダーを出さない -->
-		<input
-			v-else-if="volumeAdjustable"
-			:class="$style.volume"
-			type="range"
-			min="0"
-			max="1"
-			step="0.01"
-			:value="ears.volume"
-			:aria-label="i18n.tsx._mogomogo.volumeOf({ name: ears.host.name ?? ears.host.username })"
-			:aria-valuetext="`${Math.round(ears.volume * 100)}%`"
-			@input="ev => setEarsVolume(ears.host.id, Number((ev.target as HTMLInputElement).value))"
-		>
-		<button v-tooltip="i18n.ts._mogomogo.foldEars" class="_button" :class="$style.button" :aria-label="i18n.ts._mogomogo.foldEars" @click="foldEars(ears.host.id)"><MkMogomogoIcon type="foldEars"/></button>
+		<!-- 音量は、動画や音声の再生と同じスライダーにする。スライダーそのものには名前を付けられないので、まとまりに付ける -->
+		<div v-else-if="volumeAdjustable" role="group" :class="$style.volume" :aria-label="i18n.tsx._mogomogo.volumeOf({ name: ears.host.name ?? ears.host.username })">
+			<MkMediaRange :modelValue="ears.volume" @update:modelValue="v => setEarsVolume(ears.host.id, Number(v))"/>
+		</div>
+		<!-- つながるまでは押せない（一覧の行やプロフィールと同じ） -->
+		<button v-tooltip="i18n.ts._mogomogo.foldEars" class="_button" :class="[$style.button, { [$style.wait]: ears.status === 'connecting' }]" :disabled="ears.status === 'connecting'" :aria-label="i18n.ts._mogomogo.foldEars" @click="foldEars(ears.host.id)"><MkMogomogoIcon type="foldEars"/></button>
 	</div>
 </div>
 </template>
@@ -57,12 +50,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { $i } from '@/i.js';
+import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
-import { myMogomogo, prickedEars, resumePlayback, setEarsVolume, stopMogomogo, foldEars, isVolumeAdjustable } from '@/utility/mogomogo/index.js';
+import MkMediaRange from '@/components/MkMediaRange.vue';
+import { myMogomogo, stopMogomogo } from '@/utility/mogomogo/muttering.js';
+import { prickedEars, resumePlayback, setEarsVolume, foldEars } from '@/utility/mogomogo/ears.js';
+import { isVolumeAdjustable } from 'mogomogo/client';
 
 const volumeAdjustable = isVolumeAdjustable();
+
+// 重なり順はほかの常に出ている部品（接続の表示など）と同じく、os から受け取る
+const zIndex = os.claimZIndex('high');
 
 // スマホ表示ではフッターメニューの上、PC表示では左のナビゲーションを避けて右下に置く
 // （判定はui/universal.vueのMOBILE_THRESHOLDに合わせる）
@@ -87,7 +87,7 @@ const INSET_RIGHT = '--MI-mogomogoPlayerInsetRight';
 const GAP = 16;
 
 function publishInsets() {
-	const style = window.document.documentElement.style;
+	const style = window.document.body.style;
 	const height = rootEl.value?.offsetHeight ?? 0;
 	const inset = height > 0 ? `${height + GAP}px` : '0px';
 	// スマホでは画面の幅いっぱいなので左右どちらの角も占める
@@ -104,18 +104,17 @@ watch(rootEl, (el, previous) => {
 watch(isMobile, () => publishInsets());
 onBeforeUnmount(() => {
 	resizeObserver.disconnect();
-	window.document.documentElement.style.removeProperty(INSET_LEFT);
-	window.document.documentElement.style.removeProperty(INSET_RIGHT);
+	window.document.body.style.removeProperty(INSET_LEFT);
+	window.document.body.style.removeProperty(INSET_RIGHT);
 });
 </script>
 
 <style lang="scss" module>
 .root {
 	position: fixed;
-	z-index: 1000;
 	left: 16px;
 	// モバイルのフッターメニューと、デッキの下のナビゲーションバーの上に置く
-	bottom: calc(var(--MI-minBottomSpacing, 0px) + var(--MI-deckBottomNavbarHeight, 0px) + 16px);
+	bottom: calc(var(--MI-minBottomSpacing, 0px) + var(--MI-deckBottomSpacing, 0px) + 16px);
 	width: 300px;
 	max-width: calc(100vw - 32px);
 	padding: 8px 12px;
@@ -129,8 +128,8 @@ onBeforeUnmount(() => {
 	&.withSidebar {
 		left: auto;
 		right: 16px;
-		bottom: calc(var(--MI-deckBottomNavbarHeight, 0px) + 16px);
-		max-height: calc(100dvh - var(--MI-deckBottomNavbarHeight, 0px) - 32px);
+		bottom: calc(var(--MI-deckBottomSpacing, 0px) + 16px);
+		max-height: calc(100dvh - var(--MI-deckBottomSpacing, 0px) - 32px);
 	}
 }
 
@@ -194,6 +193,7 @@ onBeforeUnmount(() => {
 
 .volume {
 	width: 64px;
+	flex-shrink: 0;
 }
 
 .button {
@@ -202,8 +202,16 @@ onBeforeUnmount(() => {
 	border-radius: 100%;
 	flex-shrink: 0;
 
-	&:hover {
+	&:not(:disabled):hover {
 		background: var(--MI_THEME-buttonHoverBg);
+	}
+
+	&:disabled {
+		opacity: 0.5;
+	}
+
+	&.wait {
+		cursor: wait !important;
 	}
 }
 </style>

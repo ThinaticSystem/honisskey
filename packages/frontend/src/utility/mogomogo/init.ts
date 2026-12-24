@@ -15,11 +15,13 @@
  * - ears.ts: 聞き耳を立てる・畳む
  * - reminder.ts / status.ts: モゴモゴ中のお知らせと、常時表示の通知
  * - このファイル: 起動時の用意（ストリームの知らせを各部に配る）
+ *
+ * まとめて書き出すファイルは置かず、使う側はそれぞれのファイルから読み込む（ファイル名に index を使わない決まりのため）
  */
 
 import { markRaw } from 'vue';
 import { apiUrl } from '@@/js/config.js';
-import { loadConfig } from './config.js';
+import { mogomogoEnabled } from './config.js';
 import { applyMogomogoingUsersEvent, fetchMogomogoingUsers } from './users.js';
 import { loadSavedInput, myMogomogo, mutteringSessionId, stopMogomogo, stopMogomogoBecauseOfModerator } from './muttering.js';
 import { foldAllEars, foldEarsBecauseStopped, reprickEarsBecauseRestarted, tappingSessionIds } from './ears.js';
@@ -28,19 +30,15 @@ import { setUpStatusNotification } from './status-notification.js';
 import type { MogomogoingUsersEvent } from './users.js';
 import type * as Misskey from 'misskey-js';
 import { $i } from '@/i.js';
+import { prefer } from '@/preferences.js';
 
-export { CHANNEL_MODES, isAudioInputPermitted, isVolumeAdjustable, listAudioInputDevices } from 'mogomogo/client';
-export type { ChannelMode } from 'mogomogo/client';
-export { errorText } from './api.js';
-export { canListen, canMogomogo, mogomogoEnabled } from './config.js';
-export { isMogomogoing, lookUpMogomogoing, stopMogomogoAsModerator, useMogomogoingUsers } from './users.js';
-export { checkSavedDevice, isInputLocked, myMogomogo, selectInputDevice, setInputChannelMode, startMogomogo, stopMogomogo } from './muttering.js';
-export type { InputDevice, MogomogoStatus } from './muttering.js';
-export { areEarsConnecting, areEarsPricked, foldAllEars, foldEars, prickEars, prickedEars, resumePlayback, setEarsVolume, toggleEars } from './ears.js';
-export type { EarsStatus, PrickedEar } from './ears.js';
-export { isReminderLimitedToForeground, requestNotificationPermission } from './reminder.js';
-
-const USERS_REFRESH_INTERVAL = 1000 * 60;
+/** リアルタイムモードを切っているときに一覧を取り直す間隔（タイムラインと同じく、設定の「ポーリング間隔」に従う） */
+const MIN_POLLING_INTERVAL = 1000 * 10;
+function pollingInterval(): number {
+	return prefer.s.pollingInterval === 1 ? MIN_POLLING_INTERVAL * 1.5 * 1.5 :
+		prefer.s.pollingInterval === 2 ? MIN_POLLING_INTERVAL * 1.5 :
+		MIN_POLLING_INTERVAL;
+}
 
 /** 始めた・やめたの知らせを、一覧と聞き耳に配る */
 function onMogomogoingUsersEvent(event: MogomogoingUsersEvent): void {
@@ -63,8 +61,6 @@ function listenToStream(stream: Misskey.IStream): void {
 	main.on('mogomogoListenersCountUpdated', ({ listenersCount }) => {
 		if (myMogomogo.status === 'live') myMogomogo.listenersCount = listenersCount;
 	});
-	// 聞き耳を立てている相手にブロックされたら、やめたときと同じにすぐ畳む
-	main.on('mogomogoingUserStopped', ({ userId }) => onMogomogoingUsersEvent({ type: 'stopped', userId }));
 	main.on('mogomogoStoppedByModerator', () => {
 		stopMogomogoBecauseOfModerator().catch(() => {});
 	});
@@ -93,11 +89,9 @@ let initialized = false;
  * @param opts.stream リアルタイムモードを切っているときは null（画面を見ている間だけ定期的に一覧を取り直す）
  */
 export async function initMogomogo({ stream }: { stream: Misskey.IStream | null; }): Promise<void> {
-	if (initialized) return;
+	// サーバーで使えるかは起動時に取る meta で分かるので、ここでは通信しない（失敗して使えなくなることがない）
+	if (initialized || !mogomogoEnabled.value) return;
 	initialized = true;
-
-	const { enabled } = await loadConfig();
-	if (!enabled) return;
 
 	await loadSavedInput();
 
@@ -107,7 +101,7 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 		window.setInterval(() => {
 			if (window.document.visibilityState !== 'visible') return;
 			fetchMogomogoingUsers().catch(() => {});
-		}, USERS_REFRESH_INTERVAL);
+		}, pollingInterval());
 	}
 	await fetchMogomogoingUsers().catch(() => {});
 
@@ -121,7 +115,7 @@ export async function initMogomogo({ stream }: { stream: Misskey.IStream | null;
 	// タブを閉じたときに後片付けする（失敗してもタイムアウトで閉じられる）
 	window.addEventListener('pagehide', () => {
 		const sessionId = mutteringSessionId();
-		if (sessionId != null) beacon('mogomogo/stop', { sessionId });
-		for (const id of tappingSessionIds()) beacon('mogomogo-listen/stop', { sessionId: id });
+		if (sessionId != null) beacon('mogomogo/speak/stop', { sessionId });
+		for (const id of tappingSessionIds()) beacon('mogomogo/listen/stop', { sessionId: id });
 	});
 }

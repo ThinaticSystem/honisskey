@@ -3,27 +3,25 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import type { MogomogoClientConfig } from './api.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { $i } from '@/i.js';
+import { instance } from '@/instance.js';
 
-const config = ref<MogomogoClientConfig | null>(null);
 let configPromise: Promise<MogomogoClientConfig> | null = null;
 
-/** サーバーのモゴモゴの設定を読む（1回だけ。失敗したら次に呼ばれたときに読み直す） */
+/** モゴモゴする・聞き耳を立てるときの設定（ICE サーバーなど）を読む（1回だけ。失敗したら次に呼ばれたときに読み直す） */
 export function loadConfig(): Promise<MogomogoClientConfig> {
-	configPromise ??= misskeyApi('mogomogo/config', {}).then(res => {
-		config.value = res;
-		return res;
-	}, err => {
+	configPromise ??= misskeyApi('mogomogo/config', {}).catch(err => {
 		configPromise = null;
 		throw err;
 	});
 	return configPromise;
 }
 
-export const mogomogoEnabled = computed(() => config.value?.enabled ?? false);
+/** サーバーでモゴモゴが使えるか（設定ファイルで設定され、コントロールパネルで有効になっている） */
+export const mogomogoEnabled = computed(() => instance.features?.mogomogo === true);
 
 /** ロールのポリシーで、モゴモゴできるか */
 export const canMogomogo = computed(() => mogomogoEnabled.value && $i?.policies.canMogomogo === true);

@@ -237,7 +237,7 @@ import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
 import MkRolePreview from '@/components/MkRolePreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';
-import { isMogomogoing, lookUpMogomogoing, stopMogomogoAsModerator } from '@/utility/mogomogo/index.js';
+import { isMogomogoing, lookUpMogomogoing, stopMogomogoAsModerator } from '@/utility/mogomogo/users.js';
 
 const $i = ensureSignin();
 

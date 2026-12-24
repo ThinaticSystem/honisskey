@@ -747,6 +747,12 @@ export class MiMeta {
 	})
 	public showRoleBadgesOfRemoteUsers: boolean;
 
+	/** モゴモゴを使えるようにするか（設定ファイルでも設定されていないと使えない） */
+	@Column('boolean', {
+		default: true,
+	})
+	public enableMogomogo: boolean;
+
 	@Column('jsonb', {
 		default: { },
 	})

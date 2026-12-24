@@ -42,6 +42,7 @@ export const mogomogoNotificationSettings = computed<MogomogoNotificationSetting
 /** モゴモゴの通知設定を変えてアカウントに保存する。同じアカウントのほかの端末やタブには meUpdated で届く */
 export async function updateMogomogoNotificationSettings(changes: Partial<MogomogoNotificationSettings>): Promise<void> {
 	if (changes.reminderIntervalMinutes !== undefined && !isValidInterval(changes.reminderIntervalMinutes)) return;
-	const me = await os.apiWithDialog('i/update', { mogomogoNotificationSettings: changes });
+	// 通知の受け取り設定（notificationRecieveConfig）と同じく、まるごと送って置き換える
+	const me = await os.apiWithDialog('i/update', { mogomogoNotificationSettings: { ...mogomogoNotificationSettings.value, ...changes } });
 	updateCurrentAccount({ mogomogoNotificationSettings: me.mogomogoNotificationSettings });
 }

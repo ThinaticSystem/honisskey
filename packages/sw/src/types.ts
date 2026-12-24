@@ -49,14 +49,12 @@ export type LocalNotificationData = {
 	/** 表示したタブ */
 	tabId: string;
 	/** タブが応えないとき（閉じた・落ちた）に API で止めるため */
-	/** モゴモゴのセッションID（mogomogo/stop に渡す） */
+	/** モゴモゴのセッションID（mogomogo/speak/stop に渡す） */
 	sessionId: string | null;
-	/** 聞いているセッションのID（mogomogo-listen/stop に渡す） */
+	/** 聞いているセッションのID（mogomogo/listen/stop に渡す） */
 	listenSessionIds: string[];
 };
 
-/** モゴモゴの常時表示の tag。既読にしても消さない */
-export const MOGOMOGO_STATUS_TAG_PREFIX = 'mogomogo-status:';
 
 export type BadgeNames =
 	| 'null'

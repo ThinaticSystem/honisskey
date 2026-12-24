@@ -14,12 +14,16 @@
  * - ボタンは service worker が受け、表示したタブに止めてもらう。タブが応えなければ service worker が API で止める
  */
 
+import { MOGOMOGO_STATUS_TAG_PREFIX as STATUS_TAG_PREFIX } from '@@/js/const.js';
 import { logMogomogoWarning } from './logger.js';
 import { TAB_ID } from '@/tab-id.js';
+import { TypedBroadcastChannel } from '@/utility/typed-broadcast-channel.js';
 
-export const STATUS_TAG_PREFIX = 'mogomogo-status:';
 const TAG = `${STATUS_TAG_PREFIX}${TAB_ID}`;
 const CHANNEL = 'mogomogo-status';
+
+/** 生きているタブを確かめる（落ちたタブが残した常時表示を消すため） */
+type ChannelMessage = { type: 'ping'; } | { type: 'pong'; tabId: string; };
 
 export type StatusAction = 'stopMogomogo' | 'foldEars';
 
@@ -150,9 +154,9 @@ function setUp(onAction: (action: StatusAction) => Promise<void>): void {
 	});
 
 	// ほかのタブからの「生きている？」に答える
-	const channel = new BroadcastChannel(CHANNEL);
+	const channel = new TypedBroadcastChannel<ChannelMessage>(CHANNEL);
 	channel.addEventListener('message', ev => {
-		if (ev.data?.type === 'ping') channel.postMessage({ type: 'pong', tabId: TAB_ID });
+		if (ev.data.type === 'ping') channel.postMessage({ type: 'pong', tabId: TAB_ID });
 	});
 
 	// 落ちたタブが残した表示を消す（応えるタブのものは残す）
@@ -162,8 +166,8 @@ function setUp(onAction: (action: StatusAction) => Promise<void>): void {
 		const others = (await reg.getNotifications()).filter(n => n.tag.startsWith(STATUS_TAG_PREFIX) && n.tag !== TAG);
 		if (others.length === 0) return;
 		const alive = new Set<string>();
-		const onPong = (ev: MessageEvent) => {
-			if (ev.data?.type === 'pong') alive.add(`${STATUS_TAG_PREFIX}${ev.data.tabId}`);
+		const onPong = (ev: MessageEvent<ChannelMessage>) => {
+			if (ev.data.type === 'pong') alive.add(`${STATUS_TAG_PREFIX}${ev.data.tabId}`);
 		};
 		channel.addEventListener('message', onPong);
 		channel.postMessage({ type: 'ping' });

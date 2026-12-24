@@ -6,13 +6,13 @@
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { MogomogoService } from '@/core/MogomogoService.js';
-import { ApiError } from '../../error.js';
+import { ApiError } from '@/server/api/error.js';
 
 export const meta = {
 	tags: ['mogomogo'],
 
 	requireCredential: true,
-	kind: 'write:account',
+	kind: 'write:mogomogo',
 
 	description: 'Stop listening.',
 

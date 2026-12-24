@@ -7,7 +7,7 @@ import { get } from 'idb-keyval';
 import * as Misskey from 'misskey-js';
 import { FETCH_TIMEOUT_MS } from '@/const.js';
 import type { LocalNotificationData, PushNotificationDataMap } from '@/types.js';
-import { MOGOMOGO_STATUS_TAG_PREFIX } from '@/types.js';
+import { MOGOMOGO_STATUS_TAG_PREFIX } from '@@/js/const.js';
 import type { I18n } from '@@/js/i18n.js';
 import type { Locale } from 'i18n';
 import { createEmptyNotification, createNotification } from '@/scripts/create-notification.js';
@@ -223,10 +223,10 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 						return;
 					}
 					if (action === 'stopMogomogo' && data.sessionId != null) {
-						await swos.api('mogomogo/stop', loginId, { sessionId: data.sessionId }).catch(() => {});
+						await swos.api('mogomogo/speak/stop', loginId, { sessionId: data.sessionId }).catch(() => {});
 					}
 					if (action === 'foldEars') {
-						await Promise.all(data.listenSessionIds.map(sessionId => swos.api('mogomogo-listen/stop', loginId, { sessionId }).catch(() => {})));
+						await Promise.all(data.listenSessionIds.map(sessionId => swos.api('mogomogo/listen/stop', loginId, { sessionId }).catch(() => {})));
 					}
 				} else {
 					// 本文を押したときは開くだけにする。モゴモゴ中は出しておく表示なので消さない

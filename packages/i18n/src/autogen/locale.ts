@@ -9931,6 +9931,14 @@ export interface Locale extends ILocale {
          * ダイレクトメッセージを閲覧する
          */
         "read:chat": string;
+        /**
+         * モゴモゴする・聞き耳を立てる
+         */
+        "write:mogomogo": string;
+        /**
+         * モゴモゴしているユーザーを見る
+         */
+        "read:mogomogo": string;
     };
     "_auth": {
         /**
@@ -10039,10 +10047,6 @@ export interface Locale extends ILocale {
         "saturday": string;
     };
     "_widgets": {
-        /**
-         * モゴモゴしているユーザー
-         */
-        "mogomogo": string;
         /**
          * プロフィール
          */
@@ -10165,6 +10169,10 @@ export interface Locale extends ILocale {
          * ダイレクトメッセージ
          */
         "chat": string;
+        /**
+         * モゴモゴしているユーザー
+         */
+        "mogomogo": string;
     };
     "_widgetOptions": {
         /**
@@ -13681,10 +13689,6 @@ export interface Locale extends ILocale {
          */
         "reminderInterval": string;
         /**
-         * 分
-         */
-        "minutes": string;
-        /**
          * {min}分から{max}分までの整数で入力してください
          */
         "reminderIntervalOutOfRange": ParameterizedString<"min" | "max">;
@@ -13752,6 +13756,22 @@ export interface Locale extends ILocale {
          * このサーバーではモゴモゴが有効になっていません
          */
         "disabled": string;
+        /**
+         * モゴモゴを有効にする
+         */
+        "enableMogomogo": string;
+        /**
+         * 切ると、ユーザーにはモゴモゴのメニューやボタンが表示されなくなります。モゴモゴ中のセッションは、次のキープアライブで終わります。
+         */
+        "enableMogomogoDescription": string;
+        /**
+         * モゴモゴ中のお知らせを出すため、ブラウザの通知を許可してください
+         */
+        "pleaseAllowNotification": string;
+        /**
+         * 設定ファイルでモゴモゴが設定されていないか、設定に不備があるため、有効にできません
+         */
+        "notConfigured": string;
         /**
          * モゴモゴを始められませんでした
          */
@@ -13858,10 +13878,6 @@ export interface Locale extends ILocale {
              */
             "listenNotAllowed": string;
         };
-        /**
-         * 音量
-         */
-        "volume": string;
         /**
          * {name}の音量
          */

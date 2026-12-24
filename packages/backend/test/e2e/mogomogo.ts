@@ -18,14 +18,14 @@ const OFFER = { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] };
 
 /** モゴモゴを始めて、セッションIDを返す */
 async function startMogomogo(user: misskey.entities.SignupResponse): Promise<string> {
-	const res = await api('mogomogo/start', OFFER, user);
+	const res = await api('mogomogo/speak/start', OFFER, user);
 	assert.strictEqual(res.status, 200);
 	return res.body.sessionId;
 }
 
 /** 聞き耳を立てて、聞くセッションのIDを返す */
 async function startListening(listener: misskey.entities.SignupResponse, host: misskey.entities.SignupResponse): Promise<string> {
-	const res = await api('mogomogo-listen/start', { userId: host.id }, listener);
+	const res = await api('mogomogo/listen/start', { userId: host.id }, listener);
 	assert.strictEqual(res.status, 200);
 	return res.body.sessionId;
 }
@@ -64,7 +64,7 @@ describe('Mogomogo', () => {
 		afterEach(async () => {
 			ws?.close();
 			ws = undefined;
-			await api('mogomogo/stop', {}, alice);
+			await api('mogomogo/speak/stop', {}, alice);
 		});
 
 		test('聞き始めても、本人に届くのは人数だけで、誰かは届かない', async () => {
@@ -99,7 +99,7 @@ describe('Mogomogo', () => {
 
 		afterEach(async () => {
 			await api('blocking/delete', { userId: bob.id }, alice);
-			await api('mogomogo/stop', {}, alice);
+			await api('mogomogo/speak/stop', {}, alice);
 		});
 
 		test('ブロックした相手には、一覧に出ない', async () => {
@@ -113,7 +113,7 @@ describe('Mogomogo', () => {
 			await startMogomogo(alice);
 			await api('blocking/create', { userId: bob.id }, alice);
 
-			const res = await api('mogomogo-listen/start', { userId: alice.id }, bob);
+			const res = await api('mogomogo/listen/start', { userId: alice.id }, bob);
 			assert.strictEqual(res.status, 400);
 			assert.strictEqual(castAsError(res.body).error.code, 'NOT_MOGOMOGOING');
 		});
@@ -134,12 +134,21 @@ describe('Mogomogo', () => {
 			}
 		});
 
-		test('聞いている途中でブロックすると、次のキープアライブで止まる', async () => {
+		test('聞いている途中でブロックすると、次のキープアライブで止まり、その前には何も知らせない', async () => {
 			await startMogomogo(alice);
 			const sessionId = await startListening(bob, alice);
-			await api('blocking/create', { userId: bob.id }, alice);
+			const messages: Record<string, unknown>[] = [];
+			// ブロックされたことがその場で伝わらないよう、ブロックした瞬間には何も届けない（UserBlockingService と同じ方針）
+			const ws = await connectStream(bob, 'main', msg => messages.push(msg));
+			try {
+				await api('blocking/create', { userId: bob.id }, alice);
+				await new Promise(resolve => setTimeout(resolve, 1000));
+				assert.ok(!JSON.stringify(messages).includes(alice.id));
+			} finally {
+				ws.close();
+			}
 
-			const res = await api('mogomogo-listen/keep-alive', { sessionId }, bob);
+			const res = await api('mogomogo/listen/keep-alive', { sessionId }, bob);
 			assert.strictEqual(res.status, 200);
 			assert.strictEqual(res.body.isMogomogoing, false);
 		});
@@ -152,7 +161,7 @@ describe('Mogomogo', () => {
 			await assignMogomogoPolicy(bob, 'canListenMogomogo', false);
 			await startMogomogo(alice);
 
-			const res = await api('mogomogo-listen/start', { userId: alice.id }, bob);
+			const res = await api('mogomogo/listen/start', { userId: alice.id }, bob);
 			assert.strictEqual(res.status, 400);
 			assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_LISTEN_NOT_ALLOWED');
 		});
@@ -161,16 +170,16 @@ describe('Mogomogo', () => {
 			const alice = await signup({ username: 'policy_alice4' });
 			await assignMogomogoPolicy(alice, 'canListenMogomogo', false);
 
-			const res = await api('mogomogo/start', OFFER, alice);
+			const res = await api('mogomogo/speak/start', OFFER, alice);
 			assert.strictEqual(res.status, 200);
-			await api('mogomogo/stop', {}, alice);
+			await api('mogomogo/speak/stop', {}, alice);
 		});
 
 		test('モゴモゴを許可されていない人は、モゴモゴを始められない', async () => {
 			const alice = await signup({ username: 'policy_alice2' });
 			await assignMogomogoPolicy(alice, 'canMogomogo', false);
 
-			const res = await api('mogomogo/start', OFFER, alice);
+			const res = await api('mogomogo/speak/start', OFFER, alice);
 			assert.strictEqual(res.status, 400);
 			assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_NOT_ALLOWED');
 		});
@@ -180,10 +189,51 @@ describe('Mogomogo', () => {
 			const sessionId = await startMogomogo(alice);
 			await assignMogomogoPolicy(alice, 'canMogomogo', false);
 
-			const res = await api('mogomogo/keep-alive', { sessionId }, alice);
+			const res = await api('mogomogo/speak/keep-alive', { sessionId }, alice);
 			assert.strictEqual(res.status, 400);
 			assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_NOT_ALLOWED');
 			assert.ok(!(await mogomogoingUserIds(root)).includes(alice.id));
+		});
+	});
+
+	describe('コントロールパネルと公開範囲', () => {
+		afterEach(async () => {
+			await api('admin/update-meta', { enableMogomogo: true, ugcVisibilityForVisitor: 'local' }, root);
+		});
+
+		test('設定ファイルで設定されていれば、使えると meta に出る', async () => {
+			const adminMeta = await api('admin/meta', {}, root);
+			assert.strictEqual(adminMeta.body.mogomogoConfigured, true);
+			const res = await api('meta', { detail: true });
+			assert.strictEqual(res.body.features?.mogomogo, true);
+		});
+
+		test('コントロールパネルで切ると、meta に使えないと出て、始められない', async () => {
+			const alice = await signup({ username: 'meta_alice1' });
+			await api('admin/update-meta', { enableMogomogo: false }, root);
+
+			const res = await api('meta', { detail: true });
+			assert.strictEqual(res.body.features?.mogomogo, false);
+			const started = await api('mogomogo/speak/start', OFFER, alice);
+			assert.strictEqual(started.status, 400);
+			assert.strictEqual(castAsError(started.body).error.code, 'MOGOMOGO_DISABLED');
+		});
+
+		test('始めるときの設定（ICE サーバー）は、ログインしていないと取れない', async () => {
+			const res = await api('mogomogo/config', {});
+			assert.strictEqual(res.status, 401);
+		});
+
+		test('ログインしていない人に見せない設定なら、ログインしていない人には一覧が空になる', async () => {
+			const alice = await signup({ username: 'meta_alice2' });
+			const sessionId = await startMogomogo(alice);
+			await api('admin/update-meta', { ugcVisibilityForVisitor: 'none' }, root);
+
+			const res = await api('mogomogo/users', {});
+			assert.strictEqual(res.status, 200);
+			assert.deepStrictEqual(res.body, []);
+			assert.ok((await mogomogoingUserIds(root)).includes(alice.id));
+			await api('mogomogo/speak/stop', { sessionId }, alice);
 		});
 	});
 
@@ -220,7 +270,7 @@ describe('Mogomogo', () => {
 			assert.strictEqual(res.status, 403);
 			assert.ok((await mogomogoingUserIds(root)).includes(alice.id));
 
-			await api('mogomogo/stop', {}, alice);
+			await api('mogomogo/speak/stop', {}, alice);
 		});
 	});
 
@@ -234,13 +284,13 @@ describe('Mogomogo', () => {
 		}, 1000 * 60 * 2);
 
 		afterEach(async () => {
-			await api('mogomogo/stop', {}, alice);
+			await api('mogomogo/speak/stop', {}, alice);
 		});
 
 		test('ほかの人のセッションIDでは、キープアライブできない', async () => {
 			const sessionId = await startMogomogo(alice);
 
-			const res = await api('mogomogo/keep-alive', { sessionId }, bob);
+			const res = await api('mogomogo/speak/keep-alive', { sessionId }, bob);
 			assert.strictEqual(res.status, 400);
 			assert.strictEqual(castAsError(res.body).error.code, 'NOT_MOGOMOGOING');
 		});
@@ -248,9 +298,9 @@ describe('Mogomogo', () => {
 		test('ほかの人のセッションIDで止めても、止まらない', async () => {
 			const sessionId = await startMogomogo(alice);
 
-			await api('mogomogo/stop', { sessionId }, bob);
+			await api('mogomogo/speak/stop', { sessionId }, bob);
 
-			const res = await api('mogomogo/keep-alive', { sessionId }, alice);
+			const res = await api('mogomogo/speak/keep-alive', { sessionId }, alice);
 			assert.strictEqual(res.status, 200);
 		});
 	});
@@ -260,11 +310,11 @@ describe('Mogomogo', () => {
 		const first = await startMogomogo(alice);
 		await startMogomogo(alice);
 
-		const res = await api('mogomogo/keep-alive', { sessionId: first }, alice);
+		const res = await api('mogomogo/speak/keep-alive', { sessionId: first }, alice);
 		assert.strictEqual(res.status, 400);
 		assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_REPLACED');
 
-		await api('mogomogo/stop', {}, alice);
+		await api('mogomogo/speak/stop', {}, alice);
 	});
 
 	test('ミュートした相手は一覧に出ないが、mogomogo/show では分かる', async () => {
@@ -278,6 +328,6 @@ describe('Mogomogo', () => {
 		assert.strictEqual(res.status, 200);
 		assert.strictEqual(res.body.isMogomogoing, true);
 
-		await api('mogomogo/stop', {}, alice);
+		await api('mogomogo/speak/stop', {}, alice);
 	});
 });

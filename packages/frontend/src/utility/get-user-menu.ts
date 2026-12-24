@@ -20,7 +20,7 @@ import { mainRouter } from '@/router.js';
 import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
-import { isMogomogoing, stopMogomogoAsModerator } from '@/utility/mogomogo/index.js';
+import { isMogomogoing, stopMogomogoAsModerator } from '@/utility/mogomogo/users.js';
 
 export function getUserMenu(user: Misskey.entities.UserDetailed, router: Router = mainRouter) {
 	const meId = $i ? $i.id : null;

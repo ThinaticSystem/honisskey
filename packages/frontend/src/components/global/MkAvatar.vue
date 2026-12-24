@@ -53,7 +53,7 @@ import { getStaticImageUrl } from '@/utility/media-proxy.js';
 import { acct, userPage } from '@@/js/user.js';
 import MkUserOnlineIndicator from '@/components/MkUserOnlineIndicator.vue';
 import MkMogomogoNotes from '@/components/MkMogomogoNotes.vue';
-import { isMogomogoing } from '@/utility/mogomogo/index.js';
+import { isMogomogoing } from '@/utility/mogomogo/users.js';
 import { prefer } from '@/preferences.js';
 
 const animation = ref(prefer.s.animation);

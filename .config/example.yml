@@ -276,13 +276,14 @@ fulltextSearch:
 #  index: ''
 #  scope: local
 
-#   ┌──────────────────────────────────────┐
+#   ┌────────────────────────────────────────┐
 #───┘ Mogomogo (one-to-many audio streaming) └─────────────────────
 
-# モゴモゴ: Users can share their sound in real time (mogomogo) with listeners.
+# Mogomogo: Users can share their sound in real time (mogomogo) with listeners.
 # Listeners are anonymous: nobody (including the user mogomogo-ing) can see who
 # is listening, only the number of listeners. Starting to listen sends no notification.
-# Uncomment to enable.
+# Uncomment to set it up, then turn it on in the control panel (Settings > Mogomogo).
+# If this section has a problem, Misskey still starts and mogomogo stays unavailable (see the startup log).
 
 #mogomogo:
 #  # WebRTC server (SFU) adapter
@@ -293,7 +294,7 @@ fulltextSearch:
 #  # Create an SFU app at Cloudflare dashboard > Realtime > Serverless SFU
 #  # and set its App ID and App token (secret).
 #  # They can also be set by the environment variables
-#  # MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID and MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN.
+#  # MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID and MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN.
 #  cloudflareRealtime:
 #    appId: ''
 #    appToken: ''

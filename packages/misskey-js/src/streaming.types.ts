@@ -38,8 +38,6 @@ export type Channels = {
 		events: {
 			/** モゴモゴしている本人に、聞き耳を立てている人数を知らせる */
 			mogomogoListenersCountUpdated: (payload: { listenersCount: number; }) => void;
-			/** 聞き耳を立てている相手が、自分に対してはモゴモゴをやめた（ブロックされたなど） */
-			mogomogoingUserStopped: (payload: { userId: string; }) => void;
 			/** 自分のモゴモゴを、モデレーターが止めた */
 			mogomogoStoppedByModerator: () => void;
 			notification: (payload: Notification) => void;

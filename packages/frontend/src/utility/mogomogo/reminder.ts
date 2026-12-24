@@ -29,7 +29,8 @@ export async function requestNotificationPermission(): Promise<void> {
 	// お知らせも常時表示も使わないなら求めない
 	if (!mogomogoNotificationSettings.value.reminder && !isStatusNotificationSupported()) return;
 	if (Notification.permission !== 'default') return;
-	await Notification.requestPermission().catch(() => {});
+	// 何のための許可かを添える（プッシュ通知の許可を求めるときと同じ出し方）
+	await os.promiseDialog(Notification.requestPermission(), () => {}, () => {}, i18n.ts._mogomogo.pleaseAllowNotification).catch(() => {});
 }
 
 /** 通知が許可されておらず、画面を見ているときにしかお知らせできない */

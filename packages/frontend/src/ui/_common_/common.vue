@@ -87,7 +87,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <XStreamIndicator/>
 
-<XMogomogoPlayer v-if="$i"/>
+<XMogomogoPlayer v-if="$i && mogomogoEnabled"/>
 
 <div id="iosBlurFix"></div>
 
@@ -120,6 +120,7 @@ import { i18n } from '@/i18n.js';
 import { prefer } from '@/preferences.js';
 import { globalEvents } from '@/events.js';
 import { store } from '@/store.js';
+import { mogomogoEnabled } from '@/utility/mogomogo/config.js';
 import XNavbar from '@/ui/_common_/navbar.vue';
 
 const XStreamIndicator = defineAsyncComponent(() => import('./stream-indicator.vue'));

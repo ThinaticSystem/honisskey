@@ -2608,6 +2608,8 @@ _permissions:
   "write:report-abuse": "違反を報告する"
   "write:chat": "ダイレクトメッセージを操作する"
   "read:chat": "ダイレクトメッセージを閲覧する"
+  "write:mogomogo": "モゴモゴする・聞き耳を立てる"
+  "read:mogomogo": "モゴモゴしているユーザーを見る"
 
 _auth:
   shareAccessTitle: "アプリへのアクセス許可"
@@ -2641,7 +2643,6 @@ _weekday:
   saturday: "土曜日"
 
 _widgets:
-  mogomogo: "モゴモゴしているユーザー"
   profile: "プロフィール"
   instanceInfo: "サーバー情報"
   memo: "付箋"
@@ -2673,6 +2674,7 @@ _widgets:
   clicker: "クリッカー"
   birthdayFollowings: "もうすぐ誕生日のユーザー"
   chat: "ダイレクトメッセージ"
+  mogomogo: "モゴモゴしているユーザー"
 
 _widgetOptions:
   showHeader: "ヘッダーを表示"
@@ -3662,7 +3664,6 @@ _mogomogo:
   channelModeMonoInputNote: "このデバイスはモノラルなので、どれを選んでも同じ音が送られます。"
   reminder: "モゴモゴ中のリマインド"
   reminderInterval: "お知らせの間隔"
-  minutes: "分"
   reminderIntervalOutOfRange: "{min}分から{max}分までの整数で入力してください"
   reminderEvery: "{n}分ごと"
   statusNotificationNotPermitted: "通知が許可されていないため、この端末には表示されません"
@@ -3680,6 +3681,10 @@ _mogomogo:
   ended: "モゴモゴが終わりました"
   connectionFailed: "接続が切れました"
   disabled: "このサーバーではモゴモゴが有効になっていません"
+  enableMogomogo: "モゴモゴを有効にする"
+  enableMogomogoDescription: "切ると、ユーザーにはモゴモゴのメニューやボタンが表示されなくなります。モゴモゴ中のセッションは、次のキープアライブで終わります。"
+  pleaseAllowNotification: "モゴモゴ中のお知らせを出すため、ブラウザの通知を許可してください"
+  notConfigured: "設定ファイルでモゴモゴが設定されていないか、設定に不備があるため、有効にできません"
   failedToStart: "モゴモゴを始められませんでした"
   failedToPrickEars: "聞き耳を立てられませんでした"
   endedSessionLost: "モゴモゴが止まりました"
@@ -3707,7 +3712,6 @@ _mogomogo:
     negotiationFailed: "接続の準備に失敗しました。もう一度お試しください"
     notAllowed: "このアカウントではモゴモゴできません"
     listenNotAllowed: "このアカウントでは聞き耳を立てられません"
-  volume: "音量"
   volumeOf: "{name}の音量"
   announceStarted: "モゴモゴを始めました"
   announceStopped: "モゴモゴをやめました"

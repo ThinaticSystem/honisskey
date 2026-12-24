@@ -14,7 +14,7 @@ import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { unisonReload } from '@/utility/unison-reload.js';
-import { canListen, canMogomogo, myMogomogo, prickedEars } from '@/utility/mogomogo/index.js';
+import { canListen, canMogomogo } from '@/utility/mogomogo/config.js';
 
 export const navbarItemDef = reactive<{
 	[key: string]: {
@@ -145,7 +145,6 @@ export const navbarItemDef = reactive<{
 		title: i18n.ts._mogomogo.mogomogo,
 		icon: 'ti ti-microphone',
 		show: computed(() => canMogomogo.value || canListen.value),
-		indicated: computed(() => myMogomogo.status === 'live' || prickedEars.size > 0),
 		to: '/mogomogo',
 	},
 	games: {

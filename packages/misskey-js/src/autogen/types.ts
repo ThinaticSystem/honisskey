@@ -2965,93 +2965,93 @@ export type paths = {
          */
         post: operations['miauth___gen-token'];
     };
-    '/mogomogo-listen/keep-alive': {
-        /**
-         * mogomogo-listen/keep-alive
-         * @description Keep listening. Returns whether the user is still mogomogo-ing, and the number of listeners.
-         *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
-         */
-        post: operations['mogomogo-listen___keep-alive'];
-    };
-    '/mogomogo-listen/renegotiate': {
-        /**
-         * mogomogo-listen/renegotiate
-         * @description Send the answer of the browser for the offer returned from mogomogo-listen/start.
-         *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
-         */
-        post: operations['mogomogo-listen___renegotiate'];
-    };
-    '/mogomogo-listen/start': {
-        /**
-         * mogomogo-listen/start
-         * @description Start listening to a user who is mogomogo-ing. Nobody is told who is listening, and the listener is not recorded.
-         *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
-         */
-        post: operations['mogomogo-listen___start'];
-    };
-    '/mogomogo-listen/stop': {
-        /**
-         * mogomogo-listen/stop
-         * @description Stop listening.
-         *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
-         */
-        post: operations['mogomogo-listen___stop'];
-    };
     '/mogomogo/config': {
         /**
          * mogomogo/config
          * @description No description provided.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *Yes* / **Permission**: *read:mogomogo*
          */
         post: operations['mogomogo___config'];
     };
-    '/mogomogo/keep-alive': {
+    '/mogomogo/listen/keep-alive': {
         /**
-         * mogomogo/keep-alive
-         * @description Keep mogomogo-ing. Returns the number of listeners (who they are is never exposed). Fails when your mogomogo has stopped (NOT_MOGOMOGOING) or was started again elsewhere (MOGOMOGO_REPLACED).
+         * mogomogo/listen/keep-alive
+         * @description Keep listening. Returns whether the user is still mogomogo-ing, and the number of listeners.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:mogomogo*
          */
-        post: operations['mogomogo___keep-alive'];
+        post: operations['mogomogo___listen___keep-alive'];
+    };
+    '/mogomogo/listen/renegotiate': {
+        /**
+         * mogomogo/listen/renegotiate
+         * @description Send the answer of the browser for the offer returned from mogomogo/listen/start.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:mogomogo*
+         */
+        post: operations['mogomogo___listen___renegotiate'];
+    };
+    '/mogomogo/listen/start': {
+        /**
+         * mogomogo/listen/start
+         * @description Start listening to a user who is mogomogo-ing. Nobody is told who is listening, and the listener is not recorded.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:mogomogo*
+         */
+        post: operations['mogomogo___listen___start'];
+    };
+    '/mogomogo/listen/stop': {
+        /**
+         * mogomogo/listen/stop
+         * @description Stop listening.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:mogomogo*
+         */
+        post: operations['mogomogo___listen___stop'];
     };
     '/mogomogo/show': {
         /**
          * mogomogo/show
          * @description Show whether a user is mogomogo-ing, also when the user is left out of mogomogo/users because you mute the user.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *No* / **Permission**: *read:mogomogo*
          */
         post: operations['mogomogo___show'];
     };
-    '/mogomogo/start': {
+    '/mogomogo/speak/keep-alive': {
         /**
-         * mogomogo/start
+         * mogomogo/speak/keep-alive
+         * @description Keep mogomogo-ing. Returns the number of listeners (who they are is never exposed). Fails when your mogomogo has stopped (NOT_MOGOMOGOING) or was started again elsewhere (MOGOMOGO_REPLACED).
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:mogomogo*
+         */
+        post: operations['mogomogo___speak___keep-alive'];
+    };
+    '/mogomogo/speak/start': {
+        /**
+         * mogomogo/speak/start
          * @description Start mogomogo-ing (sharing your sound in real time). Your existing mogomogo elsewhere is stopped.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:mogomogo*
          */
-        post: operations['mogomogo___start'];
+        post: operations['mogomogo___speak___start'];
     };
-    '/mogomogo/stop': {
+    '/mogomogo/speak/stop': {
         /**
-         * mogomogo/stop
+         * mogomogo/speak/stop
          * @description Stop mogomogo-ing. Without sessionId, your mogomogo is stopped wherever it was started.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         *     **Credential required**: *Yes* / **Permission**: *write:mogomogo*
          */
-        post: operations['mogomogo___stop'];
+        post: operations['mogomogo___speak___stop'];
     };
     '/mogomogo/users': {
         /**
          * mogomogo/users
          * @description List users who are mogomogo-ing, the most recently active first. Who is listening is never exposed.
          *
-         *     **Credential required**: *No*
+         *     **Credential required**: *No* / **Permission**: *read:mogomogo*
          */
         post: operations['mogomogo___users'];
     };
@@ -5683,6 +5683,7 @@ export type components = {
                 recaptcha: boolean;
                 objectStorage: boolean;
                 serviceWorker: boolean;
+                mogomogo: boolean;
                 /** @default true */
                 miauth: boolean;
             };
@@ -9687,6 +9688,8 @@ export interface operations {
                         remoteNotesCleaningExpiryDaysForEachNotes: number;
                         remoteNotesCleaningMaxProcessingDurationInMinutes: number;
                         showRoleBadgesOfRemoteUsers: boolean;
+                        enableMogomogo: boolean;
+                        mogomogoConfigured: boolean;
                     };
                 };
             };
@@ -13275,6 +13278,7 @@ export interface operations {
                     remoteNotesCleaningExpiryDaysForEachNotes?: number;
                     remoteNotesCleaningMaxProcessingDurationInMinutes?: number;
                     showRoleBadgesOfRemoteUsers?: boolean;
+                    enableMogomogo?: boolean;
                 };
             };
         };
@@ -28250,9 +28254,9 @@ export interface operations {
                     };
                     emailNotificationTypes?: string[];
                     mogomogoNotificationSettings?: {
-                        reminder?: boolean;
-                        reminderIntervalMinutes?: number;
-                        statusNotification?: boolean;
+                        reminder: boolean;
+                        reminderIntervalMinutes: number;
+                        statusNotification: boolean;
                     };
                     alsoKnownAs?: string[];
                 };
@@ -29205,7 +29209,73 @@ export interface operations {
             };
         };
     };
-    'mogomogo-listen___keep-alive': {
+    mogomogo___config: {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        iceServers: {
+                            urls: string[];
+                            username?: string;
+                            credential?: string;
+                        }[];
+                        maxBitrate: number;
+                        keepAliveIntervalSec: number;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'mogomogo___listen___keep-alive': {
         requestBody: {
             content: {
                 'application/json': {
@@ -29282,7 +29352,7 @@ export interface operations {
             };
         };
     };
-    'mogomogo-listen___renegotiate': {
+    mogomogo___listen___renegotiate: {
         requestBody: {
             content: {
                 'application/json': {
@@ -29354,7 +29424,7 @@ export interface operations {
             };
         };
     };
-    'mogomogo-listen___start': {
+    mogomogo___listen___start: {
         requestBody: {
             content: {
                 'application/json': {
@@ -29440,7 +29510,7 @@ export interface operations {
             };
         };
     };
-    'mogomogo-listen___stop': {
+    mogomogo___listen___stop: {
         requestBody: {
             content: {
                 'application/json': {
@@ -29484,149 +29554,6 @@ export interface operations {
             };
             /** @description I'm Ai */
             418: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Internal server error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-        };
-    };
-    mogomogo___config: {
-        responses: {
-            /** @description OK (with results) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': {
-                        enabled: boolean;
-                        iceServers: {
-                            urls: string[];
-                            username?: string;
-                            credential?: string;
-                        }[];
-                        maxBitrate: number;
-                        keepAliveIntervalSec: number;
-                    };
-                };
-            };
-            /** @description Client error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Authentication error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Forbidden error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description I'm Ai */
-            418: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Internal server error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-        };
-    };
-    'mogomogo___keep-alive': {
-        requestBody: {
-            content: {
-                'application/json': {
-                    sessionId: string;
-                };
-            };
-        };
-        responses: {
-            /** @description OK (with results) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': {
-                        listenersCount: number;
-                    };
-                };
-            };
-            /** @description Client error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Authentication error */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Forbidden error */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description I'm Ai */
-            418: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    'application/json': components['schemas']['Error'];
-                };
-            };
-            /** @description Too many requests */
-            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29713,7 +29640,83 @@ export interface operations {
             };
         };
     };
-    mogomogo___start: {
+    'mogomogo___speak___keep-alive': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    sessionId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        listenersCount: number;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    mogomogo___speak___start: {
         requestBody: {
             content: {
                 'application/json': {
@@ -29798,7 +29801,7 @@ export interface operations {
             };
         };
     };
-    mogomogo___stop: {
+    mogomogo___speak___stop: {
         requestBody: {
             content: {
                 'application/json': {
@@ -29866,6 +29869,8 @@ export interface operations {
                 'application/json': {
                     /** @default 30 */
                     limit?: number;
+                    /** @default 0 */
+                    offset?: number;
                 };
             };
         };

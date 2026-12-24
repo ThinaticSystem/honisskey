@@ -28,12 +28,15 @@ if pgrep -f '^Misskey \(' >/dev/null; then
 	while pgrep -f '^Misskey \(' >/dev/null; do sleep 1; done
 fi
 
+# Codespaces のシークレットの名前はそのままにして、Misskey が読む名前（MISSKEY_ で始まる）で渡す
+export MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID="$MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID"
+export MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN="$MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN"
 nohup pnpm start > "$LOG" 2>&1 &
 
 for _ in $(seq 1 120); do
 	if curl -fs -o /dev/null http://127.0.0.1:3000/; then
 		echo "Misskey が起動しました: $(grep '^url:' .config/default.yml | cut -d' ' -f2)"
-		grep -m1 'Mogomogo is enabled' "$LOG" || true
+		grep -m1 'Mogomogo is ready\|Mogomogo is unavailable' "$LOG" || true
 		exit 0
 	fi
 	sleep 2

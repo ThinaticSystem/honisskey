@@ -13,10 +13,10 @@ import { DI } from '@/di-symbols.js';
 import type { Config, MogomogoConfig } from '@/config.js';
 import { bindThis } from '@/decorators.js';
 import type { MiUser } from '@/models/User.js';
+import type { MiMeta } from '@/models/Meta.js';
 import type Logger from '@/logger.js';
 import { CacheService } from '@/core/CacheService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
-import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { RoleService } from '@/core/RoleService.js';
@@ -98,8 +98,8 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		@Inject(DI.redis)
 		private redisClient: Redis.Redis,
 
-		@Inject(DI.redisForSub)
-		private redisForSub: Redis.Redis,
+		@Inject(DI.meta)
+		private meta: MiMeta,
 
 		private cacheService: CacheService,
 		private globalEventService: GlobalEventService,
@@ -114,73 +114,59 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 
 	@bindThis
 	public async onApplicationBootstrap(): Promise<void> {
+		// 設定に不備があっても Misskey は動かし、モゴモゴだけを使えなくする。コントロールパネルでは切り替えられない
+		if (this.config.mogomogoConfigError != null) {
+			this.logger.error(`Mogomogo is unavailable because of the config: ${this.config.mogomogoConfigError}`);
+			return;
+		}
 		if (this.mogomogoConfig == null) return;
 
+		let webRtcServerProvider: WebRtcServerProvider;
+		try {
+			webRtcServerProvider = await this.createWebRtcServerProvider(this.mogomogoConfig);
+		} catch (err) {
+			this.logger.error({ message: 'Mogomogo is unavailable because the WebRTC server provider could not be created', error: err });
+			return;
+		}
+
 		this.mogomogo = new Mogomogo({
-			webRtcServerProvider: await this.createWebRtcServerProvider(this.mogomogoConfig),
+			webRtcServerProvider,
 			storageProvider: new RedisStorageProvider({ redis: this.redisClient, keyPrefix: 'mogomogo' }),
 			config: {
 				sessionTimeout: this.mogomogoConfig.sessionTimeoutSec * 1000,
 				// ライブラリが自分で乗り越えた失敗（片付けで SFU が失敗したなど）
-				reportError: err => this.logger.warn(`Recovered from a mogomogo error: ${err.message}`, { error: err }),
+				reportError: err => this.logger.warn({ message: `Recovered from a mogomogo error: ${err.message}`, error: err }),
 			},
 		});
 
 		this.cleanupTimer = setInterval(() => {
-			this.cleanUp().catch(err => this.logger.error('Failed to clean up mogomogo sessions', { error: err }));
+			this.cleanUp().catch(err => this.logger.error({ message: 'Failed to clean up mogomogo sessions', error: err }));
 		}, CLEANUP_INTERVAL_MS);
 		this.cleanupTimer.unref();
 
-		this.redisForSub.on('message', this.onMessage);
-
-		this.logger.info(`Mogomogo is enabled (provider: ${this.mogomogoConfig.provider.type})`);
+		this.logger.info(`Mogomogo is ready (provider: ${this.mogomogoConfig.provider.type})${this.meta.enableMogomogo ? '' : '. It is turned off in the control panel'}`);
 	}
 
 	@bindThis
 	public onApplicationShutdown(): void {
 		if (this.cleanupTimer) clearInterval(this.cleanupTimer);
 		this.cleanupTimer = null;
-		this.redisForSub.off('message', this.onMessage);
 	}
 
+	/**
+	 * 凍結・削除されたユーザーのモゴモゴをすぐ止める（UserSuspendService と DeleteAccountService が、処理したプロセスで1回だけ呼ぶ）。
+	 * その人の聞き耳は、API がその人を受け付けなくなるのでキープアライブが通らず、片付けで止まる。
+	 * ブロックでは何もしない。ブロックされた人の聞き耳は、次のキープアライブで止まる（ブロックされたことをその場で知らせないため）
+	 */
 	@bindThis
-	private async onMessage(_: string, data: string): Promise<void> {
-		const obj = JSON.parse(data);
-		if (obj.channel !== 'internal') return;
-		const { type, body } = obj.message as GlobalEvents['internal']['payload'];
-		switch (type) {
-			case 'blockingCreated': {
-				await this.onBlocked(body.blockerId, body.blockeeId).catch(err => this.logger.warn('Failed to fold the ears of a blocked user', { error: err }));
-				break;
-			}
-			case 'userChangeSuspendedState': {
-				if (body.isSuspended) await this.onUserGone(body.id).catch(err => this.logger.warn('Failed to stop the mogomogo of a suspended user', { error: err }));
-				break;
-			}
-			case 'userChangeDeletedState': {
-				if (body.isDeleted) await this.onUserGone(body.id).catch(err => this.logger.warn('Failed to stop the mogomogo of a deleted user', { error: err }));
-				break;
-			}
+	public async stopBecauseUserGone(userId: MiUser['id']): Promise<void> {
+		if (this.mogomogo == null) return;
+		try {
+			const { wasOpen } = await this.mogomogo.closeMogomogo({ mogomogoKey: userId });
+			if (wasOpen) this.publishStopped(userId);
+		} catch (err) {
+			this.logger.warn({ message: 'Failed to stop the mogomogo of a suspended or deleted user', error: err });
 		}
-	}
-
-	/**
-	 * 凍結・削除されたユーザーのモゴモゴをすぐ止める。
-	 * その人の聞き耳は、API がその人を受け付けなくなるのでキープアライブが通らず、片付けで止まる
-	 */
-	private async onUserGone(userId: MiUser['id']): Promise<void> {
-		const { wasOpen } = await this.core.closeMogomogo({ mogomogoKey: userId });
-		if (wasOpen) this.publishStopped(userId);
-	}
-
-	/**
-	 * モゴモゴしている人がブロックしたら、ブロックされた人の聞き耳をすぐ畳ませる（モゴモゴをやめたのと同じに見せる）。
-	 * 聞くセッションは誰とも紐づけていないので、ここではブロックされた人の画面に知らせるだけにする。
-	 * 従わない画面でも、次のキープアライブで止まり（keepListeningAlive）、キープアライブをやめても片付けで止まる
-	 */
-	private async onBlocked(blockerId: MiUser['id'], blockeeId: MiUser['id']): Promise<void> {
-		if (!(await this.core.getMogomogo({ mogomogoKey: blockerId })).isOpen) return;
-		this.globalEventService.publishMainStream(blockeeId, 'mogomogoingUserStopped', { userId: blockerId });
 	}
 
 	private async createWebRtcServerProvider(mogomogoConfig: MogomogoConfig): Promise<WebRtcServerProvider> {
@@ -205,19 +191,24 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 		}
 	}
 
+	/** 設定ファイルで設定されていて、通話サーバーを用意できたか */
+	public get isConfigured(): boolean {
+		return this.mogomogo != null;
+	}
+
+	/** 使えるか（設定ファイルに加えて、コントロールパネルで有効になっている） */
 	public get isEnabled(): boolean {
-		return this.mogomogoConfig != null;
+		return this.isConfigured && this.meta.enableMogomogo;
 	}
 
 	private get core(): Mogomogo {
-		if (this.mogomogo == null) throw new MogomogoDisabledError();
+		if (this.mogomogo == null || !this.meta.enableMogomogo) throw new MogomogoDisabledError();
 		return this.mogomogo;
 	}
 
 	@bindThis
 	public getClientConfig() {
 		return {
-			enabled: this.isEnabled,
 			iceServers: this.mogomogoConfig?.iceServers ?? [],
 			maxBitrate: this.mogomogoConfig?.audio.maxBitrate ?? 0,
 			keepAliveIntervalSec: Math.max(Math.floor((this.mogomogoConfig?.sessionTimeoutSec ?? 60) / 3), 3),
@@ -245,9 +236,9 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	 */
 	private sfuUnavailable(action: string, err: WebRtcServerProviderError): MogomogoUnavailableError {
 		// details はアダプターごとの中身（Cloudflare なら HTTP のステータスやエラーコード）
-		this.logger.error(`The WebRTC server failed to ${action} (${err.operation ?? 'unknown operation'})`, {
-			operation: err.operation,
-			details: err.details,
+		this.logger.error({
+			message: `The WebRTC server failed to ${action} (${err.operation ?? 'unknown operation'})`,
+			attributes: { operation: err.operation, details: err.details },
 			error: err,
 		});
 		return new MogomogoUnavailableError({ cause: err });
@@ -325,7 +316,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 			if (closedMogomogoKey != null) this.publishStopped(user.id);
 		} catch (err) {
 			if (isMogomogoSessionNotFoundError(err)) return;
-			this.logger.warn('Failed to stop mogomogo', { error: err });
+			this.logger.warn({ message: 'Failed to stop mogomogo', error: err });
 		}
 	}
 
@@ -374,7 +365,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 
 		try {
 			const { session, toBrowser } = await this.core.tapMogomogo({ mogomogoKey: userId });
-			this.publishListenersCount(userId).catch(err => this.logger.warn('Failed to publish the listeners count', { error: err }));
+			this.publishListenersCount(userId).catch(err => this.logger.warn({ message: 'Failed to publish the listeners count', error: err }));
 			return {
 				sessionId: session.mogomogoSessionId,
 				tracks: toBrowser.tracks.map(({ mid }) => ({ mid })),
@@ -427,7 +418,7 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 					return false;
 				},
 			});
-			if (blockedBy != null) this.publishListenersCount(blockedBy).catch(err => this.logger.warn('Failed to publish the listeners count', { error: err }));
+			if (blockedBy != null) this.publishListenersCount(blockedBy).catch(err => this.logger.warn({ message: 'Failed to publish the listeners count', error: err }));
 			return { isMogomogoing: isMuttererActive, listenersCount: tappersCount };
 		} catch (err) {
 			if (isMogomogoSessionNotFoundError(err)) throw new MogomogoNoSuchListenSessionError();
@@ -439,10 +430,10 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	public async stopListening(sessionId: string): Promise<void> {
 		try {
 			const { mogomogoKey, tappersCount } = await this.core.stopTapping({ mogomogoSessionId: sessionId });
-			if (mogomogoKey != null) this.publishListenersCount(mogomogoKey, tappersCount).catch(err => this.logger.warn('Failed to publish the listeners count', { error: err }));
+			if (mogomogoKey != null) this.publishListenersCount(mogomogoKey, tappersCount).catch(err => this.logger.warn({ message: 'Failed to publish the listeners count', error: err }));
 		} catch (err) {
 			if (isMogomogoSessionNotFoundError(err)) return;
-			this.logger.warn('Failed to stop listening', { error: err });
+			this.logger.warn({ message: 'Failed to stop listening', error: err });
 		}
 	}
 
@@ -466,7 +457,9 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 	/** キープアライブが途絶えたモゴモゴを止めて知らせる（Redis のロックで1プロセスだけが行う） */
 	@bindThis
 	private async cleanUp(): Promise<void> {
-		const { closedMogomogoKeys } = await this.core.cleanUpOutdatedSessions();
+		// コントロールパネルで切ったあとも、残ったセッションは片付ける
+		if (this.mogomogo == null) return;
+		const { closedMogomogoKeys } = await this.mogomogo.cleanUpOutdatedSessions();
 		for (const hostId of closedMogomogoKeys) this.publishStopped(hostId);
 	}
 }

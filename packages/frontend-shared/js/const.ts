@@ -85,3 +85,6 @@ export const MFM_PARAMS: Record<typeof MFM_TAGS[number], string[]> = {
  * （絵文字パレットのデフォルト絵文字を空にする等の場合は、preferenceのdefinition側の値を空にすること）
  */
 export const DEFAULT_EMOJIS = ['👍', '❤️', '😆', '🤔', '😮', '🎉', '💢', '😥', '😇', '🍮'];
+
+/** モゴモゴ中・聞き耳中の常時表示の通知の tag の頭（画面と service worker の両方で使う） */
+export const MOGOMOGO_STATUS_TAG_PREFIX = 'mogomogo-status:';

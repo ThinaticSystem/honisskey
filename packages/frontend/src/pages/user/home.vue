@@ -190,7 +190,9 @@ import MkSparkle from '@/components/MkSparkle.vue';
 import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import { isBirthday } from '@/utility/is-birthday.js';
-import { areEarsConnecting, areEarsPricked, canListen, canMogomogo, isMogomogoing, lookUpMogomogoing, toggleEars } from '@/utility/mogomogo/index.js';
+import { areEarsConnecting, areEarsPricked, toggleEars } from '@/utility/mogomogo/ears.js';
+import { canListen, canMogomogo } from '@/utility/mogomogo/config.js';
+import { isMogomogoing, lookUpMogomogoing } from '@/utility/mogomogo/users.js';
 import MkMogomogoIcon from '@/components/MkMogomogoIcon.vue';
 import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
 

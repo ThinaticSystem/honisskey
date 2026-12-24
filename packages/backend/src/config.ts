@@ -273,8 +273,10 @@ export type Config = {
 	perUserNotificationsMaxCount: number;
 	deactivateAntennaThreshold: number;
 	pidFile: string;
-	/** null: モゴモゴ無効 */
+	/** null: モゴモゴを使えない（設定されていないか、mogomogoConfigError のとおり設定に不備がある） */
 	mogomogo: MogomogoConfig | null;
+	/** モゴモゴの設定の不備（起動は止めず、モゴモゴだけを使えなくする） */
+	mogomogoConfigError: string | null;
 };
 
 export type FulltextSearchProvider = 'sqlLike' | 'sqlPgroonga' | 'meilisearch';
@@ -401,9 +403,18 @@ export function loadConfig(): Config {
 		perUserNotificationsMaxCount: config.perUserNotificationsMaxCount ?? 500,
 		deactivateAntennaThreshold: config.deactivateAntennaThreshold ?? (1000 * 60 * 60 * 24 * 7),
 		pidFile: config.pidFile,
-		mogomogo: resolveMogomogoConfig(config.mogomogo),
+		...tryResolveMogomogoConfig(config.mogomogo),
 		logging: config.logging,
 	};
+}
+
+/** モゴモゴの設定に不備があっても Misskey は起動させ、モゴモゴだけを使えなくする（理由は起動時のログに出す） */
+function tryResolveMogomogoConfig(source: MogomogoSource | undefined): { mogomogo: MogomogoConfig | null; mogomogoConfigError: string | null; } {
+	try {
+		return { mogomogo: resolveMogomogoConfig(source), mogomogoConfigError: null };
+	} catch (err) {
+		return { mogomogo: null, mogomogoConfigError: err instanceof Error ? err.message : String(err) };
+	}
 }
 
 function resolveMogomogoConfig(source: MogomogoSource | undefined): MogomogoConfig | null {
@@ -412,8 +423,8 @@ function resolveMogomogoConfig(source: MogomogoSource | undefined): MogomogoConf
 	const provider = ((): MogomogoConfig['provider'] => {
 		switch (source.provider ?? 'cloudflare-realtime') {
 			case 'cloudflare-realtime': {
-				const appId = source.cloudflareRealtime?.appId ?? process.env.MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID;
-				const appToken = source.cloudflareRealtime?.appToken ?? process.env.MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN;
+				const appId = source.cloudflareRealtime?.appId ?? process.env.MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_ID;
+				const appToken = source.cloudflareRealtime?.appToken ?? process.env.MISSKEY_MOGOMOGO_CLOUDFLARE_REALTIME_APP_TOKEN;
 				if (!appId || !appToken) {
 					throw new Error('mogomogo.cloudflareRealtime.appId and mogomogo.cloudflareRealtime.appToken are required');
 				}

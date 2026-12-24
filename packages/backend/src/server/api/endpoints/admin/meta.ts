@@ -10,6 +10,7 @@ import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
+import { MogomogoService } from '@/core/MogomogoService.js';
 
 export const meta = {
 	tags: ['meta'],
@@ -620,6 +621,15 @@ export const meta = {
 				type: 'boolean',
 				optional: false, nullable: false,
 			},
+			enableMogomogo: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
+			/** 設定ファイルでモゴモゴが設定されていて、通話サーバーを用意できたか（false なら enableMogomogo を切り替えても使えない） */
+			mogomogoConfigured: {
+				type: 'boolean',
+				optional: false, nullable: false,
+			},
 		},
 	},
 } as const;
@@ -639,6 +649,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private metaService: MetaService,
 		private systemAccountService: SystemAccountService,
+		private mogomogoService: MogomogoService,
 	) {
 		super(meta, paramDef, async () => {
 			const instance = await this.metaService.fetch(true);
@@ -781,6 +792,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				remoteNotesCleaningExpiryDaysForEachNotes: instance.remoteNotesCleaningExpiryDaysForEachNotes,
 				remoteNotesCleaningMaxProcessingDurationInMinutes: instance.remoteNotesCleaningMaxProcessingDurationInMinutes,
 				showRoleBadgesOfRemoteUsers: instance.showRoleBadgesOfRemoteUsers,
+				enableMogomogo: instance.enableMogomogo,
+				mogomogoConfigured: this.mogomogoService.isConfigured,
 			};
 		});
 	}

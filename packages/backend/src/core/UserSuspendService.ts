@@ -15,6 +15,7 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { RelationshipJobData } from '@/queue/types.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { MogomogoService } from '@/core/MogomogoService.js';
 
 @Injectable()
 export class UserSuspendService {
@@ -33,6 +34,7 @@ export class UserSuspendService {
 		private globalEventService: GlobalEventService,
 		private apRendererService: ApRendererService,
 		private moderationLogService: ModerationLogService,
+		private mogomogoService: MogomogoService,
 	) {
 	}
 
@@ -74,6 +76,8 @@ export class UserSuspendService {
 	@bindThis
 	private async postSuspend(user: { id: MiUser['id']; host: MiUser['host'] }): Promise<void> {
 		this.globalEventService.publishInternalEvent('userChangeSuspendedState', { id: user.id, isSuspended: true });
+
+		this.mogomogoService.stopBecauseUserGone(user.id);
 
 		this.followRequestsRepository.delete({
 			followeeId: user.id,

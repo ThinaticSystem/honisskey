@@ -84,29 +84,32 @@ function earsFoldedText(host: Misskey.entities.UserLite, reason: SessionEndReaso
 function transportFor(hostId: string): TappingTransport {
 	return {
 		start: async () => {
-			const res = await misskeyApi('mogomogo-listen/start', { userId: hostId });
+			const res = await misskeyApi('mogomogo/listen/start', { userId: hostId });
 			const common = { mogomogoSessionId: res.sessionId, tracks: res.tracks };
 			return res.requiresImmediateRenegotiation && res.sessionDescription != null
 				? { ...common, requiresImmediateRenegotiation: true, sessionDescription: res.sessionDescription }
 				: { ...common, requiresImmediateRenegotiation: false };
 		},
 		renegotiate: async ({ mogomogoSessionId, sessionDescription }) => {
-			await misskeyApi('mogomogo-listen/renegotiate', { sessionId: mogomogoSessionId, sdp: sessionDescription.sdp });
+			await misskeyApi('mogomogo/listen/renegotiate', { sessionId: mogomogoSessionId, sdp: sessionDescription.sdp });
 		},
 		keepAlive: async ({ mogomogoSessionId }) => {
 			try {
-				const { isMogomogoing, listenersCount } = await misskeyApi('mogomogo-listen/keep-alive', { sessionId: mogomogoSessionId });
+				const { isMogomogoing, listenersCount } = await misskeyApi('mogomogo/listen/keep-alive', { sessionId: mogomogoSessionId });
 				return isMogomogoing ? { isActive: true, tappersCount: listenersCount } : { isActive: false };
 			} catch (err) {
 				switch (apiErrorCode(err)) {
-					case 'NO_SUCH_LISTEN_SESSION': return { isActive: false };
+					// コントロールパネルでモゴモゴが切られたときも、相手がやめたのと同じに畳む
+					case 'NO_SUCH_LISTEN_SESSION':
+					case 'MOGOMOGO_DISABLED':
+						return { isActive: false };
 					case 'MOGOMOGO_LISTEN_NOT_ALLOWED': return { isActive: false, reason: 'rejected' };
 				}
 				throw err;
 			}
 		},
 		stop: async ({ mogomogoSessionId }) => {
-			await misskeyApi('mogomogo-listen/stop', { sessionId: mogomogoSessionId });
+			await misskeyApi('mogomogo/listen/stop', { sessionId: mogomogoSessionId });
 		},
 	};
 }

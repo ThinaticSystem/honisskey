@@ -50,7 +50,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 									<SearchMarker :keywords="['mogomogo', 'reminder', 'interval']">
 										<MkInput v-model="mogomogoReminderIntervalMinutes" type="number" :min="REMINDER_INTERVAL_MINUTES_MIN" :max="REMINDER_INTERVAL_MINUTES_MAX" step="1" inputmode="numeric" manualSave :disabled="!mogomogoSettings.reminder">
 											<template #label><SearchLabel>{{ i18n.ts._mogomogo.reminderInterval }}</SearchLabel></template>
-											<template #suffix>{{ i18n.ts._mogomogo.minutes }}</template>
+											<template #suffix>{{ i18n.ts._time.minute }}</template>
 										</MkInput>
 									</SearchMarker>
 								</div>
@@ -148,7 +148,8 @@ import { userPage } from '@@/js/user.js';
 import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkInput from '@/components/MkInput.vue';
-import { isReminderLimitedToForeground, mogomogoEnabled } from '@/utility/mogomogo/index.js';
+import { isReminderLimitedToForeground } from '@/utility/mogomogo/reminder.js';
+import { mogomogoEnabled } from '@/utility/mogomogo/config.js';
 import { isStatusNotificationSupported } from '@/utility/mogomogo/status-notification.js';
 import { mogomogoNotificationSettings as mogomogoSettings, REMINDER_INTERVAL_MINUTES_MAX, REMINDER_INTERVAL_MINUTES_MIN, updateMogomogoNotificationSettings } from '@/utility/mogomogo/notification-settings.js';
 

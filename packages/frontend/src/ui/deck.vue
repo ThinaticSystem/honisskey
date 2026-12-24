@@ -156,17 +156,15 @@ window.addEventListener('resize', () => {
 	isMobile.value = window.innerWidth <= 500;
 });
 
-// 下のナビゲーションバーの高さを、画面の下に置くもの（モゴモゴのプレイヤー）に知らせる
+// 下に置いたナビゲーションバー（navbar-h、60px）とデッキのメニュー（.bottomMenu、32px）の高さを、
+// 画面の下に置くもの（モゴモゴのプレイヤー）に知らせる（mobile-footer-menu の --MI-minBottomSpacing と同じく body に置く）
 watchEffect(() => {
-	const style = window.document.documentElement.style;
-	if (!isMobile.value && prefer.r['deck.navbarPosition'].value === 'bottom') {
-		style.setProperty('--MI-deckBottomNavbarHeight', '60px');
-	} else {
-		style.removeProperty('--MI-deckBottomNavbarHeight');
-	}
+	const navbar = !isMobile.value && prefer.r['deck.navbarPosition'].value === 'bottom' ? 60 : 0;
+	const menu = prefer.r['deck.menuPosition'].value === 'bottom' ? 32 : 0;
+	window.document.body.style.setProperty('--MI-deckBottomSpacing', `${navbar + menu}px`);
 });
 onBeforeUnmount(() => {
-	window.document.documentElement.style.removeProperty('--MI-deckBottomNavbarHeight');
+	window.document.body.style.removeProperty('--MI-deckBottomSpacing');
 });
 
 // ポインターイベント非対応用に初期値はUAから出す

@@ -356,6 +356,10 @@ export const packedMetaDetailedOnlySchema = {
 					type: 'boolean',
 					optional: false, nullable: false,
 				},
+				mogomogo: {
+					type: 'boolean',
+					optional: false, nullable: false,
+				},
 				miauth: {
 					type: 'boolean',
 					optional: true, nullable: false,
