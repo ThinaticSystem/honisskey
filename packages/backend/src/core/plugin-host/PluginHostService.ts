@@ -189,9 +189,12 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			try {
 				const status = await this.pluginStateService.status(plugin.manifest);
 				if (!status.approved) {
-					this.logger.info(`Plugin "${id}" is not run: ${status.approval === 'changed' ? `its declaration changed (${status.changed.join(', ')}), an admin has to approve it again` : 'an admin has not turned it on'}`);
+					this.logger.info(`Plugin "${id}" is not run: ${status.approval === 'changed' ? `what was approved changed (${status.changed.join(', ')}), an admin has to approve it again` : 'an admin has not turned it on'}`);
 					continue;
 				}
+				// Turned off with no clean-up declared: not even `init` runs
+				const afterTurnOff = afterTurnOffOf(plugin.manifest);
+				if (!status.enabled && afterTurnOff.endpoints.length + afterTurnOff.timers.length + afterTurnOff.events.length === 0) continue;
 				// A plugin with a bad or incomplete config stays off; Misskey keeps running
 				if (!status.config.ok) this.logger.error(`Plugin "${id}" is unavailable: ${status.config.error}`);
 				else if (status.config.missing.length > 0) this.logger.warn(`Plugin "${id}" is not configured yet: ${status.config.missing.join(', ')}`);
