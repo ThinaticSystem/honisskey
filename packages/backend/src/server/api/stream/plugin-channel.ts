@@ -42,13 +42,16 @@ export class PluginStreamChannel extends Channel {
 	}
 
 	/**
-	 * Not by what the connection keeps of its blockers, which is up to 10 seconds old: a block or an unblock
-	 * just made counts. For a message to one user the database is asked, as other processes' caches may be old.
+	 * A block or an unblock just made counts, so what the connection keeps of its blockers (up to 10 seconds
+	 * old) does not decide by itself. For a message to one user the database is asked. For a message to everyone
+	 * the cache of the blocker's blocks decides, and the database only when the connection's list still has a
+	 * block that the cache does not: unblocked just now, or the cache of this process is old.
 	 */
 	@bindThis
 	private async blocks(blockerId: string, blockeeId: string, direct: boolean): Promise<boolean> {
 		if (direct) return this.pluginHostService.blocksNow(blockerId, blockeeId);
-		return (await this.cacheService.userBlockingCache.fetch(blockerId)).has(blockeeId);
+		if ((await this.cacheService.userBlockingCache.fetch(blockerId)).has(blockeeId)) return true;
+		return blockeeId === this.user?.id && this.userIdsWhoBlockingMe.has(blockerId) && await this.pluginHostService.blocksNow(blockerId, blockeeId);
 	}
 
 	@bindThis
