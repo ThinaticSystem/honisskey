@@ -4,7 +4,7 @@
  * The call logic itself is the library (ThinaticSystem/mogomogo), unchanged.
  */
 import * as config from 'honi:plugin-host/config@0.2.0';
-import { publish, sendToUser } from 'honi:plugin-host/events@0.2.0';
+import { publish, publishTo, sendToUser } from 'honi:plugin-host/events@0.2.0';
 import { exists, getLite, visibleToCaller } from 'honi:plugin-host/users@0.2.0';
 import { getOfCaller } from 'honi:plugin-host/policies@0.2.0';
 import { log as moderationLog } from 'honi:plugin-host/moderation@0.2.0';
@@ -296,6 +296,23 @@ const dispatch = async (endpoint: string, me: string | undefined, params: Params
 	return run(params, me);
 };
 
+/**
+ * To someone who was just unblocked and may see it again: the mogomogo of the one who unblocked them, if there is
+ * one. To that user alone: nobody else was kept from seeing it (`showToUnblocked` on feature/mogomogo).
+ */
+const showToUnblocked = async (blockerId: string, blockeeId: string): Promise<void> => {
+	try {
+		if (!(await core().getMogomogo({ mogomogoKey: blockerId })).isOpen) return;
+		const users = getLite([blockerId, blockeeId]).map(json => ({ json, user: JSON.parse(json) as { id: string; host: string | null } }));
+		const blocker = users.find(({ user }) => user.id === blockerId);
+		// Only a user of this server has a stream here
+		if (blocker === undefined || users.find(({ user }) => user.id === blockeeId)?.user.host !== null) return;
+		publishTo(blockeeId, CHANNEL, 'started', blocker.json, blockerId);
+	} catch (error) {
+		warn('Failed to show the mogomogo to the unblocked user', error);
+	}
+};
+
 /** componentize-js turns a thrown value into the `err` case of the `result` through `payload` */
 const failure = (payload: unknown) => Object.assign(new Error('failure'), { payload });
 
@@ -312,6 +329,11 @@ export const handler = {
 	},
 	/** A suspended or deleted user stops mogomogo-ing at once. Their listening ends at the next clean-up. */
 	async onEvent(name: string, payload: string): Promise<void> {
+		if (name === 'blockingDeleted') {
+			const { blockerId, blockeeId } = JSON.parse(payload) as { blockerId: string; blockeeId: string };
+			await showToUnblocked(blockerId, blockeeId);
+			return;
+		}
 		if (name !== 'userSuspended' && name !== 'userDeleted') return;
 		const { userId } = JSON.parse(payload) as { userId: string };
 		try {
