@@ -592,6 +592,92 @@ describe('plugin totals: what all plugins of a server take together', () => {
 	});
 });
 
+describe('plugin pages: two plugins with the same path', () => {
+	/** `id` with these pages, all approved unless `approved` says otherwise */
+	async function screens(pages: Record<string, string[]>, approved = Object.keys(pages), root = newRoot()) {
+		for (const [id, paths] of Object.entries(pages)) put(root, id, {}, {}, { pages: paths.map(path => ({ path })) });
+		const server = await host(root);
+		for (const id of approved) server.set(id);
+		return server;
+	}
+	const listedPages = async (server: Awaited<ReturnType<typeof host>>) =>
+		Object.fromEntries((await server.boot() ?? []).map(entry => [entry.id, entry.pages.map(page => page.path)]));
+	const problems = async (server: Awaited<ReturnType<typeof host>>) => {
+		const none = {} as never;
+		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+			none, none, none, none, none, server.states as never, none, none, none, none, none, none, { getLogger: () => ({}) } as never);
+		return Object.fromEntries((await service.list()).map(plugin => [plugin.name, plugin.problems]));
+	};
+	const taken = (path: string, by: string) => ({ kind: 'pagePathTaken', path, by });
+
+	test('the earlier directory name keeps the path; the later one loses that page only', async () => {
+		// Made in the other order: the names decide
+		const server = await screens({ 'b-second': ['/b-only', '/shared'], 'a-first': ['/shared', '/a-only'] });
+		assert.deepStrictEqual(await listedPages(server), { 'a-first': ['/shared', '/a-only'], 'b-second': ['/b-only'] });
+		assert.deepStrictEqual(await problems(server), { 'a-first': [], 'b-second': [taken('/shared', 'a-first')] });
+		const entry = (await server.boot())![1];
+		assert.deepStrictEqual([entry.id, entry.entry, entry.state, entry.digest], ['b-second', 'client/index.js', 'on', server.digestOf('b-second')]);
+		assert.strictEqual(await server.status('b-second', 'client/index.js'), 200);
+	});
+
+	test('a page that was taken holds nothing: the next plugin is held back by the first only', async () => {
+		const server = await screens({ a: ['/x'], b: ['/x', '/y'], c: ['/x', '/y', '/z'] });
+		assert.deepStrictEqual(await listedPages(server), { a: ['/x'], b: ['/y'], c: ['/z'] });
+		assert.deepStrictEqual((await problems(server)).c, [taken('/x', 'a'), taken('/y', 'b')]);
+	});
+
+	test('only the same text is the same path', async () => {
+		const server = await screens({ a: ['/p', '/:name'], b: ['/p/', '/P', '/p?x', '/%70', '/other'] });
+		assert.deepStrictEqual(await listedPages(server), { a: ['/p', '/:name'], b: ['/p/', '/P', '/p?x', '/%70', '/other'] });
+		assert.deepStrictEqual(await problems(server), { a: [], b: [] });
+	});
+
+	test('a plugin that is not approved takes nothing', async () => {
+		const root = newRoot();
+		const server = await screens({ a: ['/shared'], b: ['/shared'] }, ['b'], root);
+		assert.deepStrictEqual(await listedPages(server), { b: ['/shared'] });
+		assert.deepStrictEqual(await problems(server), { a: [], b: [] });
+		// Changed since its approval: not listed, so it takes nothing either
+		server.set('a', { approvedDigest: sha256('before') });
+		assert.deepStrictEqual(await listedPages(server), { b: ['/shared'] });
+	});
+
+	test('revoking the earlier one gives the page back, approving it again takes it again', async () => {
+		const server = await screens({ a: ['/shared'], b: ['/shared'] });
+		const digests = [server.digestOf('a'), server.digestOf('b')];
+		assert.deepStrictEqual(await listedPages(server), { a: ['/shared'], b: [] });
+		server.rows.delete('a');
+		assert.deepStrictEqual(await listedPages(server), { b: ['/shared'] });
+		assert.deepStrictEqual((await problems(server)).b, []);
+		server.set('a', { revocations: 1 });
+		assert.deepStrictEqual(await listedPages(server), { a: ['/shared'], b: [] });
+		assert.deepStrictEqual([server.digestOf('a'), server.digestOf('b')], digests);
+	});
+
+	test('a plugin that is turned off or failed keeps its pages: processes agree', async () => {
+		const root = newRoot();
+		const server = await screens({ a: ['/shared'], b: ['/shared'], c: ['/other'], d: ['/other'] }, undefined, root);
+		server.set('a', { enabled: false });
+		server.states.setFailure('c', 'could not start here');
+		const expected = { a: ['/shared'], b: [], c: ['/other'], d: [] };
+		assert.deepStrictEqual(await listedPages(server), expected);
+		assert.deepStrictEqual((await problems(server)).b, [taken('/shared', 'a')]);
+		// Another process over the same directory and rows, in which nothing failed
+		const other = await host(root);
+		for (const [id, row] of server.rows) other.rows.set(id, row);
+		assert.deepStrictEqual(await listedPages(other), expected);
+	});
+
+	test('a server that does not allow screen code lists none and takes nothing', async () => {
+		const root = newRoot();
+		for (const id of ['a', 'b']) put(root, id, {}, {}, { pages: [{ path: '/shared' }] });
+		const server = await host(root, { closed: true });
+		for (const id of ['a', 'b']) server.set(id);
+		assert.strictEqual(await server.boot(), undefined);
+		assert.deepStrictEqual(await problems(server), { a: [{ kind: 'clientCodeNotAllowed' }], b: [{ kind: 'clientCodeNotAllowed' }] });
+	});
+});
+
 describe('plugin pages: paths that are refused', () => {
 	test.each([
 		['another site', [{ path: '//example.com/x' }], /starts with "\/\/"/],

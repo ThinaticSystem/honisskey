@@ -72,7 +72,10 @@ type Plugin = {
 const positiveNumber = (value: string | undefined, fallback: number) => Number(value) > 0 ? Number(value) : fallback;
 
 /** Something about this server that keeps a part of a plugin from working. More kinds may be added */
-type Problem = { kind: 'clientCodeNotAllowed' };
+type Problem =
+	| { kind: 'clientCodeNotAllowed' }
+	/** An earlier plugin has this page path, so this one is not listed with it */
+	| { kind: 'pagePathTaken'; path: string; by: string };
 
 type Bound = { tag: 'unbounded' } | { tag: 'inclusive' | 'exclusive'; val: number };
 
@@ -472,6 +475,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 
 	@bindThis
 	public async list() {
+		const taken = new Map((await this.pluginStateService.listedScreens()).map(screen => [screen.manifest.id, screen.taken]));
 		return Promise.all(installedPlugins().map(async installed => {
 			if (installed.manifest == null) {
 				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
@@ -497,7 +501,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				icon: manifest.icon ?? null,
 				client: clientSummaryOf(manifest),
 				// Not an `error`: the server side and the words of the plugin work as on any server
-				problems: (manifest.client != null && !clientCodeAllowed() ? [{ kind: 'clientCodeNotAllowed' }] : []) as Problem[],
+				problems: [
+					...(manifest.client != null && !clientCodeAllowed() ? [{ kind: 'clientCodeNotAllowed' }] : []),
+					...(taken.get(manifest.id) ?? []).map(page => ({ kind: 'pagePathTaken', ...page })),
+				] as Problem[],
 				texts: pluginFiles(manifest).texts,
 				changedFiles: status.changedFiles,
 				error: problem,

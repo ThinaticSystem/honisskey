@@ -12,7 +12,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
-import { approvalSubject, bootEntryOf, changedFiles, changedParts, clientCodeAllowed, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginBootEntry, type PluginManifest } from './plugin-registry.js';
+import { approvalSubject, bootEntryOf, changedFiles, changedParts, clientCodeAllowed, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginBootEntry, type PluginClient, type PluginManifest } from './plugin-registry.js';
 import { resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { inputProblem } from './plugin-budget.js';
@@ -183,19 +183,44 @@ export class PluginStateService {
 	}
 
 	/**
+	 * The plugins that `pluginClients` lists (approved ones with a screen), in its order, which is that of the
+	 * directory names. A page path that an earlier one has is in `taken` instead of `pages` (compared as text:
+	 * `/a` and `/a/` are two pages). A plugin that is turned off keeps its pages, so that the answer depends only
+	 * on the names and the approvals: every process gives the same one, also one that could not run a plugin.
+	 */
+	@bindThis
+	public async listedScreens() {
+		if (!clientCodeAllowed()) return [];
+		const found = await Promise.all(installedPlugins().map(async ({ manifest }) => {
+			if (manifest?.client == null) return null;
+			const { approved, usable } = await this.status(manifest);
+			return approved ? { manifest, client: manifest.client, usable } : null;
+		}));
+		const holders = new Map<string, string>();
+		return found.filter(screen => screen != null).map(screen => {
+			const pages: NonNullable<PluginClient['pages']> = [];
+			const taken: { path: string; by: string }[] = [];
+			for (const page of screen.client.pages ?? []) {
+				const by = holders.get(page.path);
+				if (by === undefined) {
+					holders.set(page.path, screen.manifest.id);
+					pages.push(page);
+				} else {
+					taken.push({ path: page.path, by });
+				}
+			}
+			return { ...screen, pages, taken };
+		});
+	}
+
+	/**
 	 * `pluginClients` of `meta`, for every visitor: the screens of the approved plugins. `off`: approved but
 	 * not usable now. Plugins that are not approved are not named. Nothing at all when there is none, so that
 	 * the documents of a server without plugins stay as they are.
 	 */
 	@bindThis
 	public async pluginClientsMeta(): Promise<{ pluginClients?: PluginBootEntry[] }> {
-		if (!clientCodeAllowed()) return {};
-		const found = await Promise.all(installedPlugins().map(async ({ manifest }) => {
-			if (manifest?.client == null) return null;
-			const { approved, usable } = await this.status(manifest);
-			return approved ? bootEntryOf(manifest, manifest.client, usable ? 'on' : 'off') : null;
-		}));
-		const entries = found.filter(entry => entry != null);
+		const entries = (await this.listedScreens()).map(({ manifest, client, usable, pages }) => ({ ...bootEntryOf(manifest, client, usable ? 'on' : 'off'), pages }));
 		return entries.length > 0 ? { pluginClients: entries } : {};
 	}
 
