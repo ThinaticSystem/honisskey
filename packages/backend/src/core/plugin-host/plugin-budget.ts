@@ -127,9 +127,102 @@ export const BUDGET = {
 	log: { linesPerMinute: 120, messageChars: 2000 },
 	/** Per user and hour */
 	rate: { userSettingsSavesPerHour: 20 },
+	/**
+	 * Limits of the executor that runs a component in a process of its own (`plugin-sidecar/frames.md`).
+	 * NOTE: nothing that runs a plugin reads this section yet: `PluginRuntime` keeps numbers of its own (instances of
+	 * 256 MiB, 30s for a call, no limit on waiting)
+	 */
+	runner: {
+		/** One process of the executor, which runs the instances of one plugin */
+		process: { dataMiB: 512, loadDataMiB: 1024, baseMiB: 60, threads: 2, tickMs: 10, frameKiB: 4 * KIB },
+		instance: {
+			/** The largest a plugin may have, and what it has when it says nothing */
+			memoryMiB: 128,
+			minMemoryMiB: 32,
+			/** Time the plugin's own code may run in one call */
+			runMs: 1000,
+			hostCopyKiB: 4 * KIB,
+			handles: 10_000,
+			tableElements: 100_000,
+			randomBytes: 64 * KIB,
+			logLines: 50,
+			/** Where the executor cuts a message and the attributes; the server then cuts to the characters below */
+			logTextBytes: 8 * KIB,
+			logMessageChars: 2000,
+			logAttributeChars: 4000,
+			recycleAfterCalls: 500,
+		},
+		/** One request */
+		call: {
+			/** For a free instance: when all are busy, the call is refused at once */
+			waitMs: 0,
+			hostCalls: 100_000,
+			/** Provisional, decided in cut 4 (measured there with the real host) */
+			hostCallsPerSecond: 6000,
+			/** Provisional, decided in cut 4: all frames of one request, and all replies to it */
+			sentKiB: KIB * KIB,
+			replyKiB: KIB * KIB,
+		},
+		/** Time on the clock that the server gives one `create`, `init` or call, whatever it waits for */
+		elapsedMs: { create: 60_000, init: 10_000, call: 30_000 },
+		/** How much the server takes from the executor. Empty until cut 4 puts the supervisor's values here */
+		receive: {},
+	},
 } as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+//#region Executor
+
+export type InstanceCount = { ok: true; instances: number } | { ok: false; problem: string };
+
+/**
+ * How many instances one plugin's process may hold: the largest n with n × `instanceMiB` + what the process takes
+ * itself not above `processMiB`. A value out of range is refused, never rounded into it.
+ */
+export function instanceCount(instanceMiB: number, processMiB: number): InstanceCount {
+	const { instance, process: limit } = BUDGET.runner;
+	if (!Number.isInteger(instanceMiB) || instanceMiB < instance.minMemoryMiB || instanceMiB > instance.memoryMiB) {
+		return { ok: false, problem: `an instance takes ${instance.minMemoryMiB} to ${instance.memoryMiB} MiB, not ${instanceMiB}` };
+	}
+	if (!Number.isInteger(processMiB) || processMiB > limit.dataMiB) {
+		return { ok: false, problem: `the process of a plugin takes at most ${limit.dataMiB} MiB, not ${processMiB}` };
+	}
+	const instances = Math.floor((processMiB - limit.baseMiB) / instanceMiB);
+	if (instances >= 1) return { ok: true, instances };
+	return { ok: false, problem: `no instance of ${instanceMiB} MiB fits a process of ${processMiB} MiB, which takes ${limit.baseMiB} MiB itself` };
+}
+
+/** The limit arguments of `plugin-sidecar`: every one it requires except `--fd` and `--component` */
+export function sidecarLimitArguments(
+	instanceMiB: number = BUDGET.runner.instance.memoryMiB,
+	processMiB: number = BUDGET.runner.process.dataMiB,
+): { ok: true; args: string[] } | { ok: false; problem: string } {
+	const count = instanceCount(instanceMiB, processMiB);
+	if (!count.ok) return count;
+	const { process: limit, instance, call } = BUDGET.runner;
+	const values = {
+		'--threads': limit.threads,
+		'--tick-ms': limit.tickMs,
+		'--instances': count.instances,
+		'--max-memory-mib': instanceMiB,
+		'--run-limit-ms': instance.runMs,
+		'--memory-limit-mib': processMiB,
+		'--load-limit-mib': limit.loadDataMiB,
+		'--max-frame-kib': limit.frameKiB,
+		'--host-copy-kib': instance.hostCopyKiB,
+		'--max-handles': instance.handles,
+		'--table-elements': instance.tableElements,
+		'--max-random-bytes': instance.randomBytes,
+		'--max-log-lines': instance.logLines,
+		'--max-log-text-bytes': instance.logTextBytes,
+		'--max-request-sent-kib': call.sentKiB,
+		'--max-request-reply-kib': call.replyKiB,
+	};
+	return { ok: true, args: Object.entries(values).flatMap(([name, value]) => [name, String(value)]) };
+}
+
+//#endregion
 
 //#region Declaration
 
