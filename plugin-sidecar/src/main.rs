@@ -254,10 +254,12 @@ fn no_instance() -> Outcome {
 
 /// Answers the calls that wait for an instance that will not take them, so that every `call` of an
 /// instance that was not dropped gets its `done`
-fn refuse_waiting(link: &Link, calls: &mut mpsc::Receiver<Call>) {
+async fn refuse_waiting(link: &Link, calls: &mut mpsc::Receiver<Call>) {
     // From here on `try_send` fails, and whoever reads the next `call` answers it
     calls.close();
-    while let Ok(call) = calls.try_recv() {
+    // `None` comes only when nothing is left, also no call whose `try_send` has taken its place and not
+    // yet put it there (`try_recv` would call that empty, and the call would get no answer)
+    while let Some(call) = calls.recv().await {
         link.send_small(&done(call.id, &no_instance(), Value::Null));
     }
 }
@@ -306,14 +308,14 @@ async fn pooled(
             server
                 .link
                 .send_small(&create_failed(instance_id, "stale", STALE_TEXT));
-            refuse_waiting(&server.link, &mut calls);
+            refuse_waiting(&server.link, &mut calls).await;
             return;
         }
         Err(NotCreated::Failed(error)) => {
             server
                 .link
                 .send_small(&create_failed(instance_id, "failed", &error));
-            refuse_waiting(&server.link, &mut calls);
+            refuse_waiting(&server.link, &mut calls).await;
             return;
         }
     };
@@ -335,7 +337,7 @@ async fn pooled(
             break;
         }
     }
-    refuse_waiting(&server.link, &mut calls);
+    refuse_waiting(&server.link, &mut calls).await;
 }
 
 /// A field every frame of its kind carries
@@ -606,6 +608,33 @@ mod tests {
         }
         let error = parse(&given).err().expect("an error").to_string();
         assert_eq!(error, "--max-frame-kib must be at least 1");
+    }
+
+    #[tokio::test]
+    async fn a_call_on_its_way_as_the_instance_ends_is_answered() {
+        use tokio::io::AsyncReadExt;
+        let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
+        let link = Link::start(ours.into_split().1, 1 << 16);
+        let (calls, mut queue) = mpsc::channel(1);
+        // the first of the two steps of `try_send`: the place is taken, the call is not yet in it
+        let place = calls.reserve().await.expect("a place");
+        let refusing = tokio::spawn(async move { refuse_waiting(&link, &mut queue).await });
+        tokio::task::yield_now().await;
+        place.send(Call {
+            id: 7,
+            function: "onTimer".into(),
+            args: Vec::new(),
+            deadline_ns: 0,
+        });
+        refusing.await.expect("the refusing task");
+        let length = theirs.read_u32_le().await.expect("an answer");
+        let mut body = vec![0; length as usize];
+        theirs.read_exact(&mut body).await.expect("a body");
+        let frame: Value = serde_json::from_slice(&body).expect("JSON");
+        assert_eq!(
+            (&frame["id"], &frame["why"]),
+            (&json!(7), &json!("refused"))
+        );
     }
 
     #[test]
