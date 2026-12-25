@@ -17,6 +17,7 @@ declare module 'honi:plugin-host/scored-index@0.2.0' {
 declare module 'honi:plugin-host/events@0.2.0' {
 	export function sendToUser(userId: string, eventType: string, body: string): void;
 	export function publish(channel: string, eventType: string, body: string, subjectUserId: string | undefined): void;
+	export function publishTo(userId: string, channel: string, eventType: string, body: string, subjectUserId: string | undefined): void;
 }
 declare module 'honi:plugin-host/users@0.2.0' {
 	export function exists(userId: string): boolean;

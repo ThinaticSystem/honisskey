@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
 import { BUDGET, declarationProblem } from './plugin-budget.js';
 import { canonicalJson, isObject, schemaProblem, type ValueSchema } from './plugin-schema.js';
+import { CORE_EVENTS, type CoreEventName } from './core-events.js';
 
 const Ajv = _Ajv.default;
 
@@ -56,7 +57,7 @@ export type PluginManifest = {
 	policies?: Record<string, { type: 'boolean' | 'integer'; default: boolean | number; aggregate: 'any' | 'all' | 'max' | 'min' }>;
 	moderationLogTypes?: string[];
 	timers?: Record<string, { intervalSec: number }>;
-	subscribes?: ('userSuspended' | 'userDeleted')[];
+	subscribes?: CoreEventName[];
 	userSettings?: Record<string, unknown>;
 };
 
@@ -187,7 +188,7 @@ const manifestSchema = {
 		moderationLogTypes: { type: 'array', maxItems: BUDGET.manifest.moderationLogTypes, items: { type: 'string', pattern: localName } },
 		// NOTE: an interval beyond 2^31 ms would make `setInterval` fire continuously
 		timers: objectOf({ type: 'object', required: ['intervalSec'], properties: { intervalSec: { type: 'integer', minimum: 1, maximum: 86400 } } }, BUDGET.manifest.timers),
-		subscribes: { type: 'array', maxItems: 2, items: { enum: ['userSuspended', 'userDeleted'] } },
+		subscribes: { type: 'array', maxItems: Object.keys(CORE_EVENTS).length, items: { enum: Object.keys(CORE_EVENTS) } },
 		userSettings: { type: 'object' },
 	},
 };
@@ -248,7 +249,7 @@ export function afterTurnOffOf(manifest: PluginManifest) {
 			.filter(([, endpoint]) => (endpoint.whenDisabled ?? 'reject') !== 'reject')
 			.map(([name, endpoint]) => ({ name, whenDisabled: endpoint.whenDisabled! })),
 		timers: Object.entries(manifest.timers ?? {}).map(([name, { intervalSec }]) => ({ name, intervalSec })),
-		events: manifest.subscribes ?? [],
+		events: (manifest.subscribes ?? []).filter(name => CORE_EVENTS[name].whileOff),
 	};
 }
 

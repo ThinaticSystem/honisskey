@@ -7,7 +7,7 @@
 // and implements the host interfaces (WIT `honi:plugin-host`). Nothing here knows what a plugin is for.
 //
 // Every host function that concerns a user is bound to the invocation: the component can only name the caller,
-// user ids that came in as validated params, and users who recently used the plugin.
+// user ids that came in as validated params or with a core event, and users who recently used the plugin.
 //
 // A plugin receives only what it declares: request params, config values and user settings are picked out by
 // its schemas, and errors of the host's own parts are not passed on.
@@ -24,7 +24,7 @@ import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
 import type { Config } from '@/config.js';
 import type { MiLocalUser, MiUser } from '@/models/User.js';
-import type { UsersRepository } from '@/models/_.js';
+import type { BlockingsRepository, UsersRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
@@ -48,15 +48,17 @@ import { PluginHostError } from './plugin-error.js';
 import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
 import { PluginRuntime, type PluginReply } from './plugin-runtime.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
-import { onCoreEvent } from './core-events.js';
-import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { CORE_EVENTS, onCoreEvent, type CoreEventName, type CoreEvents } from './core-events.js';
+import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
 type Invocation = {
 	manifest: PluginManifest;
 	status: PluginStatus;
 	caller: MiLocalUser | null;
-	/** User ids the request itself names (validated `misskey:id` params, or the user of a core event) */
+	/** User ids the request itself names (validated `misskey:id` params, or the users of a core event) */
 	subjects: ReadonlySet<string>;
+	/** Set while a core event is handled: a message can then be addressed only to a user the event names */
+	event: CoreEventName | null;
 	/** True only inside an endpoint that requires a moderator */
 	asModerator: boolean;
 };
@@ -91,8 +93,8 @@ const tooLarge = (reason: string) => new ApiError({
 }, { reason });
 
 /** A JSON text a component passes to a host function: measured, then parsed */
-const messageFrom = (text: unknown): unknown => {
-	const admitted = admitOutput('message', text);
+const messageFrom = (text: unknown, as: 'message' | 'directMessage' = 'message'): unknown => {
+	const admitted = admitOutput(as, text);
 	if (!admitted.ok) throw new PluginHostError(`refused: ${admitted.problem}`);
 	return admitted.value;
 };
@@ -117,7 +119,7 @@ function subjectsOf(schema: Record<string, unknown>, params: Record<string, unkn
 }
 
 @Injectable()
-export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
+export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown {
 	private logger: Logger;
 	private plugins = new Map<string, Plugin>();
 	private timers: NodeJS.Timeout[] = [];
@@ -136,6 +138,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
+
+		@Inject(DI.blockingsRepository)
+		private blockingsRepository: BlockingsRepository,
 
 		private pluginStateService: PluginStateService,
 		private httpRequestService: HttpRequestService,
@@ -187,6 +192,14 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				void this.deliverEvent(name, userId);
 			}));
 		}
+	}
+
+	// NOTE: apart from `onModuleInit` on purpose, which only what runs plugins may change
+	@bindThis
+	public onApplicationBootstrap(): void {
+		this.unsubscribes.push(onCoreEvent('blockingDeleted', payload => {
+			void this.notify('blockingDeleted', payload, [payload.blockerId, payload.blockeeId]);
+		}));
 	}
 
 	@bindThis
@@ -278,13 +291,21 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 	}
 
 	private async deliverEvent(name: 'userSuspended' | 'userDeleted', userId: string): Promise<void> {
+		await this.notify(name, { userId }, [userId]);
+	}
+
+	/** Tells the subscribed plugins, one after another. `named` are the users the event is about */
+	private async notify<TName extends CoreEventName>(name: TName, payload: CoreEvents[TName], named: string[]): Promise<void> {
 		for (const plugin of this.plugins.values()) {
 			if (!plugin.manifest.subscribes?.includes(name)) continue;
 			try {
-				const invocation = { ...await this.systemInvocation(plugin.manifest), subjects: new Set([userId]) };
-				const { approved, configured, failure } = invocation.status;
-				if (!approved || !configured || failure != null) continue;
-				this.expectOk(plugin.manifest.id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify({ userId })], invocation));
+				const invocation: Invocation = { ...await this.systemInvocation(plugin.manifest), subjects: new Set(named), event: name };
+				const { approved, configured, failure, usable } = invocation.status;
+				// Only an event for cleaning up reaches a plugin that is turned off
+				if (CORE_EVENTS[name].whileOff ? !approved || !configured || failure != null : !usable) continue;
+				const problem = inputProblem(payload, BUDGET.coreEvent);
+				if (problem != null) throw new PluginHostError(problem);
+				this.expectOk(plugin.manifest.id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation));
 			} catch (err) {
 				this.pluginLog(plugin.manifest.id, 'error', `Plugin "${plugin.manifest.id}" failed to handle ${name}: ${err instanceof Error ? err.message : String(err)}`);
 			}
@@ -292,7 +313,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 	}
 
 	private async systemInvocation(manifest: PluginManifest): Promise<Invocation> {
-		return { manifest, status: await this.pluginStateService.status(manifest), caller: null, subjects: new Set(), asModerator: false };
+		return { manifest, status: await this.pluginStateService.status(manifest), caller: null, subjects: new Set(), event: null, asModerator: false };
 	}
 
 	private expectOk(pluginId: string, what: string, reply: PluginReply): void {
@@ -389,6 +410,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				status,
 				caller: me,
 				subjects: subjectsOf(declared.params, params),
+				event: null,
 				asModerator: (declared.requireModerator ?? false) || (declared.requireAdmin ?? false),
 			});
 		} catch (err) {
@@ -441,7 +463,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 	public async list() {
 		return Promise.all(installedPlugins().map(async installed => {
 			if (installed.manifest == null) {
-				return { name: installed.id, version: null, description: null, error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
+				return { name: installed.id, version: null, description: null, error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
 			}
 			const manifest = installed.manifest;
 			const status = await this.pluginStateService.status(manifest);
@@ -468,6 +490,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				approval: { status: status.approval, changed: status.changed },
 				declaration,
 				declarationDigest: reviewDigest(digest, status.revocations),
+				// What the plugin is told about in core, in words: part of what the admin approves
+				coreEvents: declaration.subscribes.map(name => ({ name, receives: CORE_EVENTS[name as CoreEventName].receives, whileTurnedOff: CORE_EVENTS[name as CoreEventName].whileOff })),
 				outbound: outboundOf(manifest, effectiveConfig(manifest, status.adminConfig)),
 				runs,
 				afterTurnOff,
@@ -519,6 +543,18 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		return to.includes('reachable') && await this.isReachable(invocation.manifest.id, userId);
 	}
 
+	/** Who a message on a channel can be for (and, for a filtered one, about) when it is for one user */
+	private async directPartyAllowed(invocation: Invocation, userId: string): Promise<boolean> {
+		if (invocation.event != null) return invocation.subjects.has(userId);
+		return this.recipientAllowed(invocation, userId, ['caller', 'reachable']);
+	}
+
+	/** Whether `blockerId` blocks `blockeeId` at this moment, asked of the database: caches can be a minute old */
+	@bindThis
+	public async blocksNow(blockerId: string, blockeeId: string): Promise<boolean> {
+		return this.blockingsRepository.existsBy({ blockerId, blockeeId });
+	}
+
 	/** Either of the two blocks the other */
 	private async blockBetween(userId: string, otherId: string): Promise<boolean> {
 		const [blocked, otherBlocked] = await Promise.all([
@@ -548,8 +584,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		const ids = await this.inScope(invocation, userIds);
 		if (ids.length === 0) return [];
 		const users = await this.usersRepository.findBy({ id: In(ids), isSuspended: false });
-		// The server's rule for visitors holds even if the plugin does not ask through `visible-to-caller`
-		const shown = users.filter(user => invocation.caller != null || this.meta.ugcVisibilityForVisitor === 'all'
+		// The server's rule for visitors holds even if the plugin does not ask through `visible-to-caller`.
+		// The users an event between signed-in users names are not shown to a visitor by that
+		const betweenUsers = invocation.event != null && CORE_EVENTS[invocation.event].betweenUsers;
+		const shown = users.filter(user => invocation.caller != null || (betweenUsers && invocation.subjects.has(user.id)) || this.meta.ugcVisibilityForVisitor === 'all'
 			|| (this.meta.ugcVisibilityForVisitor === 'local' && user.host == null));
 		const packed = await this.userEntityService.packMany(shown as MiUser[], invocation.caller);
 		return ids.flatMap(id => packed.filter(user => user.id === id)).map(user => JSON.stringify(user));
@@ -621,6 +659,26 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 					body: messageFrom(body),
 					subject: declared.filter === 'subject' ? subject! : null,
 					actor: declared.filter === 'subject' && !invocation.asModerator ? caller?.id ?? null : null,
+					to: null,
+				});
+				return undefined;
+			}
+			case 'events.publishTo': {
+				const [userId, channel, type, body, subject] = args as [string, string, string, string, string | undefined];
+				const events = Object.hasOwn(manifest.channels ?? {}, channel) ? manifest.channels![channel].events : {};
+				const declared = Object.hasOwn(events, type) ? events[type] : null;
+				if (declared == null) throw new PluginHostError(`undeclared channel event: ${channel}/${type}`);
+				await this.requireStillApproved(manifest);
+				if (!await this.directPartyAllowed(invocation, userId)) throw new PluginHostError('recipient is outside the scope of the request');
+				if (declared.filter === 'subject' && (subject === undefined || !await this.directPartyAllowed(invocation, subject))) {
+					throw new PluginHostError('a filtered event needs a user in the scope of the request as its subject');
+				}
+				this.globalEventService.publishPluginStream(`${pluginId}:${channel}`, type, {
+					body: messageFrom(body, 'directMessage'),
+					subject: declared.filter === 'subject' ? subject! : null,
+					// Whatever the filter: a message for one user does not cross a block with whoever caused it
+					actor: !invocation.asModerator ? caller?.id ?? null : null,
+					to: userId,
 				});
 				return undefined;
 			}

@@ -9,11 +9,25 @@
 export type CoreEvents = {
 	userSuspended: { userId: string };
 	userDeleted: { userId: string };
+	blockingDeleted: { blockerId: string; blockeeId: string };
+};
+
+export type CoreEventName = keyof CoreEvents;
+
+/**
+ * What a manifest can subscribe to, as the admin is told before approving it.
+ * `whileOff`: also delivered to a plugin that is turned off, so that it can clean up.
+ * `betweenUsers`: a matter between the signed-in users it names, who are shown to each other as such (not as to a visitor).
+ */
+export const CORE_EVENTS: Record<CoreEventName, { receives: string; whileOff: boolean; betweenUsers: boolean }> = {
+	userSuspended: { receives: 'which user was suspended (the user id)', whileOff: true, betweenUsers: false },
+	userDeleted: { receives: 'which user was deleted (the user id)', whileOff: true, betweenUsers: false },
+	blockingDeleted: { receives: 'who unblocked whom (the ids of the blocker and of the user who was unblocked)', whileOff: false, betweenUsers: true },
 };
 
 type Listeners = { [TName in keyof CoreEvents]: ((payload: CoreEvents[TName]) => void)[] };
 
-const listeners: Listeners = { userSuspended: [], userDeleted: [] };
+const listeners: Listeners = { userSuspended: [], userDeleted: [], blockingDeleted: [] };
 
 /**
  * Tells one listener. A process that runs the API server and the job queue together has two application

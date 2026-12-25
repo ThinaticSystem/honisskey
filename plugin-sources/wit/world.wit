@@ -38,6 +38,11 @@ interface events {
   /// for every viewer against `subject-user-id`, which must be the caller or a reachable user. A viewer
   /// on the other side of a block from the caller does not receive it either.
   publish: func(channel: string, event-type: string, body: string, subject-user-id: option<string>) -> result<_, string>;
+  /// Like `publish`, but for one user: only that user's signed-in connections to the channel get it, never
+  /// another user or a visitor. The event's declared `filter` applies to the recipient, with the block looked
+  /// up when the message is delivered. While a core event is handled, the recipient (and the subject) must be
+  /// users the event names; otherwise the caller or a reachable user.
+  publish-to: func(user-id: string, channel: string, event-type: string, body: string, subject-user-id: option<string>) -> result<_, string>;
 }
 
 /// Users as the current caller may see them.

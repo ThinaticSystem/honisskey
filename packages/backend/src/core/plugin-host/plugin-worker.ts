@@ -165,7 +165,7 @@ async function run(main: MessagePort, data: WorkerInput) {
 	Object.assign(imports, closedCli(imports['wasi:io/streams'] as never, imports['wasi:clocks/monotonic-clock'] as never));
 	imports['honi:plugin-host/kv'] = bridge('kv', ['get', 'set', 'delete', 'expire']);
 	imports['honi:plugin-host/scored-index'] = bridge('index', ['add', 'remove', 'count', 'range', 'removeRange']);
-	imports['honi:plugin-host/events'] = bridge('events', ['sendToUser', 'publish']);
+	imports['honi:plugin-host/events'] = bridge('events', ['sendToUser', 'publish', 'publishTo']);
 	imports['honi:plugin-host/users'] = bridge('users', ['exists', 'visibleToCaller', 'getLite']);
 	imports['honi:plugin-host/policies'] = bridge('policies', ['getOfCaller']);
 	imports['honi:plugin-host/config'] = bridge('config', ['get', 'isSet', 'isEnabled']);

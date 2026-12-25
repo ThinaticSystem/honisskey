@@ -4,7 +4,8 @@
  */
 
 // The stream channel of a plugin (`<plugin id>:<channel>`). The host filters events for each viewer:
-// visitor visibility, blocking (checked again at send time) and muting.
+// visitor visibility, blocking (looked up when the event is delivered) and muting. A signed-in viewer also
+// listens to the messages that are for them alone.
 
 import { bindThis } from '@/decorators.js';
 import type { MiMeta } from '@/models/Meta.js';
@@ -36,26 +37,36 @@ export class PluginStreamChannel extends Channel {
 	public async init() {
 		if (!await this.pluginHostService.isUsable(this.spec.pluginId)) return false;
 		this.subscriber.on(`pluginStream:${this.chName}`, this.onEvent);
+		if (this.user != null) this.subscriber.on(`pluginStream:${this.chName}@${this.user.id}`, this.onEvent);
 		return true;
+	}
+
+	/**
+	 * Not by what the connection keeps of its blockers, which is up to 10 seconds old: a block or an unblock
+	 * just made counts. For a message to one user the database is asked, as other processes' caches may be old.
+	 */
+	@bindThis
+	private async blocks(blockerId: string, blockeeId: string, direct: boolean): Promise<boolean> {
+		if (direct) return this.pluginHostService.blocksNow(blockerId, blockeeId);
+		return (await this.cacheService.userBlockingCache.fetch(blockerId)).has(blockeeId);
 	}
 
 	@bindThis
 	private async onEvent(data: PluginStreamMessage) {
 		const filter = this.spec.events[data.type]?.filter;
 		if (filter == null) return;
+		const { subject, actor, to } = data.body;
+		const direct = to !== null;
+		if (direct && this.user?.id !== to) return;
 		if (filter === 'subject') {
-			const subject = data.body.subject;
 			if (subject == null) return;
 			if (this.user == null && this.serverSettings.ugcVisibilityForVisitor === 'none') return;
-			if (this.userIdsWhoBlockingMe.has(subject) || this.userIdsWhoMeMuting.has(subject)) return;
-			// NOTE: the connection reloads its block list only every 10 seconds
-			if (this.user != null && (await this.cacheService.userBlockingCache.fetch(subject)).has(this.user.id)) return;
-			// Nor does a viewer get what someone on the other side of a block caused about a third user
-			const actor = data.body.actor;
-			if (this.user != null && actor != null && actor !== subject && actor !== this.user.id) {
-				if (this.userIdsWhoBlockingMe.has(actor) || (await this.cacheService.userBlockingCache.fetch(actor)).has(this.user.id)) return;
-				if ((await this.cacheService.userBlockingCache.fetch(this.user.id)).has(actor)) return;
-			}
+			if (this.userIdsWhoMeMuting.has(subject)) return;
+			if (this.user != null && await this.blocks(subject, this.user.id, direct)) return;
+		}
+		// Nor does a viewer get what someone on the other side of a block caused about a third user
+		if (this.user != null && actor != null && actor !== this.user.id && (direct || (filter === 'subject' && actor !== subject))) {
+			if (await this.blocks(actor, this.user.id, direct) || await this.blocks(this.user.id, actor, direct)) return;
 		}
 		this.send(data.type, data.body.body as JsonValue);
 	}
@@ -63,5 +74,6 @@ export class PluginStreamChannel extends Channel {
 	@bindThis
 	public dispose() {
 		this.subscriber.off(`pluginStream:${this.chName}`, this.onEvent);
+		if (this.user != null) this.subscriber.off(`pluginStream:${this.chName}@${this.user.id}`, this.onEvent);
 	}
 }

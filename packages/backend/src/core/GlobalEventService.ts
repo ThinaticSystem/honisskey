@@ -26,6 +26,7 @@ import type { Packed } from '@/misc/json-schema.js';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
+import { emitCoreEvent } from '@/core/plugin-host/core-events.js';
 import { Serialized } from '@/types.js';
 import type Emitter from 'strict-event-emitter-types';
 import type { EventEmitter } from 'events';
@@ -320,7 +321,7 @@ export type GlobalEvents = {
 	};
 	plugin: {
 		name: `pluginStream:${string}`;
-		payload: { type: string; body: { body: unknown; subject: MiUser['id'] | null; actor: MiUser['id'] | null; }; };
+		payload: { type: string; body: { body: unknown; subject: MiUser['id'] | null; actor: MiUser['id'] | null; to: MiUser['id'] | null; }; };
 	};
 	notes: {
 		name: 'notesStream';
@@ -382,6 +383,8 @@ export class GlobalEventService {
 	@bindThis
 	public publishInternalEvent<K extends keyof InternalEventTypes>(type: K, value?: InternalEventTypes[K]): void {
 		this.publish('internal', type, typeof value === 'undefined' ? null : value);
+		// Plugins can subscribe to this one. Told once, in the process that did it, not in every process that gets the message
+		if (type === 'blockingDeleted') emitCoreEvent('blockingDeleted', value as InternalEventTypes['blockingDeleted']);
 	}
 
 	@bindThis
@@ -438,8 +441,9 @@ export class GlobalEventService {
 	}
 
 	@bindThis
-	public publishPluginStream(channel: string, type: string, value: { body: unknown; subject: MiUser['id'] | null; actor: MiUser['id'] | null; }): void {
-		this.publish(`pluginStream:${channel}`, type, value);
+	public publishPluginStream(channel: string, type: string, value: GlobalEvents['plugin']['payload']['body']): void {
+		// A message for one user goes to a stream that only that user's connections listen to (`@` is in no channel name)
+		this.publish(value.to === null ? `pluginStream:${channel}` : `pluginStream:${channel}@${value.to}`, type, value);
 	}
 
 	@bindThis

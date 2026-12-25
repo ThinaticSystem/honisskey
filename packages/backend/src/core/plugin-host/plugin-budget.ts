@@ -67,6 +67,8 @@ export const BUDGET = {
 		result: { chars: KIB * KIB, values: 32_768 },
 		/** The JSON of an event, a channel message, a moderation log or the attributes of a log line */
 		message: { chars: 64 * KIB, values: 4096 },
+		/** The JSON of a channel message for one user (`events.publish-to`) */
+		directMessage: { chars: 64 * KIB, values: 4096 },
 		/** Objects and arrays inside each other, in either */
 		depth: 16,
 		/** Of all strings of one host call (also a stored value, an outgoing request) or of one failure */
@@ -79,6 +81,8 @@ export const BUDGET = {
 	 * `bytes` is counted in Valkey (plugin-index.ts), so that nothing over it ever reaches the server.
 	 */
 	indexRange: { bytes: KIB * KIB, chars: KIB * KIB, values: 10_001, depth: 2, arrayItems: 10_000 },
+	/** What a plugin is given about a core event (checked with `inputProblem`): a few user ids */
+	coreEvent: { chars: 256, values: 8, depth: 2, arrayItems: 4 },
 	upstream: { responseBytes: KIB * KIB },
 	log: { linesPerMinute: 120, messageChars: 2000 },
 	/** Per user and hour */
@@ -267,7 +271,7 @@ function argumentsProblem(value: unknown): string | null {
  * `result` and `message` are JSON texts, which are measured before they are parsed; `arguments` is any value
  * the component's interface carries, which comes back as it is.
  */
-export function admitOutput(as: 'result' | 'message' | 'arguments', output: unknown): Admitted {
+export function admitOutput(as: 'result' | 'message' | 'directMessage' | 'arguments', output: unknown): Admitted {
 	if (as === 'arguments') {
 		const problem = argumentsProblem(output);
 		return problem == null ? { ok: true, value: output } : refused(problem);
