@@ -12,7 +12,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
-import { approvalSubject, changedFiles, changedParts, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginManifest } from './plugin-registry.js';
+import { approvalSubject, bootEntryOf, changedFiles, changedParts, clientCodeAllowed, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginBootEntry, type PluginManifest } from './plugin-registry.js';
 import { resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { inputProblem } from './plugin-budget.js';
@@ -180,6 +180,23 @@ export class PluginStateService {
 			return status?.usable && !status.preparing ? plugin.id : null;
 		}));
 		return statuses.filter(id => id != null);
+	}
+
+	/**
+	 * `pluginClients` of `meta`, for every visitor: the screens of the approved plugins. `off`: approved but
+	 * not usable now. Plugins that are not approved are not named. Nothing at all when there is none, so that
+	 * the documents of a server without plugins stay as they are.
+	 */
+	@bindThis
+	public async pluginClientsMeta(): Promise<{ pluginClients?: PluginBootEntry[] }> {
+		if (!clientCodeAllowed()) return {};
+		const found = await Promise.all(installedPlugins().map(async ({ manifest }) => {
+			if (manifest?.client == null) return null;
+			const { approved, usable } = await this.status(manifest);
+			return approved ? bootEntryOf(manifest, manifest.client, usable ? 'on' : 'off') : null;
+		}));
+		const entries = found.filter(entry => entry != null);
+		return entries.length > 0 ? { pluginClients: entries } : {};
 	}
 
 	/** Stored values on top of the defaults of the manifest's `userSettings` */

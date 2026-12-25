@@ -174,6 +174,7 @@ export class MetaEntityService {
 				miauth: true,
 			},
 			...(installedPlugins().length > 0 ? { plugins: await this.pluginStateService.usablePluginIds() } : {}),
+			...await this.pluginStateService.pluginClientsMeta(),
 		};
 
 		return packDetailed;
