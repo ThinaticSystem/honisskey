@@ -46,6 +46,9 @@ use crate::plugin::{
     Instance, Invocation, Loaded, MEMORY_RESERVATION, NotCreated, Options, Outcome, STALE_TEXT, Why,
 };
 
+/// The largest `--max-frame-kib` (1GiB): far over anything the server sends, and twice it still counts
+const MAX_FRAME_KIB: usize = 1 << 20;
+
 /// Every one of them must be given
 const REQUIRED: [&str; 18] = [
     "--fd",
@@ -160,6 +163,10 @@ fn arguments(given: impl Iterator<Item = String>) -> anyhow::Result<Arguments> {
     anyhow::ensure!(
         arguments.max_frame > 0,
         "--max-frame-kib must be at least 1"
+    );
+    anyhow::ensure!(
+        arguments.max_frame <= MAX_FRAME_KIB << 10,
+        "--max-frame-kib must not be over {MAX_FRAME_KIB}"
     );
     anyhow::ensure!(!arguments.tick.is_zero(), "--tick-ms must be at least 1");
     anyhow::ensure!(
@@ -630,6 +637,25 @@ mod tests {
         }
         let error = parse(&given).err().expect("an error").to_string();
         assert_eq!(error, "--max-frame-kib must be at least 1");
+    }
+
+    #[test]
+    fn a_largest_frame_over_a_gibibyte_is_refused() {
+        for (kib, refused) in [
+            ("1048576", false),
+            ("1048577", true),
+            ("18014398509481983", true),
+        ] {
+            let mut given = all();
+            for pair in &mut given {
+                if pair.0 == "--max-frame-kib" {
+                    pair.1 = kib;
+                }
+            }
+            let error = parse(&given).err().map(|error| error.to_string());
+            let expected = refused.then(|| "--max-frame-kib must not be over 1048576".to_string());
+            assert_eq!(error, expected, "{kib}");
+        }
     }
 
     #[tokio::test]
