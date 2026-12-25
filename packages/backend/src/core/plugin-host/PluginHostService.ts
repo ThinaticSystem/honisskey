@@ -487,13 +487,19 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 
 	@bindThis
 	public async list() {
-		const taken = new Map((await this.pluginStateService.listedScreens()).map(screen => [screen.manifest.id, screen.taken]));
+		// Each state is read once: what `problems` says of the pages and the other fields are of the same read
+		const statuses = new Map<PluginManifest, PluginStatus>();
+		await Promise.all(installedPlugins().map(async ({ manifest }) => {
+			if (manifest != null) statuses.set(manifest, await this.pluginStateService.status(manifest));
+		}));
+		const statusOf = (manifest: PluginManifest) => statuses.get(manifest)!;
+		const taken = new Map((await this.pluginStateService.listedScreens(statusOf)).map(screen => [screen.manifest.id, screen.taken]));
 		return Promise.all(installedPlugins().map(async installed => {
 			if (installed.manifest == null) {
 				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], sidecar: this.sidecar, texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
 			}
 			const manifest = installed.manifest;
-			const status = await this.pluginStateService.status(manifest);
+			const status = statusOf(manifest);
 			const { declaration, digest } = approvalSubject(manifest);
 			const afterTurnOff = afterTurnOffOf(manifest);
 			const hasCleanup = afterTurnOff.endpoints.length + afterTurnOff.timers.length + afterTurnOff.events.length > 0;

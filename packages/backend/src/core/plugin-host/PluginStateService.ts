@@ -187,13 +187,14 @@ export class PluginStateService {
 	 * directory names. A page path that an earlier one has is in `taken` instead of `pages` (compared as text:
 	 * a path with an empty part is not loaded). A plugin that is turned off keeps its pages, so that the answer depends only
 	 * on the names and the approvals: every process gives the same one, also one that could not run a plugin.
+	 * `statusOf`: an answer that also says other things of a state passes the one it has read, so that they fit.
 	 */
 	@bindThis
-	public async listedScreens() {
+	public async listedScreens(statusOf: (manifest: PluginManifest) => PluginStatus | Promise<PluginStatus> = this.status) {
 		if (!clientCodeAllowed()) return [];
 		const found = await Promise.all(installedPlugins().map(async ({ manifest }) => {
 			if (manifest?.client == null) return null;
-			const { approved, usable } = await this.status(manifest);
+			const { approved, usable } = await statusOf(manifest);
 			return approved ? { manifest, client: manifest.client, usable } : null;
 		}));
 		const holders = new Map<string, string>();

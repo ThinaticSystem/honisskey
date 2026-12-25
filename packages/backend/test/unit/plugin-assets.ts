@@ -851,6 +851,48 @@ describe('plugin pages: two plugins with the same path', () => {
 	});
 });
 
+describe('plugin admin list: one read of each state for one answer', () => {
+	/** `ca` and `cb` with the same page, and a plugin without a screen, all approved */
+	async function listing() {
+		const root = newRoot();
+		for (const id of ['ca', 'cb']) put(root, id, {}, {}, { pages: [{ path: '/shared' }] });
+		putServerOnly(root, 'server-only');
+		const server = await host(root);
+		for (const id of ['ca', 'cb', 'server-only']) server.set(id);
+		const none = {} as never;
+		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+			none, none, none, none, none, server.states as never, none, none, none, none, none, none, { getLogger: () => ({}) } as never);
+		const read = server.rows.get.bind(server.rows);
+		return { server, service, read };
+	}
+
+	test('each plugin is read once, with a screen or without', async () => {
+		const { server, service, read } = await listing();
+		const names: string[] = [];
+		vi.spyOn(server.rows, 'get').mockImplementation(name => {
+			names.push(name);
+			return read(name);
+		});
+		await service.list();
+		assert.deepStrictEqual(names.sort(), ['ca', 'cb', 'server-only']);
+	});
+
+	test('150 lists while the approval comes and goes: a plugin that is not approved takes nothing', async () => {
+		const { server, service, read } = await listing();
+		let reads = 0;
+		// Another answer at every read of `ca`: approved, revoked, approved, ...
+		vi.spyOn(server.rows, 'get').mockImplementation(name => name === 'ca' && reads++ % 2 === 1 ? undefined : read(name));
+		const seen = new Set<string>();
+		for (let i = 0; i < 150; i++) {
+			const [ca, cb] = await service.list();
+			const approval = ca.approval!.status;
+			seen.add(approval);
+			assert.deepStrictEqual(cb.problems, approval === 'approved' ? [{ kind: 'pagePathTaken', path: '/shared', by: 'ca' }] : [], `list ${i}: ca is ${approval}`);
+		}
+		assert.deepStrictEqual([...seen].sort(), ['approved', 'none']);
+	});
+});
+
 describe('plugin pages: paths that are refused', () => {
 	test.each([
 		['another site', [{ path: '//example.com/x' }], /starts with "\/\/"/],
