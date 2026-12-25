@@ -155,6 +155,8 @@ export class PluginAssetServerService {
 		reply.header('Cache-Control', 'private, max-age=31536000, immutable').type(asset.type);
 		// Opened by itself, a picture with a script in it must not run it
 		if (asset.type !== JAVASCRIPT) reply.header('Content-Security-Policy', 'default-src \'none\'; sandbox');
+		// Or a copy the browser kept from an `import()` would answer the request that registers it as a service worker
+		else reply.header('Vary', 'Service-Worker');
 		return reply.send(asset.content);
 	}
 

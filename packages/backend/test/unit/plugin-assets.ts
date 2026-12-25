@@ -322,6 +322,7 @@ describe('plugin assets: the response', () => {
 		for (const [name] of types) {
 			const { headers } = await server.get('sample', name);
 			assert.strictEqual(headers['content-security-policy'], name.endsWith('.js') ? undefined : 'default-src \'none\'; sandbox', name);
+			assert.strictEqual(headers.vary, name.endsWith('.js') ? 'Service-Worker' : undefined, name);
 		}
 	});
 
@@ -329,6 +330,22 @@ describe('plugin assets: the response', () => {
 		const server = await sample();
 		server.set('sample');
 		for (const [name] of types) assert.strictEqual((await server.get('sample', name)).headers['cache-control'], 'private, max-age=31536000, immutable', name);
+	});
+
+	test('a kept module cannot answer a service worker registration: HEAD says so too, a 404 and other files do not', async () => {
+		const server = await sample();
+		server.set('sample');
+		for (const [name] of types) {
+			const { headers } = await server.raw(server.url('sample', name), 'HEAD');
+			assert.strictEqual(headers.vary, name.endsWith('.js') ? 'Service-Worker' : undefined, name);
+		}
+		const refused: [string, Record<string, string>][] = [['client/none.js', {}], ['client/index.js', { 'service-worker': 'script' }]];
+		for (const [name, sent] of refused) {
+			for (const method of ['GET', 'HEAD']) {
+				const res = await server.raw(server.url('sample', name), method, sent);
+				assert.deepStrictEqual([res.status, res.headers.vary], [404, undefined], `${method} ${name}`);
+			}
+		}
 	});
 
 	test('a 404 is not kept', async () => {
