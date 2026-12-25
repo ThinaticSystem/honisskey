@@ -400,6 +400,10 @@ function inconsistency(manifest: PluginManifest): string | null {
 		// A browser reads `\` as `/`, so `/\example.com` is another site too
 		if (path.includes('\\')) return `client.pages: ${JSON.stringify(path)} has a backslash`;
 		if (CONTROL_CHARACTER.test(path)) return `client.pages: ${JSON.stringify(path)} has a control character`;
+		// The router of the client drops empty parts: `/a/` and `/a//b` are its `/a` and `/a/b`, but as text they
+		// would pass as other paths than those of another plugin
+		if (path !== '/' && path.endsWith('/')) return `client.pages: ${JSON.stringify(path)} ends with "/"`;
+		if (path.includes('//')) return `client.pages: ${JSON.stringify(path)} has "//"`;
 		if (paths.has(path)) return `client.pages: ${JSON.stringify(path)} is listed twice`;
 		paths.add(path);
 	}

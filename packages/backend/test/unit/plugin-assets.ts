@@ -800,8 +800,8 @@ describe('plugin pages: two plugins with the same path', () => {
 	});
 
 	test('only the same text is the same path', async () => {
-		const server = await screens({ a: ['/p', '/:name'], b: ['/p/', '/P', '/p?x', '/%70', '/other'] });
-		assert.deepStrictEqual(await listedPages(server), { a: ['/p', '/:name'], b: ['/p/', '/P', '/p?x', '/%70', '/other'] });
+		const server = await screens({ a: ['/p', '/:name'], b: ['/P', '/p?x', '/%70', '/other'] });
+		assert.deepStrictEqual(await listedPages(server), { a: ['/p', '/:name'], b: ['/P', '/p?x', '/%70', '/other'] });
 		assert.deepStrictEqual(await problems(server), { a: [], b: [] });
 	});
 
@@ -861,12 +861,21 @@ describe('plugin pages: paths that are refused', () => {
 		['a delete character', [{ path: '/a\u007f' }], /has a control character/],
 		['a C1 control character', [{ path: '/a\u0085' }], /has a control character/],
 		['the same path twice', [{ path: '/a' }, { path: '/b' }, { path: '/a', replace: true }], /"\/a" is listed twice/],
+		['a slash at the end', [{ path: '/a/' }], /"\/a\/" ends with "\/"/],
+		['two slashes inside', [{ path: '/a//b' }], /"\/a\/\/b" has "\/\/"/],
 	])('%s is not loaded and says why', async (_, pages, reason) => {
 		const root = newRoot();
 		put(root, 'bad', {}, {}, { pages });
-		put(root, 'fine', {}, {}, { pages: [{ path: '/a' }, { path: '/a/' }, { path: '/A' }, { path: '/b//c' }] });
+		put(root, 'fine', {}, {}, { pages: [{ path: '/a' }, { path: '/A' }] });
 		const server = await host(root);
 		assert.match(server.plugins.bad.error ?? 'loaded', reason);
+		assert.strictEqual(server.plugins.fine.error, null);
+	});
+
+	test('a slash alone, and one between two parts, is loaded', async () => {
+		const root = newRoot();
+		put(root, 'fine', {}, {}, { pages: [{ path: '/' }, { path: '/a' }, { path: '/a/b' }] });
+		const server = await host(root);
 		assert.strictEqual(server.plugins.fine.error, null);
 	});
 });

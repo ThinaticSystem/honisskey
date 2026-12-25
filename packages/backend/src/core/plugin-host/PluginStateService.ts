@@ -185,7 +185,7 @@ export class PluginStateService {
 	/**
 	 * The plugins that `pluginClients` lists (approved ones with a screen), in its order, which is that of the
 	 * directory names. A page path that an earlier one has is in `taken` instead of `pages` (compared as text:
-	 * `/a` and `/a/` are two pages). A plugin that is turned off keeps its pages, so that the answer depends only
+	 * a path with an empty part is not loaded). A plugin that is turned off keeps its pages, so that the answer depends only
 	 * on the names and the approvals: every process gives the same one, also one that could not run a plugin.
 	 */
 	@bindThis
