@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, defineComponent, h, ref } from 'vue';
+import { computed, defineComponent, h, ref, shallowRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { lang, isSafeMode } from '@@/js/config.js';
 import type { App } from 'vue';
@@ -11,6 +11,7 @@ import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import type { HostWidget, WidgetHandle } from '@/interactive-ui-widget.js';
 import { $i } from '@/i.js';
+import { instance } from '@/instance.js';
 import { navbarItemDef } from '@/navbar.js';
 import { mainRouter } from '@/router.js';
 import { ROUTE_DEF } from '@/router.definition.js';
@@ -23,6 +24,7 @@ import XPage from '@/pages/interactive-ui.vue';
 
 // interactive-ui のプラグインに渡すホストの口
 // プラグインのコードはビルドに含めず、決まったURLから読み込む。同意・権限・語彙はここでは持たない
+// 載っているプラグインの一覧は、読み込んだモジュールが出す。サーバー全体で無効にされたプラグインは起動しない（切り替えはリロード後に反映される）
 // ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所、本体の画面の中の名前つきの置き場所、ウィジェットの枠）だけで、処理中やエラーのダイアログはプラグインが描画する
 
 type MenuEntry = {
@@ -86,7 +88,53 @@ type Host = {
 	navigate: (path: string) => void;
 };
 
+/** 載っているプラグイン1つの記述。データと、起動する関数 */
+type HostedPlugin = {
+	/** 他と重ならない名前（英数字と `_`・`.`・`-`）。有効・無効の記録のキーになる */
+	name: string;
+	version: string;
+	/** 表示名 */
+	title: string;
+	description?: string;
+	icon?: string;
+	/** 有効なときだけ、1度呼ぶ */
+	launch: (host: Host) => Promise<void>;
+};
+
+type PluginModule = {
+	plugins?: (language: string) => readonly HostedPlugin[];
+	/** 一覧を出さない古い形。名前のないプラグイン1つ（常に有効）として起動する */
+	launch?: (host: Host) => Promise<void>;
+};
+
+export type HostedPluginState = Omit<HostedPlugin, 'launch'> & {
+	/** 起動時の結果。disabled はサーバー全体で無効、safeMode はセーフモードのため起動していない */
+	status: 'launched' | 'failed' | 'disabled' | 'safeMode';
+	/** 起動に失敗した理由 */
+	error: string | null;
+};
+
 const PLUGIN_URL = '/interactive-ui/boot.js';
+const PLUGIN_NAME = /^[\w.-]+$/;
+
+/** 載っているプラグインと、起動時の結果（一覧の順） */
+export const hostedPlugins = shallowRef<readonly HostedPluginState[]>([]);
+
+/**
+ * サーバー全体で無効にされたプラグインの名前
+ * meta の clientOptions.interactiveUi.disabled（本体の型にないキー）を、形を確かめて読む。記録がなければ、どれも有効
+ */
+export function disabledPluginNames(clientOptions: unknown): string[] {
+	const record = (clientOptions as { interactiveUi?: unknown; } | null | undefined)?.interactiveUi;
+	if (record == null) return [];
+
+	const disabled = (record as { disabled?: unknown; }).disabled;
+	if (Array.isArray(disabled) && disabled.every(x => typeof x === 'string')) return disabled;
+
+	// 名前の並びとして読めない記録は、記録なし（どれも有効）として扱う
+	console.warn('interactive-ui: clientOptions.interactiveUi.disabled is not a list of names:', record);
+	return [];
+}
 
 let noteMenuProvider: NoteMenuProvider | null = null;
 
@@ -218,29 +266,72 @@ export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknow
 }
 
 export async function launchInteractiveUi(app: App): Promise<void> {
-	await launchPlugin(app);
+	await launchPlugins(app);
 
-	// プラグインが足さなかった（置かれていない・壊れている・セーフモード）のに、保存された並びに残っているウィジェットには、代わりの枠を用意する
+	// プラグインが足さなかった（置かれていない・無効・壊れている・セーフモード）のに、保存された並びに残っているウィジェットには、代わりの枠を用意する
 	registerMissingWidgets(app, prefer.s.widgets.map(x => x.name));
 }
 
-async function launchPlugin(app: App): Promise<void> {
-	if (isSafeMode) return;
-
+async function launchPlugins(app: App): Promise<void> {
 	// プラグインが置かれていないサーバーでは読み込みに失敗する。その場合は何もしない
 	// 置かれているのに壊れている場合に気づけるよう、理由は残す
-	const plugin: { launch: (host: Host) => Promise<void>; } | null = await import(/* @vite-ignore */ PLUGIN_URL).catch((err) => {
+	const module: PluginModule | null = await import(/* @vite-ignore */ PLUGIN_URL).catch((err) => {
 		console.info('interactive-ui plugin is not loaded:', err);
 		return null;
 	});
-	if (plugin == null) return;
+	if (module == null) return;
 
-	// 本体のアイコンフォントは、本体で使っているアイコンだけのサブセット。プラグインが指定するアイコン（ページ・ナビゲーションバー・メニュー・画面の中）も出せるよう、全てのアイコンのCSSを読み込む
-	if (!import.meta.env.DEV) await import('@tabler/icons-webfont/dist/tabler-icons.min.css');
+	if (typeof module.plugins !== 'function') {
+		if (isSafeMode || typeof module.launch !== 'function') return;
 
-	try {
-		await plugin.launch(createHost(app));
-	} catch (err) {
-		console.error('Failed to launch interactive-ui plugin:', err);
+		await loadAllIcons();
+		try {
+			await module.launch(createHost(app));
+		} catch (err) {
+			console.error('Failed to launch interactive-ui plugin:', err);
+		}
+		return;
 	}
+
+	let listed: readonly HostedPlugin[];
+	try {
+		listed = module.plugins(lang);
+	} catch (err) {
+		console.error('Failed to list interactive-ui plugins:', err);
+		return;
+	}
+
+	await loadAllIcons();
+
+	const disabled = disabledPluginNames(instance.clientOptions);
+	const host = createHost(app);
+	const states: HostedPluginState[] = [];
+
+	// 1つの起動が失敗しても、他は起動する
+	for (const { launch, ...about } of listed) {
+		if (!PLUGIN_NAME.test(about.name) || typeof launch !== 'function' || states.some(x => x.name === about.name)) {
+			console.error('Invalid or duplicated interactive-ui plugin:', about.name);
+			continue;
+		}
+
+		if (isSafeMode || disabled.includes(about.name)) {
+			states.push({ ...about, status: isSafeMode ? 'safeMode' : 'disabled', error: null });
+			continue;
+		}
+
+		try {
+			await launch(host);
+			states.push({ ...about, status: 'launched', error: null });
+		} catch (err) {
+			console.error('Failed to launch interactive-ui plugin:', about.name, err);
+			states.push({ ...about, status: 'failed', error: err instanceof Error ? err.message : String(err) });
+		}
+	}
+
+	hostedPlugins.value = states;
+}
+
+// 本体のアイコンフォントは、本体で使っているアイコンだけのサブセット。プラグインが指定するアイコン（一覧・ページ・ナビゲーションバー・メニュー・画面の中）も出せるよう、全てのアイコンのCSSを読み込む
+async function loadAllIcons(): Promise<void> {
+	if (!import.meta.env.DEV) await import('@tabler/icons-webfont/dist/tabler-icons.min.css');
 }
