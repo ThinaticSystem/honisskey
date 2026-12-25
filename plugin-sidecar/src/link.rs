@@ -8,6 +8,7 @@
 //! of the channel like any other.
 
 use std::collections::HashMap;
+use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -15,6 +16,8 @@ use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
+
+use crate::process;
 
 /// What Node answered to one host call
 pub type Answer = Result<Value, String>;
@@ -55,8 +58,10 @@ impl Link {
         let (out, mut queue) = mpsc::unbounded_channel::<Queued>();
         tokio::spawn(async move {
             while let Some((frame, permit)) = queue.recv().await {
-                if socket.write_all(&frame).await.is_err() {
-                    break;
+                if let Err(error) = socket.write_all(&frame).await {
+                    // Nothing would ever be answered again: a parent that only stopped receiving gets
+                    // an end with a reason, not a sidecar that stays silent
+                    process::cannot_write(socket.as_ref().as_raw_fd(), &error);
                 }
                 drop(permit);
             }
@@ -82,7 +87,7 @@ impl Link {
         let Ok(permit) = self.queued_bytes.clone().acquire_many_owned(bytes).await else {
             return false;
         };
-        // NOTE: a closed socket ends the process through the reader
+        // NOTE: a closed socket ends the process through the reader or the writer
         let _ = self.out.send((frame.0, Some(permit)));
         true
     }
