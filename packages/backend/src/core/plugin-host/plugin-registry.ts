@@ -132,6 +132,8 @@ export type PluginDeclaration = {
 export const FORBIDDEN_HEADERS = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'cookie', 'proxy-authorization', 'upgrade']);
 
 const localName = '^[A-Za-z][A-Za-z0-9-]{0,63}$';
+/** C0, DEL and C1 */
+const CONTROL_CHARACTER = /\p{Cc}/u;
 /** Longest time one request can keep its caller reachable */
 const MAX_REACHABLE_SEC = 60 * 60;
 const objectOf = (additionalProperties: unknown, maxProperties: number = BUDGET.manifest.named) => ({ type: 'object', maxProperties, propertyNames: { pattern: localName }, additionalProperties });
@@ -396,6 +398,14 @@ function inconsistency(manifest: PluginManifest): string | null {
 		if (endpoint.reachableForSec != null && !(endpoint.requireCredential && endpoint.permission === 'write')) {
 			return `endpoint "${name}": reachableForSec needs a signed-in \`write\` endpoint`;
 		}
+	}
+	const paths = new Set<string>();
+	for (const { path } of manifest.client?.pages ?? []) {
+		// A client would read it as another site
+		if (path.startsWith('//')) return `client.pages: ${JSON.stringify(path)} starts with "//"`;
+		if (CONTROL_CHARACTER.test(path)) return `client.pages: ${JSON.stringify(path)} has a control character`;
+		if (paths.has(path)) return `client.pages: ${JSON.stringify(path)} is listed twice`;
+		paths.add(path);
 	}
 	for (const [name, policy] of Object.entries(manifest.policies ?? {})) {
 		const boolean = policy.type === 'boolean';
