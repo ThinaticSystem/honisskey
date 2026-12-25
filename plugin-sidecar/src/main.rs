@@ -460,8 +460,12 @@ fn start_again(loaded: &Loaded, sha256: &str) -> anyhow::Error {
 
 fn main() -> anyhow::Result<()> {
     let arguments = arguments(std::env::args().skip(1))?;
+    process::harden()?;
     // Before anything of the plugin is read: a higher limit while it is compiled
     limits::apply(arguments.load_limit.max(arguments.memory_limit))?;
+    process::confine();
+    // From here on the death of the parent ends the process, also while it compiles
+    process::watch_parent(arguments.fd)?;
     let loaded = plugin::load(
         &arguments.options,
         &arguments.component,
