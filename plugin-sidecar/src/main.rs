@@ -242,6 +242,21 @@ async fn finish(
     why
 }
 
+/// The end of a call that no instance takes
+fn no_instance() -> Outcome {
+    Outcome::failed(Why::Trap, json!("no such instance"))
+}
+
+/// Answers the calls that wait for an instance that will not take them, so that every `call` of an
+/// instance that was not dropped gets its `done`
+fn refuse_waiting(link: &Link, calls: &mut mpsc::Receiver<Call>) {
+    // From here on `try_send` fails, and whoever reads the next `call` answers it
+    calls.close();
+    while let Ok(call) = calls.try_recv() {
+        link.send_small(&done(call.id, &no_instance(), Value::Null));
+    }
+}
+
 fn micros(since: Instant) -> u64 {
     since.elapsed().as_micros() as u64
 }
@@ -286,12 +301,14 @@ async fn pooled(
             server
                 .link
                 .send_small(&create_failed(instance_id, "stale", STALE_TEXT));
+            refuse_waiting(&server.link, &mut calls);
             return;
         }
         Err(NotCreated::Failed(error)) => {
             server
                 .link
                 .send_small(&create_failed(instance_id, "failed", &error));
+            refuse_waiting(&server.link, &mut calls);
             return;
         }
     };
@@ -313,6 +330,7 @@ async fn pooled(
             break;
         }
     }
+    refuse_waiting(&server.link, &mut calls);
 }
 
 /// A field every frame of its kind carries
@@ -405,8 +423,7 @@ async fn serve(arguments: Arguments, loaded: Loaded) -> anyhow::Result<()> {
                     .get(&instance_id)
                     .is_some_and(|pooled| pooled.calls.try_send(call).is_ok());
                 if !sent {
-                    let outcome = Outcome::failed(Why::Trap, json!("no such instance"));
-                    link.send_small(&done(id, &outcome, Value::Null));
+                    link.send_small(&done(id, &no_instance(), Value::Null));
                 }
             }
             Some("create") => {
