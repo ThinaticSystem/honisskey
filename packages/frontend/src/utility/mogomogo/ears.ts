@@ -74,7 +74,7 @@ function earsFoldedText(host: Misskey.entities.UserLite, reason: SessionEndReaso
 	switch (reason) {
 		case 'stopped': return null;
 		// 相手がやめた（始め直したときは新しいほうに立て直すので、ここには来ない）
-		case 'sessionLost': case 'replaced': return `${hostName(host)}: ${i18n.ts._mogomogo.ended}`;
+		case 'sessionLost': case 'replaced': return i18n.tsx._mogomogo.endedBy({ name: hostName(host) });
 		case 'backendUnreachable': return `${hostName(host)}: ${i18n.ts._mogomogo.earsFoldedBackendUnreachable}`;
 		case 'rejected': return i18n.ts._mogomogo._errors.listenNotAllowed;
 		case 'connectionFailed': return `${hostName(host)}: ${i18n.ts._mogomogo.connectionFailed}`;
@@ -253,7 +253,7 @@ export function foldEarsBecauseStopped(hostId: string): void {
 	const ears = prickedEars.get(hostId);
 	if (ears == null) return;
 	release(hostId)?.stop().catch(() => {});
-	notice(`${hostName(ears.host)}: ${i18n.ts._mogomogo.ended}`);
+	notice(i18n.tsx._mogomogo.endedBy({ name: hostName(ears.host) }));
 }
 
 /**

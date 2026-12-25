@@ -13745,9 +13745,9 @@ export interface Locale extends ILocale {
          */
         "tapToPlay": string;
         /**
-         * モゴモゴが終わりました
+         * {name}さんがモゴモゴを終えました
          */
-        "ended": string;
+        "endedBy": ParameterizedString<"name">;
         /**
          * 接続が切れました
          */
@@ -13785,7 +13785,7 @@ export interface Locale extends ILocale {
          */
         "endedSessionLost": string;
         /**
-         * ほかのタブか端末でモゴモゴを始めたので、ここではやめました
+         * 他のタブや端末でモゴモゴを始めたため、モゴモゴを終了します。
          */
         "endedReplaced": string;
         /**
