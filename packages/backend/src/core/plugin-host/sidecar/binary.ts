@@ -42,7 +42,8 @@ function sidecarPath(rootDir: string): string {
 	return resolve(named != null && named !== '' ? named : join(rootDir, 'plugin-sidecar/bin/plugin-sidecar'));
 }
 
-const quoted = (value: unknown): string => String(JSON.stringify(value)).slice(0, 80);
+/** A value of the answer, for a reason. NOTE: writing out a deep one overflows the stack, so none is written */
+const quoted = (value: unknown): string => typeof value === 'object' && value !== null ? 'a list or an object' : String(JSON.stringify(value)).slice(0, 80);
 
 const textOrNull = (value: unknown): string | null => typeof value === 'string' ? value.slice(0, 128) : null;
 

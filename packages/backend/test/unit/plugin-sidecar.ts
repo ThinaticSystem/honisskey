@@ -75,8 +75,13 @@ describe('plugin executor: what `describe` says', () => {
 
 	test('entries and fields it does not know are not read', async () => {
 		const other = { world: 'honi:plugin-host/backend-plugin-async', protocol: 9, witSha256: 'other' };
-		const { status } = await found(says(JSON.stringify({ ...answerWith([other, { ...own, extra: [1] }]), more: true })));
+		const { status } = await found(says(JSON.stringify({ ...answerWith([null, 7, other, { ...own, extra: [1] }]), more: true })));
 		assert.strictEqual(status.state, 'present', status.reason!);
+	});
+
+	test('`wasmtime` and `target` are only shown as texts, and not at any length', async () => {
+		const { status } = await found(says(JSON.stringify({ interfaces: [own], wasmtime: 52, target: 't'.repeat(5000) })));
+		assert.deepStrictEqual([status.state, status.wasmtime, status.target], ['present', null, 't'.repeat(128)]);
 	});
 
 	test.each<[string, string, RegExp]>([
@@ -94,6 +99,14 @@ describe('plugin executor: what `describe` says', () => {
 		assert.strictEqual(status.state, 'versionMismatch', status.reason!);
 		assert.strictEqual(status.path, path);
 		assert.match(status.reason!, reason);
+	});
+
+	// JSON.parse reads any depth, what writes a value back does not: the server must not fall over it
+	test('a value too deep to write out is not written into the reason', async () => {
+		const deep = `${'['.repeat(30_000)}${']'.repeat(30_000)}`;
+		const answer = JSON.stringify(answerWith([{ ...own, protocol: 'DEEP' }])).replace('"DEEP"', deep);
+		const { status } = await found(says(answer));
+		assert.deepStrictEqual([status.state, status.reason], ['versionMismatch', 'protocol is a list or an object, this server speaks 1']);
 	});
 
 	test('what the binary says is cut short in the reason', async () => {
