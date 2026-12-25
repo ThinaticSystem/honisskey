@@ -12,10 +12,11 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
-import { BUDGET, declarationProblem } from './plugin-budget.js';
+import { BUDGET, declarationProblem, totalsProblem, type Totals } from './plugin-budget.js';
 import { canonicalJson, isObject, schemaProblem, type ValueSchema } from './plugin-schema.js';
 import { readPluginFiles, type PluginFiles } from './plugin-files.js';
 import { CORE_EVENTS, type CoreEventName } from './core-events.js';
+import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 
 const Ajv = _Ajv.default;
 
@@ -325,6 +326,45 @@ export function clientSummaryOf(manifest: PluginManifest) {
 	};
 }
 
+export type PluginBootEntry = ReturnType<typeof bootEntryOf>;
+
+/**
+ * What every visitor is told about an approved plugin that has a screen (`pluginClients` of `meta`): what a
+ * client needs to start it. No words of `_manifest` and no list of files, whose size is up to the plugin.
+ */
+export function bootEntryOf(manifest: PluginManifest, client: PluginClient, state: 'on' | 'off') {
+	return {
+		id: manifest.id,
+		version: manifest.version,
+		digest: approvalSubject(manifest).digest,
+		state,
+		icon: manifest.icon ?? null,
+		apiVersion: client.apiVersion,
+		entry: client.entry,
+		pages: client.pages ?? [],
+		uses: client.uses ?? [],
+		coreApi: client.coreApi ?? [],
+	};
+}
+
+/** What a loaded plugin adds to the totals of the server */
+function takenBy(manifest: PluginManifest): Totals {
+	const files = pluginFiles(manifest);
+	const held = [...files.held.client.values(), ...files.held.locales.values()];
+	return {
+		heldBytes: held.reduce((total, content) => total + content.length, 0),
+		listBytes: Buffer.byteLength(JSON.stringify([approvalSubject(manifest).declaration, manifest.config ?? null, clientSummaryOf(manifest), files.texts])),
+		// Also while the server does not serve screens, so that what loads does not depend on that
+		bootBytes: manifest.client == null ? 0 : Buffer.byteLength(htmlSafeJsonStringify(bootEntryOf(manifest, manifest.client, 'off'))),
+	};
+}
+
+function withinTotals(plugin: InstalledPlugin, used: Totals): InstalledPlugin {
+	if (plugin.manifest == null) return plugin;
+	const problem = totalsProblem(used, takenBy(plugin.manifest));
+	return problem == null ? plugin : { id: plugin.id, dir: plugin.dir, manifest: null, error: `not loaded: ${problem}` };
+}
+
 /** Why the parts of a plugin do not fit together, or null */
 function partsProblem(manifest: PluginManifest, files: PluginFiles): string | null {
 	const client = manifest.client;
@@ -566,11 +606,14 @@ let installed: readonly InstalledPlugin[] | null = null;
 
 export function reloadInstalledPlugins(): readonly InstalledPlugin[] {
 	const root = pluginsDir();
+	const used: Totals = { heldBytes: 0, listBytes: 0, bootBytes: 0 };
 	installed = fs.existsSync(root)
 		? fs.readdirSync(root, { withFileTypes: true })
 			.filter(entry => (entry.isDirectory() || entry.isSymbolicLink()) && !entry.name.startsWith('.'))
+			// Which plugins the totals leave out must not depend on the file system
+			.sort((a, b) => a.name < b.name ? -1 : 1)
 			.map((entry): InstalledPlugin => entry.isDirectory()
-				? loadOne(resolve(root, entry.name), entry.name)
+				? withinTotals(loadOne(resolve(root, entry.name), entry.name), used)
 				// Said, so that an admin does not wonder why the plugin is missing
 				: { id: entry.name, dir: resolve(root, entry.name), manifest: null, error: 'a symbolic link is not loaded: put the directory itself here' })
 		: [];

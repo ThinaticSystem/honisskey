@@ -102,6 +102,18 @@ export const BUDGET = {
 		/** Its `_manifest` group, which the host keeps and lists (checked with `inputProblem`) */
 		manifestTexts: { chars: 32 * KIB, values: 1024, depth: 8, arrayItems: 1024 },
 	},
+	/**
+	 * All plugins of the server together (checked with `totalsProblem`). A plugin that does not fit beside the
+	 * ones before it, in the order of the directory names, is not loaded.
+	 */
+	all: {
+		/** What stays in memory to be served: files of `client/` and locale files */
+		heldBytes: 64 * KIB * KIB,
+		/** What the admin list says about them, as JSON */
+		listBytes: 4 * KIB * KIB,
+		/** What every document says about their screens (`pluginClients`), as written into HTML */
+		bootBytes: 256 * KIB,
+	},
 	/** What a plugin is given about a core event (checked with `inputProblem`): a few user ids */
 	coreEvent: { chars: 256, values: 8, depth: 2, arrayItems: 4 },
 	upstream: { responseBytes: KIB * KIB },
@@ -188,6 +200,21 @@ function schemaBudgetProblem(manifest: unknown): string | null {
 /** Why a parsed manifest.json is over the budget, or null. Runs before anything else looks into it */
 export function declarationProblem(manifest: unknown): string | null {
 	return shapeProblem(manifest) ?? schemaBudgetProblem(manifest);
+}
+
+//#endregion
+
+//#region All plugins
+
+export type Totals = Record<keyof typeof BUDGET.all, number>;
+
+/** Adds what one plugin takes to `used`, or says why it does not fit and then adds nothing */
+export function totalsProblem(used: Totals, taken: Totals): string | null {
+	const names = Object.keys(BUDGET.all) as (keyof Totals)[];
+	const over = names.find(name => used[name] + taken[name] > BUDGET.all[name]);
+	if (over !== undefined) return `the plugins of this server together may take ${BUDGET.all[over]} ${over}: this one needs ${taken[over]} and ${BUDGET.all[over] - used[over]} are left`;
+	for (const name of names) used[name] += taken[name];
+	return null;
 }
 
 //#endregion
