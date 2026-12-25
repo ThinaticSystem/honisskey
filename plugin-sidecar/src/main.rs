@@ -1,13 +1,15 @@
 //! The plugin sidecar: Wasmtime in a process of its own. Node keeps the queue and says which instance
 //! takes which request; here every instance is one task that runs one request at a time.
 //!
-//! usage: plugin-sidecar --component <path> --fd <n> <every limit, see `REQUIRED`>
+//! usage: plugin-sidecar describe
+//!        plugin-sidecar --component <path> --fd <n> <every limit, see `REQUIRED`>
 //!        [--cwasm <path> [--cwasm-sha256 <hex>]]
 //!
 //! `--fd` is one end of a socket pair made by the parent: there is no path anybody else could connect to.
 //! No limit has a default: the values live in one table, on the side that starts this program.
 //! The frames on the socket are described in `frames.md`.
 
+mod describe;
 mod host;
 mod limits;
 mod link;
@@ -459,6 +461,10 @@ fn start_again(loaded: &Loaded, sha256: &str) -> anyhow::Error {
 }
 
 fn main() -> anyhow::Result<()> {
+    if std::env::args().skip(1).eq(["describe"]) {
+        println!("{}", describe::answer()?);
+        return Ok(());
+    }
     let arguments = arguments(std::env::args().skip(1))?;
     process::harden()?;
     // Before anything of the plugin is read: a higher limit while it is compiled

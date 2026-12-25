@@ -530,6 +530,7 @@ mod tests {
     fn the_compatibility_value_does_not_depend_on_the_memory_limit() {
         let value = |mib| compatibility(&engine(&options(mib)).expect("an engine"));
         assert_eq!(value(32), value(128));
+        assert_eq!(value(128), crate::describe::compatibility_value().expect("a value"));
     }
 
     #[test]
