@@ -361,12 +361,6 @@ function takenBy(manifest: PluginManifest): Totals {
 	};
 }
 
-function withinTotals(plugin: InstalledPlugin, used: Totals): InstalledPlugin {
-	if (plugin.manifest == null) return plugin;
-	const problem = totalsProblem(used, takenBy(plugin.manifest));
-	return problem == null ? plugin : { id: plugin.id, dir: plugin.dir, manifest: null, error: `not loaded: ${problem}` };
-}
-
 /** Why the parts of a plugin do not fit together, or null */
 function partsProblem(manifest: PluginManifest, files: PluginFiles): string | null {
 	const client = manifest.client;
@@ -566,7 +560,8 @@ function readBounded(path: string, maxBytes: number, what: string): Buffer {
 const withoutServerPaths = (err: unknown, dir: string): string =>
 	(err instanceof Error ? err.message : String(err)).replaceAll(`${dir}/`, '').replaceAll(dir, '.');
 
-function loadOne(dir: string, name: string): InstalledPlugin {
+/** `used` is what the plugins loaded before this one take together; what this one takes is added */
+function loadOne(dir: string, name: string, used: Totals): InstalledPlugin {
 	const fail = (error: string): InstalledPlugin => ({ id: name, dir, manifest: null, error });
 	try {
 		const manifest = JSON.parse(readBounded(resolve(dir, 'manifest.json'), BUDGET.manifest.bytes, 'manifest.json').toString('utf8')) as PluginManifest;
@@ -606,6 +601,9 @@ function loadOne(dir: string, name: string): InstalledPlugin {
 		const unfit = partsProblem(manifest, files) ?? descriptionProblem(manifest, files);
 		if (unfit != null) return fail(`invalid plugin: ${unfit}`);
 		loadedFiles.set(manifest, files);
+		// Inside the `try`, like the rest: one plugin never stops the server
+		const tooMuch = totalsProblem(used, takenBy(manifest));
+		if (tooMuch != null) return fail(`not loaded: ${tooMuch}`);
 		return { id: name, dir, manifest, error: null };
 	} catch (err) {
 		return fail(`invalid manifest: ${withoutServerPaths(err, dir)}`);
@@ -631,7 +629,7 @@ export function reloadInstalledPlugins(): readonly InstalledPlugin[] {
 			// Which plugins the totals leave out must not depend on the file system
 			.sort((a, b) => a.name < b.name ? -1 : 1)
 			.map((entry): InstalledPlugin => entry.isDirectory()
-				? withinTotals(loadOne(resolve(root, entry.name), entry.name), used)
+				? loadOne(resolve(root, entry.name), entry.name, used)
 				// Said, so that an admin does not wonder why the plugin is missing
 				: { id: entry.name, dir: resolve(root, entry.name), manifest: null, error: 'a symbolic link is not loaded: put the directory itself here' })
 		: [];
