@@ -138,7 +138,7 @@ describe('plugin runner: what the runtime of worker threads rejects with', () =>
 	/** A runtime that cannot be prepared: the component is not the one the manifest was loaded with */
 	function runtime(): PluginRuntime<unknown> {
 		const places = { componentPath: fileURLToPath(import.meta.url), componentSha256: 'other', cacheRoot: '/nonexistent/cache', pluginsDir: '/nonexistent/plugins' };
-		return new PluginRuntime(places, { prepareTimeoutMs: 5000, initTimeoutMs: 5000, memoryBytes: 1 }, async () => null, async () => null, () => {}, () => {}, () => {}, () => {});
+		return new PluginRuntime<unknown>(places, { prepareTimeoutMs: 5000, initTimeoutMs: 5000, memoryBytes: 1 }, async () => null, async () => null, () => {}, () => {}, () => {}, () => {});
 	}
 
 	test('`unavailable` when the instances cannot be started', async () => {
