@@ -12,6 +12,8 @@ import type { RouteDef } from '@/lib/nirax.js';
 import type { HostWidget, WidgetHandle } from '@/interactive-ui-widget.js';
 import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
+import { useStream } from '@/stream.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
 import { navbarItemDef } from '@/navbar.js';
 import { mainRouter } from '@/router.js';
 import { ROUTE_DEF } from '@/router.definition.js';
@@ -27,7 +29,8 @@ import XDisabledPage from '@/pages/interactive-ui-disabled.vue';
 // プラグインのコードはビルドに含めず、決まったURLから読み込む。同意・権限・語彙はここでは持たない
 // 載っているプラグインの一覧は、読み込んだモジュールが出す。サーバー全体で無効にされたプラグインは起動しない（切り替えはリロード後に反映される）
 // 無効にされたプラグインが追加するはずだったページのパスには、無効であることを知らせるページを置く
-// ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所、本体の画面の中の名前つきの置き場所、ウィジェットの枠）だけで、処理中やエラーのダイアログはプラグインが描画する
+// ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所、本体の画面の中の名前つきの置き場所、ウィジェットの枠、「設定 → プラグイン」の中の節）だけで、処理中やエラーのダイアログはプラグインが描画する
+// 保存の置き場はプラグインごとのレジストリで、中身の意味はプラグインが決める
 
 type MenuEntry = {
 	text: string;
@@ -60,6 +63,22 @@ type NavigationItem = {
 	path: string;
 	title: string;
 	icon?: string;
+};
+
+/** 1人のユーザーの、1つのプラグインの保存（中身はホストは読まない） */
+type HostStorage = {
+	/** 保存していなければ undefined */
+	read: () => Promise<unknown>;
+	write: (value: unknown) => Promise<void>;
+	/** ほかの端末やタブを含め、値が書かれるたびに呼ぶ。戻り値の関数でやめる */
+	watch: (changed: (value: unknown) => void) => () => void;
+};
+
+/** プラグインごとに用意する口。名前のある（一覧に載る）プラグインにだけ渡す */
+type PluginPorts = {
+	/** 「設定 → プラグイン」の、このプラグインの表示名の節の中に描画するものを登録する。コンテナに描画し、取り外す関数を返す */
+	settings: (settings: { mount: (container: Element) => () => void; }) => void;
+	storage: HostStorage;
 };
 
 type Host = {
@@ -102,7 +121,7 @@ type HostedPlugin = {
 	/** このプラグインが新しく追加するページのパス。無効の間は、ホストが無効であることを知らせるページを置く */
 	path?: string;
 	/** 有効なときだけ、1度呼ぶ */
-	launch: (host: Host) => Promise<void>;
+	launch: (host: Host & PluginPorts) => Promise<void>;
 	/** いま有効にできるか。管理画面を開いたときだけ呼ぶ（起動時には呼ばない）。なければ、いつでも有効にできる */
 	usable?: (host: Host) => Promise<{ usable: true; } | { usable: false; reason: string; }>;
 };
@@ -122,9 +141,18 @@ export type HostedPluginState = Omit<HostedPlugin, 'launch' | 'usable'> & {
 
 const PLUGIN_URL = '/interactive-ui/boot.js';
 const PLUGIN_NAME = /^[\w.-]+$/;
+// scope には `.` や `-` が使えないので、プラグインの名前はキーにする
+const REGISTRY_SCOPE = ['client', 'interactiveUi'];
 
 /** 載っているプラグインと、起動時の結果（一覧の順） */
 export const hostedPlugins = shallowRef<readonly HostedPluginState[]>([]);
+
+/** 「設定 → プラグイン」に節を持つプラグイン（登録した順） */
+export const pluginSettings = shallowRef<readonly {
+	name: string;
+	title: string;
+	mounts: readonly Parameters<PluginPorts['settings']>[0]['mount'][];
+}[]>([]);
 
 /** プラグインの名前から、いま有効にできるかを答える関数 */
 const usabilityChecks = new Map<string, () => Promise<{ usable: true; } | { usable: false; reason: string; }>>();
@@ -278,6 +306,32 @@ const createHost = (app: App): Host => ({
 	},
 });
 
+const createPluginPorts = ({ name, title }: { name: string; title: string; }): PluginPorts => ({
+	settings: ({ mount }) => {
+		const listed = pluginSettings.value.find(x => x.name === name);
+		pluginSettings.value = listed == null
+			? [...pluginSettings.value, { name, title, mounts: [mount] }]
+			: pluginSettings.value.map(x => x === listed ? { ...x, mounts: [...x.mounts, mount] } : x);
+	},
+	storage: {
+		read: async () => {
+			// i/registry/get はキーがないとエラーになるので、まとめて読む
+			const stored = await misskeyApi('i/registry/get-all', { scope: REGISTRY_SCOPE }) as Record<string, unknown>;
+			return Object.hasOwn(stored, name) ? stored[name] : undefined;
+		},
+		write: async (value) => {
+			await misskeyApi('i/registry/set', { scope: REGISTRY_SCOPE, key: name, value });
+		},
+		watch: (changed) => {
+			const connection = useStream().useChannel('main');
+			connection.on('registryUpdated', ({ scope, key, value }) => {
+				if (key === name && scope?.join('/') === REGISTRY_SCOPE.join('/')) changed(value);
+			});
+			return () => connection.dispose();
+		},
+	},
+});
+
 /** ノートメニューの「お気に入り」の位置に出す項目。プラグインが登録していなければ null */
 export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknown>): MenuItem[] | null {
 	if (noteMenuProvider == null) return null;
@@ -357,9 +411,11 @@ async function launchPlugins(app: App): Promise<void> {
 		}
 
 		try {
-			await launch(host);
+			await launch({ ...host, ...createPluginPorts(about) });
 			states.push({ ...about, status: 'launched', error: null });
 		} catch (err) {
+			// 起動に失敗したプラグインの節は出さない
+			pluginSettings.value = pluginSettings.value.filter(x => x.name !== about.name);
 			console.error('Failed to launch interactive-ui plugin:', about.name, err);
 			states.push({ ...about, status: 'failed', error: err instanceof Error ? err.message : String(err) });
 		}
