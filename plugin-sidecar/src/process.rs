@@ -82,7 +82,7 @@ pub fn end(code: i32, reason: &str) -> ! {
 }
 
 /// Writes as much of `bytes` as `fd` takes within `within`
-fn write_within(fd: i32, bytes: &[u8], within: Duration) {
+pub fn write_within(fd: i32, bytes: &[u8], within: Duration) {
     // One writer at a time, so that nobody makes the descriptor blocking again under another
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _one = ONE_AT_A_TIME
@@ -123,6 +123,22 @@ fn write_within(fd: i32, bytes: &[u8], within: Duration) {
     }
     // SAFETY: puts back what was read above
     unsafe { libc::fcntl(fd, libc::F_SETFL, flags) };
+}
+
+/// Ends the process after a write to the channel failed: with `PARENT_CLOSED` when the parent has
+/// closed it, otherwise with the reason.
+pub fn cannot_write(fd: i32, error: &std::io::Error) -> ! {
+    let mut channel = libc::pollfd {
+        fd,
+        events: libc::POLLRDHUP,
+        revents: 0,
+    };
+    // NOTE: a parent that closes can fail the write a moment before it shows here as closed
+    // SAFETY: one valid `pollfd`
+    if unsafe { libc::poll(&mut channel, 1, 100) } > 0 {
+        end_now(PARENT_CLOSED);
+    }
+    end(1, &format!("Error: cannot write to the channel: {error}"))
 }
 
 /// Has the kernel kill this process when its parent ends, also where somebody else still holds a copy of

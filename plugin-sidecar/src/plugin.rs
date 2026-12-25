@@ -2,12 +2,10 @@
 //! The engine allows only what the plugins built today need, and sizes its pools from the number of
 //! instances and the limit of one instance.
 
+use std::fs::File;
 use std::hash::{Hash, Hasher};
-use std::io::Read;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
-use anyhow::Context;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, HasSelf, Linker};
@@ -19,6 +17,7 @@ use wasmtime_wasi::cli::{WasiCli, WasiCliView};
 use wasmtime_wasi::filesystem::{WasiFilesystem, WasiFilesystemView};
 use wasmtime_wasi::p2::bindings::{cli, filesystem};
 
+use crate::arguments::read_whole;
 use crate::bindings::exports::handler::Failure;
 use crate::bindings::{BackendPlugin, BackendPluginPre};
 use crate::host::{Limits, Record, RequestLimits, State, cut};
@@ -66,15 +65,10 @@ pub struct Options {
 pub struct Loaded {
     pre: BackendPluginPre<State>,
     pub engine: Engine,
-    pub how: &'static str,
     pub load_ms: f64,
     pub imports: Vec<String>,
     /// Imported interfaces outside what the host gives; each is filled with a trap
     pub refused: Vec<String>,
-    /// Of the machine code that is now saved, for Node to remember
-    pub cwasm_sha256: Option<String>,
-    /// Why a saved file was not read
-    pub rejected_cache: Option<String>,
 }
 
 pub fn engine(options: &Options) -> wasmtime::Result<Engine> {
@@ -160,85 +154,70 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The saved machine code, only if it is byte for byte what Node remembers. It is read once into this
-/// process and checked there, so it cannot change between the check and the use.
-fn saved(engine: &Engine, path: &Path, expected: &str) -> anyhow::Result<Component> {
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)?
-        .take(MAX_CWASM_BYTES)
-        .read_to_end(&mut bytes)?;
-    anyhow::ensure!(
-        hex(&Sha256::digest(&bytes)) == expected,
-        "the saved file is not the one that was written"
-    );
-    // SAFETY: the bytes are those this program wrote from `Component::serialize` (checked above)
-    unsafe { Component::deserialize(engine, &bytes) }.map_err(|error| anyhow::anyhow!("{error:?}"))
+/// The component tied to the host, which shows that it can be used for the world. No code of the
+/// plugin runs.
+fn usable(engine: &Engine, component: &Component) -> wasmtime::Result<BackendPluginPre<State>> {
+    BackendPluginPre::new(linker(engine, component)?.instantiate_pre(component)?)
 }
 
-/// Writes the file for this user only
-fn save(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temporary)
-        .with_context(|| format!("cannot create {}", temporary.display()))?
-        .write_all(bytes)?;
-    std::fs::rename(&temporary, path)?;
-    Ok(())
+fn failed(error: wasmtime::Error) -> anyhow::Error {
+    anyhow::anyhow!("{}", cut(format!("{error:?}"), ERROR_TEXT_BYTES))
 }
 
-/// Compiles the component, or loads the machine code saved by an earlier run of this same binary
-pub fn load(
-    options: &Options,
-    component_path: &Path,
-    cwasm_path: Option<&Path>,
-    cwasm_sha256: Option<&str>,
-) -> anyhow::Result<Loaded> {
-    let failed =
-        |error: wasmtime::Error| anyhow::anyhow!("{}", cut(format!("{error:?}"), ERROR_TEXT_BYTES));
+/// The limits a component is checked against when it is compiled. `compile` is not told those of the
+/// `serve` that will read the code, so it takes the largest an instance can be given; `serve` holds
+/// the code to its own when it reads it.
+fn compile_options() -> Options {
+    Options {
+        instances: 1,
+        max_memory_bytes: MEMORY_RESERVATION,
+        run_limit: Duration::ZERO,
+        hostcall_bytes: 0,
+        max_handles: 0,
+        table_elements: 1 << 20,
+        request: RequestLimits {
+            log_lines: 0,
+            log_text_bytes: 0,
+            sent_bytes: 0,
+            reply_bytes: 0,
+            resources: 0,
+            random_bytes: 0,
+        },
+    }
+}
+
+pub struct Compiled {
+    pub machine_code: Vec<u8>,
+    pub compatibility: String,
+}
+
+/// Machine code of a component, only when it can be used for the world
+pub fn compile(component: &[u8]) -> anyhow::Result<Compiled> {
+    let engine = engine(&compile_options()).map_err(failed)?;
+    let component = Component::from_binary(&engine, component).map_err(failed)?;
+    usable(&engine, &component).map_err(failed)?;
+    Ok(Compiled {
+        machine_code: component.serialize().map_err(failed)?,
+        compatibility: compatibility(&engine),
+    })
+}
+
+/// Reads machine code `compile` wrote, only if it is byte for byte the file with the digest the parent
+/// gives. It is read once into this process and checked there, so it cannot change between the check
+/// and the use, and the file is closed here.
+pub fn load(options: &Options, code: File, sha256: &str) -> anyhow::Result<Loaded> {
     let engine = engine(options).map_err(failed)?;
     let started = Instant::now();
-    let mut rejected_cache = None;
-    let mut component = None;
-    let mut sha = None;
-    if let Some(path) = cwasm_path.filter(|path| path.symlink_metadata().is_ok()) {
-        let read = cwasm_sha256
-            .context("there is no record of this file")
-            .and_then(|expected| saved(&engine, path, expected));
-        match read {
-            Ok(found) => {
-                component = Some(found);
-                sha = cwasm_sha256.map(str::to_string);
-            }
-            Err(error) => {
-                rejected_cache = Some(cut(error.to_string(), ERROR_TEXT_BYTES));
-                // Kept beside the new one, to be looked at
-                let aside = path.with_extension(format!("rejected-{}", std::process::id()));
-                std::fs::rename(path, aside)?;
-            }
-        }
-    }
-    let how = if component.is_some() {
-        "deserialized"
-    } else {
-        "compiled"
-    };
-    let component = match component {
-        Some(component) => component,
-        None => {
-            let component = Component::from_file(&engine, component_path).map_err(failed)?;
-            if let Some(path) = cwasm_path {
-                let bytes = component.serialize().map_err(failed)?;
-                save(path, &bytes)?;
-                sha = Some(hex(&Sha256::digest(&bytes)));
-            }
-            component
-        }
-    };
+    let bytes = read_whole(&code, MAX_CWASM_BYTES)?;
+    drop(code);
+    anyhow::ensure!(
+        hex(&Sha256::digest(&bytes)) == sha256,
+        "the machine code does not have the digest --code-sha256"
+    );
+    // SAFETY: the parent vouches with the digest for bytes that `compile` wrote from
+    // `Component::serialize`
+    let component = unsafe { Component::deserialize(&engine, &bytes) }.map_err(failed)?;
+    drop(bytes);
     let load_ms = started.elapsed().as_secs_f64() * 1000.0;
     let imports: Vec<String> = component
         .component_type()
@@ -251,22 +230,13 @@ pub fn load(
         .filter(|name| !WASI_ALLOWED.iter().any(|prefix| name.starts_with(prefix)))
         .cloned()
         .collect();
-    let pre = BackendPluginPre::new(
-        linker(&engine, &component)
-            .map_err(failed)?
-            .instantiate_pre(&component)
-            .map_err(failed)?,
-    )
-    .map_err(failed)?;
+    let pre = usable(&engine, &component).map_err(failed)?;
     Ok(Loaded {
         pre,
         engine,
-        how,
         load_ms,
         imports,
         refused,
-        cwasm_sha256: sha,
-        rejected_cache,
     })
 }
 
@@ -614,6 +584,23 @@ mod tests {
         assert_eq!(value(32), value(128));
         assert_eq!(
             value(128),
+            crate::describe::compatibility_value().expect("a value")
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_used_for_the_world_gives_no_machine_code() {
+        // an empty component: valid, and it has none of the exports of the world
+        let error = compile(b"\0asm\x0d\0\x01\0").err().expect("refused");
+        assert!(error.to_string().contains("handler"), "{error}");
+        assert!(compile(b"not a component").is_err());
+    }
+
+    #[test]
+    fn code_is_made_for_the_engine_that_describe_names() {
+        let value = compatibility(&engine(&compile_options()).expect("an engine"));
+        assert_eq!(
+            value,
             crate::describe::compatibility_value().expect("a value")
         );
     }

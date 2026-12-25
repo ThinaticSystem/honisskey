@@ -2,13 +2,16 @@
 //! takes which request; here every instance is one task that runs one request at a time.
 //!
 //! usage: plugin-sidecar describe
-//!        plugin-sidecar --component <path> --fd <n> <every limit, see `REQUIRED`>
-//!        [--cwasm <path> [--cwasm-sha256 <hex>]]
+//!        plugin-sidecar compile <see `compile::COMPILE_REQUIRED`>
+//!        plugin-sidecar serve --fd <n> --code-fd <n> --code-sha256 <hex> <every limit, see `SERVE_REQUIRED`>
 //!
 //! `--fd` is one end of a socket pair made by the parent: there is no path anybody else could connect to.
-//! No limit has a default: the values live in one table, on the side that starts this program.
-//! The frames on the socket are described in `frames.md`.
+//! `serve` reads machine code that `compile` wrote; neither takes a path, and `serve` holds no file it
+//! could write. No limit has a default: the values live in one table, on the side that starts this
+//! program. The frames on the socket are described in `frames.md`.
 
+mod arguments;
+mod compile;
 mod describe;
 mod host;
 mod limits;
@@ -29,7 +32,6 @@ mod bindings {
 
 use std::collections::HashMap;
 use std::os::fd::FromRawFd;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -40,6 +42,7 @@ use tokio::net::unix::OwnedReadHalf;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use crate::arguments::{Flags, passed_file};
 use crate::host::{Record, RequestLimits};
 use crate::link::{Link, read_frame};
 use crate::plugin::{
@@ -50,9 +53,10 @@ use crate::plugin::{
 const MAX_FRAME_KIB: usize = 1 << 20;
 
 /// Every one of them must be given
-const REQUIRED: [&str; 18] = [
+const SERVE_REQUIRED: [&str; 19] = [
     "--fd",
-    "--component",
+    "--code-fd",
+    "--code-sha256",
     "--threads",
     "--tick-ms",
     "--instances",
@@ -71,94 +75,50 @@ const REQUIRED: [&str; 18] = [
     "--max-request-reply-kib",
 ];
 
+/// The arguments of `serve`
 struct Arguments {
     fd: i32,
-    component: PathBuf,
-    cwasm: Option<PathBuf>,
-    cwasm_sha256: Option<String>,
+    code_fd: i32,
+    code_sha256: String,
     threads: usize,
     tick: Duration,
     memory_limit: usize,
     load_limit: usize,
-    /// Set by this program itself after it compiled and started again: how long that took, and why a saved file was refused
-    compiled_ms: Option<f64>,
-    rejected: Option<String>,
     max_frame: usize,
     options: Options,
 }
 
 fn arguments(given: impl Iterator<Item = String>) -> anyhow::Result<Arguments> {
-    let mut found = HashMap::new();
-    let mut rest = given;
-    while let Some(flag) = rest.next() {
-        let value = rest
-            .next()
-            .with_context(|| format!("{flag} needs a value"))?;
-        found.insert(flag, value);
-    }
-    let missing: Vec<&str> = REQUIRED
-        .into_iter()
-        .filter(|flag| !found.contains_key(*flag))
-        .collect();
-    anyhow::ensure!(
-        missing.is_empty(),
-        "missing required arguments: {}",
-        missing.join(", ")
-    );
-    let mut take = |flag: &str| found.remove(flag);
-    // `count << shift`, refused rather than wrapped
-    fn number(flag: &str, value: Option<String>, shift: u32) -> anyhow::Result<u64> {
-        let value = value.with_context(|| format!("{flag} is required"))?;
-        let count: u64 = value
-            .parse()
-            .with_context(|| format!("{flag} is not a whole number: {value}"))?;
-        count
-            .checked_mul(1 << shift)
-            .with_context(|| format!("{flag} is too large: {value}"))
-    }
-    macro_rules! count {
-        ($flag:literal, $shift:literal) => {
-            number($flag, take($flag), $shift)?
-        };
-    }
-    let max_handles = count!("--max-handles", 0) as usize;
+    let mut flags = Flags::new(given, &SERVE_REQUIRED)?;
+    let max_handles = flags.number("--max-handles", 0)? as usize;
     let arguments = Arguments {
-        fd: i32::try_from(count!("--fd", 0))?,
-        component: take("--component")
-            .context("--component is required")?
-            .into(),
-        cwasm: take("--cwasm").map(PathBuf::from),
-        cwasm_sha256: take("--cwasm-sha256"),
-        threads: count!("--threads", 0) as usize,
-        tick: Duration::from_millis(count!("--tick-ms", 0)),
-        memory_limit: count!("--memory-limit-mib", 20) as usize,
-        load_limit: count!("--load-limit-mib", 20) as usize,
-        compiled_ms: take("--compiled-ms")
-            .map(|value| value.parse())
-            .transpose()?,
-        rejected: take("--rejected-cache"),
-        max_frame: count!("--max-frame-kib", 10) as usize,
+        fd: flags.descriptor("--fd")?,
+        code_fd: flags.descriptor("--code-fd")?,
+        code_sha256: flags.text("--code-sha256")?,
+        threads: flags.number("--threads", 0)? as usize,
+        tick: Duration::from_millis(flags.number("--tick-ms", 0)?),
+        memory_limit: flags.number("--memory-limit-mib", 20)? as usize,
+        load_limit: flags.number("--load-limit-mib", 20)? as usize,
+        max_frame: flags.number("--max-frame-kib", 10)? as usize,
         options: Options {
-            instances: u32::try_from(count!("--instances", 0))?,
-            max_memory_bytes: count!("--max-memory-mib", 20) as usize,
-            run_limit: Duration::from_millis(count!("--run-limit-ms", 0)),
-            hostcall_bytes: count!("--host-copy-kib", 10) as usize,
+            instances: u32::try_from(flags.number("--instances", 0)?)?,
+            max_memory_bytes: flags.number("--max-memory-mib", 20)? as usize,
+            run_limit: Duration::from_millis(flags.number("--run-limit-ms", 0)?),
+            hostcall_bytes: flags.number("--host-copy-kib", 10)? as usize,
             max_handles,
-            table_elements: count!("--table-elements", 0) as usize,
+            table_elements: flags.number("--table-elements", 0)? as usize,
             request: RequestLimits {
-                log_lines: u32::try_from(count!("--max-log-lines", 0))?,
-                log_text_bytes: count!("--max-log-text-bytes", 0) as usize,
-                sent_bytes: count!("--max-request-sent-kib", 10),
-                reply_bytes: count!("--max-request-reply-kib", 10),
+                log_lines: u32::try_from(flags.number("--max-log-lines", 0)?)?,
+                log_text_bytes: flags.number("--max-log-text-bytes", 0)? as usize,
+                sent_bytes: flags.number("--max-request-sent-kib", 10)?,
+                reply_bytes: flags.number("--max-request-reply-kib", 10)?,
                 // NOTE: one number bounds both kinds of host object a guest can pile up
                 resources: max_handles,
-                random_bytes: count!("--max-random-bytes", 0),
+                random_bytes: flags.number("--max-random-bytes", 0)?,
             },
         },
     };
-    if let Some(flag) = found.keys().next() {
-        return Err(anyhow!("unknown flag {flag}"));
-    }
+    flags.finish()?;
     anyhow::ensure!(arguments.threads > 0, "--threads must be at least 1");
     anyhow::ensure!(
         arguments.max_frame > 0,
@@ -419,12 +379,9 @@ async fn converse(
     let said = link
         .send(&json!({
             "t": "ready",
-            "how": if arguments.compiled_ms.is_some() { "compiled" } else { loaded.how },
-            "loadMs": arguments.compiled_ms.unwrap_or(loaded.load_ms),
+            "loadMs": loaded.load_ms,
             "imports": loaded.imports,
             "refused": loaded.refused,
-            "cwasmSha256": loaded.cwasm_sha256,
-            "rejectedCache": arguments.rejected.as_ref().or(loaded.rejected_cache.as_ref()),
             "compatibility": plugin::compatibility(&loaded.engine),
             "memory": limits::status(),
         }))
@@ -495,26 +452,6 @@ async fn converse(
     Ok(())
 }
 
-/// Runs this program again in place of itself, so that nothing of compiling counts against the limit of
-/// the process that serves (the memory allocator keeps what was freed). The descriptor stays open.
-fn start_again(loaded: &Loaded, sha256: &str) -> anyhow::Error {
-    use std::os::unix::process::CommandExt;
-    let mut arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(at) = arguments.iter().position(|a| a == "--cwasm-sha256") {
-        arguments.drain(at..(at + 2).min(arguments.len()));
-    }
-    arguments.extend(["--cwasm-sha256".into(), sha256.into()]);
-    arguments.extend(["--compiled-ms".into(), loaded.load_ms.to_string()]);
-    if let Some(reason) = &loaded.rejected_cache {
-        arguments.extend(["--rejected-cache".into(), reason.clone()]);
-    }
-    // Only returns when it failed
-    std::process::Command::new("/proc/self/exe")
-        .args(arguments)
-        .exec()
-        .into()
-}
-
 fn main() {
     // A panic is said the same way as every other reason
     std::panic::set_hook(Box::new(|panic| process::report(&panic.to_string())));
@@ -528,25 +465,28 @@ fn run() -> anyhow::Result<()> {
         println!("{}", describe::answer()?);
         return Ok(());
     }
-    let arguments = arguments(std::env::args().skip(1))?;
+    let mut given = std::env::args().skip(1);
+    match given.next().as_deref() {
+        Some("compile") => compile::run(given),
+        Some("serve") => start(arguments(given)?),
+        _ => Err(anyhow!(
+            "the first argument must be `describe` (alone), `compile` or `serve`"
+        )),
+    }
+}
+
+/// `serve`: reads the machine code and then serves until the parent closes the channel
+fn start(arguments: Arguments) -> anyhow::Result<()> {
+    // Taken before anything else opens a descriptor
+    let code = passed_file("--code-fd", arguments.code_fd)?;
     process::harden()?;
-    // Before anything of the plugin is read: a higher limit while it is compiled
+    // Before anything of the plugin is read: a higher limit while its machine code is read
     limits::apply(arguments.load_limit.max(arguments.memory_limit))?;
     process::confine();
-    // From here on the death of the parent ends the process, also while it compiles
+    // From here on the death of the parent ends the process, also while it reads
     process::die_with_parent(arguments.fd).context("cannot use --fd")?;
     process::watch_parent(arguments.fd).context("cannot use --fd")?;
-    let loaded = plugin::load(
-        &arguments.options,
-        &arguments.component,
-        arguments.cwasm.as_deref(),
-        arguments.cwasm_sha256.as_deref(),
-    )?;
-    if loaded.how == "compiled" && arguments.compiled_ms.is_none() {
-        if let Some(sha256) = &loaded.cwasm_sha256 {
-            return Err(start_again(&loaded, sha256));
-        }
-    }
+    let loaded = plugin::load(&arguments.options, code, &arguments.code_sha256)?;
     limits::apply(arguments.memory_limit)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(arguments.threads)
@@ -576,11 +516,11 @@ mod tests {
     use super::*;
 
     fn all() -> Vec<(&'static str, &'static str)> {
-        REQUIRED
+        SERVE_REQUIRED
             .into_iter()
             .map(|flag| {
                 let value = match flag {
-                    "--component" => "plugin.wasm",
+                    "--code-fd" => "4",
                     "--max-memory-mib" => "128",
                     _ => "3",
                 };
@@ -607,7 +547,7 @@ mod tests {
 
     #[test]
     fn each_limit_left_out_is_named() {
-        for (i, flag) in REQUIRED.into_iter().enumerate() {
+        for (i, flag) in SERVE_REQUIRED.into_iter().enumerate() {
             let mut given = all();
             given.remove(i);
             let error = parse(&given).err().expect(flag).to_string();
@@ -712,7 +652,17 @@ mod tests {
 
     #[test]
     fn the_removed_flags_are_unknown() {
-        for flag in ["--local-kv", "--memory-limit", "--fresh"] {
+        for flag in [
+            "--local-kv",
+            "--memory-limit",
+            "--fresh",
+            // of the one use there was before `compile` and `serve`
+            "--component",
+            "--cwasm",
+            "--cwasm-sha256",
+            "--compiled-ms",
+            "--rejected-cache",
+        ] {
             let mut given = all();
             given.push((flag, "1"));
             let error = parse(&given).err().expect(flag).to_string();
