@@ -18,11 +18,17 @@ pub fn harden() -> anyhow::Result<()> {
     };
     // SAFETY: plain system calls; the pointer is to a local value
     if unsafe { libc::setrlimit(libc::RLIMIT_CORE, &none) } != 0 {
-        anyhow::bail!("cannot forbid core files: {}", std::io::Error::last_os_error());
+        anyhow::bail!(
+            "cannot forbid core files: {}",
+            std::io::Error::last_os_error()
+        );
     }
     // A limit of 0 does not stop a kernel that pipes core images to a program (core(5))
     if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
-        anyhow::bail!("cannot forbid core images: {}", std::io::Error::last_os_error());
+        anyhow::bail!(
+            "cannot forbid core images: {}",
+            std::io::Error::last_os_error()
+        );
     }
     Ok(())
 }

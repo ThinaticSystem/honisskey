@@ -158,8 +158,14 @@ pub async fn read_frame(
         return Ok(None);
     }
     let length = u32::from_le_bytes(header) as usize;
-    anyhow::ensure!(length <= max, "a frame of {length} bytes is over the limit of {max}");
+    anyhow::ensure!(
+        length <= max,
+        "a frame of {length} bytes is over the limit of {max}"
+    );
     let mut body = vec![0; length];
     socket.read_exact(&mut body).await?;
-    Ok(Some((serde_json::from_slice(&body)?, length + header.len())))
+    Ok(Some((
+        serde_json::from_slice(&body)?,
+        length + header.len(),
+    )))
 }

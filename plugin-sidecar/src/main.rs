@@ -308,14 +308,7 @@ async fn pooled(
             .await;
         running.id = None;
         let info = info(&instance, &record);
-        let why = finish(
-            &server.link,
-            record,
-            &server.options.request,
-            outcome,
-            info,
-        )
-        .await;
+        let why = finish(&server.link, record, &server.options.request, outcome, info).await;
         if why.ends_instance() {
             break;
         }
@@ -390,8 +383,7 @@ async fn serve(arguments: Arguments, loaded: Loaded) -> anyhow::Result<()> {
         options: arguments.options,
     });
     let mut instances: HashMap<u64, Pooled> = HashMap::new();
-    while let Some((mut message, frame_bytes)) =
-        read_frame(&mut input, arguments.max_frame).await?
+    while let Some((mut message, frame_bytes)) = read_frame(&mut input, arguments.max_frame).await?
     {
         match message["t"].as_str() {
             Some("ping") => link.send_small(&json!({ "t": "pong", "n": message["n"] })),

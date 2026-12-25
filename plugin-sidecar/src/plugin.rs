@@ -370,11 +370,7 @@ impl Instance {
         let limits = Limits::new(
             options.max_memory_bytes,
             options.table_elements,
-            (
-                CORE_INSTANCES as usize,
-                MEMORIES as usize,
-                TABLES as usize,
-            ),
+            (CORE_INSTANCES as usize, MEMORIES as usize, TABLES as usize),
         );
         let state = State::new(instance, link, limits, options.request);
         let mut store = Store::new(&loaded.engine, state);
@@ -390,7 +386,11 @@ impl Instance {
             // A host call that reached a limit of its request does not give the guest control back
             if let (CallHook::ReturningFromHost, Some(limit)) = (
                 hook,
-                context.data().request.as_ref().and_then(|record| record.over),
+                context
+                    .data()
+                    .request
+                    .as_ref()
+                    .and_then(|record| record.over),
             ) {
                 wasmtime::bail!("{limit}");
             }
@@ -530,12 +530,19 @@ mod tests {
     fn the_compatibility_value_does_not_depend_on_the_memory_limit() {
         let value = |mib| compatibility(&engine(&options(mib)).expect("an engine"));
         assert_eq!(value(32), value(128));
-        assert_eq!(value(128), crate::describe::compatibility_value().expect("a value"));
+        assert_eq!(
+            value(128),
+            crate::describe::compatibility_value().expect("a value")
+        );
     }
 
     #[test]
     fn support_for_running_requests_side_by_side_stays_off() {
-        assert!(!engine(&options(128)).expect("an engine").get_concurrency_support());
+        assert!(
+            !engine(&options(128))
+                .expect("an engine")
+                .get_concurrency_support()
+        );
     }
 
     #[test]

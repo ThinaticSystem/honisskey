@@ -15,7 +15,9 @@ pub struct RunClock(Arc<Mutex<State>>);
 
 impl RunClock {
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Begins the accounting of one request
