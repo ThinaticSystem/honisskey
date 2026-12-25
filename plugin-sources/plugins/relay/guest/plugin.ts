@@ -46,8 +46,8 @@ export const handler = {
 		// Users the event does not name: neither as recipient nor as subject
 		const outsider = kv.get('outsider');
 		if (outsider === undefined) return;
-		record('refused', attempt(() => events.publishTo(outsider, CHANNEL, 'one', body, blockerId)));
-		record('refused', attempt(() => events.publishTo(blockeeId, CHANNEL, 'one', body, outsider)));
+		record('refused', `${blockerId} ${attempt(() => events.publishTo(outsider, CHANNEL, 'one', body, blockerId))}`);
+		record('refused', `${blockerId} ${attempt(() => events.publishTo(blockeeId, CHANNEL, 'one', body, outsider))}`);
 	},
 	onTimer(): void {},
 	shutdown(): void {},

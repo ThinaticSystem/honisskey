@@ -46,7 +46,15 @@ describe('plugin host: blockingDeleted and messages for one user', () => {
 	const block = async (blocker: any, blockee: any) => assert.strictEqual((await call('blocking/create', { userId: blockee.id }, blocker)).status, 200);
 	const unblock = async (blocker: any, blockee: any) => assert.strictEqual((await call('blocking/delete', { userId: blockee.id }, blocker)).status, 200);
 
-	const log = async () => (await call('relay/log', {}, alice)).body as { events: { name: string; payload: any }[]; refused: string[] };
+	/** What `relay` was told in this run: the plugin's own data outlives the test database */
+	const log = async () => {
+		const all = (await call('relay/log', {}, alice)).body as { events: { name: string; payload: any }[]; refused: string[] };
+		const ours = [alice.id, bob.id, carol.id];
+		return {
+			events: all.events.filter(event => ours.includes(event.payload.blockerId)),
+			refused: all.refused.filter(entry => entry.startsWith(`${alice.id} `)),
+		};
+	};
 	const toldTimes = async (count: number) => vi.waitFor(async () => assert.strictEqual((await log()).events.length, count), { timeout: 10_000 });
 
 	/** What the connection gets from the channel */
@@ -122,10 +130,12 @@ describe('plugin host: blockingDeleted and messages for one user', () => {
 		// Reachable by the plugin, which is still not enough here
 		assert.strictEqual((await call('relay/hello', {}, carol)).status, 200);
 		const messages = await listen(carol, 'relay:news');
+		// Only alice's unblocks are counted here; earlier ones may have been answered too
+		const before = (await log()).refused.length;
 		await block(alice, bob);
 		await unblock(alice, bob);
-		await vi.waitFor(async () => assert.strictEqual((await log()).refused.length, 2), { timeout: 10_000 });
-		const { refused } = await log();
+		await vi.waitFor(async () => assert.strictEqual((await log()).refused.length, before + 2), { timeout: 10_000 });
+		const refused = (await log()).refused.slice(before);
 		assert.match(refused[0], /recipient is outside the scope/);
 		assert.match(refused[1], /in the scope of the request as its subject/);
 		await settle();
