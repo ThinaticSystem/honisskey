@@ -613,9 +613,17 @@ function loadOne(dir: string, name: string): InstalledPlugin {
 }
 
 let installed: readonly InstalledPlugin[] | null = null;
+let allowClientCode = false;
+
+/**
+ * Whether this server sends the code of plugin screens to browsers. Only the environment of the server says
+ * so, read when the plugins are: no screen or endpoint of the server can turn it on.
+ */
+export const clientCodeAllowed = (): boolean => allowClientCode;
 
 export function reloadInstalledPlugins(): readonly InstalledPlugin[] {
 	const root = pluginsDir();
+	allowClientCode = ['1', 'true'].includes(process.env.MISSKEY_PLUGIN_ALLOW_CLIENT_CODE ?? '');
 	const used: Totals = { heldBytes: 0, listBytes: 0, bootBytes: 0 };
 	installed = fs.existsSync(root)
 		? fs.readdirSync(root, { withFileTypes: true })
