@@ -15,7 +15,7 @@ function apiFailure(code: string, id?: string) {
 
 describe('モゴモゴのエラーの文', () => {
 	test('API のエラーは、エラーコードごとの文になる', () => {
-		expect(errorText(apiFailure('MOGOMOGO_UNAVAILABLE'))).toBe(i18n.ts._mogomogo._errors.unavailable);
+		expect(errorText(apiFailure('MOGOMOGO_UNAVAILABLE'))).toBe(i18n.ts._mogomogo._errors.callServerUnavailable);
 		expect(errorText(apiFailure('MOGOMOGO_NOT_ALLOWED'))).toBe(i18n.ts._mogomogo._errors.notAllowed);
 		expect(errorText(apiFailure('MOGOMOGO_LISTEN_NOT_ALLOWED'))).toBe(i18n.ts._mogomogo._errors.listenNotAllowed);
 	});
@@ -33,7 +33,7 @@ describe('モゴモゴのエラーの文', () => {
 	});
 
 	test('WebRTC のエラーは、理由ごとの文になる', () => {
-		expect(errorText(new WebRtcError('Timed out', { reason: 'connectionTimedOut' }))).toBe(i18n.ts._mogomogo._errors.connectionTimedOut);
+		expect(errorText(new WebRtcError('Timed out', { reason: 'connectionTimedOut' }))).toBe(i18n.ts._mogomogo._errors.callServerConnectionTimedOut);
 		expect(errorText(new WebRtcError('No track', { reason: 'trackNotReceived' }))).toBe(i18n.ts._mogomogo._errors.trackNotReceived);
 	});
 

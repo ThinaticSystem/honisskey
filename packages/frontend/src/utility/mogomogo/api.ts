@@ -52,7 +52,7 @@ const MEDIA_INPUT_ERRORS: Record<MediaInputErrorReason, ErrorTextKey | null> = {
 };
 
 const WEB_RTC_ERRORS: Record<WebRtcErrorReason, ErrorTextKey> = {
-	connectionTimedOut: 'connectionTimedOut',
+	connectionTimedOut: 'callServerConnectionTimedOut',
 	connectionFailed: 'connectionFailed',
 	connectionClosed: 'connectionFailed',
 	trackNotReceived: 'trackNotReceived',
@@ -63,7 +63,7 @@ const WEB_RTC_ERRORS: Record<WebRtcErrorReason, ErrorTextKey> = {
 /** API のエラーコードと、画面に出す文 */
 const API_ERRORS: Record<string, () => string> = {
 	NOT_MOGOMOGOING: () => i18n.ts._mogomogo._errors.notMogomogoing,
-	MOGOMOGO_UNAVAILABLE: () => i18n.ts._mogomogo._errors.unavailable,
+	MOGOMOGO_UNAVAILABLE: () => i18n.ts._mogomogo._errors.callServerUnavailable,
 	MOGOMOGO_REPLACED: () => i18n.ts._mogomogo.endedReplaced,
 	MOGOMOGO_DISABLED: () => i18n.ts._mogomogo.disabled,
 	MOGOMOGO_NOT_ALLOWED: () => i18n.ts._mogomogo._errors.notAllowed,

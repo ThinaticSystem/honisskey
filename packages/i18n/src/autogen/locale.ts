@@ -8088,7 +8088,7 @@ export interface Locale extends ILocale {
             };
             "_prickEars1": {
                 /**
-                 * 聞き耳
+                 * 耳初め
                  */
                 "title": string;
                 /**
@@ -13585,7 +13585,7 @@ export interface Locale extends ILocale {
          */
         "stoppedByModerator": string;
         /**
-         * このアカウントでは、モゴモゴを使えません
+         * このアカウントではモゴモゴを使えません
          */
         "notAvailableForThisAccount": string;
         /**
@@ -13753,7 +13753,7 @@ export interface Locale extends ILocale {
          */
         "enableMogomogo": string;
         /**
-         * 切ると、ユーザーにはモゴモゴのメニューやボタンが表示されなくなります。モゴモゴ中のセッションは、次のキープアライブで終わります。
+         * モゴモゴを有効化します。
          */
         "enableMogomogoDescription": string;
         /**
@@ -13777,7 +13777,7 @@ export interface Locale extends ILocale {
          */
         "endedSessionLost": string;
         /**
-         * 他のタブや端末でモゴモゴを始めたため、モゴモゴを終了します。
+         * 他のタブや端末でモゴモゴを始めたため、モゴモゴを終了します
          */
         "endedReplaced": string;
         /**
@@ -13797,6 +13797,10 @@ export interface Locale extends ILocale {
          */
         "reconnectingConnection": string;
         /**
+         * 咳払い中…
+         */
+        "reconnectingMutteringConnection": string;
+        /**
          * 入力デバイスが使えなくなりました
          */
         "inputEndedTitle": string;
@@ -13814,11 +13818,11 @@ export interface Locale extends ILocale {
              */
             "notMogomogoing": string;
             /**
-             * 通話サーバーにつながりませんでした。しばらくしてからもう一度お試しください
+             * 通話サーバーに接続できませんでした。しばらくしてからもう一度お試しください
              */
-            "unavailable": string;
+            "callServerUnavailable": string;
             /**
-             * サーバーに届きませんでした。通信状態を確かめてください
+             * サーバーに接続できませんでした。通信状態を確かめてください
              */
             "network": string;
             /**
@@ -13830,11 +13834,11 @@ export interface Locale extends ILocale {
              */
             "micNotFound": string;
             /**
-             * 入力デバイスを使えません。ほかのアプリが使っていないか確かめてください
+             * 入力デバイスを使えません。他のアプリが使っていないか確かめてください
              */
             "micNotReadable": string;
             /**
-             * このブラウザーではマイクを使えません。HTTPSで開いているか、アプリ内のブラウザーで開いていないか確かめてください
+             * このブラウザーではマイクを使えません。HTTPSで開いているか、アプリ内ブラウザーで開いていないか確かめてください
              */
             "micNotSupported": string;
             /**
@@ -13842,13 +13846,13 @@ export interface Locale extends ILocale {
              */
             "micUnknown": string;
             /**
-             * 音声の処理を始められませんでした
+             * 音声処理を始められませんでした
              */
             "audioProcessingFailed": string;
             /**
-             * 通話サーバーとつながりませんでした。ネットワークの制限（ファイアウォールなど）でつながらないことがあります
+             * 通話サーバーと接続できませんでした。ネットワークの制限（ファイアウォールなど）でつながらないことがあります
              */
-            "connectionTimedOut": string;
+            "callServerConnectionTimedOut": string;
             /**
              * 通話サーバーとの接続が切れました
              */
