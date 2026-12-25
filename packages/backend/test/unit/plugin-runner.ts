@@ -1,0 +1,154 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import * as assert from 'node:assert';
+import * as fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, test, vi } from 'vitest';
+import { emitCoreEvent } from '@/core/plugin-host/core-events.js';
+import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
+import { PluginNotRun, type PluginReply, type PluginRunner } from '@/core/plugin-host/plugin-runner.js';
+import { PluginRuntime } from '@/core/plugin-host/plugin-runtime.js';
+import { install, withComponent, type Change } from '../resources/plugin-package.js';
+
+const GONE = { id: '8d0c4ac4-8c0e-4f6e-9d1a-1c6a9f2a7b01', message: 'Gone.' };
+
+const roots: string[] = [];
+const before = process.env.MISSKEY_PLUGINS_DIR;
+
+afterAll(() => {
+	process.env.MISSKEY_PLUGINS_DIR = before;
+	for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
+});
+
+/** A plugin `p` with endpoints, a timer and a subscription. Its component is not a component */
+const calling: Change = (dir, manifest, outside) => {
+	withComponent(dir, manifest, outside);
+	const params = { type: 'object', properties: {}, required: [] };
+	manifest.endpoints = {
+		'p/declared': { params, errors: { GONE }, unavailableError: 'GONE' },
+		'p/plain': { params },
+	};
+	manifest.timers = { tick: { intervalSec: 60 } };
+	manifest.subscribes = ['userSuspended'];
+};
+
+/** The host with `p` approved and turned on, run by a runner that does what `behave` says */
+async function host(behave: (fn: string) => Promise<PluginReply> = async () => ({ ok: true, value: '{}' })) {
+	const root = fs.mkdtempSync(join(tmpdir(), 'plugin-runner-'));
+	roots.push(root);
+	install(join(root, 'plugins'), 'p', calling, join(root, 'outside'));
+	process.env.MISSKEY_PLUGINS_DIR = join(root, 'plugins');
+
+	const logged: string[] = [];
+	const log = (message: string) => { logged.push(message); };
+	const logger = { error: log, warn: log, info: log, write: ({ message }: { message: string }) => log(message) };
+	const status = { approved: true, active: true, enabled: true, configured: true, usable: true, failure: null, config: { ok: true, missing: [] } };
+	const state = { status: async () => status, setFailure: () => {}, setPreparing: () => {} };
+	const redis = { set: async () => 'OK', incr: async () => 1 };
+	const none = {} as never;
+	// In the order of the constructor: only what these calls use is there
+	const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+		none, redis as never, none, none, none, state as never, none, none, none, none, none, none, { getLogger: () => logger } as never);
+	await service.onModuleInit();
+
+	const done: unknown[][] = [];
+	const runner: PluginRunner<unknown> = {
+		start: async () => { done.push(['start']); },
+		call: async (fn, args) => {
+			done.push([fn, ...args]);
+			return await behave(fn);
+		},
+		reset: () => { done.push(['reset']); },
+		stop: () => { done.push(['stop']); },
+		close: async () => { done.push(['close']); },
+	};
+	(service as unknown as { plugins: Map<string, { runtime: PluginRunner<unknown> }> }).plugins.get('p')!.runtime = runner;
+
+	const endpoints = service.endpoints([]);
+	const request = (name: string) => endpoints.find(endpoint => endpoint.name === name)!.exec({}, null as never, null) as Promise<unknown>;
+	return { service, request, done, logged };
+}
+
+const NOT_RUN = ['busy', 'preparing', 'unavailable', 'revoked'] as const;
+
+describe('plugin runner: the host knows only the interface', () => {
+	test('a request, a timer and a core event go to the runner, and what an admin does too', async () => {
+		const { service, request, done } = await host(async () => ({ ok: true, value: '{"a":1}' }));
+		assert.deepStrictEqual(await request('p/plain'), { a: 1 });
+		await service.runTimer('p', 'tick');
+		emitCoreEvent('userSuspended', { userId: 'u1' });
+		await vi.waitFor(() => assert.ok(done.some(([fn]) => fn === 'onEvent')));
+		await service.applyChanges('p');
+		await service.revoke('p');
+		await service.warmUp();
+		await service.onApplicationShutdown();
+		assert.deepStrictEqual(done, [
+			['handleRequest', 'p/plain', undefined, '{}'],
+			['onTimer', 'tick'],
+			['onEvent', 'userSuspended', '{"userId":"u1"}'],
+			['reset'],
+			['start'],
+			['stop'],
+			['start'],
+			['close'],
+		]);
+	});
+
+	test.each(NOT_RUN)('a request that did not start (%s) gets the unavailable answer', async why => {
+		const { service, request, logged } = await host(async () => { throw new PluginNotRun(why, 'no instance'); });
+		await assert.rejects(request('p/declared'), { code: 'GONE', id: GONE.id, message: GONE.message });
+		await assert.rejects(request('p/plain'), { code: 'PLUGIN_UNAVAILABLE', id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71' });
+		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
+		await service.onApplicationShutdown();
+	});
+
+	test('a runner that fails otherwise gets the same answer and is logged as that', async () => {
+		const { service, request, logged } = await host(async () => { throw new Error('socket closed'); });
+		await assert.rejects(request('p/declared'), { code: 'GONE' });
+		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" was not answered by its runner: socket closed']);
+		await service.onApplicationShutdown();
+	});
+
+	test('a request that started and failed is not answered as unavailable', async () => {
+		let reply: PluginReply = { ok: false, trap: false, error: { tag: 'declared', val: 'GONE' } };
+		const { service, request, logged } = await host(async () => reply);
+		await assert.rejects(request('p/declared'), { code: 'GONE' });
+		assert.deepStrictEqual(logged, []);
+		reply = { ok: false, trap: true, error: 'trapped' };
+		await assert.rejects(request('p/declared'), { message: 'Plugin "p" failed' });
+		assert.deepStrictEqual(logged, ['Plugin "p" failed (p/declared): "trapped"']);
+		await service.onApplicationShutdown();
+	});
+
+	test.each(NOT_RUN)('a timer and an event that did not start (%s) end with the reason', async why => {
+		const { service, logged } = await host(async () => { throw new PluginNotRun(why, 'no instance'); });
+		await assert.rejects(service.runTimer('p', 'tick'), { name: 'PluginNotRun', why, message: 'no instance' });
+		emitCoreEvent('userSuspended', { userId: 'u1' });
+		await vi.waitFor(() => assert.ok(logged.includes('Plugin "p" failed to handle userSuspended: no instance'), logged.join('\n')));
+		await service.onApplicationShutdown();
+	});
+});
+
+describe('plugin runner: what the runtime of worker threads rejects with', () => {
+	/** A runtime that cannot be prepared: the component is not the one the manifest was loaded with */
+	function runtime(): PluginRuntime<unknown> {
+		const places = { componentPath: fileURLToPath(import.meta.url), componentSha256: 'other', cacheRoot: '/nonexistent/cache', pluginsDir: '/nonexistent/plugins' };
+		return new PluginRuntime(places, { prepareTimeoutMs: 5000, initTimeoutMs: 5000, memoryBytes: 1 }, async () => null, async () => null, () => {}, () => {}, () => {}, () => {});
+	}
+
+	test('`unavailable` when the instances cannot be started', async () => {
+		await assert.rejects(runtime().call('onTimer', ['tick'], null), (err: unknown) => err instanceof PluginNotRun && err.why === 'unavailable' && /changed on disk/.test(err.message));
+	});
+
+	test('`revoked` when it is stopped meanwhile', async () => {
+		const stopped = runtime();
+		const call = stopped.call('onTimer', ['tick'], null);
+		stopped.stop();
+		await assert.rejects(call, (err: unknown) => err instanceof PluginNotRun && err.why === 'revoked');
+	});
+});
