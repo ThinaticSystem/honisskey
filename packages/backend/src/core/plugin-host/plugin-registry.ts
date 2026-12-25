@@ -397,6 +397,8 @@ function inconsistency(manifest: PluginManifest): string | null {
 	for (const { path } of manifest.client?.pages ?? []) {
 		// A client would read it as another site
 		if (path.startsWith('//')) return `client.pages: ${JSON.stringify(path)} starts with "//"`;
+		// A browser reads `\` as `/`, so `/\example.com` is another site too
+		if (path.includes('\\')) return `client.pages: ${JSON.stringify(path)} has a backslash`;
 		if (CONTROL_CHARACTER.test(path)) return `client.pages: ${JSON.stringify(path)} has a control character`;
 		if (paths.has(path)) return `client.pages: ${JSON.stringify(path)} is listed twice`;
 		paths.add(path);

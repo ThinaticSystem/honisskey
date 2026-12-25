@@ -595,6 +595,8 @@ describe('plugin totals: what all plugins of a server take together', () => {
 describe('plugin pages: paths that are refused', () => {
 	test.each([
 		['another site', [{ path: '//example.com/x' }], /starts with "\/\/"/],
+		['another site written with a backslash', [{ path: '/\\example.com/x' }], /has a backslash/],
+		['a backslash further on', [{ path: '/a' }, { path: '/b\\c' }], /has a backslash/],
 		['a control character', [{ path: '/a\u0001' }], /has a control character/],
 		['a line break', [{ path: '/a\nb' }], /has a control character/],
 		['a delete character', [{ path: '/a\u007f' }], /has a control character/],
