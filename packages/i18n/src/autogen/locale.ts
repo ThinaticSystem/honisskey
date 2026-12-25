@@ -5732,6 +5732,10 @@ export interface Locale extends ILocale {
      * ピクセルアート拡大モード
      */
     "pixelatedZoom": string;
+    /**
+     * このサーバーでは{name}が有効になっていません
+     */
+    "interactiveUiPluginNotEnabled": ParameterizedString<"name">;
     "_imageEditing": {
         "_vars": {
             /**
