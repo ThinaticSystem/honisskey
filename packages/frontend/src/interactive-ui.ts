@@ -6,7 +6,7 @@
 import { computed, defineComponent, h, ref, shallowRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { lang, isSafeMode } from '@@/js/config.js';
-import type { App } from 'vue';
+import type { App, Component } from 'vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import type { HostWidget, WidgetHandle } from '@/interactive-ui-widget.js';
@@ -21,10 +21,12 @@ import { prefer } from '@/preferences.js';
 import { registerPlace } from '@/interactive-ui-place.js';
 import { registerMissingWidgets, registerWidget } from '@/interactive-ui-widget.js';
 import XPage from '@/pages/interactive-ui.vue';
+import XDisabledPage from '@/pages/interactive-ui-disabled.vue';
 
 // interactive-ui のプラグインに渡すホストの口
 // プラグインのコードはビルドに含めず、決まったURLから読み込む。同意・権限・語彙はここでは持たない
 // 載っているプラグインの一覧は、読み込んだモジュールが出す。サーバー全体で無効にされたプラグインは起動しない（切り替えはリロード後に反映される）
+// 無効にされたプラグインが追加するはずだったページのパスには、無効であることを知らせるページを置く
 // ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所、本体の画面の中の名前つきの置き場所、ウィジェットの枠）だけで、処理中やエラーのダイアログはプラグインが描画する
 
 type MenuEntry = {
@@ -97,8 +99,12 @@ type HostedPlugin = {
 	title: string;
 	description?: string;
 	icon?: string;
+	/** このプラグインが新しく追加するページのパス。無効の間は、ホストが無効であることを知らせるページを置く */
+	path?: string;
 	/** 有効なときだけ、1度呼ぶ */
 	launch: (host: Host) => Promise<void>;
+	/** いま有効にできるか。管理画面を開いたときだけ呼ぶ（起動時には呼ばない）。なければ、いつでも有効にできる */
+	usable?: (host: Host) => Promise<{ usable: true; } | { usable: false; reason: string; }>;
 };
 
 type PluginModule = {
@@ -107,7 +113,7 @@ type PluginModule = {
 	launch?: (host: Host) => Promise<void>;
 };
 
-export type HostedPluginState = Omit<HostedPlugin, 'launch'> & {
+export type HostedPluginState = Omit<HostedPlugin, 'launch' | 'usable'> & {
 	/** 起動時の結果。disabled はサーバー全体で無効、safeMode はセーフモードのため起動していない */
 	status: 'launched' | 'failed' | 'disabled' | 'safeMode';
 	/** 起動に失敗した理由 */
@@ -119,6 +125,21 @@ const PLUGIN_NAME = /^[\w.-]+$/;
 
 /** 載っているプラグインと、起動時の結果（一覧の順） */
 export const hostedPlugins = shallowRef<readonly HostedPluginState[]>([]);
+
+/** プラグインの名前から、いま有効にできるかを答える関数 */
+const usabilityChecks = new Map<string, () => Promise<{ usable: true; } | { usable: false; reason: string; }>>();
+
+/** プラグインをいま有効にできない理由（プラグインが渡した文）。有効にできるか、プラグインが答えを持たなければ null */
+export async function pluginUnusableReason(name: string): Promise<string | null> {
+	try {
+		const answer = await usabilityChecks.get(name)?.();
+		return answer != null && !answer.usable ? answer.reason : null;
+	} catch (err) {
+		// 答えられなかったプラグインは、有効にできるものとして扱う
+		console.error('Failed to ask whether interactive-ui plugin is usable:', name, err);
+		return null;
+	}
+}
 
 /**
  * サーバー全体で無効にされたプラグインの名前
@@ -177,6 +198,15 @@ function getPersistentStack(): HTMLElement {
 	return stack;
 }
 
+/** 既存のルートにないパスを、ログインが必要なルートとして追加する（末尾の `/:(*)` より前に置く） */
+function addRoute(path: string, component: Component): void {
+	const added: RouteDef = { path, component, loginRequired: true };
+	(ROUTE_DEF as RouteDef[]).splice(ROUTE_DEF.length - 1, 0, added);
+
+	// 追加したパスを直接開いていた場合、起動時にはnot-foundに解決されているので解決し直す
+	if (mainRouter.resolve(mainRouter.getCurrentFullPath())?.route === added) mainRouter.init();
+}
+
 const createHost = (app: App): Host => ({
 	user: () => $i == null ? null : { id: $i.id, username: $i.username, name: $i.name, avatarUrl: $i.avatarUrl, isAdmin: $i.isAdmin, isModerator: $i.isModerator },
 	language: () => lang,
@@ -190,12 +220,7 @@ const createHost = (app: App): Host => ({
 		const route: RouteDef | undefined = ROUTE_DEF.find(x => x.path === page.path);
 
 		if (route == null) {
-			// 既存のルートにないパスは、ログインが必要なルートとして追加する（末尾の `/:(*)` より前に置く）
-			const added: RouteDef = { path: page.path, component, loginRequired: true };
-			(ROUTE_DEF as RouteDef[]).splice(ROUTE_DEF.length - 1, 0, added);
-
-			// 追加したパスを直接開いていた場合、起動時にはnot-foundに解決されているので解決し直す
-			if (mainRouter.resolve(mainRouter.getCurrentFullPath())?.route === added) mainRouter.init();
+			addRoute(page.path, component);
 			return;
 		}
 
@@ -308,14 +333,26 @@ async function launchPlugins(app: App): Promise<void> {
 	const states: HostedPluginState[] = [];
 
 	// 1つの起動が失敗しても、他は起動する
-	for (const { launch, ...about } of listed) {
+	for (const { launch, usable, ...about } of listed) {
 		if (!PLUGIN_NAME.test(about.name) || typeof launch !== 'function' || states.some(x => x.name === about.name)) {
 			console.error('Invalid or duplicated interactive-ui plugin:', about.name);
 			continue;
 		}
 
-		if (isSafeMode || disabled.includes(about.name)) {
-			states.push({ ...about, status: isSafeMode ? 'safeMode' : 'disabled', error: null });
+		if (typeof usable === 'function') usabilityChecks.set(about.name, () => usable(host));
+
+		if (isSafeMode) {
+			states.push({ ...about, status: 'safeMode', error: null });
+			continue;
+		}
+
+		if (disabled.includes(about.name)) {
+			states.push({ ...about, status: 'disabled', error: null });
+
+			// 本体にあるパス（プラグインが置き換えるページ）は、本体のページのままにする
+			if (about.path != null && !ROUTE_DEF.some(x => x.path === about.path)) {
+				addRoute(about.path, defineComponent(() => () => h(XDisabledPage, { title: about.title, icon: about.icon })));
+			}
 			continue;
 		}
 

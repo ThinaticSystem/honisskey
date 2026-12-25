@@ -35,9 +35,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<div class="_gaps_m">
 							<MkInfo v-if="plugin.error != null" warn>{{ i18n.ts.somethingHappened }}<br>{{ plugin.error }}</MkInfo>
 
-							<MkSwitch v-model="form.state.enabled" :disabled="!iAmAdmin">
-								<template #label>{{ i18n.ts.enable }}<span v-if="form.modifiedStates.enabled" class="_modified">{{ i18n.ts.modified }}</span></template>
-							</MkSwitch>
+							<div v-tooltip="unusableReasons[plugin.name] ?? null">
+								<MkSwitch v-model="form.state.enabled" :disabled="!iAmAdmin || unusableReasons[plugin.name] != null">
+									<template #label>{{ i18n.ts.enable }}<span v-if="form.modifiedStates.enabled" class="_modified">{{ i18n.ts.modified }}</span></template>
+								</MkSwitch>
+							</div>
 
 							<MkKeyValue v-if="plugin.description">
 								<template #key>{{ i18n.ts.description }}</template>
@@ -53,6 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
+import { ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { isSafeMode } from '@@/js/config.js';
 import MkFolder from '@/components/MkFolder.vue';
@@ -64,7 +67,7 @@ import { useForm } from '@/composables/use-form.js';
 import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { fetchInstance, instance } from '@/instance.js';
-import { disabledPluginNames, hostedPlugins } from '@/interactive-ui.js';
+import { disabledPluginNames, hostedPlugins, pluginUnusableReason } from '@/interactive-ui.js';
 import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -72,6 +75,7 @@ import { suggestReload } from '@/utility/reload-suggest.js';
 
 // interactive-ui のプラグインの有効・無効（サーバー全体）を管理する
 // 一覧は、起動時に読み込んだプラグインの記述。記録は meta の clientOptions.interactiveUi.disabled（無効にしたプラグインの名前）で、切り替えは各ユーザーのリロード後に反映される
+// いま有効にできないと答えたプラグインは、スイッチを無効にして、プラグインが渡した理由をツールチップで出す
 
 type ClientOptions = NonNullable<Misskey.entities.AdminUpdateMetaRequest['clientOptions']> & {
 	interactiveUi: { disabled: string[]; };
@@ -98,6 +102,16 @@ const rows = hostedPlugins.value.map(plugin => ({
 		enabled: !disabledAtOpen.includes(plugin.name),
 	}, state => save(plugin.name, state.enabled)),
 }));
+
+/** プラグインの名前から、いま有効にできない理由。有効にできるプラグインと、まだ答えていないプラグインは、キーがない */
+const unusableReasons = ref<Record<string, string>>({});
+
+// この画面を開いたときだけ尋ねる
+for (const { plugin } of rows) {
+	pluginUnusableReason(plugin.name).then(reason => {
+		if (reason != null) unusableReasons.value[plugin.name] = reason;
+	});
+}
 
 definePage(() => ({
 	title: i18n.ts.plugins,
