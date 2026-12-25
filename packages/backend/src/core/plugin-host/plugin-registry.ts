@@ -103,14 +103,16 @@ export type InstalledPlugin =
 const DESCRIPTIVE_FIELDS: readonly string[] = ['description'];
 
 /**
- * What an admin approves when turning a plugin on (its digest): the whole manifest except `DESCRIPTIVE_FIELDS`
- * and the component's bytes. Values the admin types into `config` are not part of it. The other fields are a
+ * What an admin approves when turning a plugin on (its digest): the whole manifest except `DESCRIPTIVE_FIELDS`,
+ * the component's bytes, and the screen's files and words (`files`). Values the admin types into `config` are not part of it. The other fields are a
  * summary of `manifest` for reading.
  */
 export type PluginDeclaration = {
 	manifest: Record<string, unknown>;
 	/** Left out for a plugin without a component */
 	componentSha256?: string;
+	/** Name to SHA-256 of the files of `client/` and of the locale files. Left out when there are none */
+	files?: Record<string, string>;
 	upstreams: { name: string; baseUrl: string; defaultBaseUrl: string; baseUrlConfig: string | null; secretHeader: { name: string; value: string } | null; timeoutMs: number }[];
 	secrets: { path: string; default: unknown }[];
 	permissions: string[];
@@ -369,7 +371,7 @@ function inconsistency(manifest: PluginManifest): string | null {
 
 const byName = <T extends { name: string }>(items: T[]): T[] => items.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
-function declarationOf(manifest: PluginManifest, componentSha256: string | undefined): PluginDeclaration {
+function declarationOf(manifest: PluginManifest, componentSha256: string | undefined, files: Readonly<Record<string, string>>): PluginDeclaration {
 	const config = (manifest.config ?? {}) as ValueSchema;
 	const endpoints = Object.entries(manifest.endpoints ?? {});
 	const channels = Object.entries(manifest.channels ?? {});
@@ -380,6 +382,7 @@ function declarationOf(manifest: PluginManifest, componentSha256: string | undef
 	return {
 		manifest: Object.fromEntries(Object.entries(manifest).filter(([key]) => !DESCRIPTIVE_FIELDS.includes(key))),
 		...(componentSha256 === undefined ? {} : { componentSha256 }),
+		...(Object.keys(files).length === 0 ? {} : { files: { ...files } }),
 		upstreams: byName((manifest.upstreams ?? []).map(upstream => {
 			const configured = upstream.baseUrlConfig == null ? undefined : fieldAt(config, upstream.baseUrlConfig)?.default;
 			return {
@@ -439,15 +442,24 @@ export function componentHash(manifest: PluginManifest): string {
 export function approvalSubject(manifest: PluginManifest): ApprovalSubject {
 	let subject = approvalSubjects.get(manifest);
 	if (subject == null) {
-		const declaration = declarationOf(manifest, manifest.component == null ? undefined : componentHash(manifest));
-		const approved = { manifest: declaration.manifest, componentSha256: declaration.componentSha256 };
+		const files = pluginFiles(manifest);
+		const declaration = declarationOf(manifest, manifest.component == null ? undefined : componentHash(manifest), files.sha256);
+		// NOTE: what is left out above is left out of the digest too, so a plugin without it keeps its digest
+		const approved = { manifest: declaration.manifest, componentSha256: declaration.componentSha256, files: declaration.files };
 		subject = { declaration, digest: createHash('sha256').update(canonicalJson(approved)).digest('hex') };
 		approvalSubjects.set(manifest, subject);
 	}
 	return subject;
 }
 
-/** Which parts of an approved manifest (or the component) are different now */
+/** The files that were added, removed or changed since the approval, sorted by name */
+export function changedFiles(approved: unknown, current: PluginDeclaration): string[] {
+	const before = (approved as Partial<PluginDeclaration> | null)?.files ?? {};
+	const after = current.files ?? {};
+	return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(name => before[name] !== after[name]).sort();
+}
+
+/** Which parts of an approved manifest (or the component, or the files) are different now */
 export function changedParts(approved: unknown, current: PluginDeclaration): string[] {
 	const before = (approved ?? {}) as Partial<PluginDeclaration>;
 	// Approved by an earlier version of the host, which did not keep the manifest
@@ -455,6 +467,7 @@ export function changedParts(approved: unknown, current: PluginDeclaration): str
 	const keys = new Set([...Object.keys(before.manifest), ...Object.keys(current.manifest)]);
 	const changed = [...keys].filter(key => canonicalJson(before.manifest![key] ?? null) !== canonicalJson(current.manifest[key] ?? null));
 	if (before.componentSha256 !== current.componentSha256) changed.push('componentSha256');
+	if (changedFiles(approved, current).length > 0) changed.push('files');
 	return changed;
 }
 

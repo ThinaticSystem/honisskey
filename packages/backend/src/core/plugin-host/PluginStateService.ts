@@ -12,7 +12,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
-import { approvalSubject, changedParts, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginManifest } from './plugin-registry.js';
+import { approvalSubject, changedFiles, changedParts, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginManifest } from './plugin-registry.js';
 import { resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { inputProblem } from './plugin-budget.js';
@@ -36,6 +36,8 @@ export type PluginStatus = {
 	approval: 'none' | 'approved' | 'changed';
 	/** The parts of the declaration that differ from the approved one */
 	changed: string[];
+	/** The files of the screen and locale files that were added, removed or changed since the approval */
+	changedFiles: string[];
 	/** The admin approved what is installed now. Without this no code of the plugin runs */
 	approved: boolean;
 	/** Approved and turned on: its settings and policies are shown */
@@ -90,6 +92,7 @@ export class PluginStateService {
 			revocations: state?.revocations ?? 0,
 			preparing: this.preparing.has(manifest.id),
 			changed: approval === 'changed' ? changedParts(state!.approvedDeclaration, subject.declaration) : [],
+			changedFiles: approval === 'changed' ? changedFiles(state!.approvedDeclaration, subject.declaration) : [],
 			adminConfig: state?.config ?? {},
 			usable: active && configured && failure == null,
 		};
