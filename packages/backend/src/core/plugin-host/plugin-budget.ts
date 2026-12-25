@@ -114,6 +114,13 @@ export const BUDGET = {
 		/** What every document says about their screens (`pluginClients`), as written into HTML */
 		bootBytes: 256 * KIB,
 	},
+	/**
+	 * Words built for browsers and kept by each server process, all plugins together (PluginAssetServerService):
+	 * anyone may ask for them, any number of times. The words of one language come from at most four locale
+	 * files, about 1 MiB with `locale.bytes`, so eight of the largest fit. More than that asked for in turn is
+	 * built again each time.
+	 */
+	words: { keptBytes: 8 * KIB * KIB },
 	/** What a plugin is given about a core event (checked with `inputProblem`): a few user ids */
 	coreEvent: { chars: 256, values: 8, depth: 2, arrayItems: 4 },
 	upstream: { responseBytes: KIB * KIB },

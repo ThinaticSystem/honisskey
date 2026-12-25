@@ -16,6 +16,7 @@ import { languages, primaries } from 'i18n/const';
 import { bindThis } from '@/decorators.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import type Logger from '@/logger.js';
+import { BUDGET } from './plugin-budget.js';
 import { approvalSubject, clientCodeAllowed, installedPlugins, pluginFiles, type PluginManifest } from './plugin-registry.js';
 import { isObject } from './plugin-schema.js';
 import { PluginStateService } from './PluginStateService.js';
@@ -76,24 +77,53 @@ function merge(base: Record<string, unknown>, over: Record<string, unknown>): Re
 }
 
 /**
- * The words of a plugin in one of core's languages, missing ones filled from its other locale files. Built
- * from the verified bytes each time: nothing more is kept. Null for another language or a plugin without words.
+ * What was built, kept up to `maxBytes` in all: the oldest go first, and an item above it is not kept. `build`
+ * runs only when `key` is not there, and nothing else runs between the look and the keeping, so requests that
+ * come together build once.
  */
-export function wordsOf(manifest: PluginManifest, language: string): Buffer | null {
+export function keptUpTo(maxBytes: number): (key: string, build: () => Buffer) => Buffer {
+	const kept = new Map<string, Buffer>();
+	let total = 0;
+	return (key, build) => {
+		const found = kept.get(key);
+		if (found !== undefined) return found;
+		const item = build();
+		if (item.length > maxBytes) return item;
+		kept.set(key, item);
+		total += item.length;
+		// A map goes through its keys in the order they were added
+		for (const [oldest, { length }] of kept) {
+			if (total <= maxBytes) break;
+			kept.delete(oldest);
+			total -= length;
+		}
+		return item;
+	};
+}
+
+/**
+ * The words of a plugin in one of core's languages, missing ones filled from its other locale files. Built
+ * from the verified bytes, once for the files that make them up: languages made of the same files have the same
+ * words and share what is kept. Null for another language or a plugin without words.
+ */
+function wordsOf(manifest: PluginManifest, language: string, kept: ReturnType<typeof keptUpTo>): Buffer | null {
 	const { locales } = pluginFiles(manifest).held;
 	if (!CORE_LANGUAGES.has(language) || locales.size === 0) return null;
-	let words: Record<string, unknown> = {};
-	for (const name of languageChain(language, found => locales.has(found))) {
-		const content = locales.get(name);
+	const names = [...new Set(languageChain(language, found => locales.has(found)))].filter(name => locales.has(name));
+	// The digest stands for the plugin and for the bytes of these files
+	return kept(`${approvalSubject(manifest).digest} ${names.join(' ')}`, () => {
+		let words: Record<string, unknown> = {};
 		// An object with strings at the ends: checked when the plugin was loaded
-		if (content != null) words = merge(words, JSON.parse(content.toString('utf8')) as Record<string, unknown>);
-	}
-	return Buffer.from(JSON.stringify(words));
+		for (const name of names) words = merge(words, JSON.parse(locales.get(name)!.toString('utf8')) as Record<string, unknown>);
+		return Buffer.from(JSON.stringify(words));
+	});
 }
 
 @Injectable()
 export class PluginAssetServerService {
 	private logger: Logger;
+	/** Gone with the process, like the plugins that were read at its start */
+	private readonly keptWords = keptUpTo(BUDGET.words.keptBytes);
 
 	constructor(
 		private pluginStateService: PluginStateService,
@@ -139,7 +169,7 @@ export class PluginAssetServerService {
 		if (language !== undefined) {
 			// Also while the plugin is turned off: the page that says so uses its title
 			if (!(await this.pluginStateService.status(manifest)).approved) return null;
-			const content = wordsOf(manifest, language);
+			const content = wordsOf(manifest, language, this.keptWords);
 			return content == null ? null : { type: 'application/json; charset=utf-8', content };
 		}
 		if (!clientCodeAllowed() || manifest.client == null) return null;

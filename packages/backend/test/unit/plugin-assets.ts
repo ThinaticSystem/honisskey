@@ -14,12 +14,12 @@ import { request, type IncomingHttpHeaders } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, describe, test } from 'vitest';
+import { afterAll, describe, test, vi } from 'vitest';
 import { approvalSubject, pluginFiles, reloadInstalledPlugins, type InstalledPlugin } from '@/core/plugin-host/plugin-registry.js';
 import { BUDGET, totalsProblem, type Totals } from '@/core/plugin-host/plugin-budget.js';
 import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
-import { languageChain, PLUGIN_ASSETS_PREFIX, PluginAssetServerService } from '@/core/plugin-host/PluginAssetServerService.js';
+import { keptUpTo, languageChain, PLUGIN_ASSETS_PREFIX, PluginAssetServerService } from '@/core/plugin-host/PluginAssetServerService.js';
 import { KIB, MIB, write } from '../resources/plugin-package.js';
 
 const ENV = ['MISSKEY_PLUGINS_DIR', 'MISSKEY_PLUGIN_ALLOW_CLIENT_CODE'] as const;
@@ -475,6 +475,120 @@ describe('plugin assets: words', () => {
 	test('a plugin without words has none', async () => {
 		const server = await filled({});
 		assert.strictEqual(await server.status('words', 'locale/ja-JP.json'), 404);
+	});
+});
+
+describe('plugin assets: words that were built are kept', () => {
+	/** How often words that hold `marker` were turned into bytes while `work` ran */
+	async function builds(marker: string, work: () => Promise<unknown>): Promise<number> {
+		const spy = vi.spyOn(JSON, 'stringify');
+		try {
+			await work();
+			return spy.mock.calls.filter(([value]) => (value as Record<string, unknown> | null)?.marker === marker).length;
+		} finally {
+			spy.mockRestore();
+		}
+	}
+
+	async function marked(files: Files = {}) {
+		const root = newRoot();
+		put(root, 'kept-words', { 'locale.ja-JP.json': '{"marker":"ja","a":"ja a"}', 'locale.en-US.json': '{"marker":"en","a":"en a"}', 'locale.fr-FR.json': '{"marker":"fr"}', ...files });
+		const server = await host(root);
+		server.set('kept-words');
+		return server;
+	}
+	const ask = (server: Awaited<ReturnType<typeof host>>, language: string, method = 'GET', id = 'kept-words') => server.raw(server.url(id, `locale/${language}.json`), method);
+
+	test('32 requests at once and more after them: built once', async () => {
+		const server = await marked();
+		const found: Awaited<ReturnType<typeof ask>>[] = [];
+		assert.strictEqual(await builds('fr', async () => {
+			found.push(...await Promise.all(Array.from({ length: 32 }, () => ask(server, 'fr-FR'))));
+			found.push(await ask(server, 'fr-FR'));
+		}), 1);
+		assert.deepStrictEqual([...new Set(found.map(res => `${res.status} ${res.body.toString()}`))], ['200 {"marker":"fr","a":"en a"}']);
+	});
+
+	test('HEAD builds only when nothing is kept, and has the length of GET', async () => {
+		const server = await marked();
+		const heads: string[] = [];
+		assert.strictEqual(await builds('fr', async () => {
+			for (let i = 0; i < 3; i++) heads.push((await ask(server, 'fr-FR', 'HEAD')).headers['content-length']!);
+		}), 1);
+		assert.strictEqual(await builds('fr', async () => {
+			const res = await ask(server, 'fr-FR');
+			assert.deepStrictEqual(heads, Array.from({ length: 3 }, () => String(res.body.length)));
+		}), 0);
+	});
+
+	test('languages of other files are built apart, languages of the same files once', async () => {
+		const server = await marked();
+		const of = async (language: string) => JSON.parse((await ask(server, language)).body.toString()).marker;
+		assert.deepStrictEqual([await of('fr-FR'), await of('en-US'), await of('ja-JP'), await of('fr-FR')], ['fr', 'en', 'ja', 'fr']);
+		// No file of their own: ja-JP and en-US, as for en-US
+		assert.strictEqual(await builds('en', async () => {
+			assert.deepStrictEqual([await of('de-DE'), await of('it-IT'), await of('en-GB').catch(() => 'none')], ['en', 'en', 'none']);
+		}), 0);
+	});
+
+	test('two plugins with the same locale file names keep their own words', async () => {
+		const root = newRoot();
+		for (const id of ['one', 'two']) put(root, id, { 'locale.ja-JP.json': JSON.stringify({ a: id }) });
+		const server = await host(root);
+		for (const id of ['one', 'two']) server.set(id);
+		for (const id of ['one', 'two']) assert.strictEqual((await ask(server, 'ja-JP', 'GET', id)).body.toString(), JSON.stringify({ a: id }));
+	});
+
+	test('the state is asked before what is kept: revoked is 404, turned off is 200', async () => {
+		const server = await marked();
+		assert.strictEqual((await ask(server, 'fr-FR')).status, 200);
+		server.set('kept-words', { enabled: false });
+		assert.strictEqual((await ask(server, 'fr-FR')).status, 200);
+		server.rows.delete('kept-words');
+		assert.strictEqual((await ask(server, 'fr-FR')).status, 404);
+		server.set('kept-words', { approvedDigest: sha256('before') });
+		assert.strictEqual((await ask(server, 'fr-FR')).status, 404);
+	});
+
+	test('more than the total: the oldest is built again, the newest is still kept', async () => {
+		assert.strictEqual(BUDGET.words.keptBytes, 8 * MIB);
+		// About 250 KiB a file: the words of each of these languages are about 750 KiB, twelve of them over 8 MiB
+		const large = (prefix: string) => JSON.stringify({ marker: prefix, ...Object.fromEntries(Array.from({ length: 4_000 }, (_, i) => [`${prefix}${String(i).padStart(5, '0')}`, 'x'.repeat(50)])) });
+		const languages = ['ar-SA', 'ca-ES', 'cs-CZ', 'da-DK', 'de-DE', 'es-ES', 'fr-FR', 'id-ID', 'it-IT', 'ko-KR', 'nl-NL', 'pl-PL'];
+		const server = await marked({ 'locale.ja-JP.json': large('ja'), 'locale.en-US.json': large('en'), ...Object.fromEntries(languages.map(language => [`locale.${language}.json`, large(language.slice(0, 2))])) });
+		let bytes = 0;
+		for (const language of languages) bytes += (await ask(server, language)).body.length;
+		assert.ok(bytes > 8 * MIB && bytes < 10 * MIB, `${bytes}`);
+		assert.strictEqual(await builds('it', () => ask(server, 'it-IT')), 0);
+		assert.strictEqual(await builds('ca', () => ask(server, 'ca-ES')), 0);
+		assert.strictEqual(await builds('ar', () => ask(server, 'ar-SA')), 1);
+	});
+
+	test('the oldest go first, and an item above the total is not kept and puts nothing out', () => {
+		const kept = keptUpTo(10);
+		const built: string[] = [];
+		const get = (key: string, bytes = 4) => kept(key, () => {
+			built.push(key);
+			return Buffer.alloc(bytes);
+		}).length;
+		for (const key of ['a', 'b', 'a', 'b']) get(key);
+		assert.deepStrictEqual(built.splice(0), ['a', 'b']);
+		assert.strictEqual(get('large', 11), 11);
+		get('large', 11);
+		get('a');
+		get('b');
+		assert.deepStrictEqual(built.splice(0), ['large', 'large']);
+		// 'a' was added first, although it was asked for last
+		get('a');
+		get('c');
+		get('b');
+		assert.deepStrictEqual(built.splice(0), ['c']);
+		get('a');
+		assert.deepStrictEqual(built.splice(0), ['a']);
+		// Exactly the total is kept
+		get('full', 10);
+		get('full', 10);
+		assert.deepStrictEqual(built.splice(0), ['full']);
 	});
 });
 
