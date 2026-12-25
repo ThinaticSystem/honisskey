@@ -20,6 +20,21 @@ export const meta = {
 		items: {
 			type: 'object',
 			optional: false, nullable: false,
+			properties: {
+				// The same in every entry: it is about the server, not the plugin
+				sidecar: {
+					type: 'object',
+					optional: false, nullable: false,
+					description: 'What the executor binary of this server said of itself. The same in every entry. Nothing is run differently for it',
+					properties: {
+						state: { type: 'string', optional: false, nullable: false, enum: ['notChecked', 'present', 'missing', 'versionMismatch', 'cannotStart'] },
+						path: { type: 'string', optional: false, nullable: true },
+						reason: { type: 'string', optional: false, nullable: true },
+						wasmtime: { type: 'string', optional: false, nullable: true },
+						target: { type: 'string', optional: false, nullable: true },
+					},
+				},
+			},
 		},
 	},
 } as const;

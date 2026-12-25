@@ -10,8 +10,12 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, describe, test } from 'vitest';
-import { checkSidecar } from '@/core/plugin-host/sidecar/binary.js';
+import { afterAll, afterEach, describe, test, vi } from 'vitest';
+import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
+import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
+import { checkSidecar, NOT_CHECKED, type SidecarStatus } from '@/core/plugin-host/sidecar/binary.js';
+import { meta as listMeta } from '@/server/api/endpoints/admin/plugins/list.js';
+import { install, withComponent } from '../resources/plugin-package.js';
 
 const roots: string[] = [];
 const environment = { ...process.env };
@@ -182,5 +186,85 @@ describe('plugin executor: where the binary is looked for', () => {
 		process.env.MISSKEY_PLUGIN_SIDECAR = process.env.PLUGIN_SIDECAR_REAL;
 		const status = await checkSidecar('/nonexistent');
 		assert.deepStrictEqual([status.state, status.wasmtime, status.target], ['present', '52.0.1', 'x86_64-unknown-linux-gnu'], status.reason!);
+	});
+});
+
+describe('plugin executor: the admin list', () => {
+	const pluginsBefore = process.env.MISSKEY_PLUGINS_DIR;
+
+	afterAll(() => {
+		process.env.MISSKEY_PLUGINS_DIR = pluginsBefore;
+	});
+
+	/** A server with a plugin that is only a screen and, with `component`, one with a component. Nothing is approved */
+	async function server(component: boolean, body: string | null) {
+		const root = newRoot();
+		install(join(root, 'plugins'), 'screen', undefined, join(root, 'outside'));
+		if (component) install(join(root, 'plugins'), 'code', withComponent, join(root, 'outside'));
+		install(join(root, 'plugins'), 'broken', (_, manifest) => { manifest.apiVersion = 9; }, join(root, 'outside'));
+		process.env.MISSKEY_PLUGINS_DIR = join(root, 'plugins');
+		const binary = join(root, 'fake');
+		if (body !== null) script(binary, body);
+		process.env.MISSKEY_PLUGIN_SIDECAR = binary;
+		const logger = { error: () => {}, warn: () => {}, info: () => {}, write: () => {} };
+		const states = new PluginStateService({ findOneBy: async () => null } as never, {} as never);
+		const none = {} as never;
+		// In the order of the constructor: only what these calls use is there
+		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+			{ rootDir: root } as never, none, none, none, none, states as never, none, none, none, none, none, none, { getLogger: () => logger } as never);
+		await service.onModuleInit();
+		const listed = async () => (await service.list()).map(plugin => ({ name: plugin.name, sidecar: plugin.sidecar }));
+		return { service, listed, binary };
+	}
+
+	const everyEntry = (entries: { name: string; sidecar: unknown }[], sidecar: unknown) => {
+		assert.deepStrictEqual(entries, entries.map(({ name }) => ({ name, sidecar })));
+		assert.ok(entries.length >= 2);
+	};
+
+	const settled = async <TEntry extends { sidecar: SidecarStatus }>(listed: () => Promise<TEntry[]>) => {
+		await vi.waitFor(async () => assert.notStrictEqual((await listed())[0].sidecar.state, 'notChecked'), { timeout: 10_000 });
+		return await listed();
+	};
+
+	test('a server with no component plugin does not look, and starts nothing', async () => {
+		const { service, listed, binary } = await server(false, says(GOOD));
+		await service.warmUp();
+		await new Promise(done => setTimeout(done, 500));
+		assert.strictEqual(ran(binary), false);
+		everyEntry(await listed(), NOT_CHECKED);
+		await service.onApplicationShutdown();
+	});
+
+	test('with a component plugin every entry says `present`, after startup only', async () => {
+		const { service, listed, binary } = await server(true, says(GOOD));
+		everyEntry(await listed(), NOT_CHECKED);
+		assert.strictEqual(ran(binary), false);
+		await service.warmUp();
+		everyEntry(await settled(listed), { state: 'present', path: binary, reason: null, wasmtime: '52.0.1', target: 'x86_64-unknown-linux-gnu' });
+		await service.onApplicationShutdown();
+	});
+
+	test('with no binary every entry says `missing` and where it looked', async () => {
+		const { service, listed, binary } = await server(true, null);
+		await service.warmUp();
+		everyEntry(await settled(listed), { state: 'missing', path: binary, reason: 'there is no file there', wasmtime: null, target: null });
+		await service.onApplicationShutdown();
+	});
+
+	test('startup does not wait for the binary', async () => {
+		const { service, listed } = await server(true, `exec ${SLEEP} 20`);
+		const began = performance.now();
+		await service.warmUp();
+		assert.ok(performance.now() - began < 2000, `${performance.now() - began}`);
+		everyEntry(await listed(), NOT_CHECKED);
+		assert.strictEqual((await settled(listed))[0].sidecar.state, 'cannotStart');
+		await service.onApplicationShutdown();
+	}, 30_000);
+
+	test('the response schema of the list names these fields and states', () => {
+		const schema = listMeta.res.items.properties.sidecar;
+		assert.deepStrictEqual(Object.keys(schema.properties), Object.keys(NOT_CHECKED));
+		assert.deepStrictEqual(schema.properties.state.enum, ['notChecked', 'present', 'missing', 'versionMismatch', 'cannotStart']);
 	});
 });
