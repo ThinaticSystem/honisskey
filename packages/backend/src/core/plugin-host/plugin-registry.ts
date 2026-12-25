@@ -105,8 +105,8 @@ const DESCRIPTIVE_FIELDS: readonly string[] = ['description'];
 
 /**
  * What an admin approves when turning a plugin on (its digest): the whole manifest except `DESCRIPTIVE_FIELDS`,
- * the component's bytes, and the screen's files and words (`files`). Values the admin types into `config` are not part of it. The other fields are a
- * summary of `manifest` for reading.
+ * the component's bytes, and the screen's files and words (`files`). Values the admin types into `config` are
+ * not part of it. The other fields are a summary of `manifest` for reading.
  */
 export type PluginDeclaration = {
 	manifest: Record<string, unknown>;
