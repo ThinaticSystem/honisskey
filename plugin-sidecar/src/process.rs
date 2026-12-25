@@ -54,6 +54,11 @@ pub fn confine() {
 /// Ends the process as soon as the other end of `fd` is closed, whatever the other threads do: they
 /// may all be computing, or compiling, and not read the channel for a long time.
 pub fn watch_parent(fd: i32) -> std::io::Result<()> {
+    // A descriptor that is not open must be an error that is said, not a parent that has gone
+    // SAFETY: only asks about the descriptor
+    if unsafe { libc::fcntl(fd, libc::F_GETFD) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
     std::thread::Builder::new()
         .name("parent-watch".into())
         .stack_size(64 << 10)
@@ -100,6 +105,12 @@ pub fn expired(deadline_ns: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_channel_that_is_not_open_is_refused() {
+        // A negative number is never an open descriptor, and `poll` would wait on it for ever
+        assert!(watch_parent(-1).is_err());
+    }
 
     #[test]
     fn a_deadline_is_over_from_its_own_instant_on() {
