@@ -7,6 +7,7 @@
 // user's settings. Read from the database every time, so that every process sees a change at once
 // (except the list of active plugins used for role policies, which may lag by a few seconds).
 
+import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/models/_.js';
@@ -30,6 +31,14 @@ function fits(field: ValueSchema, value: unknown): boolean {
 	return validate(value);
 }
 
+/**
+ * What an admin sends back to approve a plugin: the digest of what is declared, bound to the number of
+ * revocations. A revocation so voids every review made before it, however late the approval arrives.
+ */
+export const reviewDigest = (declarationDigest: string, revocations: number): string => revocations === 0
+	? declarationDigest
+	: createHash('sha256').update(`${declarationDigest}\n${revocations}`).digest('hex');
+
 /** Role policies are resolved very often; another process sees a change within this time */
 const ACTIVE_CACHE_MS = 2000;
 
@@ -48,6 +57,8 @@ export type PluginStatus = {
 	config: ResolvedConfig;
 	/** The config is valid and everything the manifest requires is set */
 	configured: boolean;
+	/** How often the approval was revoked (see `reviewDigest`) */
+	revocations: number;
 	/** Why this process could not run the plugin, or null */
 	failure: string | null;
 	/** This process is starting the plugin: not yet known whether it can run */
@@ -86,6 +97,7 @@ export class PluginStateService {
 		const failure = this.failures.get(manifest.id) ?? null;
 		return {
 			enabled, approval, approved, active, config, configured, failure,
+			revocations: state?.revocations ?? 0,
 			preparing: this.preparing.has(manifest.id),
 			changed: approval === 'changed' ? changedParts(state!.approvedDeclaration, subject.declaration) : [],
 			adminConfig: state?.config ?? {},
@@ -93,24 +105,46 @@ export class PluginStateService {
 		};
 	}
 
+	/** A row is only ever added here, never removed, so that the writes below can be single `UPDATE`s */
+	private async ensureRow(name: string): Promise<void> {
+		await this.pluginStatesRepository.createQueryBuilder().insert().values({ name }).orIgnore().execute();
+	}
+
+	/**
+	 * Writes the changed columns only, in one statement: a write never puts back what another one changed
+	 * meanwhile. An approval is written only while the number of revocations is still `approve.revocations`
+	 * (the one its review was checked against). False: it was revoked since, and nothing was written.
+	 */
 	@bindThis
-	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown>; approve?: ApprovalSubject }): Promise<void> {
-		const state = await this.pluginStatesRepository.findOneBy({ name });
-		await this.pluginStatesRepository.upsert({
-			name,
-			enabled: changes.enabled ?? state?.enabled ?? false,
-			config: changes.config ?? state?.config ?? {},
-			approvedDigest: changes.approve?.digest ?? state?.approvedDigest ?? null,
-			approvedDeclaration: (changes.approve?.declaration ?? state?.approvedDeclaration ?? null) as never,
-		}, ['name']);
+	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown>; approve?: ApprovalSubject & { revocations: number } }): Promise<boolean> {
+		const { enabled, config, approve } = changes;
+		await this.ensureRow(name);
+		const columns = {
+			...(enabled === undefined ? {} : { enabled }),
+			...(config === undefined ? {} : { config: config as never }),
+			...(approve === undefined ? {} : { approvedDigest: approve.digest, approvedDeclaration: approve.declaration as never }),
+		};
+		if (Object.keys(columns).length === 0) return true;
+		const result = await this.pluginStatesRepository.update(approve === undefined ? { name } : { name, revocations: approve.revocations }, columns);
 		this.activeCache = null;
+		return (result.affected ?? 0) > 0;
 	}
 
 	/** Turns the plugin off and forgets the approval: nothing of it runs until an admin approves it again */
 	@bindThis
 	public async revoke(name: string): Promise<void> {
-		await this.pluginStatesRepository.update({ name }, { enabled: false, approvedDigest: null, approvedDeclaration: null as never });
+		// Also without a stored state, so that an approval on its way is refused
+		await this.ensureRow(name);
+		await this.pluginStatesRepository.createQueryBuilder().update()
+			.set({ enabled: false, approvedDigest: null, approvedDeclaration: null as never, revocations: () => '"revocations" + 1' })
+			.where({ name })
+			.execute();
 		this.activeCache = null;
+	}
+
+	@bindThis
+	public async revocations(name: string): Promise<number> {
+		return (await this.pluginStatesRepository.findOneBy({ name }))?.revocations ?? 0;
 	}
 
 	/** Whether the admin's switch or approval of any process is stored for this name */

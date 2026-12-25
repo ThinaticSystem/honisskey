@@ -42,7 +42,7 @@ import { effectiveConfig } from './plugin-config.js';
 import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { LogBudget, oneLine } from './plugin-log.js';
 import { PluginHostError } from './plugin-error.js';
-import { PluginStateService, type PluginStatus } from './PluginStateService.js';
+import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
 import { PluginRuntime, type PluginReply } from './plugin-runtime.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
 import { onCoreEvent } from './core-events.js';
@@ -438,7 +438,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				usable: status.usable && !status.preparing,
 				approval: { status: status.approval, changed: status.changed },
 				declaration,
-				declarationDigest: digest,
+				declarationDigest: reviewDigest(digest, status.revocations),
 				outbound: outboundOf(manifest, effectiveConfig(manifest, status.adminConfig)),
 				runs,
 				afterTurnOff,

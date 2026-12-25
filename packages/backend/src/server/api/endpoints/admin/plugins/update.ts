@@ -7,7 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
-import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
+import { PluginStateService, reviewDigest } from '@/core/plugin-host/PluginStateService.js';
 import { resolvePluginConfig, undeclaredConfig } from '@/core/plugin-host/plugin-config.js';
 import { approvalSubject, deepProblem } from '@/core/plugin-host/plugin-registry.js';
 
@@ -91,14 +91,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (!resolved.ok) throw new ApiError(meta.errors.invalidConfig, { reason: resolved.error });
 			}
 			const subject = approvalSubject(manifest);
-			if (ps.declarationDigest !== undefined && ps.declarationDigest !== subject.digest) throw new ApiError(meta.errors.declarationChanged);
+			const revocations = await this.pluginStateService.revocations(ps.name);
+			if (ps.declarationDigest !== undefined && ps.declarationDigest !== reviewDigest(subject.digest, revocations)) throw new ApiError(meta.errors.declarationChanged);
 			// Turning a plugin on approves what it is now, so the admin has to say which one was reviewed
 			if (ps.enabled === true) {
 				if (ps.declarationDigest === undefined) throw new ApiError(meta.errors.reviewRequired);
 				const problem = deepProblem(manifest);
 				if (problem != null) throw new ApiError(meta.errors.invalidPlugin, { reason: problem });
 			}
-			await this.pluginStateService.update(ps.name, { enabled: ps.enabled, config, approve: ps.enabled === true ? subject : undefined });
+			const written = await this.pluginStateService.update(ps.name, { enabled: ps.enabled, config, approve: ps.enabled === true ? { ...subject, revocations } : undefined });
+			// Revoked while this request was on its way: the review it carries is void
+			if (!written) throw new ApiError(meta.errors.declarationChanged);
 			await this.pluginHostService.applyChanges(ps.name);
 		});
 	}

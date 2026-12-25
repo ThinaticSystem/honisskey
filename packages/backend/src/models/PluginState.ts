@@ -35,4 +35,10 @@ export class MiPluginState {
 		nullable: true,
 	})
 	public approvedDeclaration: Record<string, any> | null;
+
+	/** How often the approval was revoked. An approval reviewed before the last time is not written */
+	@Column('integer', {
+		default: 0,
+	})
+	public revocations: number;
 }
