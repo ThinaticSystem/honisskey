@@ -19,6 +19,7 @@ import type Logger from '@/logger.js';
 import { approvalSubject, clientCodeAllowed, installedPlugins, pluginFiles, type PluginManifest } from './plugin-registry.js';
 import { isObject } from './plugin-schema.js';
 import { PluginStateService } from './PluginStateService.js';
+import type { IncomingHttpHeaders } from 'node:http';
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest, HTTPMethods } from 'fastify';
 
 export const PLUGIN_ASSETS_PREFIX = '/plugin-assets';
@@ -28,6 +29,13 @@ const ASSET_URL = new RegExp(`^${PLUGIN_ASSETS_PREFIX}/([a-z0-9-]+)/([0-9a-f]{64
 const WORDS_NAME = /^locale\/([A-Za-z-]+)\.json$/;
 const METHODS: HTTPMethods[] = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 const CORE_LANGUAGES: ReadonlySet<string> = new Set(languages);
+
+/**
+ * Whether a browser asks for the script of a service worker: every such request has `Service-Worker`, newer
+ * browsers also say it in `Sec-Fetch-Dest`. A registration stays after the script is 404, so it would run the
+ * code after a revocation; these get nothing. A browser that sends neither cannot be told apart.
+ */
+const isServiceWorkerLoad = (headers: IncomingHttpHeaders): boolean => headers['service-worker'] !== undefined || headers['sec-fetch-dest'] === 'serviceworker';
 
 const JAVASCRIPT = 'text/javascript; charset=utf-8';
 /** By the extension a file was accepted with (plugin-files.ts) */
@@ -104,7 +112,7 @@ export class PluginAssetServerService {
 	@bindThis
 	private async serve(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
 		let asset: Asset | null = null;
-		if (request.method === 'GET' || request.method === 'HEAD') {
+		if ((request.method === 'GET' || request.method === 'HEAD') && !isServiceWorkerLoad(request.headers)) {
 			try {
 				asset = await this.assetAt(request.raw.url ?? '');
 			} catch (err) {

@@ -363,6 +363,46 @@ describe('plugin assets: the response', () => {
 	});
 });
 
+describe('plugin assets: a service worker', () => {
+	const NAMES = ['client/index.js', 'client/data.json', 'locale/en-US.json'];
+
+	/** `headers` on every kind of file, with GET and HEAD */
+	async function answers(headers: Record<string, string>) {
+		const server = await sample();
+		server.set('sample');
+		const found = [];
+		for (const name of NAMES) {
+			for (const method of ['GET', 'HEAD']) found.push(await server.raw(server.url('sample', name), method, headers));
+		}
+		return found;
+	}
+
+	test.each<[string, Record<string, string>]>([
+		['Service-Worker: script', { 'service-worker': 'script' }],
+		['Service-Worker with any other value', { 'service-worker': 'something' }],
+		['an empty Service-Worker', { 'service-worker': '' }],
+		['Sec-Fetch-Dest: serviceworker', { 'sec-fetch-dest': 'serviceworker' }],
+	])('%s gets the same 404 as anything else that is not sent', async (_, headers) => {
+		for (const res of await answers(headers)) {
+			assert.deepStrictEqual([res.status, res.body.length, res.headers['cache-control'], res.headers['x-content-type-options']], [404, 0, 'no-store', 'nosniff']);
+		}
+	});
+
+	// A page's `<script type="module">` and `import()`, `new Worker`, `new SharedWorker`, `fetch`, an old browser
+	test.each<[string, Record<string, string>]>([
+		['script', { 'sec-fetch-dest': 'script' }],
+		['worker', { 'sec-fetch-dest': 'worker' }],
+		['sharedworker', { 'sec-fetch-dest': 'sharedworker' }],
+		['empty', { 'sec-fetch-dest': 'empty' }],
+		['none of these headers', {}],
+	])('an ordinary load (%s) is answered, and no scope is widened', async (_, headers) => {
+		for (const res of await answers(headers)) {
+			assert.strictEqual(res.status, 200);
+			assert.strictEqual(res.headers['service-worker-allowed'], undefined);
+		}
+	});
+});
+
 describe('plugin assets: words', () => {
 	const words = async (server: Awaited<ReturnType<typeof host>>, id: string, language: string) => {
 		const res = await server.get(id, `locale/${language}.json`);

@@ -126,6 +126,13 @@ describe('plugin host: what browsers get of a plugin', () => {
 		assert.strictEqual((await boot('probe')).state, 'on');
 	});
 
+	test('a request for the script of a service worker gets nothing', async () => {
+		const url = `/plugin-assets/screen-only/${digest}/client/index.js`;
+		assert.strictEqual((await relativeFetch(url, { headers: { 'service-worker': 'script' } })).status, 404);
+		const res = await relativeFetch(url);
+		assert.deepStrictEqual([res.status, res.headers.get('service-worker-allowed')], [200, null]);
+	});
+
 	test('turned off: off, no code, still the words; revoked: nothing; approved again: the same URL', async () => {
 		assert.strictEqual(await update('screen-only', { enabled: false }), 204);
 		assert.deepStrictEqual(await answers('screen-only', digest), [404, 200]);
