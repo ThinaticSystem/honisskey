@@ -61,7 +61,7 @@ type NavigationItem = {
 };
 
 type Host = {
-	user: () => { id: string; username: string; name: string | null; avatarUrl: string | null; } | null;
+	user: () => { id: string; username: string; name: string | null; avatarUrl: string | null; isAdmin: boolean; isModerator: boolean; } | null;
 	language: () => string;
 	origin: string;
 	token: () => string | null;
@@ -178,7 +178,7 @@ function getPersistentStack(): HTMLElement {
 }
 
 const createHost = (app: App): Host => ({
-	user: () => $i == null ? null : { id: $i.id, username: $i.username, name: $i.name, avatarUrl: $i.avatarUrl },
+	user: () => $i == null ? null : { id: $i.id, username: $i.username, name: $i.name, avatarUrl: $i.avatarUrl, isAdmin: $i.isAdmin, isModerator: $i.isModerator },
 	language: () => lang,
 	origin: window.location.origin,
 	token: () => $i?.token ?? null,

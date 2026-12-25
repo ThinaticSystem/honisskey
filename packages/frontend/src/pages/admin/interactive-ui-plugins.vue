@@ -1,0 +1,106 @@
+<!--
+SPDX-FileCopyrightText: syuilo and misskey-project
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+
+<template>
+<PageWithHeader>
+	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
+		<div class="_gaps_m">
+			<MkInfo v-if="isSafeMode" warn>{{ i18n.ts.pluginsAreDisabledBecauseSafeMode }}</MkInfo>
+
+			<MkResult v-if="rows.length === 0" type="empty"/>
+
+			<template v-else>
+				<MkInfo>{{ i18n.ts.reloadToApplySetting }}</MkInfo>
+
+				<div class="_gaps_s">
+					<MkFolder v-for="{ plugin, form } in rows" :key="plugin.name">
+						<template #icon><i :class="plugin.icon ?? 'ti ti-plug'"></i></template>
+						<template #suffix>
+							<i v-if="form.savedState.enabled" class="ti ti-player-play" style="color: var(--MI_THEME-success);"></i>
+							<i v-else class="ti ti-player-pause" style="opacity: 0.7;"></i>
+						</template>
+						<template #label>
+							<div :style="form.savedState.enabled ? '' : 'opacity: 0.7;'">
+								{{ plugin.title }}
+								<span style="margin-left: 1em; opacity: 0.7;">v{{ plugin.version }}</span>
+							</div>
+						</template>
+						<template v-if="plugin.description" #caption>{{ plugin.description }}</template>
+						<template v-if="form.modified.value" #footer>
+							<MkFormFooter :form="form"/>
+						</template>
+
+						<div class="_gaps_m">
+							<MkInfo v-if="plugin.error != null" warn>{{ i18n.ts.somethingHappened }}<br>{{ plugin.error }}</MkInfo>
+
+							<MkSwitch v-model="form.state.enabled" :disabled="!iAmAdmin">
+								<template #label>{{ i18n.ts.enable }}<span v-if="form.modifiedStates.enabled" class="_modified">{{ i18n.ts.modified }}</span></template>
+							</MkSwitch>
+
+							<MkKeyValue v-if="plugin.description">
+								<template #key>{{ i18n.ts.description }}</template>
+								<template #value>{{ plugin.description }}</template>
+							</MkKeyValue>
+						</div>
+					</MkFolder>
+				</div>
+			</template>
+		</div>
+	</div>
+</PageWithHeader>
+</template>
+
+<script lang="ts" setup>
+import * as Misskey from 'misskey-js';
+import { isSafeMode } from '@@/js/config.js';
+import MkFolder from '@/components/MkFolder.vue';
+import MkFormFooter from '@/components/MkFormFooter.vue';
+import MkInfo from '@/components/MkInfo.vue';
+import MkKeyValue from '@/components/MkKeyValue.vue';
+import MkSwitch from '@/components/MkSwitch.vue';
+import { useForm } from '@/composables/use-form.js';
+import { iAmAdmin } from '@/i.js';
+import { i18n } from '@/i18n.js';
+import { fetchInstance, instance } from '@/instance.js';
+import { disabledPluginNames, hostedPlugins } from '@/interactive-ui.js';
+import * as os from '@/os.js';
+import { definePage } from '@/page.js';
+import { misskeyApi } from '@/utility/misskey-api.js';
+import { suggestReload } from '@/utility/reload-suggest.js';
+
+// interactive-ui のプラグインの有効・無効（サーバー全体）を管理する
+// 一覧は、起動時に読み込んだプラグインの記述。記録は meta の clientOptions.interactiveUi.disabled（無効にしたプラグインの名前）で、切り替えは各ユーザーのリロード後に反映される
+
+type ClientOptions = NonNullable<Misskey.entities.AdminUpdateMetaRequest['clientOptions']> & {
+	interactiveUi: { disabled: string[]; };
+};
+
+async function save(name: string, enabled: boolean): Promise<void> {
+	// 他の管理者の変更を消さないよう、保存の直前に読み直して重ねる
+	const meta = await misskeyApi('admin/meta');
+	const disabled = disabledPluginNames(meta.clientOptions).filter(x => x !== name);
+	if (!enabled) disabled.push(name);
+
+	// サーバーは clientOptions を浅くマージするので、interactiveUi は丸ごと送る
+	const clientOptions: ClientOptions = { interactiveUi: { disabled } };
+	await os.apiWithDialog('admin/update-meta', { clientOptions });
+	await fetchInstance(true);
+	suggestReload();
+}
+
+const disabledAtOpen = disabledPluginNames(instance.clientOptions);
+
+const rows = hostedPlugins.value.map(plugin => ({
+	plugin,
+	form: useForm({
+		enabled: !disabledAtOpen.includes(plugin.name),
+	}, state => save(plugin.name, state.enabled)),
+}));
+
+definePage(() => ({
+	title: i18n.ts.plugins,
+	icon: 'ti ti-plug',
+}));
+</script>

@@ -229,6 +229,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.performance,
 		to: '/admin/performance',
 		active: currentPage.value?.route.name === 'performance',
+	}, {
+		icon: 'ti ti-plug',
+		text: i18n.ts.plugins,
+		to: '/admin/plugins',
+		active: currentPage.value?.route.name === 'plugins',
 	}],
 }, {
 	title: i18n.ts.info,
