@@ -245,7 +245,7 @@ async fn finish(
 
 /// The end of a call that no instance takes
 fn no_instance() -> Outcome {
-    Outcome::failed(Why::Trap, json!("no such instance"))
+    Outcome::failed(Why::Refused, json!("no such instance"))
 }
 
 /// Answers the calls that wait for an instance that will not take them, so that every `call` of an
@@ -448,7 +448,8 @@ async fn converse(
                 let deadline_ns = deadline(&message)?;
                 instances.retain(|_, pooled| !pooled.task.is_finished());
                 if instances.len() >= instances_allowed {
-                    link.send_small(&create_failed(instance_id, "failed", "too many instances"));
+                    let why = Why::Refused.name();
+                    link.send_small(&create_failed(instance_id, why, "too many instances"));
                     continue;
                 }
                 let (calls, queue) = mpsc::channel(1);
@@ -583,6 +584,20 @@ mod tests {
         }
         let error = parse(&given).err().expect("an error").to_string();
         assert_eq!(error, "--max-memory-mib must not be over 128");
+    }
+
+    #[test]
+    fn a_call_that_was_not_run_ends_no_instance() {
+        let frame = done(1, &no_instance(), Value::Null);
+        assert_eq!(
+            (&frame["why"], &frame["ok"], &frame["trap"], &frame["info"]),
+            (
+                &json!("refused"),
+                &json!(false),
+                &json!(false),
+                &Value::Null
+            )
+        );
     }
 
     #[test]

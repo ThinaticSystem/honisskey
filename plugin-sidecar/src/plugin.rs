@@ -282,12 +282,14 @@ pub struct Instance {
 pub enum Why {
     /// The plugin answered: a result, or a failure of its own
     Answer,
-    /// The guest broke off, or there was no instance to run in
+    /// The guest broke off (also a function or an argument it does not have)
     Trap,
     /// A limit of the request was reached
     Limit,
     /// The permit had ended before any plugin code was started
     Stale,
+    /// The sidecar did not run it: no instance takes it. The instance, if there is one, is as before.
+    Refused,
 }
 
 impl Why {
@@ -297,6 +299,7 @@ impl Why {
             Why::Trap => "trap",
             Why::Limit => "limit",
             Why::Stale => "stale",
+            Why::Refused => "refused",
         }
     }
 
