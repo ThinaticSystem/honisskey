@@ -179,6 +179,9 @@ describe('plugin executor: where the binary is looked for', () => {
 		process.env.MISSKEY_PLUGIN_SIDECAR = 'plugin-sidecar';
 		assert.strictEqual((await checkSidecar(root)).state, 'missing');
 		assert.strictEqual(ran(onPath), false);
+		// With no environment the OS would still search its own directories for a bare name
+		process.env.MISSKEY_PLUGIN_SIDECAR = 'sh';
+		assert.strictEqual((await checkSidecar(root)).state, 'missing');
 	});
 
 	// The binary built from `plugin-sidecar/` of this tree, when the runner of the tests has one
