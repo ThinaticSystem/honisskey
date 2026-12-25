@@ -3521,11 +3521,9 @@ _qr:
 
 _mogomogo:
   stopAsModerator: "Stop mogomogo"
-  stopAsModeratorConfirm: "Stop the mogomogo of this user? To keep the user from starting again, change \"Allow mogomogo\" in the role policy."
+  stopAsModeratorConfirm: "Stop the mogomogo of this user? To keep the user from starting again, change the \"Allow mogomogo\" policy of the role."
   stoppedByModerator: "A moderator stopped your mogomogo."
-  listenOnlyForThisAccount: "This account can only listen to mogomogo."
   notAvailableForThisAccount: "This account cannot use mogomogo."
-  listenNotAvailableForThisAccount: "This account cannot eavesdrop on mogomogo."
   mogomogo: "Mogomogo"
   tip: "Share your voice in real time. You can never tell who is listening, only how many."
   tipHeadphones: "To prevent feedback, we recommend earphones or headphones when you mogomogo while eavesdropping (KT)."
@@ -3545,8 +3543,8 @@ _mogomogo:
   channelModeLeft: "L"
   channelModeRight: "R"
   channelModeMono: "L+R (mono)"
+  channelModeMonoInput: "Mono"
   channelModeStereo: "L+R (stereo)"
-  channelModeMonoInputNote: "This device is mono, so every option sends the same sound."
   reminder: "Mogomogo reminder"
   reminderInterval: "Remind every"
   reminderIntervalOutOfRange: "Enter a whole number from {min} to {max}."

@@ -133,6 +133,32 @@ describe('Mogomogo', () => {
 			assert.ok((await mogomogoingUserIds(root)).includes(alice.id));
 		});
 
+		test('ブロックを解除すると、モゴモゴしていることが解除された相手のストリームに流れる', async () => {
+			await api('blocking/create', { userId: bob.id }, alice);
+			await startMogomogo(alice);
+
+			const fired = await waitFire(
+				bob, 'mogomogoingUsers',
+				() => api('blocking/delete', { userId: bob.id }, alice),
+				msg => msg.type === 'started' && JSON.stringify(msg.body).includes(alice.id),
+			);
+			assert.strictEqual(fired, true);
+			assert.ok((await mogomogoingUserIds(bob)).includes(alice.id));
+		});
+
+		test('ブロックを解除しても、ほかの人のストリームには流し直さない', async () => {
+			const carol = await signup({ username: 'block_carol' });
+			await api('blocking/create', { userId: bob.id }, alice);
+			await startMogomogo(alice);
+
+			const fired = await waitFire(
+				carol, 'mogomogoingUsers',
+				() => api('blocking/delete', { userId: bob.id }, alice),
+				msg => JSON.stringify(msg).includes(alice.id),
+			);
+			assert.strictEqual(fired, false);
+		});
+
 		test('聞いている途中でブロックすると、次のキープアライブで止まり、その前には何も知らせない', async () => {
 			await startMogomogo(alice);
 			const sessionId = await startListening(bob, alice);

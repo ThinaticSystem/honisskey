@@ -166,6 +166,11 @@ export interface MogomogoingUsersEventTypes {
 	stopped: {
 		userId: MiUser['id'];
 	};
+	/** 1人にだけ、user がモゴモゴしていることを知らせる（ブロックを解除されたとき）。ストリームには started として流す */
+	startedForUser: {
+		userId: MiUser['id'];
+		user: Packed<'UserLite'>;
+	};
 }
 
 export interface RoleTimelineEventTypes {

@@ -454,6 +454,20 @@ export class MogomogoService implements OnApplicationBootstrap, OnApplicationShu
 
 	//#endregion
 
+	/**
+	 * ブロックを解除された人に、ブロックしていた人がモゴモゴしているなら知らせる（読み込み直さなくても一覧・🎶・KT に出るように）。
+	 * ブロックしている間は始めたことが流れないので、解除したときに流し直す
+	 */
+	@bindThis
+	public async showToUnblocked(blocker: MiUser, blockee: MiUser): Promise<void> {
+		if (!this.isEnabled || !this.userEntityService.isLocalUser(blockee)) return;
+		if (!(await this.core.getMogomogo({ mogomogoKey: blocker.id })).isOpen) return;
+		this.globalEventService.publishMogomogoingUsersStream('startedForUser', {
+			userId: blockee.id,
+			user: await this.userEntityService.pack(blocker),
+		});
+	}
+
 	/** モゴモゴしているか（ブロックされている人には、していないように見せる） */
 	@bindThis
 	public async isMogomogoing(userId: MiUser['id'], viewer: MiUser | null): Promise<boolean> {

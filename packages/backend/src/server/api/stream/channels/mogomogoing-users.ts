@@ -44,12 +44,18 @@ export class MogomogoingUsersChannel extends Channel {
 
 	@bindThis
 	private async onEvent(data: GlobalEvents['mogomogoingUsers']['payload']) {
+		if (data.type === 'startedForUser') {
+			if (this.user == null || data.body.userId !== this.user.id) return;
+			if (this.userIdsWhoMeMuting.has(data.body.user.id)) return;
+			this.send('started', data.body.user);
+			return;
+		}
 		if (data.type === 'started') {
 			// ログインしていない人に投稿などを見せない設定なら、誰が始めたかも見せない（mogomogo/users と同じ）
 			if (this.user == null && this.serverSettings.ugcVisibilityForVisitor === 'none') return;
 			const userId = data.body.id;
-			if (this.userIdsWhoBlockingMe.has(userId)) return;
-			// 接続が持っているブロックの一覧は10秒ごとにしか読み直されないので、ブロックした直後に始めても出さないよう、その場で確かめる
+			// 接続が持っているブロックの一覧（userIdsWhoBlockingMe）は10秒ごとにしか読み直されないので、
+			// ブロックやブロックの解除の直後でも合うよう、その場で確かめる
 			if (this.user != null && await this.mogomogoService.isBlocked(userId, this.user.id)) return;
 			if (this.userIdsWhoMeMuting.has(userId)) return;
 		}

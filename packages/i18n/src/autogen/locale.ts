@@ -13577,7 +13577,7 @@ export interface Locale extends ILocale {
          */
         "stopAsModerator": string;
         /**
-         * このユーザーのモゴモゴを止めますか？続けて始められないようにするには、ロールのポリシーで「モゴモゴを許可」を変えてください。
+         * このユーザーのモゴモゴを止めますか？続けて始められないようにするには、ロールの「モゴモゴを許可」ポリシーを変更してください。
          */
         "stopAsModeratorConfirm": string;
         /**
@@ -13585,17 +13585,9 @@ export interface Locale extends ILocale {
          */
         "stoppedByModerator": string;
         /**
-         * このアカウントでは、聞き耳を立てることだけができます
-         */
-        "listenOnlyForThisAccount": string;
-        /**
          * このアカウントでは、モゴモゴを使えません
          */
         "notAvailableForThisAccount": string;
-        /**
-         * このアカウントでは、聞き耳を立てられません
-         */
-        "listenNotAvailableForThisAccount": string;
         /**
          * モゴモゴ
          */
@@ -13673,13 +13665,13 @@ export interface Locale extends ILocale {
          */
         "channelModeMono": string;
         /**
+         * モノラル
+         */
+        "channelModeMonoInput": string;
+        /**
          * L+R(ステレオ)
          */
         "channelModeStereo": string;
-        /**
-         * このデバイスはモノラルなので、どれを選んでも同じ音が送られます。
-         */
-        "channelModeMonoInputNote": string;
         /**
          * モゴモゴ中のリマインド
          */

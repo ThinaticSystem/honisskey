@@ -54,6 +54,7 @@ import { acct, userPage } from '@@/js/user.js';
 import MkUserOnlineIndicator from '@/components/MkUserOnlineIndicator.vue';
 import MkMogomogoNotes from '@/components/MkMogomogoNotes.vue';
 import { isMogomogoing } from '@/utility/mogomogo/users.js';
+import { canListen } from '@/utility/mogomogo/config.js';
 import { prefer } from '@/preferences.js';
 
 const animation = ref(prefer.s.animation);
@@ -86,7 +87,8 @@ const emit = defineEmits<{
 const showDecoration = props.forceShowDecoration || prefer.s.showAvatarDecorations;
 
 // モゴモゴ中は🎶を飛ばす
-const mogomogoing = computed(() => isMogomogoing(props.user.id));
+// 聞き耳を立てられない人には、誰がモゴモゴしているかを見せない
+const mogomogoing = computed(() => canListen.value && isMogomogoing(props.user.id));
 
 const bound = computed(() => props.link
 	? { to: userPage(props.user), target: props.target }

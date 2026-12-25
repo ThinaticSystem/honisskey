@@ -17,11 +17,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</MkTip>
 
-				<MkInfo v-if="$i && canMogomogo && !canListen">{{ i18n.ts._mogomogo.listenNotAvailableForThisAccount }}</MkInfo>
+				<!-- ロールで制限されている人に、できないことをわざわざ伝えない（聞き耳だけを許可されている人、モゴモゴだけを許可されている人） -->
+				<MkInfo v-if="$i && !canMogomogo && !canListen">{{ i18n.ts._mogomogo.notAvailableForThisAccount }}</MkInfo>
 
-				<MkInfo v-if="$i && !canMogomogo">{{ canListen ? i18n.ts._mogomogo.listenOnlyForThisAccount : i18n.ts._mogomogo.notAvailableForThisAccount }}</MkInfo>
-
-				<div v-else class="_panel" :class="$style.section">
+				<div v-if="$i && canMogomogo" class="_panel" :class="$style.section">
 					<div :class="$style.sectionTitle">{{ i18n.ts._mogomogo.options }}</div>
 
 					<div v-if="$i" :class="$style.host">
@@ -40,7 +39,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkInfo v-if="myMogomogo.deviceUnavailable" id="mogomogoDeviceUnavailable" warn>{{ i18n.ts._mogomogo.deviceUnavailable }}</MkInfo>
 							<MkRadios v-model="channelMode" :options="channelModeOptions">
 								<template #label>{{ i18n.ts._mogomogo.channelMode }}</template>
-								<template v-if="myMogomogo.inputChannelCount === 1" #caption>{{ i18n.ts._mogomogo.channelModeMonoInputNote }}</template>
 							</MkRadios>
 							<div class="_buttons">
 								<MkButton v-if="myMogomogo.status === 'live' || myMogomogo.status === 'stopping'" danger rounded :wait="myMogomogo.status === 'stopping'" @click="close">
@@ -54,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 
-				<div class="_panel" :class="$style.section">
+				<div v-if="canListen" class="_panel" :class="$style.section">
 					<div :class="$style.sectionTitle">{{ i18n.ts._mogomogo.mogomogoingUsers }}</div>
 					<MkLoading v-if="!usersFetched"/>
 					<div v-else-if="otherUsers.length === 0" :class="$style.empty">{{ i18n.ts._mogomogo.noMogomogoingUsers }}</div>
@@ -140,16 +138,25 @@ async function selectDevice(value: string) {
 	});
 }
 
+// モノラルのデバイスでは、どれを選んでも同じ音が送られるので「モノラル」だけにする（選んでいたモードは覚えたままにし、ステレオのデバイスに戻すと元に戻る）
+const isMonoInput = computed(() => myMogomogo.inputChannelCount === 1);
+
 // 始める・やめる途中や切り替え中は選べなくする
 const channelModeOptions = computed(() => ([
 	{ value: 'left', label: i18n.ts._mogomogo.channelModeLeft },
 	{ value: 'right', label: i18n.ts._mogomogo.channelModeRight },
 	{ value: 'mono', label: i18n.ts._mogomogo.channelModeMono },
 	{ value: 'stereo', label: i18n.ts._mogomogo.channelModeStereo },
-] satisfies { value: ChannelMode; label: string; }[]).map(option => ({ ...option, disabled: isInputLocked.value })));
+] satisfies { value: ChannelMode; label: string; }[])
+	.filter(option => !isMonoInput.value || option.value === 'mono')
+	.map(option => ({
+		...option,
+		label: isMonoInput.value ? i18n.ts._mogomogo.channelModeMonoInput : option.label,
+		disabled: isInputLocked.value,
+	})));
 
 const channelMode = computed<ChannelMode>({
-	get: () => myMogomogo.channelMode,
+	get: () => (isMonoInput.value ? 'mono' : myMogomogo.channelMode),
 	set: mode => {
 		setInputChannelMode(mode).catch(err => {
 			logMogomogoError('change the channel mode', err);

@@ -22,6 +22,7 @@ import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { UserListService } from '@/core/UserListService.js';
+import { MogomogoService } from '@/core/MogomogoService.js';
 
 @Injectable()
 export class UserBlockingService implements OnModuleInit {
@@ -52,6 +53,7 @@ export class UserBlockingService implements OnModuleInit {
 		private webhookService: UserWebhookService,
 		private apRendererService: ApRendererService,
 		private loggerService: LoggerService,
+		private mogomogoService: MogomogoService,
 	) {
 		this.logger = this.loggerService.getLogger('user-block');
 	}
@@ -184,6 +186,8 @@ export class UserBlockingService implements OnModuleInit {
 			blockerId: blocker.id,
 			blockeeId: blockee.id,
 		});
+
+		this.mogomogoService.showToUnblocked(blocker, blockee).catch(err => this.logger.warn({ message: 'Failed to show the mogomogo to the unblocked user', error: err }));
 
 		// deliver if remote bloking
 		if (this.userEntityService.isLocalUser(blocker) && this.userEntityService.isRemoteUser(blockee)) {

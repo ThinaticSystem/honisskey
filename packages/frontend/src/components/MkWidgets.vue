@@ -56,7 +56,7 @@ import { widgets as widgetDefs, federationWidgets, mogomogoWidgets } from '@/wid
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
-import { mogomogoEnabled } from '@/utility/mogomogo/config.js';
+import { canListen } from '@/utility/mogomogo/config.js';
 import { useMkSelect } from '@/composables/use-mkselect.js';
 
 const props = defineProps<{
@@ -69,7 +69,8 @@ const _widgetDefs = computed(() => {
 	if (instance.federation === 'none') {
 		defs = defs.filter(x => !federationWidgets.includes(x as any));
 	}
-	if (!mogomogoEnabled.value) {
+	// 聞き耳を立てられない人には、モゴモゴしている人の一覧も見せない
+	if (!canListen.value) {
 		defs = defs.filter(x => !mogomogoWidgets.includes(x as any));
 	}
 	return defs;

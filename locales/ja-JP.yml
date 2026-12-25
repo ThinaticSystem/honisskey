@@ -3636,11 +3636,9 @@ _qr:
 
 _mogomogo:
   stopAsModerator: "モゴモゴを止める"
-  stopAsModeratorConfirm: "このユーザーのモゴモゴを止めますか？続けて始められないようにするには、ロールのポリシーで「モゴモゴを許可」を変えてください。"
+  stopAsModeratorConfirm: "このユーザーのモゴモゴを止めますか？続けて始められないようにするには、ロールの「モゴモゴを許可」ポリシーを変更してください。"
   stoppedByModerator: "モデレーターによってモゴモゴが止められました"
-  listenOnlyForThisAccount: "このアカウントでは、聞き耳を立てることだけができます"
   notAvailableForThisAccount: "このアカウントでは、モゴモゴを使えません"
-  listenNotAvailableForThisAccount: "このアカウントでは、聞き耳を立てられません"
   mogomogo: "モゴモゴ"
   tip: "リアルタイムで声を共有できます。誰に聞かれているのかは何も分からず、聞かれている人数だけが分かっていきの中にあります。"
   tipHeadphones: "ハウリングを防ぐため、KT(聞き耳を立て)ながらモゴモゴ時はイヤホンやヘッドホンの利用をおすすめします。"
@@ -3660,8 +3658,8 @@ _mogomogo:
   channelModeLeft: "L"
   channelModeRight: "R"
   channelModeMono: "L+R(モノラル)"
+  channelModeMonoInput: "モノラル"
   channelModeStereo: "L+R(ステレオ)"
-  channelModeMonoInputNote: "このデバイスはモノラルなので、どれを選んでも同じ音が送られます。"
   reminder: "モゴモゴ中のリマインド"
   reminderInterval: "お知らせの間隔"
   reminderIntervalOutOfRange: "{min}分から{max}分までの整数で入力してください"
