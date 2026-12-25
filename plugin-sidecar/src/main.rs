@@ -389,13 +389,13 @@ async fn serve(arguments: Arguments, loaded: Loaded) -> anyhow::Result<()> {
     let socket = UnixStream::from_std(socket)?;
     let (mut input, output) = socket.into_split();
     let link = Link::start(output, arguments.max_frame);
-    let served = converse(&mut input, &link, arguments, loaded).await;
-    if let Err(error) = &served {
+    match converse(&mut input, &link, arguments, loaded).await {
+        // The server closed the channel: the same end as when the watcher of the parent sees it first
+        Ok(()) => process::end_now(process::PARENT_CLOSED),
         // Said, and the process ended, while the channel is still open, so that the server does not
         // see it close before the reason is there
-        process::end(1, &format!("Error: {error:?}"));
+        Err(error) => process::end(1, &format!("Error: {error:?}")),
     }
-    served
 }
 
 /// Says `ready` and then does what the frames say until Node closes the channel

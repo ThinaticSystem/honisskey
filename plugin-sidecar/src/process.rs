@@ -5,6 +5,10 @@ use std::io::Read;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// The exit code when the parent closed its end of the channel. Not 0: a `compile` whose channel was
+/// closed to cancel it has not succeeded.
+pub const PARENT_CLOSED: i32 = 3;
+
 /// Where this process stands among those the kernel ends first when memory runs out
 const OOM_SCORE_ADJ: i32 = 900;
 
@@ -190,7 +194,7 @@ pub fn watch_parent(fd: i32) -> std::io::Result<()> {
                     std::thread::sleep(Duration::from_millis(100));
                 }
             }
-            end_now(0)
+            end_now(PARENT_CLOSED)
         })
         .map(drop)
 }
