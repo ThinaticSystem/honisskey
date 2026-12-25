@@ -680,6 +680,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const events = Object.hasOwn(manifest.channels ?? {}, channel) ? manifest.channels![channel].events : {};
 				const declared = Object.hasOwn(events, type) ? events[type] : null;
 				if (declared == null) throw new PluginHostError(`undeclared channel event: ${channel}/${type}`);
+				// The admin approves which events can be addressed to one user
+				if (declared.toOne !== true) throw new PluginHostError(`channel event not declared for one user (toOne): ${channel}/${type}`);
 				await this.requireStillApproved(manifest);
 				if (!await this.directPartyAllowed(invocation, userId)) throw new PluginHostError('recipient is outside the scope of the request');
 				if (declared.filter === 'subject' && (subject === undefined || !await this.directPartyAllowed(invocation, subject))) {

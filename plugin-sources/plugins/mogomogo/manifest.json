@@ -450,7 +450,8 @@
       "requireCredential": false,
       "events": {
         "started": {
-          "filter": "subject"
+          "filter": "subject",
+          "toOne": true
         },
         "stopped": {
           "filter": "none"

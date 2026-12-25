@@ -83,7 +83,8 @@ export type PluginManifest = {
 		timeoutMs: number;
 	}[];
 	endpoints?: Record<string, PluginEndpointDeclaration>;
-	channels?: Record<string, { requireCredential?: boolean; events: Record<string, { filter: 'none' | 'subject' }> }>;
+	/** `toOne`: the plugin may also send this event to a single user (`events.publish-to`) */
+	channels?: Record<string, { requireCredential?: boolean; events: Record<string, { filter: 'none' | 'subject'; toOne?: boolean }> }>;
 	userEvents?: Record<string, { to: ('caller' | 'reachable')[] }>;
 	policies?: Record<string, { type: 'boolean' | 'integer'; default: boolean | number; aggregate: 'any' | 'all' | 'max' | 'min' }>;
 	moderationLogTypes?: string[];
@@ -117,7 +118,7 @@ export type PluginDeclaration = {
 	secrets: { path: string; default: unknown }[];
 	permissions: string[];
 	endpoints: { name: string; requireCredential: boolean; requireModerator: boolean; requireAdmin: boolean; permission: string | null; whenDisabled: string; reachableForSec: number | null }[];
-	channels: { name: string; requireCredential: boolean; events: { name: string; filter: string }[] }[];
+	channels: { name: string; requireCredential: boolean; events: { name: string; filter: string; toOne?: true }[] }[];
 	userEvents: { name: string; to: string[] }[];
 	policies: { name: string; type: string; default: boolean | number; aggregate: string }[];
 	moderationLogTypes: string[];
@@ -228,7 +229,7 @@ const manifestSchema = {
 			required: ['events'],
 			properties: {
 				requireCredential: { type: 'boolean' },
-				events: objectOf({ type: 'object', required: ['filter'], properties: { filter: { enum: ['none', 'subject'] } } }),
+				events: objectOf({ type: 'object', required: ['filter'], properties: { filter: { enum: ['none', 'subject'] }, toOne: { type: 'boolean' } } }),
 			},
 		}),
 		userEvents: objectOf({
@@ -423,7 +424,8 @@ function declarationOf(manifest: PluginManifest, componentSha256: string | undef
 		channels: byName(channels.map(([name, channel]) => ({
 			name,
 			requireCredential: channel.requireCredential ?? false,
-			events: byName(Object.entries(channel.events).map(([event, { filter }]) => ({ name: event, filter }))),
+			// Listed only where it is declared, so that the list of other plugins is as before
+			events: byName(Object.entries(channel.events).map(([event, { filter, toOne }]) => ({ name: event, filter, ...(toOne === true ? { toOne } : {}) }))),
 		}))),
 		userEvents: byName(Object.entries(manifest.userEvents ?? {}).map(([name, event]) => ({ name, to: [...event.to].sort() }))),
 		policies: byName(Object.entries(manifest.policies ?? {}).map(([name, policy]) => ({ name, type: policy.type, default: policy.default, aggregate: policy.aggregate }))),

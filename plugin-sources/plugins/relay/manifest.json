@@ -11,9 +11,14 @@
     "news": {
       "events": {
         "one": {
-          "filter": "subject"
+          "filter": "subject",
+          "toOne": true
         },
         "plain": {
+          "filter": "none",
+          "toOne": true
+        },
+        "all": {
           "filter": "none"
         }
       }

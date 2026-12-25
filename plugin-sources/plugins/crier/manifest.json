@@ -8,7 +8,8 @@
     "news": {
       "events": {
         "one": {
-          "filter": "subject"
+          "filter": "subject",
+          "toOne": false
         }
       }
     }
