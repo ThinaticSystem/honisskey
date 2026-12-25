@@ -121,7 +121,8 @@ describe('plugin host: what browsers get of a plugin', () => {
 	test('a plugin with a component and a screen: its API and its files', async () => {
 		assert.strictEqual(await approve('probe'), 204);
 		assert.deepStrictEqual((await call('probe/run', { op: 'greeting' }, user)).body, { ok: true, value: 'hello' });
-		assert.strictEqual((await asset('probe', await digestOf('probe'), 'client/index.js')).status, 200);
+		// The body too: without the route, the client's page would answer this URL with 200
+		assert.strictEqual((await asset('probe', await digestOf('probe'), 'client/index.js')).body.toString(), 'export function launch() {}\n');
 		assert.strictEqual((await boot('probe')).state, 'on');
 	});
 
