@@ -510,6 +510,7 @@ fn main() -> anyhow::Result<()> {
     limits::apply(arguments.load_limit.max(arguments.memory_limit))?;
     process::confine();
     // From here on the death of the parent ends the process, also while it compiles
+    process::die_with_parent(arguments.fd).context("cannot use --fd")?;
     process::watch_parent(arguments.fd).context("cannot use --fd")?;
     let loaded = plugin::load(
         &arguments.options,

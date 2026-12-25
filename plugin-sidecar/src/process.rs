@@ -57,6 +57,43 @@ pub fn end_now(code: i32) -> ! {
     unsafe { libc::_exit(code) }
 }
 
+/// Has the kernel kill this process when its parent ends, also where somebody else still holds a copy of
+/// the parent's end of the channel. `fd` is the channel: whoever made the pair has to be the parent.
+/// Done at every start of the program. NOTE: "parent" means the thread that started the process, so
+/// Node has to start it from its main thread.
+pub fn die_with_parent(fd: i32) -> std::io::Result<()> {
+    let signal = libc::SIGKILL as libc::c_ulong;
+    // SAFETY: plain system calls
+    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, signal) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // A parent that ended before that line has been replaced already, and nothing will be sent
+    let mut made_by = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
+    let mut size = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: the pointers are to local values, and `size` says how large the first one is
+    let read = unsafe {
+        libc::getsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut made_by).cast(),
+            &mut size,
+        )
+    };
+    if read != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: no arguments, cannot fail
+    if unsafe { libc::getppid() } != made_by.pid {
+        return Err(std::io::Error::other("the parent that made --fd is gone"));
+    }
+    Ok(())
+}
+
 /// Ends the process as soon as the other end of `fd` is closed, whatever the other threads do: they
 /// may all be computing, or compiling, and not read the channel for a long time.
 pub fn watch_parent(fd: i32) -> std::io::Result<()> {
