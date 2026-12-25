@@ -16,7 +16,8 @@ mod run_clock;
 
 mod bindings {
     wasmtime::component::bindgen!({
-        path: "wit",
+        // The definition of the server itself, read by file name: there is no copy to fall behind
+        path: "../plugin-sources/wit/world.wit",
         world: "backend-plugin",
         imports: { default: async },
         exports: { default: async },

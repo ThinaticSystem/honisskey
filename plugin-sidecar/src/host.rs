@@ -325,6 +325,18 @@ impl events::Host for State {
         let args = json!([channel, event_type, body, subject_user_id]);
         self.ask("events.publish", args).await.map(drop)
     }
+
+    async fn publish_to(
+        &mut self,
+        user_id: String,
+        channel: String,
+        event_type: String,
+        body: String,
+        subject_user_id: Option<String>,
+    ) -> Result<(), String> {
+        let args = json!([user_id, channel, event_type, body, subject_user_id]);
+        self.ask("events.publishTo", args).await.map(drop)
+    }
 }
 
 impl users::Host for State {
