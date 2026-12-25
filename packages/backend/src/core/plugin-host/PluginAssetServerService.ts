@@ -95,7 +95,7 @@ export class PluginAssetServerService {
 	}
 
 	@bindThis
-	public createServer(fastify: FastifyInstance, options: FastifyPluginOptions, done: (err?: Error) => void): void {
+	public createServer(fastify: FastifyInstance, _options: FastifyPluginOptions, done: (err?: Error) => void): void {
 		// Answered before a body would be read
 		for (const url of ['/', '/*']) fastify.route({ method: METHODS, url, onRequest: this.serve, handler: this.serve });
 		done();

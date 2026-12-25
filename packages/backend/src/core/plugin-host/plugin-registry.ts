@@ -12,11 +12,11 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
+import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { BUDGET, declarationProblem, totalsProblem, type Totals } from './plugin-budget.js';
 import { canonicalJson, isObject, schemaProblem, type ValueSchema } from './plugin-schema.js';
 import { readPluginFiles, type PluginFiles } from './plugin-files.js';
 import { CORE_EVENTS, type CoreEventName } from './core-events.js';
-import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 
 const Ajv = _Ajv.default;
 
