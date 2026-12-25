@@ -49,7 +49,24 @@ describe('plugin host: screen files and words', () => {
 		db = await initTestDb(true);
 	}, 1000 * 60 * 2);
 
-	const list = async () => (await call('admin/plugins/list', {}, admin)).body as any[];
+	/** The test server drops its database when it starts (NODE_ENV=test): puts back what a real one keeps */
+	const restart = async () => {
+		const kept: Record<string, unknown>[] = await db.query('SELECT * FROM "plugin_state"');
+		await sendEnvResetRequest();
+		for (const row of kept) {
+			const columns = Object.keys(row);
+			const values = columns.map(column => typeof row[column] === 'object' && row[column] !== null ? JSON.stringify(row[column]) : row[column]);
+			await db.query(`INSERT INTO "plugin_state" (${columns.map(column => `"${column}"`).join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})`, values);
+		}
+		admin = await signup({ username: 'root' });
+		user = await signup({ username: 'package_user' });
+	};
+
+	const list = async () => {
+		const res = await call('admin/plugins/list', {}, admin);
+		assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+		return res.body as any[];
+	};
 	const listed = async (name: string) => (await list()).find(plugin => plugin.name === name);
 	const update = async (name: string, params: Record<string, unknown>) => (await call('admin/plugins/update', { name, ...params }, admin)).status;
 	const approve = async (name: string) => update(name, { enabled: true, declarationDigest: (await listed(name)).declarationDigest });
@@ -107,7 +124,7 @@ describe('plugin host: screen files and words', () => {
 		for (const [id] of CHANGES) assert.strictEqual(await approve(id), 204, id);
 		for (const [id, change] of CHANGES) change(join(root, id));
 		write(join(root, 'probe'), 'client/index.js', 'export function launch() { }\n');
-		await sendEnvResetRequest();
+		await restart();
 		for (const [id, , name] of [...CHANGES, ['probe', null, 'client/index.js'] as const]) {
 			const plugin = await listed(id);
 			assert.deepStrictEqual(plugin.approval, { status: 'changed', changed: ['files'] }, id);
