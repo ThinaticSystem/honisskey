@@ -17,6 +17,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
 import { capModule } from './wasm-limits.js';
 import { PluginHostError } from './plugin-error.js';
+import { PluginNotRun, type PluginFunction, type PluginReply, type PluginRunner } from './plugin-runner.js';
 
 // NOTE: the backend's type libraries declare `WebAssembly` as types only
 const wasm = (globalThis as unknown as { WebAssembly: { compile(bytes: Uint8Array): Promise<WebAssembly.Module> } }).WebAssembly;
@@ -40,10 +41,6 @@ export type PluginPlaces = {
 	/** `cacheRoot` must not be inside this: whoever installs plugins must not be able to write there */
 	pluginsDir: string;
 };
-
-export type PluginReply =
-	| { ok: true; value: unknown }
-	| { ok: false; error: unknown; trap: boolean };
 
 export type HostCall<TContext> = (context: TContext, method: string, args: unknown[]) => Promise<unknown>;
 export type GuestLog<TContext> = (context: TContext | null, level: string, message: string, attributes: string | undefined) => void;
@@ -77,7 +74,7 @@ async function within<T>(promise: Promise<T>, ms: number, what: string): Promise
 	}
 }
 
-export class PluginRuntime<TContext> {
+export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	private compiled: Promise<Compiled> | null = null;
 	/** Raised by `stop`: instances started before it are thrown away */
 	private generation = 0;
@@ -309,11 +306,19 @@ export class PluginRuntime<TContext> {
 		return reply;
 	}
 
-	public async call(fn: string, args: unknown[], context: TContext): Promise<PluginReply> {
+	// NOTE: the `options` of the interface are not read: a call waits for a free instance without limit and then has
+	// `CALL_TIMEOUT_MS`. So `busy` and `preparing` never happen here
+	public async call(fn: PluginFunction, args: unknown[], context: TContext): Promise<PluginReply> {
 		const generation = this.generation;
-		await this.start();
-		if (generation !== this.generation) throw new Error('the plugin was stopped');
-		const slot = this.idle.pop() ?? await new Promise<Slot<TContext>>((resolve, reject) => this.waiting.push({ resolve, reject }));
+		let slot: Slot<TContext>;
+		try {
+			await this.start();
+			if (generation !== this.generation) throw new Error('the plugin was stopped');
+			slot = this.idle.pop() ?? await new Promise<Slot<TContext>>((resolve, reject) => this.waiting.push({ resolve, reject }));
+		} catch (err) {
+			// Nothing of this call was given to an instance
+			throw new PluginNotRun(generation === this.generation ? 'unavailable' : 'revoked', err instanceof Error ? err.message : String(err), { cause: err });
+		}
 		const reply = await this.run(slot, fn, args, context);
 		// `stop` has ended this instance already: nothing replaces it
 		if (generation !== this.generation) return reply;

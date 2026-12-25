@@ -46,7 +46,8 @@ import { prepareValidators, validatorsOf } from './plugin-validators.js';
 import { LogBudget, oneLine } from './plugin-log.js';
 import { PluginHostError } from './plugin-error.js';
 import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
-import { PluginRuntime, type PluginReply } from './plugin-runtime.js';
+import { PluginRuntime } from './plugin-runtime.js';
+import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
 import { CORE_EVENTS, onCoreEvent, type CoreEventName, type CoreEvents } from './core-events.js';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
@@ -66,7 +67,7 @@ type Invocation = {
 type Plugin = {
 	manifest: PluginManifest;
 	/** Null for a plugin without a component: nothing of it runs on the server */
-	runtime: PluginRuntime<Invocation> | null;
+	runtime: PluginRunner<Invocation> | null;
 };
 
 const positiveNumber = (value: string | undefined, fallback: number) => Number(value) > 0 ? Number(value) : fallback;
@@ -428,8 +429,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				asModerator: (declared.requireModerator ?? false) || (declared.requireAdmin ?? false),
 			});
 		} catch (err) {
-			// The instances could not be started
-			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" cannot run: ${err instanceof Error ? err.message : String(err)}`);
+			// `PluginNotRun`: the code did not start. Anything else is a fault of the runner, and whether it started is
+			// not known. Every reason, and a fault, is answered alike
+			const what = err instanceof PluginNotRun ? 'cannot run' : 'was not answered by its runner';
+			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" ${what}: ${err instanceof Error ? err.message : String(err)}`);
 			throw unavailable(declared, meta.errors);
 		}
 		if (reply.ok) {
