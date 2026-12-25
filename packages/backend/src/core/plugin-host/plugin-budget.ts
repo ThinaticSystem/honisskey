@@ -8,7 +8,7 @@
 // here: all the numbers are in one table, and there is one function for each direction.
 //
 //   `declarationProblem`  what a manifest declares, before anything else reads it
-//   `inputProblem`        a value a plugin is given (a request, settings), before it is checked against a schema
+//   `inputProblem`        a value a plugin is given (a request, settings, an index range), before it is read
 //   `admitOutput`         what a plugin returns or passes to the host, before it is read
 //
 // The numbers aim at one check taking at most 50ms and one plugin's schemas compiling in at most 100ms on the
@@ -73,9 +73,12 @@ export const BUDGET = {
 		argumentChars: 256 * KIB,
 		/** Of one list in a host call */
 		listItems: 1024,
-		/** Members of an index one call may get */
-		indexRangeItems: 10_000,
 	},
+	/**
+	 * What one `index.range` gives a plugin (checked with `inputProblem`): the members and their length.
+	 * `bytes` is counted in Valkey (plugin-index.ts), so that nothing over it ever reaches the server.
+	 */
+	indexRange: { bytes: KIB * KIB, chars: KIB * KIB, values: 10_001, depth: 2, arrayItems: 10_000 },
 	upstream: { responseBytes: KIB * KIB },
 	log: { linesPerMinute: 120, messageChars: 2000 },
 	/** Per user and hour */
@@ -166,12 +169,13 @@ export function declarationProblem(manifest: unknown): string | null {
 
 //#region Input
 
+type InputLimit = Record<keyof typeof BUDGET.input, number>;
+
 /**
  * Why a value is too much to give to a plugin, or null. Runs before the value is checked against a schema (or
  * read in any other way), so that this check and that one take a bounded time.
  */
-export function inputProblem(value: unknown): string | null {
-	const limit = BUDGET.input;
+export function inputProblem(value: unknown, limit: InputLimit = BUDGET.input): string | null {
 	/** A value and the number of objects and arrays it is in */
 	const pending: [unknown, number][] = [[value, 0]];
 	let values = 0;

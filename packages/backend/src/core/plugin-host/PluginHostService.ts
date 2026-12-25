@@ -41,6 +41,7 @@ import { afterTurnOffOf, approvalSubject, componentHash, installedPlugins, outbo
 import { effectiveConfig } from './plugin-config.js';
 import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
+import { rangeWithin } from './plugin-index.js';
 import { prepareValidators, validatorsOf } from './plugin-validators.js';
 import { LogBudget, oneLine } from './plugin-log.js';
 import { PluginHostError } from './plugin-error.js';
@@ -582,13 +583,15 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			case 'index.count': return await this.redisClient.zcount(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
 			case 'index.range': {
 				const [name, min, max, descending, offset, limit] = args as [string, Bound, Bound, boolean, number, number | undefined];
-				// An index grows over many calls: one call gets at most this many of its members
-				const most = BUDGET.output.indexRangeItems;
-				const count = Math.min(limit ?? most + 1, most + 1);
-				const found = descending
-					? await this.redisClient.zrevrangebyscore(key(name), redisBound(max, 'max'), redisBound(min, 'min'), 'LIMIT', offset, count)
-					: await this.redisClient.zrangebyscore(key(name), redisBound(min, 'min'), redisBound(max, 'max'), 'LIMIT', offset, count);
+				// An index grows over many calls: what one call gets of it is bounded in members and in length
+				const budget = BUDGET.indexRange;
+				const most = budget.arrayItems;
+				const [from, to] = descending ? [redisBound(max, 'max'), redisBound(min, 'min')] : [redisBound(min, 'min'), redisBound(max, 'max')];
+				const found = await rangeWithin(this.redisClient, key(name), { command: descending ? 'zrevrangebyscore' : 'zrangebyscore', from, to, offset, count: Math.min(limit ?? most + 1, most + 1) }, budget.bytes);
+				if (found == null) throw new PluginHostError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`);
 				if (found.length > most) throw new PluginHostError(`more than ${most} members: ask with a limit`);
+				const problem = inputProblem(found, budget);
+				if (problem != null) throw new PluginHostError(problem);
 				return found;
 			}
 			case 'index.removeRange': return await this.redisClient.zremrangebyscore(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
