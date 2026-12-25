@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, test, vi } from 'vitest';
+import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { emitCoreEvent } from '@/core/plugin-host/core-events.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from '@/core/plugin-host/plugin-runner.js';
@@ -19,6 +19,12 @@ const GONE = { id: '8d0c4ac4-8c0e-4f6e-9d1a-1c6a9f2a7b01', message: 'Gone.' };
 
 const roots: string[] = [];
 const before = process.env.MISSKEY_PLUGINS_DIR;
+/** Shut down after each test, also a failed one: a core event goes to the first host that listens */
+const hosts: PluginHostService[] = [];
+
+afterEach(async () => {
+	await Promise.all(hosts.splice(0).map(service => service.onApplicationShutdown()));
+});
 
 afterAll(() => {
 	process.env.MISSKEY_PLUGINS_DIR = before;
@@ -55,6 +61,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 	const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
 		none, redis as never, none, none, none, state as never, none, none, none, none, none, none, { getLogger: () => logger } as never);
 	await service.onModuleInit();
+	hosts.push(service);
 
 	const done: unknown[][] = [];
 	const runner: PluginRunner<unknown> = {
@@ -100,29 +107,26 @@ describe('plugin runner: the host knows only the interface', () => {
 	});
 
 	test.each(NOT_RUN)('a request that did not start (%s) gets the unavailable answer', async why => {
-		const { service, request, logged } = await host(async () => { throw new PluginNotRun(why, 'no instance'); });
+		const { request, logged } = await host(async () => { throw new PluginNotRun(why, 'no instance'); });
 		await assert.rejects(request('p/declared'), { code: 'GONE', id: GONE.id, message: GONE.message });
 		await assert.rejects(request('p/plain'), { code: 'PLUGIN_UNAVAILABLE', id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71' });
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
-		await service.onApplicationShutdown();
 	});
 
 	test('a runner that fails otherwise gets the same answer and is logged as that', async () => {
-		const { service, request, logged } = await host(async () => { throw new Error('socket closed'); });
+		const { request, logged } = await host(async () => { throw new Error('socket closed'); });
 		await assert.rejects(request('p/declared'), { code: 'GONE' });
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" was not answered by its runner: socket closed']);
-		await service.onApplicationShutdown();
 	});
 
 	test('a request that started and failed is not answered as unavailable', async () => {
 		let reply: PluginReply = { ok: false, trap: false, error: { tag: 'declared', val: 'GONE' } };
-		const { service, request, logged } = await host(async () => reply);
+		const { request, logged } = await host(async () => reply);
 		await assert.rejects(request('p/declared'), { code: 'GONE' });
 		assert.deepStrictEqual(logged, []);
 		reply = { ok: false, trap: true, error: 'trapped' };
 		await assert.rejects(request('p/declared'), { message: 'Plugin "p" failed' });
 		assert.deepStrictEqual(logged, ['Plugin "p" failed (p/declared): "trapped"']);
-		await service.onApplicationShutdown();
 	});
 
 	test.each(NOT_RUN)('a timer and an event that did not start (%s) end with the reason', async why => {
@@ -130,7 +134,6 @@ describe('plugin runner: the host knows only the interface', () => {
 		await assert.rejects(service.runTimer('p', 'tick'), { name: 'PluginNotRun', why, message: 'no instance' });
 		emitCoreEvent('userSuspended', { userId: 'u1' });
 		await vi.waitFor(() => assert.ok(logged.includes('Plugin "p" failed to handle userSuspended: no instance'), logged.join('\n')));
-		await service.onApplicationShutdown();
 	});
 });
 
