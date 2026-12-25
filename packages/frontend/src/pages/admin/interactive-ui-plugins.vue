@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInfo>{{ i18n.ts.reloadToApplySetting }}</MkInfo>
 
 				<div class="_gaps_s">
-					<MkFolder v-for="{ plugin, form } in rows" :key="plugin.name">
+					<MkFolder v-for="{ plugin, form, shownEnabled } in rows" :key="plugin.name">
 						<template #icon><i :class="plugin.icon ?? 'ti ti-plug'"></i></template>
 						<template #suffix>
 							<i v-if="form.savedState.enabled" class="ti ti-player-play" style="color: var(--MI_THEME-success);"></i>
@@ -36,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<MkInfo v-if="plugin.error != null" warn>{{ i18n.ts.somethingHappened }}<br>{{ plugin.error }}</MkInfo>
 
 							<div v-tooltip="unusableReasons[plugin.name] ?? null">
-								<MkSwitch v-model="form.state.enabled" :disabled="!iAmAdmin || unusableReasons[plugin.name] != null">
+								<MkSwitch v-model="shownEnabled.value" :disabled="!iAmAdmin || unusableReasons[plugin.name] != null">
 									<template #label>{{ i18n.ts.enable }}<span v-if="form.modifiedStates.enabled" class="_modified">{{ i18n.ts.modified }}</span></template>
 								</MkSwitch>
 							</div>
@@ -55,7 +55,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { isSafeMode } from '@@/js/config.js';
 import MkFolder from '@/components/MkFolder.vue';
@@ -75,7 +75,7 @@ import { suggestReload } from '@/utility/reload-suggest.js';
 
 // interactive-ui のプラグインの有効・無効（サーバー全体）を管理する
 // 一覧は、起動時に読み込んだプラグインの記述。記録は meta の clientOptions.interactiveUi.disabled（無効にしたプラグインの名前）で、切り替えは各ユーザーのリロード後に反映される
-// いま有効にできないと答えたプラグインは、スイッチを無効にして、プラグインが渡した理由をツールチップで出す
+// いま有効にできないと答えたプラグインは、スイッチをオフの表示のまま無効にして、プラグインが渡した理由をツールチップで出す（記録は変えない）
 
 type ClientOptions = NonNullable<Misskey.entities.AdminUpdateMetaRequest['clientOptions']> & {
 	interactiveUi: { disabled: string[]; };
@@ -96,15 +96,26 @@ async function save(name: string, enabled: boolean): Promise<void> {
 
 const disabledAtOpen = disabledPluginNames(instance.clientOptions);
 
-const rows = hostedPlugins.value.map(plugin => ({
-	plugin,
-	form: useForm({
-		enabled: !disabledAtOpen.includes(plugin.name),
-	}, state => save(plugin.name, state.enabled)),
-}));
-
 /** プラグインの名前から、いま有効にできない理由。有効にできるプラグインと、まだ答えていないプラグインは、キーがない */
 const unusableReasons = ref<Record<string, string>>({});
+
+const rows = hostedPlugins.value.map(plugin => {
+	const form = useForm({
+		enabled: !disabledAtOpen.includes(plugin.name),
+	}, state => save(plugin.name, state.enabled));
+
+	return {
+		plugin,
+		form,
+		/** スイッチに出す値。いま有効にできないプラグインは、切り替えても使えないので、オフの表示にする */
+		shownEnabled: computed({
+			get: () => unusableReasons.value[plugin.name] == null && form.state.enabled,
+			set: (enabled) => {
+				form.state.enabled = enabled;
+			},
+		}),
+	};
+});
 
 // この画面を開いたときだけ尋ねる
 for (const { plugin } of rows) {
