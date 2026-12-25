@@ -510,6 +510,10 @@ function readBounded(path: string, maxBytes: number, what: string): Buffer {
 	return fs.readFileSync(path);
 }
 
+/** The list shows this: a message of the file system would name where the server keeps its plugins */
+const withoutServerPaths = (err: unknown, dir: string): string =>
+	(err instanceof Error ? err.message : String(err)).replaceAll(`${dir}/`, '').replaceAll(dir, '.');
+
 function loadOne(dir: string, name: string): InstalledPlugin {
 	const fail = (error: string): InstalledPlugin => ({ id: name, dir, manifest: null, error });
 	try {
@@ -541,15 +545,18 @@ function loadOne(dir: string, name: string): InstalledPlugin {
 		if (manifest.component != null) {
 			componentHashes.set(manifest, createHash('sha256').update(readBounded(resolve(dir, manifest.component), BUDGET.manifest.componentBytes, manifest.component)).digest('hex'));
 		}
-		const files = readPluginFiles(dir);
+		let files: PluginFiles;
+		try {
+			files = readPluginFiles(dir);
+		} catch (err) {
+			return fail(`invalid plugin: ${withoutServerPaths(err, dir)}`);
+		}
 		const unfit = partsProblem(manifest, files) ?? descriptionProblem(manifest, files);
 		if (unfit != null) return fail(`invalid plugin: ${unfit}`);
 		loadedFiles.set(manifest, files);
 		return { id: name, dir, manifest, error: null };
 	} catch (err) {
-		// The list shows this: a message of the file system would name where the server keeps its plugins
-		const message = (err instanceof Error ? err.message : String(err)).replaceAll(`${dir}/`, '').replaceAll(dir, '.');
-		return fail(`invalid plugin: ${message}`);
+		return fail(`invalid manifest: ${withoutServerPaths(err, dir)}`);
 	}
 }
 
