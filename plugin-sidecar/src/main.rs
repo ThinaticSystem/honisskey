@@ -157,6 +157,10 @@ fn arguments(given: impl Iterator<Item = String>) -> anyhow::Result<Arguments> {
         return Err(anyhow!("unknown flag {flag}"));
     }
     anyhow::ensure!(arguments.threads > 0, "--threads must be at least 1");
+    anyhow::ensure!(
+        arguments.max_frame > 0,
+        "--max-frame-kib must be at least 1"
+    );
     anyhow::ensure!(!arguments.tick.is_zero(), "--tick-ms must be at least 1");
     anyhow::ensure!(
         arguments.options.instances > 0,
@@ -400,18 +404,24 @@ async fn converse(
     arguments: Arguments,
     loaded: Loaded,
 ) -> anyhow::Result<()> {
-    link.send(&json!({
-        "t": "ready",
-        "how": if arguments.compiled_ms.is_some() { "compiled" } else { loaded.how },
-        "loadMs": arguments.compiled_ms.unwrap_or(loaded.load_ms),
-        "imports": loaded.imports,
-        "refused": loaded.refused,
-        "cwasmSha256": loaded.cwasm_sha256,
-        "rejectedCache": arguments.rejected.as_ref().or(loaded.rejected_cache.as_ref()),
-        "compatibility": plugin::compatibility(&loaded.engine),
-        "memory": limits::status(),
-    }))
-    .await;
+    let said = link
+        .send(&json!({
+            "t": "ready",
+            "how": if arguments.compiled_ms.is_some() { "compiled" } else { loaded.how },
+            "loadMs": arguments.compiled_ms.unwrap_or(loaded.load_ms),
+            "imports": loaded.imports,
+            "refused": loaded.refused,
+            "cwasmSha256": loaded.cwasm_sha256,
+            "rejectedCache": arguments.rejected.as_ref().or(loaded.rejected_cache.as_ref()),
+            "compatibility": plugin::compatibility(&loaded.engine),
+            "memory": limits::status(),
+        }))
+        .await;
+    anyhow::ensure!(
+        said,
+        "`ready` does not fit a frame of {} bytes",
+        arguments.max_frame
+    );
     let instances_allowed = arguments.options.instances as usize;
     let server = Arc::new(Server {
         loaded,
@@ -584,6 +594,18 @@ mod tests {
         }
         let error = parse(&given).err().expect("an error").to_string();
         assert_eq!(error, "--max-memory-mib must not be over 128");
+    }
+
+    #[test]
+    fn a_largest_frame_of_nothing_is_refused() {
+        let mut given = all();
+        for pair in &mut given {
+            if pair.0 == "--max-frame-kib" {
+                pair.1 = "0";
+            }
+        }
+        let error = parse(&given).err().expect("an error").to_string();
+        assert_eq!(error, "--max-frame-kib must be at least 1");
     }
 
     #[test]
