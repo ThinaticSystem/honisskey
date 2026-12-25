@@ -4,20 +4,25 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import _Ajv from 'ajv';
+import ms from 'ms';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
+import { BUDGET, inputProblem } from '@/core/plugin-host/plugin-budget.js';
 import { hasUndeclared, type ValueSchema } from '@/core/plugin-host/plugin-schema.js';
-
-const Ajv = _Ajv.default;
+import { validatorsOf } from '@/core/plugin-host/plugin-validators.js';
 
 export const meta = {
 	tags: ['account'],
 
 	requireCredential: true,
 	kind: 'write:account',
+
+	limit: {
+		duration: ms('1hour'),
+		max: BUDGET.rate.userSettingsSavesPerHour,
+	},
 
 	errors: {
 		noSuchPlugin: {
@@ -52,8 +57,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const manifest = this.pluginHostService.manifest(ps.name);
 			if (manifest?.userSettings == null || !(await this.pluginStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
 			const value = ps.value as Record<string, unknown>;
+			const problem = inputProblem(value);
+			if (problem != null) throw new ApiError(meta.errors.invalidSettings, { reason: problem });
+			const built = validatorsOf(manifest);
 			// Unknown keys are refused at every depth, so a user cannot grow the stored value at will
-			if (hasUndeclared(manifest.userSettings as ValueSchema, value) || !new Ajv({ strict: false }).validate(structuredClone(manifest.userSettings) as Record<string, unknown>, value)) {
+			if (hasUndeclared(manifest.userSettings as ValueSchema, value) || !built.ok || !built.validators.userSettings!(value)) {
 				throw new ApiError(meta.errors.invalidSettings);
 			}
 			await this.pluginStateService.updateUserSettings(me.id, manifest.id, value);

@@ -14,9 +14,9 @@ import { isPrivateIp, type HttpRequestService } from '@/core/HttpRequestService.
 import type { Config } from '@/config.js';
 import { FORBIDDEN_HEADERS, upstreamBase, type PluginManifest } from './plugin-registry.js';
 import { PluginHostError } from './plugin-error.js';
+import { BUDGET } from './plugin-budget.js';
 import type { ResolvedConfig } from './plugin-config.js';
 
-const MAX_RESPONSE_BYTES = 1024 * 1024;
 /** Encoded `/`, `\`, `.`, `%` and NUL: an upstream that decodes them would read a different path */
 const AMBIGUOUS_PATH = /%(2f|5c|2e|25|00)/i;
 
@@ -72,7 +72,7 @@ export async function sendPluginHttp(manifest: PluginManifest, config: Extract<R
 		headers: Object.fromEntries(headers),
 		body: request.body,
 		redirect: 'manual',
-		size: MAX_RESPONSE_BYTES,
+		size: BUDGET.upstream.responseBytes,
 		agent: target => outbound.httpRequestService.getAgentByUrl(target),
 		signal: AbortSignal.timeout(upstream.declared.timeoutMs),
 	});

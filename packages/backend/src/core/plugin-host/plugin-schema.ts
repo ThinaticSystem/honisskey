@@ -8,6 +8,8 @@
 // the plugin, which can take exponential time, no `$ref`, no conditionals), and what is declared is exactly
 // what can be picked out of a value, so that nothing undeclared reaches the plugin.
 
+import { BUDGET } from './plugin-budget.js';
+
 export type ValueSchema = {
 	type?: 'object' | 'array' | 'string' | 'integer' | 'number' | 'boolean';
 	anyOf?: ValueSchema[];
@@ -34,38 +36,6 @@ export type SchemaKind = 'params' | 'config' | 'userSettings';
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isScalar = (value: unknown): boolean => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 
-//#region Size of a manifest
-
-const MAX_DEPTH = 24;
-const MAX_NODES = 20_000;
-/** Keys of one object, items of one array */
-const MAX_ENTRIES = 256;
-const MAX_STRING_LENGTH = 4096;
-/** Names that would reach the prototype of an object built from the manifest */
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-/** Bounds depth and counts before anything else reads a manifest. Iterative: the input may be very deep */
-export function sizeProblem(manifest: unknown): string | null {
-	const pending: [unknown, number][] = [[manifest, 0]];
-	let nodes = 0;
-	while (pending.length > 0) {
-		const [value, depth] = pending.pop()!;
-		if (++nodes > MAX_NODES) return `more than ${MAX_NODES} values`;
-		if (depth > MAX_DEPTH) return `nested deeper than ${MAX_DEPTH}`;
-		if (typeof value === 'string' && value.length > MAX_STRING_LENGTH) return `a string longer than ${MAX_STRING_LENGTH}`;
-		if (typeof value !== 'object' || value === null) continue;
-		const entries = Object.entries(value);
-		if (entries.length > MAX_ENTRIES) return `more than ${MAX_ENTRIES} entries in one place`;
-		for (const [key, item] of entries) {
-			if (FORBIDDEN_KEYS.has(key) || key.length > 128) return `the key "${key.slice(0, 32)}" is not allowed`;
-			pending.push([item, depth + 1]);
-		}
-	}
-	return null;
-}
-
-//#endregion
-
 //#region Shape of a schema
 
 const KEYWORDS: Record<NonNullable<ValueSchema['type']>, string[]> = {
@@ -78,7 +48,6 @@ const KEYWORDS: Record<NonNullable<ValueSchema['type']>, string[]> = {
 };
 const COMMON_KEYWORDS = ['type', 'default', 'nullable'];
 const COUNTS = ['minLength', 'maxLength', 'minItems', 'maxItems'];
-const MAX_BRANCHES = 4;
 
 type Place = {
 	kind: SchemaKind;
@@ -127,7 +96,7 @@ function anyOfProblem(schema: Record<string, unknown>, place: Place): string | n
 	if (Object.keys(schema).some(key => key !== 'anyOf' && key !== 'default')) return '`anyOf` stands alone (with `default`)';
 	if (schema.default !== undefined && place.inItems) return 'no `default` inside the items of an array';
 	const branches = schema.anyOf;
-	if (!Array.isArray(branches) || branches.length === 0 || branches.length > MAX_BRANCHES) return `\`anyOf\` takes 1 to ${MAX_BRANCHES} schemas`;
+	if (!Array.isArray(branches) || branches.length === 0 || branches.length > BUDGET.schema.branches) return `\`anyOf\` takes 1 to ${BUDGET.schema.branches} schemas`;
 	const simple = (branch: unknown): boolean => isObject(branch) && ['string', 'integer', 'number', 'boolean'].includes(branch.type as string)
 		&& branch.format === undefined && branch.default === undefined && nodeProblem(branch, place) == null;
 	return branches.every(branch => simple(branch) || (isObject(branch) && branch.type === 'array' && simple(branch.items) && Object.keys(branch).every(key => ['type', 'items', 'minItems', 'maxItems'].includes(key))))

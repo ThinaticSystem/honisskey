@@ -9,7 +9,9 @@ import { ApiError } from '@/server/api/error.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginStateService, reviewDigest } from '@/core/plugin-host/PluginStateService.js';
 import { resolvePluginConfig, undeclaredConfig } from '@/core/plugin-host/plugin-config.js';
-import { approvalSubject, deepProblem } from '@/core/plugin-host/plugin-registry.js';
+import { inputProblem } from '@/core/plugin-host/plugin-budget.js';
+import { validatorsOf } from '@/core/plugin-host/plugin-validators.js';
+import { approvalSubject } from '@/core/plugin-host/plugin-registry.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -86,6 +88,8 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (manifest == null) throw new ApiError(meta.errors.noSuchPlugin);
 			if (config !== undefined) {
+				const problem = inputProblem(config);
+				if (problem != null) throw new ApiError(meta.errors.invalidConfig, { reason: problem });
 				if (undeclaredConfig(manifest, config)) throw new ApiError(meta.errors.invalidConfig, { reason: 'the manifest does not declare some of these values' });
 				const resolved = resolvePluginConfig(manifest, config);
 				if (!resolved.ok) throw new ApiError(meta.errors.invalidConfig, { reason: resolved.error });
@@ -96,8 +100,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// Turning a plugin on approves what it is now, so the admin has to say which one was reviewed
 			if (ps.enabled === true) {
 				if (ps.declarationDigest === undefined) throw new ApiError(meta.errors.reviewRequired);
-				const problem = deepProblem(manifest);
-				if (problem != null) throw new ApiError(meta.errors.invalidPlugin, { reason: problem });
+				// Compiles what requests and saves will be checked with
+				const built = validatorsOf(manifest);
+				if (!built.ok) throw new ApiError(meta.errors.invalidPlugin, { reason: built.error });
 			}
 			const written = await this.pluginStateService.update(ps.name, { enabled: ps.enabled, config, approve: ps.enabled === true ? { ...subject, revocations } : undefined });
 			// Revoked while this request was on its way: the review it carries is void

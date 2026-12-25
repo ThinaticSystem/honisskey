@@ -12,7 +12,8 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
-import { canonicalJson, isObject, schemaProblem, sizeProblem, type ValueSchema } from './plugin-schema.js';
+import { BUDGET, declarationProblem } from './plugin-budget.js';
+import { canonicalJson, isObject, schemaProblem, type ValueSchema } from './plugin-schema.js';
 
 const Ajv = _Ajv.default;
 
@@ -90,15 +91,13 @@ export type PluginDeclaration = {
 	userSettings: Record<string, unknown> | null;
 };
 
-const MAX_MANIFEST_BYTES = 256 * 1024;
-const MAX_COMPONENT_BYTES = 64 * 1024 * 1024;
 /** The host adds or removes these itself */
 export const FORBIDDEN_HEADERS = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'cookie', 'proxy-authorization', 'upgrade']);
 
 const localName = '^[A-Za-z][A-Za-z0-9-]{0,63}$';
 /** Longest time one request can keep its caller reachable */
 const MAX_REACHABLE_SEC = 60 * 60;
-const objectOf = (additionalProperties: unknown, maxProperties = 64) => ({ type: 'object', maxProperties, propertyNames: { pattern: localName }, additionalProperties });
+const objectOf = (additionalProperties: unknown, maxProperties: number = BUDGET.manifest.named) => ({ type: 'object', maxProperties, propertyNames: { pattern: localName }, additionalProperties });
 
 const manifestSchema = {
 	type: 'object',
@@ -112,10 +111,10 @@ const manifestSchema = {
 		description: { type: 'string', maxLength: 512 },
 		component: { type: 'string', pattern: '^[A-Za-z0-9._-]+\\.wasm$' },
 		config: { type: 'object' },
-		requires: { type: 'array', maxItems: 64, items: { type: 'string' } },
+		requires: { type: 'array', maxItems: BUDGET.manifest.requires, items: { type: 'string' } },
 		upstreams: {
 			type: 'array',
-			maxItems: 16,
+			maxItems: BUDGET.manifest.upstreams,
 			items: {
 				type: 'object',
 				additionalProperties: false,
@@ -136,7 +135,7 @@ const manifestSchema = {
 		},
 		endpoints: {
 			type: 'object',
-			maxProperties: 128,
+			maxProperties: BUDGET.manifest.endpoints,
 			additionalProperties: {
 				type: 'object',
 				additionalProperties: false,
@@ -185,9 +184,9 @@ const manifestSchema = {
 			required: ['type', 'default', 'aggregate'],
 			properties: { type: { enum: ['boolean', 'integer'] }, default: {}, aggregate: { enum: ['any', 'all', 'max', 'min'] } },
 		}),
-		moderationLogTypes: { type: 'array', maxItems: 64, items: { type: 'string', pattern: localName } },
+		moderationLogTypes: { type: 'array', maxItems: BUDGET.manifest.moderationLogTypes, items: { type: 'string', pattern: localName } },
 		// NOTE: an interval beyond 2^31 ms would make `setInterval` fire continuously
-		timers: objectOf({ type: 'object', required: ['intervalSec'], properties: { intervalSec: { type: 'integer', minimum: 1, maximum: 86400 } } }, 16),
+		timers: objectOf({ type: 'object', required: ['intervalSec'], properties: { intervalSec: { type: 'integer', minimum: 1, maximum: 86400 } } }, BUDGET.manifest.timers),
 		subscribes: { type: 'array', maxItems: 2, items: { enum: ['userSuspended', 'userDeleted'] } },
 		userSettings: { type: 'object' },
 	},
@@ -256,7 +255,7 @@ export function afterTurnOffOf(manifest: PluginManifest) {
 /**
  * Why a manifest that has the right shape still cannot work, or null. This runs at boot for plugins nobody
  * has approved, so it only looks at the manifest's shape, in time linear in its size: no schema is compiled
- * and no value is validated against one (see `deepProblem`).
+ * and no value is validated against one (see `plugin-validators.ts`).
  */
 function inconsistency(manifest: PluginManifest): string | null {
 	for (const [name, endpoint] of Object.entries(manifest.endpoints ?? {})) {
@@ -293,36 +292,6 @@ function inconsistency(manifest: PluginManifest): string | null {
 		if (upstream.secretHeader != null && FORBIDDEN_HEADERS.has(upstream.secretHeader.name.toLowerCase())) return `upstream "${upstream.name}": the header "${upstream.secretHeader.name}" cannot carry a secret`;
 		for (const path of secretPathsIn(upstream.secretHeader?.value ?? '')) {
 			if (!secrets.has(path)) return `upstream "${upstream.name}": "${path}" is not a secret config field`;
-		}
-	}
-	return null;
-}
-
-/**
- * The checks whose time depends on more than the size of the manifest (compiling its schemas, validating its
- * defaults). Run when an admin approves it, never for a plugin nobody approved.
- */
-export function deepProblem(manifest: PluginManifest): string | null {
-	// The same options as the API's own validator, so that a bad schema is found here and not at the first request
-	const params = new Ajv({ useDefaults: true });
-	params.addFormat('misskey:id', /^[a-zA-Z0-9]+$/);
-	for (const [name, endpoint] of Object.entries(manifest.endpoints ?? {})) {
-		try {
-			params.compile(structuredClone(endpoint.params));
-		} catch (err) {
-			return `endpoint "${name}": invalid params: ${err instanceof Error ? err.message : String(err)}`;
-		}
-	}
-	for (const [what, schema] of [['config', manifest.config], ['userSettings', manifest.userSettings]] as const) {
-		try {
-			if (schema != null) new Ajv({ strict: false }).compile(structuredClone(schema));
-		} catch (err) {
-			return `${what}: invalid schema: ${err instanceof Error ? err.message : String(err)}`;
-		}
-	}
-	for (const [key, field] of Object.entries((manifest.userSettings as ValueSchema | undefined)?.properties ?? {})) {
-		if (field.default !== undefined && !new Ajv({ strict: false }).validate(structuredClone(field) as Record<string, unknown>, structuredClone(field.default))) {
-			return `userSettings "${key}": default does not match its schema`;
 		}
 	}
 	return null;
@@ -438,8 +407,8 @@ function readBounded(path: string, maxBytes: number, what: string): Buffer {
 function loadOne(dir: string, name: string): InstalledPlugin {
 	const fail = (error: string): InstalledPlugin => ({ id: name, dir, manifest: null, error });
 	try {
-		const manifest = JSON.parse(readBounded(resolve(dir, 'manifest.json'), MAX_MANIFEST_BYTES, 'manifest.json').toString('utf8')) as PluginManifest;
-		const oversized = sizeProblem(manifest);
+		const manifest = JSON.parse(readBounded(resolve(dir, 'manifest.json'), BUDGET.manifest.bytes, 'manifest.json').toString('utf8')) as PluginManifest;
+		const oversized = declarationProblem(manifest);
 		if (oversized != null) return fail(`invalid manifest: ${oversized}`);
 		if (!validateManifest(manifest)) {
 			const first = validateManifest.errors?.[0];
@@ -458,7 +427,7 @@ function loadOne(dir: string, name: string): InstalledPlugin {
 		if (!fs.existsSync(resolve(dir, manifest.component))) return fail(`component not found: ${manifest.component}`);
 		const problem = inconsistency(manifest);
 		if (problem != null) return fail(`invalid manifest: ${problem}`);
-		componentHashes.set(manifest, createHash('sha256').update(readBounded(resolve(dir, manifest.component), MAX_COMPONENT_BYTES, manifest.component)).digest('hex'));
+		componentHashes.set(manifest, createHash('sha256').update(readBounded(resolve(dir, manifest.component), BUDGET.manifest.componentBytes, manifest.component)).digest('hex'));
 		return { id: name, dir, manifest, error: null };
 	} catch (err) {
 		return fail(`invalid manifest: ${err instanceof Error ? err.message : String(err)}`);

@@ -6,11 +6,10 @@
 // The `config` of a manifest: field definitions and defaults, with the admin's values layered on top.
 // Secret fields (`"secret": true`) only ever hold a reference to an environment variable.
 
-import _Ajv from 'ajv';
+import { inputProblem } from './plugin-budget.js';
 import { hasUndeclared, isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
+import { validationErrors, validatorsOf } from './plugin-validators.js';
 import { isPlainHttpUrl, type PluginManifest } from './plugin-registry.js';
-
-const Ajv = _Ajv.default;
 
 type Schema = ValueSchema;
 
@@ -50,39 +49,29 @@ const valueAt = (object: unknown, path: string): unknown =>
 
 const schemaOf = (manifest: PluginManifest): Schema => (manifest.config ?? { type: 'object', properties: {} }) as Schema;
 
-/** The manifest's defaults with the admin's values on top, declared fields only. Nothing is validated */
+/**
+ * The manifest's defaults with the admin's values on top, declared fields only. Nothing is validated. Values
+ * over the input budget (stored before there was one) are not read.
+ */
 export function effectiveConfig(manifest: PluginManifest, adminValue: unknown): Record<string, unknown> {
 	const schema = schemaOf(manifest);
-	return pickDeclared(schema, merge(defaultsOf(schema), adminValue ?? {})) as Record<string, unknown> ?? {};
+	const stored = inputProblem(adminValue) == null ? adminValue : null;
+	return pickDeclared(schema, merge(defaultsOf(schema), stored ?? {})) as Record<string, unknown> ?? {};
 }
 
 /** Whether an admin's value holds anything the manifest does not declare */
 export const undeclaredConfig = (manifest: PluginManifest, adminValue: unknown): boolean => hasUndeclared(schemaOf(manifest), adminValue);
 
-const ajv = new Ajv({ strict: false });
-// PERF: compiling a schema costs milliseconds and this runs for every plugin request
-const validators = new WeakMap<Schema, ReturnType<typeof ajv.compile>>();
-
-function validatorOf(schema: Schema) {
-	let validate = validators.get(schema);
-	if (validate == null) {
-		// NOTE: two manifests may use the same `$id`, so nothing is kept in the shared instance
-		validate = new Ajv({ strict: false }).compile(schema as Record<string, unknown>);
-		validators.set(schema, validate);
-	}
-	return validate;
-}
-
 export function resolvePluginConfig(manifest: PluginManifest, adminValue: unknown, env: NodeJS.ProcessEnv = process.env): ResolvedConfig {
 	const schema = schemaOf(manifest);
+	const tooMuch = inputProblem(adminValue);
+	if (tooMuch != null) return { ok: false, error: `invalid config: ${tooMuch}` };
 	// What was stored for an earlier version of the manifest is left out, not handed to the plugin
 	const value = effectiveConfig(manifest, adminValue);
-	try {
-		const validate = validatorOf(schema);
-		if (!validate(value)) return { ok: false, error: `invalid config: ${ajv.errorsText(validate.errors)}` };
-	} catch (err) {
-		return { ok: false, error: `invalid config definition: ${err instanceof Error ? err.message : String(err)}` };
-	}
+	const built = validatorsOf(manifest);
+	if (!built.ok) return { ok: false, error: `invalid config definition: ${built.error}` };
+	const validate = built.validators.config;
+	if (!validate(value)) return { ok: false, error: `invalid config: ${validationErrors(validate)}` };
 
 	// NOTE: a reference may only name variables reserved for this plugin, so that no other secret of the
 	// server can be sent to the plugin's upstream

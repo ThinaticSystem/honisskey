@@ -15,21 +15,8 @@ import { bindThis } from '@/decorators.js';
 import { approvalSubject, changedParts, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginManifest } from './plugin-registry.js';
 import { resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
-import _Ajv from 'ajv';
-
-const Ajv = _Ajv.default;
-const fieldValidators = new WeakMap<ValueSchema, (value: unknown) => boolean>();
-
-/** Whether a stored value still fits what the manifest declares now */
-function fits(field: ValueSchema, value: unknown): boolean {
-	let validate = fieldValidators.get(field);
-	if (validate == null) {
-		const compiled = new Ajv({ strict: false }).compile(structuredClone(field) as Record<string, unknown>);
-		validate = candidate => compiled(candidate) as boolean;
-		fieldValidators.set(field, validate);
-	}
-	return validate(value);
-}
+import { inputProblem } from './plugin-budget.js';
+import { validatorsOf } from './plugin-validators.js';
 
 /**
  * What an admin sends back to approve a plugin: the digest of what is declared, bound to the number of
@@ -90,6 +77,9 @@ export class PluginStateService {
 		const subject = approvalSubject(manifest);
 		const approval = state?.approvedDigest == null ? 'none' : state.approvedDigest === subject.digest ? 'approved' : 'changed';
 		const approved = approval === 'approved';
+		// Compiled here the first time this process sees an approval (at approval, or when the server starts), so
+		// that no later request or save waits for it
+		if (approved) validatorsOf(manifest);
 		// NOTE: checking a config compiles the manifest's schema, which is only done for what an admin approved
 		const config: ResolvedConfig = approved ? resolvePluginConfig(manifest, state?.config) : { ok: false, error: 'not approved' };
 		const active = enabled && approved;
@@ -194,10 +184,14 @@ export class PluginStateService {
 	public async userSettings(userId: string, manifest: PluginManifest): Promise<Record<string, unknown>> {
 		const stored = await this.pluginUserSettingsRepository.findOneBy({ userId, plugin: manifest.id });
 		const properties = (manifest.userSettings?.properties ?? {}) as Record<string, ValueSchema>;
+		const built = validatorsOf(manifest);
+		// What was stored before there was a budget is not read when it is over it
+		const storedValue = stored?.value != null && inputProblem(stored.value) == null ? stored.value as Record<string, unknown> : null;
 		// Declared settings only: what an earlier version of the manifest stored is left out
 		return Object.fromEntries(Object.entries(properties).map(([key, field]) => {
-			const value = stored?.value != null && Object.hasOwn(stored.value, key) ? pickDeclared(field, (stored.value as Record<string, unknown>)[key]) : undefined;
-			return [key, value !== undefined && fits(field, value) ? value : field.default];
+			const value = storedValue != null && Object.hasOwn(storedValue, key) ? pickDeclared(field, storedValue[key]) : undefined;
+			const fits = value !== undefined && built.ok && built.validators.userSettingFields.get(key)!(value);
+			return [key, fits ? value : field.default];
 		}));
 	}
 

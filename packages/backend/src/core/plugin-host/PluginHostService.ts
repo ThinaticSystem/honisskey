@@ -40,6 +40,8 @@ import type { IEndpoint } from '@/server/api/endpoints.js';
 import { afterTurnOffOf, approvalSubject, componentHash, installedPlugins, outboundOf, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
 import { effectiveConfig } from './plugin-config.js';
 import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
+import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
+import { validatorsOf } from './plugin-validators.js';
 import { LogBudget, oneLine } from './plugin-log.js';
 import { PluginHostError } from './plugin-error.js';
 import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
@@ -79,6 +81,20 @@ const unavailableFallback = {
 };
 
 type EndpointErrors = Record<string, { code: string; id: string; message: string }>;
+
+/** As core answers a param that does not fit */
+const tooLarge = (reason: string) => new ApiError({
+	message: 'Invalid param.',
+	code: 'INVALID_PARAM',
+	id: '3d81ceae-475f-4600-b2a8-2bc116157532',
+}, { reason });
+
+/** A JSON text a component passes to a host function: measured, then parsed */
+const messageFrom = (text: unknown): unknown => {
+	const admitted = admitOutput('message', text);
+	if (!admitted.ok) throw new PluginHostError(`refused: ${admitted.problem}`);
+	return admitted.value;
+};
 
 /** The declared error to answer with when an endpoint may not run */
 const unavailable = (declared: PluginEndpointDeclaration, errors: EndpointErrors) => new ApiError(
@@ -277,7 +293,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 	}
 
 	private expectOk(pluginId: string, what: string, reply: PluginReply): void {
-		if (!reply.ok) this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" failed (${what}): ${JSON.stringify(reply.error)}`);
+		if (reply.ok) return;
+		const admitted = admitOutput('arguments', reply.error);
+		this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" failed (${what}): ${admitted.ok ? JSON.stringify(admitted.value) : admitted.problem}`);
 	}
 
 	/** Everything a plugin can make the server log goes through here: capped per plugin, one line each */
@@ -290,10 +308,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 
 	private writeLog(pluginId: string, level: string, message: string, attributes: string | undefined): void {
 		let parsed: unknown;
-		try {
-			parsed = attributes === undefined ? undefined : JSON.parse(attributes);
-		} catch {
-			parsed = { raw: attributes };
+		if (attributes !== undefined) {
+			const admitted = admitOutput('message', attributes);
+			parsed = admitted.ok ? admitted.value : { raw: attributes };
 		}
 		// Keys and strings of the plugin's choosing are printed with the line, so they are cleaned like the message
 		const cleaned = isObject(parsed) ? cleanForLog(parsed) as Record<string, unknown> : {};
@@ -314,12 +331,19 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 		return [...this.plugins.values()].flatMap(plugin => Object.entries(plugin.manifest.endpoints ?? {}).map(([name, declared]) => {
 			const meta = this.endpointMeta(plugin.manifest.id, declared);
 			const endpoint = new PluginEndpoint(meta, structuredClone(declared.params) as never, (async (params: Record<string, unknown>, me: MiLocalUser | null) =>
-				this.handleRequest(plugin, name, declared, meta, params, me)) as never);
-			// The params are not even validated (which compiles the schema) before an admin approved the plugin
+				this.handleRequest(plugin, name, declared, meta, params, me)) as never, () => {
+				const built = validatorsOf(plugin.manifest);
+				if (!built.ok) throw new Error(built.error);
+				return built.validators.params.get(name)!;
+			});
+			// The params are not even validated before an admin approved the plugin
 			const exec: Endpoint<any, any>['exec'] = async (...args) => {
 				// Core keeps the request's body for its error log: the login token does not stay in it
 				if (isObject(args[0])) delete args[0].i;
 				if (!(await this.pluginStateService.status(plugin.manifest)).approved) throw unavailable(declared, meta.errors);
+				// Before the validator reads the body: a visitor chooses its size, the plugin what checking it costs
+				const problem = inputProblem(args[0]);
+				if (problem != null) throw tooLarge(problem);
 				return endpoint.exec(...args);
 			};
 			return { name, meta, params: declared.params as never, exec } as never;
@@ -370,8 +394,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			throw unavailable(declared, meta.errors);
 		}
 		if (reply.ok) {
-			const body = JSON.parse(reply.value as string);
-			return body ?? undefined;
+			const admitted = admitOutput('result', reply.value);
+			if (admitted.ok) return admitted.value ?? undefined;
+			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" answered ${name} with what is refused: ${admitted.problem}`);
+			throw unavailable(declared, meta.errors);
 		}
 		const failure = reply.error as { tag?: string; val?: string };
 		if (failure?.tag === 'declared') {
@@ -528,6 +554,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 
 	@bindThis
 	private async hostCall(invocation: Invocation, method: string, args: any[]): Promise<unknown> {
+		const admitted = admitOutput('arguments', args);
+		if (!admitted.ok) throw new PluginHostError(`refused: ${admitted.problem}`);
 		const { manifest, status, caller } = invocation;
 		const pluginId = manifest.id;
 		const key = (name: string) => `plugin:${pluginId}:data:${name}`;
@@ -552,9 +580,14 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			case 'index.count': return await this.redisClient.zcount(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
 			case 'index.range': {
 				const [name, min, max, descending, offset, limit] = args as [string, Bound, Bound, boolean, number, number | undefined];
-				return descending
-					? await this.redisClient.zrevrangebyscore(key(name), redisBound(max, 'max'), redisBound(min, 'min'), 'LIMIT', offset, limit ?? -1)
-					: await this.redisClient.zrangebyscore(key(name), redisBound(min, 'min'), redisBound(max, 'max'), 'LIMIT', offset, limit ?? -1);
+				// An index grows over many calls: one call gets at most this many of its members
+				const most = BUDGET.output.indexRangeItems;
+				const count = Math.min(limit ?? most + 1, most + 1);
+				const found = descending
+					? await this.redisClient.zrevrangebyscore(key(name), redisBound(max, 'max'), redisBound(min, 'min'), 'LIMIT', offset, count)
+					: await this.redisClient.zrangebyscore(key(name), redisBound(min, 'min'), redisBound(max, 'max'), 'LIMIT', offset, count);
+				if (found.length > most) throw new PluginHostError(`more than ${most} members: ask with a limit`);
+				return found;
 			}
 			case 'index.removeRange': return await this.redisClient.zremrangebyscore(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
 
@@ -567,7 +600,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				// Dropped without telling the component, which would otherwise learn who blocks whom.
 				// A moderator's action reaches its target whatever they block.
 				if (caller != null && caller.id !== userId && !invocation.asModerator && await this.blockBetween(userId, caller.id)) return undefined;
-				this.globalEventService.publishMainStream(userId, `${pluginId}:${type}` as never, JSON.parse(body) as never);
+				this.globalEventService.publishMainStream(userId, `${pluginId}:${type}` as never, messageFrom(body) as never);
 				return undefined;
 			}
 			case 'events.publish': {
@@ -580,7 +613,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 					throw new PluginHostError('a filtered event needs the caller or a reachable user as its subject');
 				}
 				this.globalEventService.publishPluginStream(`${pluginId}:${channel}`, type, {
-					body: JSON.parse(body),
+					body: messageFrom(body),
 					subject: declared.filter === 'subject' ? subject! : null,
 					actor: declared.filter === 'subject' && !invocation.asModerator ? caller?.id ?? null : null,
 				});
@@ -615,7 +648,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 				await this.requireStillApproved(manifest);
 				const target = targetUserId === undefined ? null : await this.usersRepository.findOneByOrFail({ id: (await this.inScope(invocation, [targetUserId]))[0] ?? '' });
 				// Who was acted on is filled in by the host, never taken from the plugin
-				const { userId: _id, userUsername: _username, userHost: _host, ...rest } = JSON.parse(info) as Record<string, unknown>;
+				const { userId: _id, userUsername: _username, userHost: _host, ...rest } = messageFrom(info) as Record<string, unknown>;
 				await this.moderationLogService.log(caller, `${pluginId}:${type}` as never, {
 					...rest,
 					...(target ? { userId: target.id, userUsername: target.username, userHost: target.host } : {}),
