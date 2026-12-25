@@ -65,7 +65,8 @@ type Invocation = {
 
 type Plugin = {
 	manifest: PluginManifest;
-	runtime: PluginRuntime<Invocation>;
+	/** Null for a plugin without a component: nothing of it runs on the server */
+	runtime: PluginRuntime<Invocation> | null;
 };
 
 const positiveNumber = (value: string | undefined, fallback: number) => Number(value) > 0 ? Number(value) : fallback;
@@ -172,6 +173,11 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				continue;
 			}
 			const manifest = installed.manifest;
+			// Without a component there is nothing to run: no instance
+			if (manifest.component == null) {
+				this.plugins.set(manifest.id, { manifest, runtime: null });
+				continue;
+			}
 			const runtime = new PluginRuntime<Invocation>(
 				{ componentPath: `${installed.dir}/${manifest.component}`, componentSha256: componentHash(manifest), cacheRoot, pluginsDir: root },
 				limits,
@@ -206,7 +212,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	public async onApplicationShutdown(): Promise<void> {
 		for (const timer of this.timers) clearInterval(timer);
 		for (const unsubscribe of this.unsubscribes) unsubscribe();
-		await Promise.all([...this.plugins.values()].map(plugin => plugin.runtime.close()));
+		await Promise.all([...this.plugins.values()].map(plugin => plugin.runtime?.close()));
 		this.plugins.clear();
 	}
 
@@ -239,6 +245,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	}
 
 	private async start(plugin: Plugin): Promise<void> {
+		if (plugin.runtime == null) return;
 		const started = performance.now();
 		await plugin.runtime.start();
 		this.logger.info(`Plugin "${plugin.manifest.id}" ${plugin.manifest.version} started in ${Math.round(performance.now() - started)}ms`);
@@ -249,7 +256,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	public async applyChanges(pluginId: string): Promise<void> {
 		const plugin = this.plugins.get(pluginId);
 		if (plugin == null) return;
-		plugin.runtime.reset();
+		plugin.runtime?.reset();
 		const status = await this.pluginStateService.status(plugin.manifest);
 		// Not awaited: the reason of a failure is shown in the list
 		if (status.active) void this.start(plugin).catch(() => {});
@@ -260,7 +267,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	public async revoke(pluginId: string): Promise<void> {
 		// Who used the plugin before is not reachable by it after a new approval
 		await this.redisClient.incr(this.reachEpochKey(pluginId));
-		this.plugins.get(pluginId)?.runtime.stop();
+		this.plugins.get(pluginId)?.runtime?.stop();
 	}
 
 	/** Runs the manifests' timers. Called under the same conditions as the core daemons. */
@@ -280,7 +287,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	@bindThis
 	public async runTimer(pluginId: string, name: string): Promise<void> {
 		const plugin = this.plugins.get(pluginId);
-		if (plugin == null) return;
+		if (plugin?.runtime == null) return;
 		const invocation = await this.systemInvocation(plugin.manifest);
 		const { approved, configured, failure } = invocation.status;
 		if (!approved || !configured || failure != null) return;
@@ -297,7 +304,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	/** Tells the subscribed plugins, one after another. `named` are the users the event is about */
 	private async notify<TName extends CoreEventName>(name: TName, payload: CoreEvents[TName], named: string[]): Promise<void> {
 		for (const plugin of this.plugins.values()) {
-			if (!plugin.manifest.subscribes?.includes(name)) continue;
+			if (plugin.runtime == null || !plugin.manifest.subscribes?.includes(name)) continue;
 			try {
 				const invocation: Invocation = { ...await this.systemInvocation(plugin.manifest), subjects: new Set(named), event: name };
 				const { approved, configured, failure, usable } = invocation.status;
@@ -405,7 +412,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 
 		let reply: PluginReply;
 		try {
-			reply = await plugin.runtime.call('handleRequest', [name, me?.id, JSON.stringify(params)], {
+			// NOTE: only a plugin with a component has endpoints (the registry refuses others)
+			reply = await plugin.runtime!.call('handleRequest', [name, me?.id, JSON.stringify(params)], {
 				manifest: plugin.manifest,
 				status,
 				caller: me,

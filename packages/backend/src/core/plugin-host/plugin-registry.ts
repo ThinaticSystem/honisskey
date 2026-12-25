@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Plugins installed on this server: what their static manifests declare.
-// Reading a manifest runs no plugin code. This module has no DI dependency on purpose, so that core services
+// Plugins installed on this server: what their static manifests declare, and the files they bring.
+// Reading them runs no plugin code. This module has no DI dependency on purpose, so that core services
 // can ask what plugins declare (role policies and the like) without depending on the plugin host.
 
 import * as fs from 'node:fs';
@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
 import { BUDGET, declarationProblem } from './plugin-budget.js';
 import { canonicalJson, isObject, schemaProblem, type ValueSchema } from './plugin-schema.js';
+import { readPluginFiles, type PluginFiles } from './plugin-files.js';
 import { CORE_EVENTS, type CoreEventName } from './core-events.js';
 
 const Ajv = _Ajv.default;
@@ -35,12 +36,42 @@ export type PluginEndpointDeclaration = {
 	reachableForSec?: number;
 };
 
+/**
+ * What the screen side of a plugin may say it uses: parts of the client's host and features of the browser.
+ * Shown to the admin who approves; the server does not enforce it.
+ */
+export const CLIENT_USES = [
+	'page', 'navigation', 'widget', 'persistent', 'noteMenu',
+	'place:avatar', 'place:user.header', 'place:user.popup', 'place:admin.user',
+	'api', 'stream', 'policies', 'deviceStore', 'userSettings', 'onLeave', 'notifications',
+	'microphone', 'webrtc', 'audioPlayback',
+] as const;
+
+export type PluginClient = {
+	apiVersion: 1;
+	/** A module below `client/` */
+	entry: string;
+	/** `replace`: takes the place of a page of the client */
+	pages?: { path: string; replace?: boolean }[];
+	uses?: (typeof CLIENT_USES)[number][];
+	/** Endpoints of core the screen calls besides the plugin's own */
+	coreApi?: string[];
+};
+
+/** Fields that only a component can serve: a manifest that has one needs a `component` */
+const COMPONENT_FIELDS = ['endpoints', 'channels', 'userEvents', 'timers', 'subscribes', 'upstreams', 'config', 'requires', 'moderationLogTypes'] as const;
+
 export type PluginManifest = {
 	apiVersion: 1;
 	id: string;
 	version: string;
 	description?: string;
-	component: string;
+	/** Class name of an icon, for the screens that list plugins */
+	icon?: string;
+	/** The server side. A plugin has this, `client` or both */
+	component?: string;
+	/** The screen side: files under `client/` */
+	client?: PluginClient;
 	config?: Record<string, unknown>;
 	/** Dotted paths of `config` that must have a value for the plugin to work */
 	requires?: string[];
@@ -78,7 +109,8 @@ const DESCRIPTIVE_FIELDS: readonly string[] = ['description'];
  */
 export type PluginDeclaration = {
 	manifest: Record<string, unknown>;
-	componentSha256: string;
+	/** Left out for a plugin without a component */
+	componentSha256?: string;
 	upstreams: { name: string; baseUrl: string; defaultBaseUrl: string; baseUrlConfig: string | null; secretHeader: { name: string; value: string } | null; timeoutMs: number }[];
 	secrets: { path: string; default: unknown }[];
 	permissions: string[];
@@ -103,14 +135,36 @@ const objectOf = (additionalProperties: unknown, maxProperties: number = BUDGET.
 const manifestSchema = {
 	type: 'object',
 	additionalProperties: false,
-	required: ['apiVersion', 'id', 'version', 'component'],
+	required: ['apiVersion', 'id', 'version'],
 	properties: {
 		apiVersion: { const: 1 },
 		// No `_`, `:` or `--`: the id becomes a prefix of names, keys and environment variables
 		id: { type: 'string', maxLength: 32, pattern: '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' },
 		version: { type: 'string', maxLength: 32 },
 		description: { type: 'string', maxLength: 512 },
+		icon: { type: 'string', maxLength: 64 },
 		component: { type: 'string', pattern: '^[A-Za-z0-9._-]+\\.wasm$' },
+		client: {
+			type: 'object',
+			additionalProperties: false,
+			required: ['apiVersion', 'entry'],
+			properties: {
+				apiVersion: { const: 1 },
+				entry: { type: 'string' },
+				pages: {
+					type: 'array',
+					maxItems: BUDGET.client.pages,
+					items: {
+						type: 'object',
+						additionalProperties: false,
+						required: ['path'],
+						properties: { path: { type: 'string', maxLength: 128, pattern: '^/' }, replace: { type: 'boolean' } },
+					},
+				},
+				uses: { type: 'array', maxItems: CLIENT_USES.length, uniqueItems: true, items: { enum: CLIENT_USES } },
+				coreApi: { type: 'array', maxItems: BUDGET.client.coreApi, items: { type: 'string', maxLength: 128, pattern: '^[A-Za-z0-9/_-]+$' } },
+			},
+		},
 		config: { type: 'object' },
 		requires: { type: 'array', maxItems: BUDGET.manifest.requires, items: { type: 'string' } },
 		upstreams: {
@@ -253,6 +307,21 @@ export function afterTurnOffOf(manifest: PluginManifest) {
 	};
 }
 
+/** Why the parts of a plugin do not fit together, or null */
+function partsProblem(manifest: PluginManifest, files: PluginFiles): string | null {
+	const client = manifest.client;
+	if (client == null) return files.client.length > 0 ? 'there is a client directory but the manifest has no "client"' : null;
+	if (!client.entry.endsWith('.js') || !files.client.some(file => file.name === client.entry)) return `client.entry "${client.entry}" is not a .js file under client/`;
+	return null;
+}
+
+/** A description is written in one place: the manifest, or the locale files */
+function descriptionProblem(manifest: PluginManifest, files: PluginFiles): string | null {
+	if (manifest.description === undefined) return null;
+	const language = Object.keys(files.texts).find(key => files.texts[key].description !== undefined);
+	return language === undefined ? null : `description is in both manifest.json and locale.${language}.json`;
+}
+
 /**
  * Why a manifest that has the right shape still cannot work, or null. This runs at boot for plugins nobody
  * has approved, so it only looks at the manifest's shape, in time linear in its size: no schema is compiled
@@ -300,7 +369,7 @@ function inconsistency(manifest: PluginManifest): string | null {
 
 const byName = <T extends { name: string }>(items: T[]): T[] => items.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
-function declarationOf(manifest: PluginManifest, componentSha256: string): PluginDeclaration {
+function declarationOf(manifest: PluginManifest, componentSha256: string | undefined): PluginDeclaration {
 	const config = (manifest.config ?? {}) as ValueSchema;
 	const endpoints = Object.entries(manifest.endpoints ?? {});
 	const channels = Object.entries(manifest.channels ?? {});
@@ -310,7 +379,7 @@ function declarationOf(manifest: PluginManifest, componentSha256: string): Plugi
 	];
 	return {
 		manifest: Object.fromEntries(Object.entries(manifest).filter(([key]) => !DESCRIPTIVE_FIELDS.includes(key))),
-		componentSha256,
+		...(componentSha256 === undefined ? {} : { componentSha256 }),
 		upstreams: byName((manifest.upstreams ?? []).map(upstream => {
 			const configured = upstream.baseUrlConfig == null ? undefined : fieldAt(config, upstream.baseUrlConfig)?.default;
 			return {
@@ -352,6 +421,14 @@ export type ApprovalSubject = { declaration: PluginDeclaration; digest: string }
 /** Of the component each loaded manifest came with: approving a manifest approves these bytes */
 const componentHashes = new WeakMap<PluginManifest, string>();
 const approvalSubjects = new WeakMap<PluginManifest, ApprovalSubject>();
+/** Set for every manifest that was loaded: approving a manifest approves these files too */
+const loadedFiles = new WeakMap<PluginManifest, PluginFiles>();
+
+export function pluginFiles(manifest: PluginManifest): PluginFiles {
+	const files = loadedFiles.get(manifest);
+	if (files == null) throw new Error(`plugin "${manifest.id}" was not loaded from disk`);
+	return files;
+}
 
 export function componentHash(manifest: PluginManifest): string {
 	const hash = componentHashes.get(manifest);
@@ -362,7 +439,7 @@ export function componentHash(manifest: PluginManifest): string {
 export function approvalSubject(manifest: PluginManifest): ApprovalSubject {
 	let subject = approvalSubjects.get(manifest);
 	if (subject == null) {
-		const declaration = declarationOf(manifest, componentHash(manifest));
+		const declaration = declarationOf(manifest, manifest.component == null ? undefined : componentHash(manifest));
 		const approved = { manifest: declaration.manifest, componentSha256: declaration.componentSha256 };
 		subject = { declaration, digest: createHash('sha256').update(canonicalJson(approved)).digest('hex') };
 		approvalSubjects.set(manifest, subject);
@@ -425,13 +502,26 @@ function loadOne(dir: string, name: string): InstalledPlugin {
 		const unguarded = Object.entries(manifest.endpoints ?? {}).find(([endpoint, declared]) =>
 			endpoint.startsWith('admin/') && !declared.requireModerator && !declared.requireAdmin);
 		if (unguarded != null) return fail(`invalid manifest: endpoint "${unguarded[0]}" must require a moderator or an administrator`);
-		if (!fs.existsSync(resolve(dir, manifest.component))) return fail(`component not found: ${manifest.component}`);
+		if (manifest.component == null) {
+			if (manifest.client == null) return fail('invalid manifest: it needs a "component", a "client" or both');
+			const serverSide = COMPONENT_FIELDS.find(field => manifest[field] !== undefined);
+			if (serverSide !== undefined) return fail(`invalid manifest: "${serverSide}" needs a "component"`);
+		}
+		if (manifest.component != null && !fs.existsSync(resolve(dir, manifest.component))) return fail(`component not found: ${manifest.component}`);
 		const problem = inconsistency(manifest);
 		if (problem != null) return fail(`invalid manifest: ${problem}`);
-		componentHashes.set(manifest, createHash('sha256').update(readBounded(resolve(dir, manifest.component), BUDGET.manifest.componentBytes, manifest.component)).digest('hex'));
+		if (manifest.component != null) {
+			componentHashes.set(manifest, createHash('sha256').update(readBounded(resolve(dir, manifest.component), BUDGET.manifest.componentBytes, manifest.component)).digest('hex'));
+		}
+		const files = readPluginFiles(dir);
+		const unfit = partsProblem(manifest, files) ?? descriptionProblem(manifest, files);
+		if (unfit != null) return fail(`invalid plugin: ${unfit}`);
+		loadedFiles.set(manifest, files);
 		return { id: name, dir, manifest, error: null };
 	} catch (err) {
-		return fail(`invalid manifest: ${err instanceof Error ? err.message : String(err)}`);
+		// The list shows this: a message of the file system would name where the server keeps its plugins
+		const message = (err instanceof Error ? err.message : String(err)).replaceAll(`${dir}/`, '').replaceAll(dir, '.');
+		return fail(`invalid plugin: ${message}`);
 	}
 }
 

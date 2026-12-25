@@ -81,6 +81,27 @@ export const BUDGET = {
 	 * `bytes` is counted in Valkey (plugin-index.ts), so that nothing over it ever reaches the server.
 	 */
 	indexRange: { bytes: KIB * KIB, chars: KIB * KIB, values: 10_001, depth: 2, arrayItems: 10_000 },
+	/** A plugin's screen (`client/`), read and hashed once when the server starts (plugin-files.ts) */
+	client: {
+		files: 256,
+		directories: 64,
+		/** Of a name below the plugin's directory, such as `client/assets/a.png` */
+		pathChars: 200,
+		fileBytes: 8 * KIB * KIB,
+		totalBytes: 16 * KIB * KIB,
+		/** Of the lists of `client` in the manifest */
+		pages: 32,
+		coreApi: 64,
+	},
+	/** `locale.<language>.json` */
+	locale: {
+		files: 64,
+		bytes: 256 * KIB,
+		/** The parsed value of one file (checked with `inputProblem`): its words and their nesting */
+		value: { chars: 256 * KIB, values: 4096, depth: 8, arrayItems: 1024 },
+		/** Its `_manifest` group, which the host keeps and lists (checked with `inputProblem`) */
+		manifestTexts: { chars: 32 * KIB, values: 1024, depth: 8, arrayItems: 1024 },
+	},
 	/** What a plugin is given about a core event (checked with `inputProblem`): a few user ids */
 	coreEvent: { chars: 256, values: 8, depth: 2, arrayItems: 4 },
 	upstream: { responseBytes: KIB * KIB },
@@ -94,7 +115,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 //#region Declaration
 
 /** Names that would reach the prototype of an object built from the manifest */
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+export const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** Bounds on the JSON as a whole. Iterative: the input may be very deep */
 function shapeProblem(manifest: unknown): string | null {
