@@ -2,6 +2,7 @@
 import * as events from 'honi:plugin-host/events@0.2.0';
 import * as index from 'honi:plugin-host/scored-index@0.2.0';
 import * as kv from 'honi:plugin-host/kv@0.2.0';
+import { getLite } from 'honi:plugin-host/users@0.2.0';
 
 type Params = { to?: string; about?: string; type?: string; userId?: string };
 
@@ -41,7 +42,8 @@ export const handler = {
 		record('events', JSON.stringify({ name, payload: JSON.parse(payload) }));
 		if (name !== 'blockingDeleted') return;
 		const { blockerId, blockeeId } = JSON.parse(payload) as { blockerId: string; blockeeId: string };
-		const body = JSON.stringify({ about: blockerId });
+		// `seen`: whether the host gives this event's handler the user it names
+		const body = JSON.stringify({ about: blockerId, seen: getLite([blockerId]).length });
 		events.publishTo(blockeeId, CHANNEL, 'one', body, blockerId);
 		// Users the event does not name: neither as recipient nor as subject
 		const outsider = kv.get('outsider');

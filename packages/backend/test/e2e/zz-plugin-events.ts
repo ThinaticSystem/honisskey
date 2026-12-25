@@ -109,7 +109,7 @@ describe('plugin host: blockingDeleted and messages for one user', () => {
 		await unblock(alice, bob);
 		await vi.waitFor(() => assert.ok(first.length > 0 && second.length > 0), { timeout: 10_000 });
 		await settle();
-		for (const mine of [first, second]) assert.deepStrictEqual(got(mine), [['one', { about: alice.id }]]);
+		for (const mine of [first, second]) assert.deepStrictEqual(got(mine), [['one', { about: alice.id, seen: 1 }]]);
 		assert.deepStrictEqual(others.map(got), [[], [], []]);
 	});
 
@@ -176,6 +176,18 @@ describe('plugin host: blockingDeleted and messages for one user', () => {
 		await unblock(erin, frank);
 		await call('crier/say', {}, erin);
 		await vi.waitFor(() => assert.deepStrictEqual(got(messages), [['one', { about: erin.id }]]), { timeout: 5000 });
+	});
+
+	test('the users of an unblock are not hidden by what visitors may see', async () => {
+		assert.strictEqual((await call('admin/update-meta', { ugcVisibilityForVisitor: 'none' }, root)).status, 204);
+		try {
+			await block(alice, bob);
+			const messages = await listen(bob, 'relay:news');
+			await unblock(alice, bob);
+			await vi.waitFor(() => assert.deepStrictEqual(got(messages), [['one', { about: alice.id, seen: 1 }]]), { timeout: 10_000 });
+		} finally {
+			await call('admin/update-meta', { ugcVisibilityForVisitor: 'local' }, root);
+		}
 	});
 
 	test('a turned-off or revoked subscriber is not told', async () => {
