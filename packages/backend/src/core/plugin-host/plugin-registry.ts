@@ -309,6 +309,21 @@ export function afterTurnOffOf(manifest: PluginManifest) {
 	};
 }
 
+/** What the admin is shown about the screen side before approving it: no contents and no paths of the server */
+export function clientSummaryOf(manifest: PluginManifest) {
+	if (manifest.client == null) return null;
+	const files = pluginFiles(manifest).client;
+	return {
+		entry: manifest.client.entry,
+		pages: manifest.client.pages ?? [],
+		uses: manifest.client.uses ?? [],
+		coreApi: manifest.client.coreApi ?? [],
+		files,
+		fileCount: files.length,
+		totalBytes: files.reduce((total, file) => total + file.size, 0),
+	};
+}
+
 /** Why the parts of a plugin do not fit together, or null */
 function partsProblem(manifest: PluginManifest, files: PluginFiles): string | null {
 	const client = manifest.client;

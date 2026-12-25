@@ -37,7 +37,7 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import type { IEndpoint } from '@/server/api/endpoints.js';
-import { afterTurnOffOf, approvalSubject, componentHash, installedPlugins, outboundOf, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
+import { afterTurnOffOf, approvalSubject, clientSummaryOf, componentHash, installedPlugins, outboundOf, pluginFiles, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
 import { effectiveConfig } from './plugin-config.js';
 import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
@@ -471,7 +471,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	public async list() {
 		return Promise.all(installedPlugins().map(async installed => {
 			if (installed.manifest == null) {
-				return { name: installed.id, version: null, description: null, error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
+				return { name: installed.id, version: null, description: null, icon: null, client: null, texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
 			}
 			const manifest = installed.manifest;
 			const status = await this.pluginStateService.status(manifest);
@@ -491,6 +491,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				name: installed.id,
 				version: manifest.version,
 				description: manifest.description ?? null,
+				icon: manifest.icon ?? null,
+				client: clientSummaryOf(manifest),
+				texts: pluginFiles(manifest).texts,
+				changedFiles: status.changedFiles,
 				error: problem,
 				enabled: status.enabled,
 				configured: status.configured,
