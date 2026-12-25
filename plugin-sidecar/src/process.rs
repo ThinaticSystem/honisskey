@@ -51,6 +51,12 @@ pub fn confine() {
     // NOTE: empty until plugins of other people are accepted (which walls is not decided yet)
 }
 
+/// Ends the process at once, whatever its other threads are doing
+pub fn end_now(code: i32) -> ! {
+    // SAFETY: ends the process; nothing of it has to be kept
+    unsafe { libc::_exit(code) }
+}
+
 /// Ends the process as soon as the other end of `fd` is closed, whatever the other threads do: they
 /// may all be computing, or compiling, and not read the channel for a long time.
 pub fn watch_parent(fd: i32) -> std::io::Result<()> {
@@ -80,8 +86,7 @@ pub fn watch_parent(fd: i32) -> std::io::Result<()> {
                     std::thread::sleep(Duration::from_millis(100));
                 }
             }
-            // SAFETY: ends the process at once; nothing of it has to be kept
-            unsafe { libc::_exit(0) }
+            end_now(0)
         })
         .map(drop)
 }

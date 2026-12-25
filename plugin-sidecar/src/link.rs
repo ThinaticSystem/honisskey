@@ -3,8 +3,9 @@
 //! (Node turns it into a BigInt) and `option::none` as `null` (Node turns it into `undefined`).
 //!
 //! Both directions have a largest frame. What waits to be sent is bounded in bytes: a sender waits.
-//! A frame that cannot be read (too long, cut off, not JSON) ends the process: the stream cannot be
-//! followed any further, and Node starts a new sidecar.
+//! A frame that cannot be read (too long, not JSON) ends the process with a reason: the stream cannot
+//! be followed any further, and Node starts a new sidecar. A frame cut off by Node closing is the end
+//! of the channel like any other.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -148,7 +149,7 @@ impl Drop for Pending {
     }
 }
 
-/// The next message and the bytes of its frame; `Ok(None)` when Node closed the connection between two
+/// The next message and the bytes of its frame; `Ok(None)` when Node closed the connection
 pub async fn read_frame(
     socket: &mut OwnedReadHalf,
     max: usize,
@@ -163,7 +164,10 @@ pub async fn read_frame(
         "a frame of {length} bytes is over the limit of {max}"
     );
     let mut body = vec![0; length];
-    socket.read_exact(&mut body).await?;
+    // Node closing within a frame is the same end as between two (the watcher of the parent sees it too)
+    if socket.read_exact(&mut body).await.is_err() {
+        return Ok(None);
+    }
     Ok(Some((
         serde_json::from_slice(&body)?,
         length + header.len(),

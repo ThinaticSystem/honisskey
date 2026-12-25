@@ -36,6 +36,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, anyhow};
 use serde_json::{Value, json};
 use tokio::net::UnixStream;
+use tokio::net::unix::OwnedReadHalf;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -382,6 +383,23 @@ async fn serve(arguments: Arguments, loaded: Loaded) -> anyhow::Result<()> {
     let socket = UnixStream::from_std(socket)?;
     let (mut input, output) = socket.into_split();
     let link = Link::start(output, arguments.max_frame);
+    let served = converse(&mut input, &link, arguments, loaded).await;
+    if let Err(error) = &served {
+        // Said, and the process ended, while the channel is still open: closing it wakes the watcher
+        // of the parent, which would end the process with 0 before anything was said
+        eprintln!("Error: {error:?}");
+        process::end_now(1);
+    }
+    served
+}
+
+/// Says `ready` and then does what the frames say until Node closes the channel
+async fn converse(
+    input: &mut OwnedReadHalf,
+    link: &Link,
+    arguments: Arguments,
+    loaded: Loaded,
+) -> anyhow::Result<()> {
     link.send(&json!({
         "t": "ready",
         "how": if arguments.compiled_ms.is_some() { "compiled" } else { loaded.how },
@@ -401,8 +419,7 @@ async fn serve(arguments: Arguments, loaded: Loaded) -> anyhow::Result<()> {
         options: arguments.options,
     });
     let mut instances: HashMap<u64, Pooled> = HashMap::new();
-    while let Some((mut message, frame_bytes)) = read_frame(&mut input, arguments.max_frame).await?
-    {
+    while let Some((mut message, frame_bytes)) = read_frame(input, arguments.max_frame).await? {
         match message["t"].as_str() {
             Some("ping") => link.send_small(&json!({ "t": "pong", "n": message["n"] })),
             Some("hostReply") => {
