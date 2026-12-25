@@ -312,17 +312,26 @@ impl kv::Host for State {
     }
 }
 
-fn bound(bound: scored_index::Bound) -> Value {
-    match bound {
+/// A score that can be put on a frame. JSON has no infinity and no "not a number" (they would arrive as
+/// `null`), so the guest is told instead and nothing is sent.
+fn finite(score: f64) -> Result<f64, String> {
+    score
+        .is_finite()
+        .then_some(score)
+        .ok_or_else(|| "the score is not a finite number".into())
+}
+
+fn bound(bound: scored_index::Bound) -> Result<Value, String> {
+    Ok(match bound {
         scored_index::Bound::Unbounded => json!({ "tag": "unbounded" }),
-        scored_index::Bound::Inclusive(val) => json!({ "tag": "inclusive", "val": val }),
-        scored_index::Bound::Exclusive(val) => json!({ "tag": "exclusive", "val": val }),
-    }
+        scored_index::Bound::Inclusive(val) => json!({ "tag": "inclusive", "val": finite(val)? }),
+        scored_index::Bound::Exclusive(val) => json!({ "tag": "exclusive", "val": finite(val)? }),
+    })
 }
 
 impl scored_index::Host for State {
     async fn add(&mut self, index: String, score: f64, member: String) -> Result<(), String> {
-        self.ask("index.add", json!([index, score, member]))
+        self.ask("index.add", json!([index, finite(score)?, member]))
             .await
             .map(drop)
     }
@@ -338,7 +347,7 @@ impl scored_index::Host for State {
         max: scored_index::Bound,
     ) -> Result<u32, String> {
         count(
-            self.ask("index.count", json!([index, bound(min), bound(max)]))
+            self.ask("index.count", json!([index, bound(min)?, bound(max)?]))
                 .await?,
         )
     }
@@ -352,7 +361,7 @@ impl scored_index::Host for State {
         offset: u32,
         limit: Option<u32>,
     ) -> Result<Vec<String>, String> {
-        let args = json!([index, bound(min), bound(max), descending, offset, limit]);
+        let args = json!([index, bound(min)?, bound(max)?, descending, offset, limit]);
         texts(self.ask("index.range", args).await?)
     }
 
@@ -363,8 +372,11 @@ impl scored_index::Host for State {
         max: scored_index::Bound,
     ) -> Result<u32, String> {
         count(
-            self.ask("index.removeRange", json!([index, bound(min), bound(max)]))
-                .await?,
+            self.ask(
+                "index.removeRange",
+                json!([index, bound(min)?, bound(max)?]),
+            )
+            .await?,
         )
     }
 }
@@ -588,6 +600,42 @@ mod tests {
         assert_eq!(frame["id"], 42);
         let record = state.request.expect("the record");
         assert_eq!(record.sent_bytes, u64::from(length) + 4);
+    }
+
+    #[tokio::test]
+    async fn a_score_that_is_not_finite_is_not_sent() {
+        use scored_index::{Bound, Host};
+        let (mut state, socket) = state();
+        state.request = Some(Record::new(1, RunClock::default()));
+        let refused = "the score is not a finite number";
+        // a call that is sent waits for an answer that never comes, so give up instead of hanging
+        let calls = async {
+            for score in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+                let (low, high) = (Bound::Inclusive(score), Bound::Exclusive(score));
+                let added = Host::add(&mut state, "i".into(), score, "m".into()).await;
+                assert_eq!(added, Err(refused.into()));
+                let counted = Host::count(&mut state, "i".into(), low, Bound::Unbounded).await;
+                assert_eq!(counted, Err(refused.into()));
+                let found = Host::range(
+                    &mut state,
+                    "i".into(),
+                    Bound::Unbounded,
+                    high,
+                    false,
+                    0,
+                    None,
+                );
+                assert_eq!(found.await, Err(refused.into()));
+                let removed = Host::remove_range(&mut state, "i".into(), low, high).await;
+                assert_eq!(removed, Err(refused.into()));
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), calls)
+            .await
+            .expect("no call waits for the host");
+        nothing_was_sent(&socket).await;
+        let record = state.request.expect("the record");
+        assert_eq!((record.sent_bytes, record.host_calls), (0, 0));
     }
 
     #[test]
