@@ -497,6 +497,7 @@ describe('plugin assets: words that were built are kept', () => {
 		server.set('kept-words');
 		return server;
 	}
+
 	const ask = (server: Awaited<ReturnType<typeof host>>, language: string, method = 'GET', id = 'kept-words') => server.raw(server.url(id, `locale/${language}.json`), method);
 
 	test('32 requests at once and more after them: built once', async () => {
@@ -754,6 +755,7 @@ describe('plugin pages: two plugins with the same path', () => {
 		for (const id of approved) server.set(id);
 		return server;
 	}
+
 	const listedPages = async (server: Awaited<ReturnType<typeof host>>) =>
 		Object.fromEntries((await server.boot() ?? []).map(entry => [entry.id, entry.pages.map(page => page.path)]));
 	const problems = async (server: Awaited<ReturnType<typeof host>>) => {
