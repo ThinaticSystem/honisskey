@@ -190,6 +190,21 @@ describe('plugin host: blockingDeleted and messages for one user', () => {
 		}
 	});
 
+	test('an event not declared for one user cannot be sent to one, and the approval list says which can', async () => {
+		const relay = await listed('relay');
+		assert.deepStrictEqual(relay.declaration.channels[0].events, [
+			{ name: 'all', filter: 'none' },
+			{ name: 'one', filter: 'subject', toOne: true },
+			{ name: 'plain', filter: 'none', toOne: true },
+		]);
+		assert.strictEqual((await call('relay/hello', {}, bob)).status, 200);
+		const messages = await listen(bob, 'relay:news');
+		const res = await call('relay/send', { to: bob.id, type: 'all' }, alice);
+		assert.match(res.body.result, /not declared for one user \(toOne\): news\/all/);
+		await settle();
+		assert.deepStrictEqual(messages, []);
+	});
+
 	test('a turned-off or revoked subscriber is not told', async () => {
 		await settle();
 		const before = (await log()).events.length;
