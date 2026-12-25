@@ -76,6 +76,8 @@ fn wait_for_go(fd: i32) -> anyhow::Result<()> {
 
 pub fn run(given: impl Iterator<Item = String>) -> anyhow::Result<()> {
     let arguments = arguments(given)?;
+    // The one line about the finished work is not waited for either
+    process::never_block(libc::STDOUT_FILENO);
     // The compiler's thread pool reads this when it is first used
     // SAFETY: no other thread exists yet
     unsafe { std::env::set_var("RAYON_NUM_THREADS", arguments.threads.to_string()) };

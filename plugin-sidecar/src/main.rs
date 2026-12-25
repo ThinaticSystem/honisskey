@@ -465,6 +465,8 @@ fn run() -> anyhow::Result<()> {
         println!("{}", describe::answer()?);
         return Ok(());
     }
+    // `describe` is left as it was; the two uses the server runs never wait for their standard error
+    process::never_block(libc::STDERR_FILENO);
     let mut given = std::env::args().skip(1);
     match given.next().as_deref() {
         Some("compile") => compile::run(given),

@@ -2,7 +2,6 @@
 //! its parent is gone, and how it says why it ends.
 
 use std::io::Read;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// The exit code when the parent closed its end of the channel. Not 0: a `compile` whose channel was
@@ -65,6 +64,19 @@ pub fn end_now(code: i32) -> ! {
 /// Longest wait for a reason to be taken by whoever reads standard error
 const SAY_WITHIN: Duration = Duration::from_secs(1);
 
+/// Makes writes to `fd` return at once when nobody takes them. Put on standard error at the start,
+/// so that nothing this process says there can keep it from ending: neither a reason nor what the
+/// runtime of the language writes itself before it aborts (memory that ran out).
+pub fn never_block(fd: i32) {
+    // SAFETY: only reads and sets the status flags; a descriptor that is not open is left alone
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        if flags >= 0 {
+            libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+        }
+    }
+}
+
 /// The one way a reason is said, on standard error. It never panics, and nobody reading, a full
 /// device or a full pipe loses the reason but holds the caller for `SAY_WITHIN` at most.
 pub fn report(reason: &str) {
@@ -81,19 +93,8 @@ pub fn end(code: i32, reason: &str) -> ! {
     end_now(code)
 }
 
-/// Writes as much of `bytes` as `fd` takes within `within`
+/// Writes as much of `bytes` as `fd` takes within `within`; `fd` has to be one that `never_block`
 pub fn write_within(fd: i32, bytes: &[u8], within: Duration) {
-    // One writer at a time, so that nobody makes the descriptor blocking again under another
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _one = ONE_AT_A_TIME
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    // SAFETY: only reads and sets the status flags of the descriptor
-    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-    // Not blocking for this write only: the other end of a shared standard error gets its flags back
-    if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
-        return;
-    }
     let until = Instant::now() + within;
     let mut rest = bytes;
     while !rest.is_empty() {
@@ -121,8 +122,6 @@ pub fn write_within(fd: i32, bytes: &[u8], within: Duration) {
             break;
         }
     }
-    // SAFETY: puts back what was read above
-    unsafe { libc::fcntl(fd, libc::F_SETFL, flags) };
 }
 
 /// Ends the process after a write to the channel failed: with `PARENT_CLOSED` when the parent has
@@ -258,6 +257,7 @@ mod tests {
     fn a_reason_nobody_takes_holds_the_caller_only_for_a_while() {
         use std::os::fd::AsRawFd;
         let (_read, write) = pipe();
+        never_block(write.as_raw_fd());
         let started = Instant::now();
         // far more than a pipe holds, and nobody reads
         write_within(
@@ -267,15 +267,13 @@ mod tests {
         );
         assert!(started.elapsed() >= Duration::from_millis(200));
         assert!(started.elapsed() < Duration::from_secs(2));
-        // SAFETY: only reads the status flags
-        let flags = unsafe { libc::fcntl(write.as_raw_fd(), libc::F_GETFL) };
-        assert_eq!(flags & libc::O_NONBLOCK, 0);
     }
 
     #[test]
     fn a_reason_without_a_reader_is_given_up_at_once() {
         use std::os::fd::AsRawFd;
         let (read, write) = pipe();
+        never_block(write.as_raw_fd());
         drop(read);
         let started = Instant::now();
         write_within(write.as_raw_fd(), b"reason", Duration::from_secs(5));
