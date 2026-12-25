@@ -1,7 +1,7 @@
 # frames.md: plugin-sidecar の枠と起動の決まり（protocol 1）
 
 区切り 4（見張りを本体へ載せる）がそのまま相手にする形です。source は `plugin-sidecar/src/`。source を変える時は、この文書も同じ commit の列で直します。
-この文で「サーバー」は sidecar を起こした Node 側、「sidecar」はプラグイン 1 つを動かす別プロセスです。
+この文で「サーバー」は sidecar を起こした Node 側、「sidecar」は実行ファイル `plugin-sidecar` の別プロセスです。使い方は 3 つあります: `describe`（7 節）、`compile`（部品を機械語に変換して終わる。6.1 節）、`serve`（機械語を読んでプラグイン 1 つを動かす。6.2 節）。1〜5 節の枠は `serve` の物です。
 
 **印の読み方**: `†` は、この文書を直した task で**動かして確かめていない**こと（source の読み、前の区切りの記録、独立確認の記録、man page による）。印の無い行は、直した実行ファイルを動かして確かめました。
 
@@ -9,7 +9,7 @@
 
 ## 1. 通信路と 1 通の形
 
-- 親が作った socket の対の片方を、起動の引数 `--fd` の番号で渡す。path は無い
+- 親が作った socket の対の片方を、起動の引数 `--fd` の番号で渡す。path は無い（`compile` の `--fd` は枠を流しません。6.1 節）
 - 1 通 = 長さ（u32、little-endian、4 byte）+ その長さの JSON（UTF-8）
 - JSON の長さの上限は `--max-frame-kib`。長さの 4 byte は数えない。ちょうど上限は通る
 - 値の写し方
@@ -19,13 +19,14 @@
 - 番号（`inst`・`id`・`call`）は 0 以上の整数。`5` の形だけ（`5.0`・`-1`・`"5"` は読めない枠）
 - 入れ子は 127 段まで（枠の object を含む）。知らない欄は無視する。同じ名前の欄が 2 つあれば後の物を使う
 
-### 通信路で sidecar が終わる時
+### 通信路で `serve` が終わる時
 
 | 起きたこと | 動き |
 |---|---|
-| サーバー側が閉じた（プロセスの終了、SIGKILL を含む） | すぐ終了する（終了コード 0。理由は出ない）。全実体が計算中でも、変換中でも同じ。読み残した枠は処理しない |
-| 長さや本体の途中で、サーバー側が閉じた | 上の行と同じ（終了コード 0。理由は出ない） |
-| 上限を越える長さ、JSON でない本体、知らない `t`、必要な欄が無い・型が違う | 標準エラーに理由を出して、終了コード 1 で終わる。この時に動いていた全部の要求の `done` は来ない。送り待ちの枠も届かないことがある † |
+| サーバー側が閉じた（プロセスの終了、SIGKILL、送る側だけを閉じる `end()` を含む） | すぐ終了する（終了コード **3**。理由は出ない）。全実体が計算中でも、機械語の読み込み中でも同じ。読み残した枠は処理せず、送り待ちの返事も届かない。**サーバーが生きたまま閉じ、口の写しをほかのプロセスが持っている時は、終わらない**（止める時は SIGKILL。8 節） |
+| 長さや本体の途中で、サーバー側が閉じた | 上の行と同じ（終了コード 3。理由は出ない） |
+| 上限を越える長さ、JSON でない本体、知らない `t`、必要な欄が無い・型が違う | 標準エラーに理由を出して、終了コード 1 で終わる。標準エラーに書けない時（読み手がいない、満杯）も、終了コードは 1（理由は残らない。書くのを待つのは 1 秒まで）。この時に動いていた全部の要求の `done` は来ない。送り待ちの枠も届かないことがある †。**`ready` の前に送った物は、読むのが `ready` の後なので、終わるのもその後** † |
+| サーバーが受ける側だけを閉じた（`shutdown(SHUT_RD)`） | sidecar が次に何か書く時に、`cannot write to the channel` を出して終了コード 1。書く物が無い間は残る † （`ping` を送れば、返事を書こうとして終わる） |
 | 本体の残りが届かない（口は開いたまま） | 待ち続ける。ほかの枠は読めない |
 
 必要な欄は、`create` の `inst`・`deadline`、`drop` の `inst`、`call` の `inst`・`id`・`fn`・`args`・`deadline`、`hostReply` の `call`。
@@ -78,15 +79,19 @@
 | `onEvent` | `[name, payload]`（文字列） | 欄なし |
 | `onTimer` | `[name]`（文字列） | 欄なし |
 
-知らない `fn`、足りない引数は `done`（`why: "trap"`）。`refused` ではなく `trap` で、実体は閉じる。
+知らない `fn`、足りない引数、型の違う引数（`caller` は文字列か `null` だけ）は `done`（`why: "refused"`、`info: null`）。code は始まっておらず、実体は次の `call` に使える。余分な引数は無視する。
+
+- 関数の名前と引数は、実体を探す前に見ます。無い実体への知らない `fn` も、下の文で `refused` です
+- `error` は `unknown function <fn>`、`argument <番号> of <fn> is missing`（足りない、または文字列でない）、`argument 1 of handleRequest is neither a string nor null`（`caller` の型）。4KiB で切る †
+- `fn` が文字列でない・`args` が配列でない・`fn` や `args` の欄が無い枠は、読めない枠です（終了コード 1。1 節）
 
 ## 4. sidecar → サーバー
 
 | `t` | 欄（型） | いつ送るか |
 |---|---|---|
-| `ready` | `how`（`"compiled"` か `"deserialized"`）、`loadMs`（数）、`imports`・`refused`（文字列の配列）、`cwasmSha256`（64 桁の 16 進か null）、`rejectedCache`（文字列か null）、`compatibility`（64 桁の 16 進）、`memory`（`vmDataKiB`・`vmRssKiB`・`vmHwmKiB`・`vmPeakKiB`） | 読み込みが済んだ時に 1 回。最初の枠。**枠の上限に入らない時は、`` `ready` does not fit a frame `` を標準エラーに出して終了コード 1 で終わる**（import の名前がとても多い部品） |
+| `ready` | `loadMs`（数。機械語を読むのにかかった時間）、`imports`・`refused`（文字列の配列）、`compatibility`（64 桁の 16 進）、`memory`（`vmDataKiB`・`vmRssKiB`・`vmHwmKiB`・`vmPeakKiB`） | 読み込みが済んだ時に 1 回。最初の枠。**枠の上限に入らない時は、`` `ready` does not fit a frame `` を標準エラーに出して終了コード 1 で終わる**（import の名前がとても多い部品） |
 | `created` | `inst`、`instantiateUs` | 実体ができた時 |
-| `createFailed` | `inst`、`why`（`"failed"`・`"stale"`・`"refused"`）、`error`（文字列、4KiB まで） | `failed`: 作れなかった（プラグインの code の異常終了など）。`stale`: 期限が過ぎていて作らなかった。`refused`: 実体が多すぎて受け付けなかった |
+| `createFailed` | `inst`、`why`（`"failed"`・`"stale"`・`"refused"`）、`error`（文字列、4KiB まで） | `failed`: 作れなかった（プラグインの code の異常終了など。作る間に動く時間の上限に達した時も `limit` ではなく `failed` で、文に `running time limit` が入る）。`stale`: 期限が過ぎていて作らなかった。`refused`: 実体が多すぎて受け付けなかった |
 | `host` | `call`（そのプロセスで 1 度だけの番号）、`inst`、`id`（要求の番号）、`method`、`args` | プラグインがホストを呼んだ時。要求の中でだけ送る |
 | `log` | `id`（要求の番号）、`level`（`debug`・`info`・`warn`・`error`）、`message`、`attributes`（文字列か null） | プラグインが log を書いた時。要求の中でだけ送る |
 | `done` | `id`、`ok`、`trap`、`why`、`value` か `error`、`info` | `call` 1 件に 1 通（返らない時は 3 節） |
@@ -114,15 +119,16 @@
 | `why` | 意味 | `ok` | `trap` | `error` の形 | 実体 |
 |---|---|---|---|---|---|
 | `answer` | プラグインが答えた（成功、または自分で返した失敗。結果が枠に入らない時も） | true / false | false | `handleRequest` は `{"tag":"declared"か"internal","val":文字列}`、ほかの関数は文字列。**結果が枠に入らない時は、`handleRequest` でも文字列 `the result is too large` で、`info` は `null`** | 使える |
-| `trap` | プラグインの code の異常終了。知らない関数、足りない引数も | false | true | 文字列 | 使えない |
+| `trap` | プラグインの code の異常終了 | false | true | 文字列 | 使えない |
 | `limit` | 要求の上限に達した（動く時間、送る量の累計、返事の量の累計） | false | true | 文字列（どの上限か） | 使えない |
 | `stale` | 期限が過ぎていた。code は始まっていない | false | false | 文字列 | 使える |
-| `refused` | sidecar が動かさなかった（無い実体、ふさがった実体、待っている間に実体が終わった）。code は始まっていない。プラグインの失敗に数えない | false | false | 文字列 | 変わらない（`info` は `null`） |
+| `refused` | sidecar が動かさなかった（無い実体、ふさがった実体、待っている間に実体が終わった、知らない関数、足りない・型の違う引数）。code は始まっていない。プラグインの失敗に数えない | false | false | 文字列 | 変わらない（`info` は `null`） |
 
 - `trap` の欄は `why` が `trap` か `limit` の時だけ true。`why` から決まる
 - `trap`・`limit`・`createFailed` の後、sidecar はその実体を閉じる。サーバーは**必ず `drop` を送ってから**、新しい番号で `create` する。送らないと、前の実体の片づけが済む前に `create` が読まれ、`refused`（`too many instances`）になることがある †
 - 枠に入らない結果は `ok: false`、`error: "the result is too large"`、`why` は元のまま
-- `info`（計った値）: `hostCalls`、`runUs`、`linearMemoryBytes`、`refusedGrowths`、`logLines`、`droppedLogs`、`sentBytes`、`replyBytes`。`hostCalls` は、上限で送らなかった呼出しも数える（無限大などで断った呼出しは数えない）。**`sentBytes` は、その `done` 自身を含まない**（上限の判定には含む）。実行せずに sidecar が作った返事（`refused`、枠や累計に入らない結果の差し替え、sidecar の内部の失敗 †）では `null`。`stale` には `info` が付く（中身は 0）†
+- `info`（計った値）: `hostCalls`、`runUs`、`linearMemoryBytes`、`refusedGrowths`、`logLines`、`droppedLogs`、`sentBytes`、`replyBytes`。`hostCalls` は、上限で送らなかった呼出しも数える（無限大などで断った呼出しは数えない）。**`sentBytes` は、その `done` 自身を含まない**（上限の判定には含む）。実行せずに sidecar が作った返事（`refused`、枠や累計に入らない結果の差し替え、sidecar の内部の失敗 †）では `null`。`stale` にも `info` が付く。要求ごとの値（`hostCalls`・`runUs`・`logLines`・`droppedLogs`・`sentBytes`・`replyBytes`）は 0。**`linearMemoryBytes` と `refusedGrowths` は実体ごとの値**で、その実体ができてからの合計（要求ごとに 0 に戻らない。`refusedGrowths` の方は †）
+- プラグインが自分で返した失敗の文（`declared`・`internal` の `val`、ほかの関数の文字列）も、4KiB で切る。成功の本文は切らない †
 
 ## 5. 要求 1 件の累計の上限
 
@@ -143,23 +149,72 @@
 
 ```
 plugin-sidecar describe
-plugin-sidecar --component <部品> --fd <番号> <上限の引数 全部> [--cwasm <機械語の file> [--cwasm-sha256 <16 進>]]
+plugin-sidecar compile --fd <番号> --component-fd <番号> --output-fd <番号> --lock-fd <番号> --compile-threads <本> --load-limit-mib <MiB>
+plugin-sidecar serve --fd <番号> --code-fd <番号> --code-sha256 <16 進> <上限の引数 16 個>
 ```
 
-**次の引数は全部必須です。既定値はありません。** 1 つでも欠けると起動せず、標準エラーに `missing required arguments: <名前>` を出して 0 以外で終わります。知らない引数も断ります †。
+最初の語が 3 つのどれでもなければ、理由を出して終了コード 1 です。**`compile` と `serve` は file の path を受け取りません。** 起こす側が開いた番号を渡します。引数は全部必須で、既定値はありません。欠けると `missing required arguments: <名前>`、知らない引数は `unknown flag <名前>`、開いていない番号は `cannot use <名前>`、file でない物は `<名前> is not a file`、同じ番号を 2 つの引数に渡すと `names a descriptor that another argument names` で、どれも終了コード 1 です。
+
+**両方に共通すること**
+
+- 起動の順 †: 引数を確かめる → 写し（core）を作らせない・止められやすさを 900 に上げる → メモリの上限を掛ける → `confine()`（今は空）→ 親が死んだら SIGKILL を受ける設定と、親の監視 → 渡された file を読む
+- 親が `--fd` の口を閉じたら、何をしていても **終了コード 3**（理由は出ない）
+- **親が死んだ時**: `PR_SET_PDEATHSIG` を SIGKILL にします。親側の口の写しを別のプロセスが持っていても、親が死ねば sidecar は死にます。設定した直後に、親が `--fd` の対を作ったプロセス（`SO_PEERCRED`）のままかを見て、違えば `the parent that made --fd is gone` を出して終了コード 1。したがって次の条件があります
+  - **起こすのは Node の本体の thread から**（起こした thread が終わった時に SIGKILL が届く。worker thread から起こすと、その thread の終了で sidecar が死ぬ）
+  - **socket の対を作ったプロセスが、直接の親であること**（間に、`exec` で置き換わらない shell や wrapper を挟まない †）。`child_process.spawn` の `stdio` の `'pipe'` はこの条件を満たします
+  - 親の確認は、起こす側が別の PID の名前空間にいると効かない（親も作り手も 0 に見え、素通りする）†。OS の囲いを入れる時に決め直す
+- **標準エラー**: `compile` と `serve` は、始めに標準エラー（`compile` は標準出力も）を non-blocking にします。満杯や読み手の無い口で止まらないためです（自分の理由は 1 秒まで待つ。言語の実行系が書く物は待たない）。この flag は、同じ口を共有する相手にも効きます。**起こす側は、自分の標準エラーをそのまま渡さず、`'pipe'` を渡します**
+- メモリが上限に達して足りなくなった時は、`memory allocation of … bytes failed` を出して **信号 SIGABRT** で終わります（終了コードではなく信号。`compile` で確かめた。`serve` は †）。0 と 3 以外は、信号も含めて、全部「失敗」です
+
+### 6.1 `compile`
+
+部品を読み、口の定義（world）に合う使える形にできると確かめてから、機械語を書いて終わります。プラグインの code は動かしません。
+
+| 引数 | 単位 | 意味（サーバーの表の値） |
+|---|---|---|
+| `--fd` | 番号 | socket の対の片方。**枠は流さない**。親が生きているかを見るのと、下の `locked` / `go` だけ |
+| `--component-fd` | 番号 | 部品（読み）。file。256MiB まで |
+| `--output-fd` | 番号 | 機械語の書き出し先（書き）。file |
+| `--lock-fd` | 番号 | 順番待ちの file。`flock`（排他）で握ってから始める |
+| `--compile-threads` | 本 | 変換に使う thread。1 以上（core の半分を渡す。優先度を下げるのは起こす側） |
+| `--load-limit-mib` | MiB | プロセスのメモリの上限。`RLIMIT_DATA`（1024） |
+
+順番:
+
+1. `--lock-fd` を `flock` で握る。ほかの `compile` が握っている間は待つ（親が閉じれば、待っている間も 3 で終わる）
+2. 握れたら `--fd` に 1 行 `locked\n` を書き、`go\n` を待つ
+3. 起こす側は、ここで「もう機械語があるか」を見直せます（別のサーバーのプロセスが作り終えていた場合）。**ある時は `--fd` を閉じる**（`compile` は 3 で終わり、何も書かない）。無い時は `go\n` を書く。見直しが要らない起こし方は、起こしてすぐ `go\n` を書いておけます。`go\n` 以外を書くと終了コード 1
+4. 部品を読み、変換し、確かめる。確かめに落ちたら、何も書かずに理由を出して終了コード 1
+5. `--output-fd` を空にしてから（残っていた書きかけは消える）、先頭から書く
+6. 標準出力に 1 行の JSON `{"bytes":<数>,"compatibility":"<64 桁>","compileMs":<数>}` を出して、終了コード 0
+
+起こす側が守ること:
+
+- 書き出し先は、毎回新しい名前の一時 file にする。書いている途中で止められると書きかけが残る（掃除は、順番待ちの鍵を握ってから起こす側が行う †）
+- **終了コード 0 の時だけ使う。** 0 でも、file を自分で読んで sha256 を計算してから `serve` に渡す
+- 渡した後、**自分の側の `--lock-fd` を閉じる**。閉じないと、`compile` が終わっても鍵が離れない
+
+確かめの上限: `compile` は `serve` の上限を受け取らないので、実体の memory は 128MiB、table の要素は 1,048,576 で確かめます。`serve` は読み込みの時に、自分の上限で確かめ直します（合わなければ理由を出して終了コード 1）。
+
+終了コード: **0** = 書き終えた、**3** = 親が閉じた、**1** = 失敗（理由つき）。内部の故障は 101 †。信号（SIGABRT、SIGKILL）も失敗。
+
+### 6.2 `serve`
+
+機械語を全部自分のメモリに読み、渡された sha256 と照合してから使います。**変換しません。作り直しません。** 照合の後に file を差し替えられても影響しません（読んだ物を使い、file は閉じる）。**書ける file を持ちません**（起こす側が標準入力・出力・エラーに書ける file を渡した時は、それは残る）。
 
 | 引数 | 単位 | 意味（試しの値） |
 |---|---|---|
 | `--fd` | 番号 | 通信路（3） |
-| `--component` | path | 部品 |
+| `--code-fd` | 番号 | `compile` が書いた機械語（読み）。file。先頭から全部読む（渡した時の読み位置に関係しない）。256MiB まで |
+| `--code-sha256` | 16 進 64 桁（小文字） | その file 全体の sha256 |
 | `--threads` | 本 | 実体を動かす thread（2）。1 以上 |
 | `--tick-ms` | ms | 動く時間を見る間隔（10）。1 以上 |
 | `--instances` | 個 | 実体の上限（2）。1 以上 |
 | `--max-memory-mib` | MiB | 実体 1 個の memory と table の合計の上限。**128 まで**（128） |
 | `--run-limit-ms` | ms | 1 回の実行でプラグイン自身の code が動く時間（1000）。ホストと WASI の中の時間は数えない |
 | `--memory-limit-mib` | MiB | 動かす時のプロセスの上限。`RLIMIT_DATA`（512） |
-| `--load-limit-mib` | MiB | 読み込み（変換）中の上限（1024） |
-| `--max-frame-kib` | KiB | 枠の最大（4096）。**0 は起動を断る** |
+| `--load-limit-mib` | MiB | 読み込み中の上限（1024） |
+| `--max-frame-kib` | KiB | 枠の最大（4096）。**0 と 1,048,576（1GiB）を越える値は起動を断る** |
 | `--host-copy-kib` | KiB | 1 回の呼出しで部品から写せる量（4096） |
 | `--max-handles` | 個 | component の handle と、WASI の物（pollable など）の数（10000） |
 | `--table-elements` | 個 | table の要素の数（100000） |
@@ -169,16 +224,11 @@ plugin-sidecar --component <部品> --fd <番号> <上限の引数 全部> [--cw
 | `--max-request-sent-kib` | KiB | 5 節（値は区切り 4 で決める） |
 | `--max-request-reply-kib` | KiB | 5 節（値は区切り 4 で決める） |
 
-`--cwasm` が無いと毎回変換します。`--cwasm-sha256` と中身が合わない file は読まず、脇に名前を変えて作り直します †。`--compiled-ms`・`--rejected-cache` は sidecar が自分を起動し直す時だけ使う引数です。
+- 機械語の sha256 が違う、読めない、この実行ファイルで使えない、上限に合わない時は、`ready` を送らず、理由を出して終了コード 1。file は何も変えない
+- 実体の memory の上限（32MiB と 128MiB など）が違う `serve` は、同じ機械語の file を読めます
+- 終了コード: **3** = 親が閉じた、**1** = 失敗（理由つき）。信号（SIGABRT、SIGKILL）も失敗。`serve` が 0 で終わることはありません †
 
-起動の順 †: 引数を確かめる → 写し（core）を作らせない・止められやすさを 900 に上げる → 読み込みの上限を掛ける → `confine()`（今は空）→ 親が死んだら SIGKILL を受ける設定と、親の監視 → 機械語を読むか変換する → 変換した時は自分を起動し直す → 動かす上限に下げる → `ready`。
-
-**親が死んだ時**: sidecar は起動のたびに（自分を起動し直した後も）`PR_SET_PDEATHSIG` を SIGKILL にします。親側の口の写しを別のプロセスが持っていても、親が死ねば sidecar は死にます。設定した直後に、親が `--fd` の対を作ったプロセス（`SO_PEERCRED`）のままかを見て、違えば `the parent that made --fd is gone` を出して 0 以外で終わります。したがって次の条件があります。
-
-- **起こすのは Node の本体の thread から**（起こした thread が終わった時に SIGKILL が届く。worker thread から起こすと、その thread の終了で sidecar が死ぬ）
-- **socket の対を作ったプロセスが、直接の親であること**（間に、`exec` で置き換わらない shell や wrapper を挟まない †）。`child_process.spawn` の `stdio` の `'pipe'` はこの条件を満たします
-
-`--fd` が開いていない番号なら `cannot use --fd` を出して 0 以外で終わります。
+**無くなった物**: `--component`、`--cwasm`、`--cwasm-sha256`、`--compiled-ms`、`--rejected-cache`（どれも `unknown flag`）。変換した後に自分を起動し直す動き、合わない file を脇へ移して作り直す動き。`ready` の `how`・`cwasmSha256`・`rejectedCache`。
 
 ## 7. `describe`
 
@@ -189,35 +239,52 @@ plugin-sidecar --component <部品> --fd <番号> <上限の引数 全部> [--cw
 ```
 
 - `witSha256` は、build の時に読んだ `plugin-sources/wit/world.wit` の中身の sha256
-- `compatibility` は、互いの機械語を読めるかの値。メモリの上限の引数を変えても変わらない。`ready` の `compatibility` と同じ
+- `compatibility` は、互いの機械語を読めるかの値。メモリの上限の引数を変えても変わらない。`ready` と `compile` の標準出力の `compatibility` と同じ
 - 一覧は今は 1 件。サーバーは `world` で 1 件を選び、知らない件は無視する（区切り 2b）†
 
 ## 8. サーバーが守ること（sidecar の外の決まり）
 
-区切り 4 の見張りが持ちます。sidecar は確かめないか、守れません。
+区切り 3b・4 が持ちます。sidecar は確かめないか、守れません。この節の決まりは、特に書いた物のほかは動かして確かめていません †。
 
 **故障と時間**
+- 起こしてから `ready` までの期限を持つ。過ぎたら SIGKILL。読み込みの間は `ping` にも答えないので、ほかに見分ける物が無い
+- `ready` の後は、一定の間ごとに `ping` を送り、返事の期限を持つ。過ぎたら SIGKILL。計算中・待ち中・眠りの間も `ping` には答えるので、答えないのは故障（長さだけ届いて本体が来ない時を含む）
 - `create`・`init`・`call` の 1 件ごとに経過時間の上限を持ち、過ぎたら `drop` する（眠る部品、ホストの中の計算は `--run-limit-ms` が数えない）
+- `drop` には返事が無い。続けて送った `ping` の `pong` を「片づいた」の印に使う
+- `compile` には期限を持つ（順番を待つ時間と分けて、`locked` を受けてから数える）。過ぎたら SIGKILL
 - サーバーが閉じていないのに sidecar が終わったら、終了コードに関わらず故障とする。終了コード 0 を「正しく閉じた」と読まない
+- sidecar が終わったら、`done` の来ていない要求は全部失敗にする。ホスト呼出しは済んでいるかもしれないので、自動でやり直さない
+- 終わりの理由は標準エラーにある。**終わるまで読み続ける**（閉じる・読むのをやめる、をしない）。理由は Node の `exit` ではなく `close` の後に取る。信号で終わった時と、親が閉じた・死んだ時は、理由が出ないことがある
 - `createFailed` の `stale`・`refused` を、「作れなかった（プラグインの失敗）」と数えない
 
+**受け取る物**
+- sidecar は信用しない相手として扱う。枠の大きさ・数・量に上限を持ち、JSON を読む前に見る。知らない `t`、欄の型違い、`why` と `ok`・`trap` の食い違いは、その sidecar を止める
+- `host`・`log`・`done` の `id` と `inst` が、今動かしている要求の物であることを、サーバーの記録で確かめる。`drop` した実体の物は捨てる。権限を決める利用者とプラグインは、枠の中身からでなく、サーバーの記録から取る
+- ホスト呼出しの回数の上限はサーバーが持つ（5 節）
+- `compile` の標準出力は参考にするだけ。機械語の file の sha256 と大きさは、サーバーが自分で読んで決める
+
+**`refused` を受けた時**
+- 実体を捨てない。プラグインの失敗に数えない。自動で送り直さない（サーバーの誤りだと回り続ける）。サーバーの log に 1 行残し、要求は失敗にする
+- 実体が無い時とふさがっている時の文は、同じ `no such instance`
+
 **送る物**
-- 送る出口の 1 か所で、次を守る †
+- 送る出口の 1 か所で、次を守る
   - 文字列は、切れた絵文字（組の片方だけの文字）を含めない（`toWellFormed()` に通す）。含めると sidecar が終わる。`JSON.stringify` は `\ud83d` のまま書くので、それだけでは防げない
   - JSON の長さが `--max-frame-kib` 以下であることを確かめる。`hostReply` が越える時は、代わりに `ok: false` の短い返事を送る。越えて送ると sidecar が終わり、ほかの要求も失敗する
   - `$u64` は範囲内の 10 進の文字列。入れ子は 127 段まで
 
 **使う順と番号**
-- `ready` を受け取るまで枠を送らない（送っても、読むのは `ready` の後。変換の間は `ping` にも答えない †）
-- `created` の後、最初に `init` を `call` で送り、`ok: true` を待ってから使う。sidecar は `init` を自分では呼ばない †
+- `ready` を受け取るまで枠を送らない（送っても、読むのは `ready` の後）
+- `created` の後、最初に `init` を `call` で送り、`ok: true` を待ってから使う。sidecar は `init` を自分では呼ばない
 - `inst` と `id` は、そのプロセスで 1 度しか使わない
 - `trap`・`limit`・`createFailed` の後は、`drop` を送ってから次の `create`
 - 1 実体に同時に送る `call` は 1 件
 
 **起こす所と止める所**
 - 本体の thread から、socket の対を作ったプロセスが直接の親として起こす（6 節）
-- 環境変数は空（`env: {}`）で起こす。sidecar は受け取った環境変数を、起動し直した後にもそのまま持つ †
-- Node と sidecar は同じ「時計の名前空間」に置く（分けると `deadline` がずれる）†
-- sidecar を止める信号は **SIGKILL だけ**。外から SIGSEGV などを送らない（1 回受けると見た目は正常のまま、次にプラグインが 1 つ落ちた時に sidecar ごと落ちる †）
-- manifest のメモリの宣言は 128MiB まで（仮の決め）。越える物は起こす前に断り、理由を一覧に出す †
-- 外から sidecar のメモリを見る時は `/proc/<pid>/statm`・`status`・`stat` を使う。`smaps`・`smaps_rollup`・`maps`・`io`・`environ`・`fd/`・`exe` は読めない †
+- 環境変数は空（`env: {}`）で起こす
+- Node と sidecar は同じ「時計の名前空間」に置く（分けると `deadline` がずれる）
+- **口を閉じるだけで止めたことにしない。** SIGKILL を送り、終わったことを確かめる。sidecar を止める信号は SIGKILL だけ。外から SIGSEGV などを送らない（1 回受けると見た目は正常のまま、次にプラグインが 1 つ落ちた時に sidecar ごと落ちる）
+- sidecar の側の口を、ほかの子プロセスに渡さない（`child_process.spawn` は、後から起こした子にも渡していなかった）
+- manifest のメモリの宣言は 128MiB まで（仮の決め）。越える物は起こす前に断り、理由を一覧に出す
+- 外から sidecar のメモリを見る時は `/proc/<pid>/statm`・`status`・`stat` を使う。`smaps`・`smaps_rollup`・`maps`・`io`・`environ`・`fd/`・`exe` は読めない（`fd/` が読めないことと `status` が読めることは確かめた。ほかは †）
