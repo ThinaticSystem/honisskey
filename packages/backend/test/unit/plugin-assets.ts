@@ -394,7 +394,9 @@ describe('plugin assets: words', () => {
 	});
 
 	test('ja-KS does not pass through en-US', async () => {
-		const server = await filled({ ...WORDS, 'locale.ja-KS.json': JSON.stringify({ a: 'ks a' }) });
+		// `onlyEn` is in no Japanese file: ja-KS must not get it, fr-FR does
+		const server = await filled({ ...WORDS, 'locale.en-US.json': JSON.stringify({ onlyEn: 'en', b: 'en b' }), 'locale.ja-KS.json': JSON.stringify({ a: 'ks a' }) });
+		assert.strictEqual((await words(server, 'words', 'fr-FR')).onlyEn, 'en');
 		assert.deepStrictEqual(await words(server, 'words', 'ja-KS'), { _manifest: { title: '題' }, a: 'ks a', b: 'ja b', nest: { c: 'ja c', d: 'ja d' } });
 	});
 
