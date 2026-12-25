@@ -41,7 +41,7 @@ import { afterTurnOffOf, approvalSubject, componentHash, installedPlugins, outbo
 import { effectiveConfig } from './plugin-config.js';
 import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
-import { validatorsOf } from './plugin-validators.js';
+import { prepareValidators, validatorsOf } from './plugin-validators.js';
 import { LogBudget, oneLine } from './plugin-log.js';
 import { PluginHostError } from './plugin-error.js';
 import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
@@ -158,7 +158,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationShutdown {
 			initTimeoutMs: positiveNumber(process.env.MISSKEY_PLUGIN_INIT_TIMEOUT_MS, 10_000),
 			memoryBytes: positiveNumber(process.env.MISSKEY_PLUGIN_MAX_MEMORY_MB, 256) * 1024 * 1024,
 		};
-		for (const installed of reloadInstalledPlugins()) {
+		const found = reloadInstalledPlugins();
+		if (found.length > 0) prepareValidators();
+		for (const installed of found) {
 			if (installed.manifest == null) {
 				this.logger.error(`Plugin "${installed.id}" is disabled: ${installed.error}`);
 				continue;

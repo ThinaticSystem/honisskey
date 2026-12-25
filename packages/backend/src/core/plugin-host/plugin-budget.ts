@@ -26,7 +26,7 @@ export const BUDGET = {
 		entries: 256,
 		stringChars: 4096,
 		keyChars: 128,
-		endpoints: 64,
+		endpoints: 32,
 		upstreams: 16,
 		/** Channels, events of a channel, user events, policies */
 		named: 64,
@@ -37,7 +37,7 @@ export const BUDGET = {
 	/** All `params`, `config` and `userSettings` of one manifest together, unless it says otherwise */
 	schema: {
 		/** Schema objects: each root, property, `items` and `anyOf` branch */
-		nodes: 512,
+		nodes: 256,
 		/** Of one object */
 		properties: 64,
 		/** Of one `enum` */

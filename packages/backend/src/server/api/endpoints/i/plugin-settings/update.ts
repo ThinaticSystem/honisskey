@@ -61,7 +61,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			if (problem != null) throw new ApiError(meta.errors.invalidSettings, { reason: problem });
 			const built = validatorsOf(manifest);
 			// Unknown keys are refused at every depth, so a user cannot grow the stored value at will
-			if (hasUndeclared(manifest.userSettings as ValueSchema, value) || !built.ok || !built.validators.userSettings!(value)) {
+			if (hasUndeclared(manifest.userSettings as ValueSchema, value) || !built.ok || !built.validators.userSettings(value)) {
 				throw new ApiError(meta.errors.invalidSettings);
 			}
 			await this.pluginStateService.updateUserSettings(me.id, manifest.id, value);

@@ -190,7 +190,7 @@ export class PluginStateService {
 		// Declared settings only: what an earlier version of the manifest stored is left out
 		return Object.fromEntries(Object.entries(properties).map(([key, field]) => {
 			const value = storedValue != null && Object.hasOwn(storedValue, key) ? pickDeclared(field, storedValue[key]) : undefined;
-			const fits = value !== undefined && built.ok && built.validators.userSettingFields.get(key)!(value);
+			const fits = value !== undefined && built.ok && built.validators.userSettingField(key, value);
 			return [key, fits ? value : field.default];
 		}));
 	}

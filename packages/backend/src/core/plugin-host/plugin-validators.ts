@@ -17,10 +17,10 @@ export type PluginValidators = {
 	/** Of each endpoint's `params`, with the options of the API's own validator */
 	params: ReadonlyMap<string, ValidateFunction>;
 	config: ValidateFunction;
-	/** null: the manifest declares none */
-	userSettings: ValidateFunction | null;
-	/** Of each property of `userSettings` */
-	userSettingFields: ReadonlyMap<string, ValidateFunction>;
+	/** Whether a whole value of `userSettings` fits */
+	userSettings: (value: Record<string, unknown>) => boolean;
+	/** Whether one stored property of `userSettings` still fits */
+	userSettingField: (key: string, value: unknown) => boolean;
 };
 
 export type BuiltValidators = { ok: true; validators: PluginValidators } | { ok: false; error: string };
@@ -31,6 +31,15 @@ paramsAjv.addFormat('misskey:id', /^[a-zA-Z0-9]+$/);
 const valuesAjv = new Ajv({ strict: false });
 
 export const validationErrors = (validate: ValidateFunction): string => valuesAjv.errorsText(validate.errors);
+
+/**
+ * The first compilation of each instance also compiles the schema of schemas, which takes longer than most
+ * manifests. Done when the server starts, so that the first approval does not wait for it.
+ */
+export function prepareValidators(): void {
+	paramsAjv.compile({ type: 'object' });
+	valuesAjv.compile({ type: 'object' });
+}
 
 const built = new WeakMap<PluginManifest, BuiltValidators>();
 
@@ -45,15 +54,17 @@ function build(manifest: PluginManifest): BuiltValidators {
 		where = 'config: invalid schema';
 		const config = compile(valuesAjv, manifest.config ?? { type: 'object', properties: {} });
 		where = 'userSettings: invalid schema';
-		const userSettings = manifest.userSettings == null ? null : compile(valuesAjv, manifest.userSettings);
-		const fields = Object.entries((manifest.userSettings as ValueSchema | undefined)?.properties ?? {});
-		const userSettingFields = new Map(fields.map(([key, field]) => [key, compile(valuesAjv, field)] as const));
-		for (const [key, field] of fields) {
-			if (field.default !== undefined && !userSettingFields.get(key)!(structuredClone(field.default))) {
+		// One compilation, without the root's `required`, serves a whole value and one property at a time
+		const { required = [], ...settings } = (manifest.userSettings ?? { type: 'object', properties: {} }) as ValueSchema;
+		const settingsFit = compile(valuesAjv, settings);
+		const userSettings = (value: Record<string, unknown>) => settingsFit(value) && required.every(key => Object.hasOwn(value, key));
+		const userSettingField = (key: string, value: unknown) => settingsFit({ [key]: value });
+		for (const [key, field] of Object.entries(settings.properties ?? {})) {
+			if (field.default !== undefined && !userSettingField(key, structuredClone(field.default))) {
 				return { ok: false, error: `userSettings "${key}": default does not match its schema` };
 			}
 		}
-		return { ok: true, validators: { params, config, userSettings, userSettingFields } };
+		return { ok: true, validators: { params, config, userSettings, userSettingField } };
 	} catch (err) {
 		return { ok: false, error: `${where}: ${err instanceof Error ? err.message : String(err)}` };
 	}
