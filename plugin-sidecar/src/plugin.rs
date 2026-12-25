@@ -282,13 +282,14 @@ pub struct Instance {
 pub enum Why {
     /// The plugin answered: a result, or a failure of its own
     Answer,
-    /// The guest broke off (also a function or an argument it does not have)
+    /// The guest broke off
     Trap,
     /// A limit of the request was reached
     Limit,
     /// The permit had ended before any plugin code was started
     Stale,
-    /// The sidecar did not run it: no instance takes it. The instance, if there is one, is as before.
+    /// The sidecar did not run it: no instance takes it, or it names a function or gives arguments the
+    /// plugin does not have. The instance, if there is one, is as before.
     Refused,
 }
 
@@ -336,6 +337,14 @@ impl Outcome {
         }
     }
 
+    /// The end of a call that was not run
+    pub fn refused(reason: &str) -> Self {
+        Outcome::failed(
+            Why::Refused,
+            json!(cut(reason.to_string(), ERROR_TEXT_BYTES)),
+        )
+    }
+
     fn trapped(error: &wasmtime::Error) -> Self {
         Outcome::failed(
             Why::Trap,
@@ -348,6 +357,76 @@ fn unit(result: Result<(), String>) -> Outcome {
     match result {
         Ok(()) => Outcome::value(None),
         Err(message) => Outcome::failed(Why::Answer, json!(cut(message, ERROR_TEXT_BYTES))),
+    }
+}
+
+/// A call of an export with the arguments it takes. It is made before any instance is looked at, so
+/// that a name or an argument the plugin does not have runs none of its code.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Invocation {
+    Init,
+    HandleRequest {
+        endpoint: String,
+        caller: Option<String>,
+        params: String,
+    },
+    OnEvent {
+        name: String,
+        payload: String,
+    },
+    OnTimer {
+        name: String,
+    },
+}
+
+impl Invocation {
+    /// What is wrong, when this is not a call of the plugin. Arguments past those a function takes are
+    /// not looked at.
+    pub fn new(function: &str, mut args: Vec<Value>) -> Result<Self, String> {
+        // Moved out of the frame: the parameters of a request can be large
+        let mut given = |i: usize| args.get_mut(i).map(Value::take);
+        let missing = |i: usize| format!("argument {i} of {function} is missing");
+        Ok(match function {
+            "init" => Invocation::Init,
+            "handleRequest" => {
+                let Some(Value::String(endpoint)) = given(0) else {
+                    return Err(missing(0));
+                };
+                let caller = match given(1) {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(caller)) => Some(caller),
+                    Some(_) => {
+                        return Err(format!(
+                            "argument 1 of {function} is neither a string nor null"
+                        ));
+                    }
+                };
+                let Some(Value::String(params)) = given(2) else {
+                    return Err(missing(2));
+                };
+                Invocation::HandleRequest {
+                    endpoint,
+                    caller,
+                    params,
+                }
+            }
+            "onEvent" => {
+                let Some(Value::String(name)) = given(0) else {
+                    return Err(missing(0));
+                };
+                let Some(Value::String(payload)) = given(1) else {
+                    return Err(missing(1));
+                };
+                Invocation::OnEvent { name, payload }
+            }
+            "onTimer" => {
+                let Some(Value::String(name)) = given(0) else {
+                    return Err(missing(0));
+                };
+                Invocation::OnTimer { name }
+            }
+            _ => return Err(format!("unknown function {function}")),
+        })
     }
 }
 
@@ -443,8 +522,7 @@ impl Instance {
     pub async fn call(
         &mut self,
         id: u64,
-        function: &str,
-        args: &[Value],
+        invocation: &Invocation,
         deadline_ns: u64,
     ) -> (Outcome, Record) {
         self.store.data_mut().request = Some(Record::new(id, self.clock.clone()));
@@ -452,7 +530,7 @@ impl Instance {
         let mut outcome = if process::expired(deadline_ns) {
             Outcome::failed(Why::Stale, json!(STALE_TEXT))
         } else {
-            self.dispatch(function, args)
+            self.dispatch(invocation)
                 .await
                 .unwrap_or_else(|error| Outcome::trapped(&error))
         };
@@ -471,17 +549,17 @@ impl Instance {
         (outcome, record)
     }
 
-    async fn dispatch(&mut self, function: &str, args: &[Value]) -> wasmtime::Result<Outcome> {
-        let text = |i: usize| args.get(i).and_then(Value::as_str);
-        let required = |i: usize| {
-            text(i).ok_or_else(|| wasmtime::format_err!("argument {i} of {function} is missing"))
-        };
+    async fn dispatch(&mut self, invocation: &Invocation) -> wasmtime::Result<Outcome> {
         let handler = self.plugin.handler();
-        Ok(match function {
-            "init" => unit(handler.call_init(&mut self.store).await?),
-            "handleRequest" => {
+        Ok(match invocation {
+            Invocation::Init => unit(handler.call_init(&mut self.store).await?),
+            Invocation::HandleRequest {
+                endpoint,
+                caller,
+                params,
+            } => {
                 let answer = handler
-                    .call_handle_request(&mut self.store, required(0)?, text(1), required(2)?)
+                    .call_handle_request(&mut self.store, endpoint, caller.as_deref(), params)
                     .await?;
                 match answer {
                     Ok(body) => Outcome::value(Some(json!(body))),
@@ -495,13 +573,14 @@ impl Instance {
                     ),
                 }
             }
-            "onEvent" => unit(
+            Invocation::OnEvent { name, payload } => unit(
                 handler
-                    .call_on_event(&mut self.store, required(0)?, required(1)?)
+                    .call_on_event(&mut self.store, name, payload)
                     .await?,
             ),
-            "onTimer" => unit(handler.call_on_timer(&mut self.store, required(0)?).await?),
-            _ => wasmtime::bail!("unknown function {function}"),
+            Invocation::OnTimer { name } => {
+                unit(handler.call_on_timer(&mut self.store, name).await?)
+            }
         })
     }
 }
@@ -546,6 +625,77 @@ mod tests {
                 .expect("an engine")
                 .get_concurrency_support()
         );
+    }
+
+    fn invocation(function: &str, args: Value) -> Result<Invocation, String> {
+        Invocation::new(function, args.as_array().expect("a list").clone())
+    }
+
+    #[test]
+    fn a_call_the_plugin_has_takes_its_arguments() {
+        let request = |caller: Option<&str>| {
+            Ok(Invocation::HandleRequest {
+                endpoint: "x/run".into(),
+                caller: caller.map(str::to_string),
+                params: "{}".into(),
+            })
+        };
+        assert_eq!(invocation("init", json!([])), Ok(Invocation::Init));
+        assert_eq!(
+            invocation("handleRequest", json!(["x/run", null, "{}"])),
+            request(None)
+        );
+        assert_eq!(
+            invocation("handleRequest", json!(["x/run", "user-1", "{}", 1])),
+            request(Some("user-1"))
+        );
+        assert_eq!(
+            invocation("onEvent", json!(["e", "{}"])),
+            Ok(Invocation::OnEvent {
+                name: "e".into(),
+                payload: "{}".into()
+            })
+        );
+        assert_eq!(
+            invocation("onTimer", json!(["t"])),
+            Ok(Invocation::OnTimer { name: "t".into() })
+        );
+    }
+
+    #[test]
+    fn an_unknown_function_or_other_arguments_are_no_call() {
+        for (function, args, reason) in [
+            ("nope", json!([]), "unknown function nope"),
+            (
+                "handleRequest",
+                json!([]),
+                "argument 0 of handleRequest is missing",
+            ),
+            (
+                "handleRequest",
+                json!([1, null, "{}"]),
+                "argument 0 of handleRequest is missing",
+            ),
+            (
+                "handleRequest",
+                json!(["x/run", null]),
+                "argument 2 of handleRequest is missing",
+            ),
+            (
+                "handleRequest",
+                json!(["x/run", 7, "{}"]),
+                "argument 1 of handleRequest is neither a string nor null",
+            ),
+            (
+                "handleRequest",
+                json!(["x/run", {"id": "u"}, "{}"]),
+                "argument 1 of handleRequest is neither a string nor null",
+            ),
+            ("onEvent", json!(["e"]), "argument 1 of onEvent is missing"),
+            ("onTimer", json!([5]), "argument 0 of onTimer is missing"),
+        ] {
+            assert_eq!(invocation(function, args), Err(reason.to_string()));
+        }
     }
 
     #[test]

@@ -43,7 +43,7 @@ use tokio::task::JoinHandle;
 use crate::host::{Record, RequestLimits};
 use crate::link::{Link, read_frame};
 use crate::plugin::{
-    Instance, Loaded, MEMORY_RESERVATION, NotCreated, Options, Outcome, STALE_TEXT, Why,
+    Instance, Invocation, Loaded, MEMORY_RESERVATION, NotCreated, Options, Outcome, STALE_TEXT, Why,
 };
 
 /// Every one of them must be given
@@ -176,8 +176,7 @@ fn arguments(given: impl Iterator<Item = String>) -> anyhow::Result<Arguments> {
 
 struct Call {
     id: u64,
-    function: String,
-    args: Vec<Value>,
+    invocation: Invocation,
     deadline_ns: u64,
 }
 
@@ -328,7 +327,7 @@ async fn pooled(
             id: Some(call.id),
         };
         let (outcome, record) = instance
-            .call(call.id, &call.function, &call.args, call.deadline_ns)
+            .call(call.id, &call.invocation, call.deadline_ns)
             .await;
         running.id = None;
         let info = info(&instance, &record);
@@ -355,19 +354,24 @@ fn deadline(message: &Value) -> anyhow::Result<u64> {
         .context("a frame without its `deadline`")
 }
 
-fn call_of(message: &mut Value) -> anyhow::Result<Call> {
-    Ok(Call {
-        id: whole(message, "id")?,
-        deadline_ns: deadline(message)?,
-        function: message["fn"]
-            .as_str()
-            .context("a call without `fn`")?
-            .to_string(),
-        args: match message["args"].take() {
-            Value::Array(args) => args,
-            _ => return Err(anyhow!("a call without `args`")),
-        },
-    })
+/// The number of a `call` and what it asks for. `Err` inside: the frame can be read, but what it
+/// names is no call of the plugin.
+fn call_of(message: &mut Value) -> anyhow::Result<(u64, Result<Call, String>)> {
+    let id = whole(message, "id")?;
+    let deadline_ns = deadline(message)?;
+    let function = message["fn"]
+        .as_str()
+        .context("a call without `fn`")?
+        .to_string();
+    let Value::Array(args) = message["args"].take() else {
+        return Err(anyhow!("a call without `args`"));
+    };
+    let call = Invocation::new(&function, args).map(|invocation| Call {
+        id,
+        invocation,
+        deadline_ns,
+    });
+    Ok((id, call))
 }
 
 struct Pooled {
@@ -445,13 +449,19 @@ async fn converse(
             }
             Some("call") => {
                 let instance_id = whole(&message, "inst")?;
-                let call = call_of(&mut message)?;
-                let id = call.id;
-                let sent = instances
-                    .get(&instance_id)
-                    .is_some_and(|pooled| pooled.calls.try_send(call).is_ok());
-                if !sent {
-                    link.send_small(&done(id, &no_instance(), Value::Null));
+                let (id, call) = call_of(&mut message)?;
+                // What cannot be run is answered here, and no instance sees it
+                let not_run = match call {
+                    Err(reason) => Some(Outcome::refused(&reason)),
+                    Ok(call) => {
+                        let sent = instances
+                            .get(&instance_id)
+                            .is_some_and(|pooled| pooled.calls.try_send(call).is_ok());
+                        (!sent).then(no_instance)
+                    }
+                };
+                if let Some(outcome) = not_run {
+                    link.send_small(&done(id, &outcome, Value::Null));
                 }
             }
             Some("create") => {
@@ -634,8 +644,7 @@ mod tests {
         tokio::task::yield_now().await;
         place.send(Call {
             id: 7,
-            function: "onTimer".into(),
-            args: Vec::new(),
+            invocation: Invocation::Init,
             deadline_ns: 0,
         });
         refusing.await.expect("the refusing task");
@@ -646,6 +655,18 @@ mod tests {
         assert_eq!(
             (&frame["id"], &frame["why"]),
             (&json!(7), &json!("refused"))
+        );
+    }
+
+    #[test]
+    fn a_call_of_nothing_the_plugin_has_is_refused() {
+        let mut message = json!({ "t": "call", "inst": 1, "id": 9, "fn": "nope", "args": [], "deadline": { "$u64": "1" } });
+        let (id, call) = call_of(&mut message).expect("a frame that can be read");
+        let reason = call.err().expect("no call");
+        let frame = done(id, &Outcome::refused(&reason), Value::Null);
+        assert_eq!(
+            frame,
+            json!({ "t": "done", "id": 9, "ok": false, "trap": false, "why": "refused", "error": "unknown function nope", "info": null })
         );
     }
 
