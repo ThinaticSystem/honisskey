@@ -10,18 +10,32 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 
-type Waiting = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
-type Frame = (Vec<u8>, Option<OwnedSemaphorePermit>);
+/// What Node answered to one host call
+pub type Answer = Result<Value, String>;
+/// The answer and the bytes of the frame it came in
+type Reply = (Answer, usize);
+type Waiting = Arc<Mutex<HashMap<u64, oneshot::Sender<Reply>>>>;
+type Queued = (Vec<u8>, Option<OwnedSemaphorePermit>);
+
+/// One frame ready to be sent, so that its size can be counted before it is
+pub struct Frame(Vec<u8>);
+
+impl Frame {
+    /// Bytes on the socket, the length prefix included
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+}
 
 /// The sending side, shared by every instance
 #[derive(Clone)]
 pub struct Link {
-    out: mpsc::UnboundedSender<Frame>,
+    out: mpsc::UnboundedSender<Queued>,
     queued_bytes: Arc<Semaphore>,
     waiting: Waiting,
     next_call: Arc<AtomicU64>,
@@ -37,7 +51,7 @@ fn framed(body: &str) -> Vec<u8> {
 
 impl Link {
     pub fn start(mut socket: OwnedWriteHalf, max_frame_bytes: usize) -> Self {
-        let (out, mut queue) = mpsc::unbounded_channel::<Frame>();
+        let (out, mut queue) = mpsc::unbounded_channel::<Queued>();
         tokio::spawn(async move {
             while let Some((frame, permit)) = queue.recv().await {
                 if socket.write_all(&frame).await.is_err() {
@@ -55,21 +69,29 @@ impl Link {
         }
     }
 
-    /// Queues a frame, waiting while too many bytes are unsent. `false` when it is over the limit.
-    pub async fn send(&self, message: &Value) -> bool {
+    /// `None` when the message is over the largest frame
+    pub fn frame(&self, message: &Value) -> Option<Frame> {
         let body = message.to_string();
-        if body.len() > self.max_frame_bytes {
-            return false;
-        }
-        let frame = framed(&body);
-        drop(body);
+        (body.len() <= self.max_frame_bytes).then(|| Frame(framed(&body)))
+    }
+
+    /// Queues a frame, waiting while too many bytes are unsent. `false` when it cannot be queued.
+    pub async fn push(&self, frame: Frame) -> bool {
         let bytes = frame.len().min(self.max_frame_bytes * 2) as u32;
         let Ok(permit) = self.queued_bytes.clone().acquire_many_owned(bytes).await else {
             return false;
         };
         // NOTE: a closed socket ends the process through the reader
-        let _ = self.out.send((frame, Some(permit)));
+        let _ = self.out.send((frame.0, Some(permit)));
         true
+    }
+
+    /// Queues a message; `false` when it is over the largest frame
+    pub async fn send(&self, message: &Value) -> bool {
+        match self.frame(message) {
+            Some(frame) => self.push(frame).await,
+            None => false,
+        }
     }
 
     /// For the few small control messages that must not wait (also used while unwinding)
@@ -77,48 +99,60 @@ impl Link {
         let _ = self.out.send((framed(&message.to_string()), None));
     }
 
-    /// Sends a host call and waits for Node's answer. Only the calling instance waits.
-    pub async fn host_call(&self, mut message: Value) -> Result<Value, String> {
+    /// A new call number and the place its answer will arrive at. The number is used once.
+    pub fn expect_answer(&self) -> Pending {
         let call = self.next_call.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = oneshot::channel();
-        message["t"] = json!("host");
-        message["call"] = json!(call);
         self.lock().insert(call, sender);
-        // Removes the entry also when the calling instance is aborted
-        let _waiting = Forget(self, call);
-        if !self.send(&message).await {
-            return Err("the call to the host is too large".into());
+        Pending {
+            link: self.clone(),
+            call,
+            receiver,
         }
-        drop(message);
-        receiver
-            .await
-            .unwrap_or_else(|_| Err("the host link closed".into()))
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u64, oneshot::Sender<Result<Value, String>>>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u64, oneshot::Sender<Reply>>> {
         self.waiting
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub fn resolve(&self, call: u64, answer: Result<Value, String>) {
+    /// Hands an answer to the call it belongs to; an answer nobody waits for is dropped
+    pub fn resolve(&self, call: u64, answer: Answer, frame_bytes: usize) {
         let sender = self.lock().remove(&call);
         if let Some(sender) = sender {
-            let _ = sender.send(answer);
+            let _ = sender.send((answer, frame_bytes));
         }
     }
 }
 
-struct Forget<'a>(&'a Link, u64);
+/// One host call that has not been answered. Dropping it forgets the number, so that nothing is left
+/// behind when the calling instance is aborted.
+pub struct Pending {
+    link: Link,
+    pub call: u64,
+    receiver: oneshot::Receiver<Reply>,
+}
 
-impl Drop for Forget<'_> {
-    fn drop(&mut self) {
-        self.0.lock().remove(&self.1);
+impl Pending {
+    pub async fn answer(mut self) -> Reply {
+        (&mut self.receiver)
+            .await
+            .unwrap_or_else(|_| (Err("the host link closed".into()), 0))
     }
 }
 
-/// `Ok(None)` when Node closed the connection between two frames
-pub async fn read_frame(socket: &mut OwnedReadHalf, max: usize) -> anyhow::Result<Option<Value>> {
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.link.lock().remove(&self.call);
+    }
+}
+
+/// The next message and the bytes of its frame; `Ok(None)` when Node closed the connection between two
+pub async fn read_frame(
+    socket: &mut OwnedReadHalf,
+    max: usize,
+) -> anyhow::Result<Option<(Value, usize)>> {
     let mut header = [0; 4];
     if socket.read_exact(&mut header).await.is_err() {
         return Ok(None);
@@ -127,5 +161,5 @@ pub async fn read_frame(socket: &mut OwnedReadHalf, max: usize) -> anyhow::Resul
     anyhow::ensure!(length <= max, "a frame of {length} bytes is over the limit of {max}");
     let mut body = vec![0; length];
     socket.read_exact(&mut body).await?;
-    Ok(Some(serde_json::from_slice(&body)?))
+    Ok(Some((serde_json::from_slice(&body)?, length + header.len())))
 }

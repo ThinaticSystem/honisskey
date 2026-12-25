@@ -1,9 +1,10 @@
-//! What one instance's store holds, and the plugin host imports: each one is a message to Node.
-//! The method names and argument order are those jco gives the same fake host in the Node runtimes.
+//! What one instance's store holds, the record of the request it works on, and the plugin host
+//! imports: each one is a message to Node. The method names and argument order are those of the
+//! server's in-process runtime (`plugin-worker.ts`).
 
 use serde_json::{Value, json};
-use wasmtime::component::ResourceTable;
 use wasmtime::ResourceLimiter;
+use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::bindings::honi::plugin_host::{
@@ -12,36 +13,86 @@ use crate::bindings::honi::plugin_host::{
 use crate::link::Link;
 use crate::run_clock::RunClock;
 
-/// The request an instance is working on, so that Node can tell who the caller is
+/// Limits of one request and of the host objects of one instance; all come from the command line
 #[derive(Clone, Copy)]
-pub struct Request {
+pub struct RequestLimits {
+    pub log_lines: u32,
+    /// Longest log message and attributes passed on
+    pub log_text_bytes: usize,
+    /// Frames sent to Node for one request: host calls, log lines and the result
+    pub sent_bytes: u64,
+    /// Frames of the answers Node sends back for one request
+    pub reply_bytes: u64,
+    /// Host objects of the WASI interfaces (pollables, streams, …) one instance may hold
+    pub resources: usize,
+    /// Largest random block one call may ask for
+    pub random_bytes: u64,
+}
+
+pub const SENT_LIMIT: &str = "the limit on what one request sends to the host was reached";
+pub const REPLY_LIMIT: &str = "the limit on what the host answers to one request was reached";
+
+/// Everything counted of one request. It exists only while that request runs.
+pub struct Record {
     pub id: u64,
-    /// True while a fresh instance runs `init` (Node answers those calls as the system)
-    pub init: bool,
+    pub host_calls: u32,
+    pub log_lines: u32,
+    pub dropped_logs: u32,
+    /// Time the guest has run
+    pub clock: RunClock,
+    pub sent_bytes: u64,
+    pub reply_bytes: u64,
+    /// The limit that ends this request. The guest is stopped when it next gets control back.
+    pub over: Option<&'static str>,
+}
+
+impl Record {
+    pub fn new(id: u64, clock: RunClock) -> Self {
+        clock.reset();
+        Record {
+            id,
+            host_calls: 0,
+            log_lines: 0,
+            dropped_logs: 0,
+            clock,
+            sent_bytes: 0,
+            reply_bytes: 0,
+            over: None,
+        }
+    }
+
+    /// Counts a frame about to be sent; `false` (and the request is over) when it may not be sent
+    pub fn may_send(&mut self, bytes: usize, limits: &RequestLimits) -> bool {
+        let total = self.sent_bytes.saturating_add(bytes as u64);
+        if total > limits.sent_bytes {
+            self.over = Some(SENT_LIMIT);
+            return false;
+        }
+        self.sent_bytes = total;
+        true
+    }
+
+    /// Counts an answer; `false` (and the request is over) when the guest may not have it
+    pub fn may_receive(&mut self, bytes: usize, limits: &RequestLimits) -> bool {
+        self.reply_bytes = self.reply_bytes.saturating_add(bytes as u64);
+        if self.reply_bytes > limits.reply_bytes {
+            self.over = Some(REPLY_LIMIT);
+            return false;
+        }
+        true
+    }
 }
 
 pub struct State {
     pub instance: u64,
-    pub request: Request,
-    pub host_calls: u32,
-    pub link: Link,
-    pub clock: RunClock,
+    /// `None` between requests, and while the instance is being made
+    pub request: Option<Record>,
+    link: Link,
     pub limits: Limits,
-    pub local_kv: bool,
-    /// Log lines of the current request, and how many were thrown away
-    pub logged: u32,
-    pub dropped_logs: u32,
+    pub request_limits: RequestLimits,
     wasi: WasiCtx,
     table: ResourceTable,
 }
-
-/// Longest log message and attributes passed on, and the most lines of one request
-const LOG_TEXT_BYTES: usize = 8 << 10;
-const LOG_LINES: u32 = 100;
-/// Host objects of the WASI interfaces (pollables, streams, …) one instance may hold
-const MAX_RESOURCES: usize = 10_000;
-/// Largest random block one call may ask for
-const MAX_RANDOM_BYTES: u64 = 1 << 20;
 
 /// The first `max` bytes, cut on a character boundary
 pub fn cut(mut text: String, max: usize) -> String {
@@ -56,43 +107,62 @@ pub fn cut(mut text: String, max: usize) -> String {
 }
 
 impl State {
-    pub fn new(
-        instance: u64,
-        link: Link,
-        clock: RunClock,
-        limits: Limits,
-        local_kv: bool,
-    ) -> Self {
+    pub fn new(instance: u64, link: Link, limits: Limits, request_limits: RequestLimits) -> Self {
         let mut table = ResourceTable::new();
-        table.set_max_capacity(MAX_RESOURCES);
+        table.set_max_capacity(request_limits.resources);
         State {
             instance,
-            request: Request { id: 0, init: false },
-            host_calls: 0,
+            request: None,
             link,
-            clock,
             limits,
-            local_kv,
-            logged: 0,
-            dropped_logs: 0,
+            request_limits,
             // No arguments, environment, preopened directory or network; standard output and error of
             // the guest go nowhere (the host's second fixes throw them away too)
-            wasi: WasiCtx::builder().max_random_size(MAX_RANDOM_BYTES).build(),
+            wasi: WasiCtx::builder()
+                .max_random_size(request_limits.random_bytes)
+                .build(),
             table,
         }
     }
 
+    /// The one way a host call or a log line learns which request it belongs to. Without a request
+    /// there is nobody to act for, so it is refused.
+    pub fn current(&mut self) -> Result<&mut Record, String> {
+        self.request
+            .as_mut()
+            .ok_or_else(|| "no request is running: the call is refused".into())
+    }
+
     async fn ask(&mut self, method: &str, args: Value) -> Result<Value, String> {
-        self.host_calls += 1;
-        self.link
-            .host_call(json!({
-                "inst": self.instance,
-                "id": self.request.id,
-                "init": self.request.init,
-                "method": method,
-                "args": args,
-            }))
-            .await
+        let instance = self.instance;
+        let limits = self.request_limits;
+        let link = self.link.clone();
+        let record = self.current()?;
+        record.host_calls += 1;
+        let pending = link.expect_answer();
+        let message = json!({
+            "t": "host",
+            "call": pending.call,
+            "inst": instance,
+            "id": record.id,
+            "method": method,
+            "args": args,
+        });
+        let frame = link
+            .frame(&message)
+            .ok_or("the call to the host is too large")?;
+        drop(message);
+        if !record.may_send(frame.len(), &limits) {
+            return Err(SENT_LIMIT.into());
+        }
+        if !link.push(frame).await {
+            return Err("the host link closed".into());
+        }
+        let (answer, bytes) = pending.answer().await;
+        if !self.current()?.may_receive(bytes, &limits) {
+            return Err(REPLY_LIMIT.into());
+        }
+        answer
     }
 }
 
@@ -213,10 +283,6 @@ fn texts(value: Value) -> Result<Vec<String>, String> {
 
 impl kv::Host for State {
     async fn get(&mut self, key: String) -> Result<Option<String>, String> {
-        if self.local_kv {
-            self.host_calls += 1;
-            return Ok(None);
-        }
         match self.ask("kv.get", json!([key])).await? {
             Value::Null => Ok(None),
             value => text(value).map(Some),
@@ -425,19 +491,120 @@ impl http_out::Host for State {
 
 impl logger::Host for State {
     async fn write(&mut self, level: logger::Level, message: String, attributes: Option<String>) {
-        if self.logged >= LOG_LINES {
-            self.dropped_logs += 1;
+        let limits = self.request_limits;
+        let link = self.link.clone();
+        // A line written while an instance is made has no request to go with
+        let Ok(record) = self.current() else {
+            return;
+        };
+        if record.log_lines >= limits.log_lines {
+            record.dropped_logs += 1;
             return;
         }
-        self.logged += 1;
+        record.log_lines += 1;
         let message = json!({
             "t": "log",
+            "id": record.id,
             "level": format!("{level:?}").to_lowercase(),
-            "message": cut(message, LOG_TEXT_BYTES),
-            "attributes": attributes.map(|text| cut(text, LOG_TEXT_BYTES)),
+            "message": cut(message, limits.log_text_bytes),
+            "attributes": attributes.map(|text| cut(text, limits.log_text_bytes)),
         });
-        if !self.link.send(&message).await {
-            self.dropped_logs += 1;
+        let Some(frame) = link.frame(&message) else {
+            record.dropped_logs += 1;
+            return;
+        };
+        if !record.may_send(frame.len(), &limits) || !link.push(frame).await {
+            record.dropped_logs += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn limits() -> RequestLimits {
+        RequestLimits {
+            log_lines: 10,
+            log_text_bytes: 100,
+            sent_bytes: 1_000,
+            reply_bytes: 1_000,
+            resources: 10,
+            random_bytes: 10,
+        }
+    }
+
+    /// A state whose link ends in a socket the test can look at
+    fn state() -> (State, tokio::net::UnixStream) {
+        let (ours, theirs) = tokio::net::UnixStream::pair().expect("a socket pair");
+        let (_, output) = ours.into_split();
+        let state = State::new(
+            7,
+            Link::start(output, 1 << 16),
+            Limits::new(1 << 20, 10, (1, 1, 1)),
+            limits(),
+        );
+        (state, theirs)
+    }
+
+    async fn nothing_was_sent(socket: &tokio::net::UnixStream) {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        let found = socket.try_read(&mut [0; 16]);
+        assert!(
+            matches!(&found, Err(error) if error.kind() == std::io::ErrorKind::WouldBlock),
+            "{found:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_host_call_of_no_request_is_refused_and_sends_nothing() {
+        let (mut state, socket) = state();
+        let answer = kv::Host::get(&mut state, "key".into()).await;
+        assert_eq!(
+            answer,
+            Err("no request is running: the call is refused".into())
+        );
+        nothing_was_sent(&socket).await;
+    }
+
+    #[tokio::test]
+    async fn a_log_line_of_no_request_is_not_sent() {
+        let (mut state, socket) = state();
+        logger::Host::write(&mut state, logger::Level::Info, "lost".into(), None).await;
+        nothing_was_sent(&socket).await;
+    }
+
+    #[tokio::test]
+    async fn a_log_line_of_a_request_carries_its_number() {
+        use tokio::io::AsyncReadExt;
+        let (mut state, mut socket) = state();
+        state.request = Some(Record::new(42, RunClock::default()));
+        logger::Host::write(&mut state, logger::Level::Info, "found".into(), None).await;
+        let length = socket.read_u32_le().await.expect("a length");
+        let mut body = vec![0; length as usize];
+        socket.read_exact(&mut body).await.expect("a body");
+        let frame: Value = serde_json::from_slice(&body).expect("JSON");
+        assert_eq!(frame["t"], "log");
+        assert_eq!(frame["id"], 42);
+        let record = state.request.expect("the record");
+        assert_eq!(record.sent_bytes, u64::from(length) + 4);
+    }
+
+    #[test]
+    fn what_is_sent_may_reach_the_limit_but_not_pass_it() {
+        let mut record = Record::new(1, RunClock::default());
+        assert!(record.may_send(1_000, &limits()));
+        assert_eq!(record.over, None);
+        assert!(!record.may_send(1, &limits()));
+        assert_eq!(record.over, Some(SENT_LIMIT));
+        assert_eq!(record.sent_bytes, 1_000);
+    }
+
+    #[test]
+    fn answers_past_the_limit_end_the_request() {
+        let mut record = Record::new(1, RunClock::default());
+        assert!(record.may_receive(1_000, &limits()));
+        assert!(!record.may_receive(1, &limits()));
+        assert_eq!(record.over, Some(REPLY_LIMIT));
     }
 }

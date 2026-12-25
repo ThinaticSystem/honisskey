@@ -1,17 +1,18 @@
-//! The C1 sidecar: Wasmtime in a process of its own. Node keeps the queue and says which instance
+//! The plugin sidecar: Wasmtime in a process of its own. Node keeps the queue and says which instance
 //! takes which request; here every instance is one task that runs one request at a time.
 //!
-//! usage: plugin-sidecar --component <path> [--fd 3] [--cwasm <path>] [--cwasm-sha256 <hex>]
-//!        [--threads 2] [--instances 2] [--max-memory-mib 128] [--run-limit-ms 1000] [--tick-ms 10]
-//!        [--memory-limit data|as|count|none] [--memory-limit-mib 512] [--load-limit-mib 1024]
-//!        [--max-frame-kib 4096] [--local-kv]
+//! usage: plugin-sidecar --component <path> --fd <n> <every limit, see `REQUIRED`>
+//!        [--cwasm <path> [--cwasm-sha256 <hex>]]
 //!
 //! `--fd` is one end of a socket pair made by the parent: there is no path anybody else could connect to.
+//! No limit has a default: the values live in one table, on the side that starts this program.
+//! The frames on the socket are described in `frames.md`.
 
 mod host;
 mod limits;
 mod link;
 mod plugin;
+mod process;
 mod run_clock;
 
 mod bindings {
@@ -36,12 +37,33 @@ use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use crate::host::Request;
+use crate::host::{Record, RequestLimits};
 use crate::link::{Link, read_frame};
-use crate::plugin::{Instance, Loaded, Options, Outcome};
+use crate::plugin::{
+    Instance, Loaded, MEMORY_RESERVATION, NotCreated, Options, Outcome, STALE_TEXT, Why,
+};
 
-#[global_allocator]
-static ALLOCATOR: limits::Counting = limits::Counting;
+/// Every one of them must be given
+const REQUIRED: [&str; 18] = [
+    "--fd",
+    "--component",
+    "--threads",
+    "--tick-ms",
+    "--instances",
+    "--max-memory-mib",
+    "--run-limit-ms",
+    "--memory-limit-mib",
+    "--load-limit-mib",
+    "--max-frame-kib",
+    "--host-copy-kib",
+    "--max-handles",
+    "--table-elements",
+    "--max-random-bytes",
+    "--max-log-lines",
+    "--max-log-text-bytes",
+    "--max-request-sent-kib",
+    "--max-request-reply-kib",
+];
 
 struct Arguments {
     fd: i32,
@@ -50,7 +72,6 @@ struct Arguments {
     cwasm_sha256: Option<String>,
     threads: usize,
     tick: Duration,
-    memory_kind: limits::Kind,
     memory_limit: usize,
     load_limit: usize,
     /// Set by this program itself after it compiled and started again: how long that took, and why a saved file was refused
@@ -60,55 +81,89 @@ struct Arguments {
     options: Options,
 }
 
-fn arguments() -> anyhow::Result<Arguments> {
+fn arguments(given: impl Iterator<Item = String>) -> anyhow::Result<Arguments> {
     let mut found = HashMap::new();
-    let mut local_kv = false;
-    let mut rest = std::env::args().skip(1);
+    let mut rest = given;
     while let Some(flag) = rest.next() {
-        if flag == "--local-kv" {
-            local_kv = true;
-            continue;
-        }
         let value = rest
             .next()
             .with_context(|| format!("{flag} needs a value"))?;
         found.insert(flag, value);
     }
+    let missing: Vec<&str> = REQUIRED
+        .into_iter()
+        .filter(|flag| !found.contains_key(*flag))
+        .collect();
+    anyhow::ensure!(
+        missing.is_empty(),
+        "missing required arguments: {}",
+        missing.join(", ")
+    );
     let mut take = |flag: &str| found.remove(flag);
-    let number = |value: Option<String>, default: u64| -> anyhow::Result<u64> {
-        Ok(match value {
-            Some(value) => value.parse()?,
-            None => default,
-        })
-    };
-    let max_frame = (number(take("--max-frame-kib"), 4096)? << 10) as usize;
+    // `count << shift`, refused rather than wrapped
+    fn number(flag: &str, value: Option<String>, shift: u32) -> anyhow::Result<u64> {
+        let value = value.with_context(|| format!("{flag} is required"))?;
+        let count: u64 = value
+            .parse()
+            .with_context(|| format!("{flag} is not a whole number: {value}"))?;
+        count
+            .checked_mul(1 << shift)
+            .with_context(|| format!("{flag} is too large: {value}"))
+    }
+    macro_rules! count {
+        ($flag:literal, $shift:literal) => {
+            number($flag, take($flag), $shift)?
+        };
+    }
+    let max_handles = count!("--max-handles", 0) as usize;
     let arguments = Arguments {
-        fd: number(take("--fd"), 3)? as i32,
+        fd: i32::try_from(count!("--fd", 0))?,
         component: take("--component")
             .context("--component is required")?
             .into(),
         cwasm: take("--cwasm").map(PathBuf::from),
         cwasm_sha256: take("--cwasm-sha256"),
-        threads: number(take("--threads"), 2)? as usize,
-        tick: Duration::from_millis(number(take("--tick-ms"), 10)?),
-        memory_kind: limits::Kind::parse(&take("--memory-limit").unwrap_or_else(|| "data".into()))?,
-        memory_limit: (number(take("--memory-limit-mib"), 512)? << 20) as usize,
-        load_limit: (number(take("--load-limit-mib"), 1024)? << 20) as usize,
-        max_frame,
-        compiled_ms: take("--compiled-ms").map(|value| value.parse()).transpose()?,
+        threads: count!("--threads", 0) as usize,
+        tick: Duration::from_millis(count!("--tick-ms", 0)),
+        memory_limit: count!("--memory-limit-mib", 20) as usize,
+        load_limit: count!("--load-limit-mib", 20) as usize,
+        compiled_ms: take("--compiled-ms")
+            .map(|value| value.parse())
+            .transpose()?,
         rejected: take("--rejected-cache"),
+        max_frame: count!("--max-frame-kib", 10) as usize,
         options: Options {
-            instances: number(take("--instances"), 2)? as u32,
-            max_memory_bytes: (number(take("--max-memory-mib"), 128)? << 20) as usize,
-            run_limit: Duration::from_millis(number(take("--run-limit-ms"), 1_000)?),
-            // What one call may copy out of the guest (also what one result may hold)
-            hostcall_bytes: max_frame,
-            local_kv,
+            instances: u32::try_from(count!("--instances", 0))?,
+            max_memory_bytes: count!("--max-memory-mib", 20) as usize,
+            run_limit: Duration::from_millis(count!("--run-limit-ms", 0)),
+            hostcall_bytes: count!("--host-copy-kib", 10) as usize,
+            max_handles,
+            table_elements: count!("--table-elements", 0) as usize,
+            request: RequestLimits {
+                log_lines: u32::try_from(count!("--max-log-lines", 0))?,
+                log_text_bytes: count!("--max-log-text-bytes", 0) as usize,
+                sent_bytes: count!("--max-request-sent-kib", 10),
+                reply_bytes: count!("--max-request-reply-kib", 10),
+                // NOTE: one number bounds both kinds of host object a guest can pile up
+                resources: max_handles,
+                random_bytes: count!("--max-random-bytes", 0),
+            },
         },
     };
     if let Some(flag) = found.keys().next() {
         return Err(anyhow!("unknown flag {flag}"));
     }
+    anyhow::ensure!(arguments.threads > 0, "--threads must be at least 1");
+    anyhow::ensure!(!arguments.tick.is_zero(), "--tick-ms must be at least 1");
+    anyhow::ensure!(
+        arguments.options.instances > 0,
+        "--instances must be at least 1"
+    );
+    anyhow::ensure!(
+        arguments.options.max_memory_bytes <= MEMORY_RESERVATION,
+        "--max-memory-mib must not be over {}",
+        MEMORY_RESERVATION >> 20
+    );
     Ok(arguments)
 }
 
@@ -116,6 +171,7 @@ struct Call {
     id: u64,
     function: String,
     args: Vec<Value>,
+    deadline_ns: u64,
 }
 
 struct Server {
@@ -133,58 +189,107 @@ struct Running {
 impl Drop for Running {
     fn drop(&mut self) {
         if let Some(id) = self.id.filter(|_| std::thread::panicking()) {
-            self.link.send_small(&json!({ "t": "done", "id": id, "ok": false, "trap": true, "error": "the sidecar failed while running this request" }));
+            let outcome = Outcome::failed(
+                Why::Trap,
+                json!("the sidecar failed while running this request"),
+            );
+            self.link.send_small(&done(id, &outcome, Value::Null));
         }
     }
 }
 
-fn done(id: u64, outcome: &Outcome, extra: Value) -> Value {
-    let mut message = json!({ "t": "done", "id": id, "ok": outcome.ok, "trap": outcome.trap });
+fn done(id: u64, outcome: &Outcome, info: Value) -> Value {
+    let mut message = json!({
+        "t": "done",
+        "id": id,
+        "ok": outcome.ok,
+        "trap": outcome.why.ends_instance(),
+        "why": outcome.why.name(),
+        "info": info,
+    });
     if let Some(value) = &outcome.value {
         message[if outcome.ok { "value" } else { "error" }] = value.clone();
     }
-    message["info"] = extra;
     message
 }
 
-/// Sends the end of a request; a result too large for a frame fails the request instead
-async fn finish(link: &Link, id: u64, outcome: Outcome, extra: Value) {
-    let message = done(id, &outcome, extra);
+/// Sends the end of a request and returns how it ended. A result too large for a frame fails the
+/// request instead; one that would take the request over what it may send ends it with `limit`.
+async fn finish(
+    link: &Link,
+    mut record: Record,
+    limits: &RequestLimits,
+    outcome: Outcome,
+    info: Value,
+) -> Why {
+    let (id, why) = (record.id, outcome.why);
+    let frame = link.frame(&done(id, &outcome, info));
     drop(outcome);
-    if !link.send(&message).await {
-        link.send_small(&json!({ "t": "done", "id": id, "ok": false, "trap": false, "error": "the result is too large" }));
+    let Some(frame) = frame else {
+        let outcome = Outcome::failed(why, json!("the result is too large"));
+        link.send_small(&done(id, &outcome, Value::Null));
+        return why;
+    };
+    // What the sidecar itself says about a failed request is short and is always sent
+    if why == Why::Answer && !record.may_send(frame.len(), limits) {
+        let outcome = Outcome::failed(Why::Limit, json!(host::SENT_LIMIT));
+        link.send_small(&done(id, &outcome, Value::Null));
+        return Why::Limit;
     }
+    link.push(frame).await;
+    why
 }
 
 fn micros(since: Instant) -> u64 {
     since.elapsed().as_micros() as u64
 }
 
-fn info(instance: &Instance) -> Value {
+fn info(instance: &Instance, record: &Record) -> Value {
     let state = instance.state();
     json!({
-        "hostCalls": state.host_calls,
-        "runUs": state.clock.spent().as_micros() as u64,
+        "hostCalls": record.host_calls,
+        "runUs": record.clock.spent().as_micros() as u64,
         "linearMemoryBytes": state.limits.linear_memory_bytes,
         "refusedGrowths": state.limits.refused_growths,
-        "droppedLogs": state.dropped_logs,
+        "logLines": record.log_lines,
+        "droppedLogs": record.dropped_logs,
+        "sentBytes": record.sent_bytes,
+        "replyBytes": record.reply_bytes,
     })
 }
 
-/// One reused instance: instantiate, then take calls one at a time until dropped or trapped
-async fn pooled(server: Arc<Server>, instance_id: u64, mut calls: mpsc::Receiver<Call>) {
+fn create_failed(instance: u64, why: &str, error: &str) -> Value {
+    json!({ "t": "createFailed", "inst": instance, "why": why, "error": error })
+}
+
+/// One reused instance: instantiate, then take calls one at a time until dropped or ended
+async fn pooled(
+    server: Arc<Server>,
+    instance_id: u64,
+    deadline_ns: u64,
+    mut calls: mpsc::Receiver<Call>,
+) {
     let started = Instant::now();
     let created = Instance::new(
         &server.loaded,
         instance_id,
         server.link.clone(),
         &server.options,
+        deadline_ns,
     )
     .await;
     let mut instance = match created {
         Ok(instance) => instance,
-        Err(error) => {
-            server.link.send_small(&json!({ "t": "createFailed", "inst": instance_id, "error": host::cut(format!("{error:?}"), 4 << 10) }));
+        Err(NotCreated::Stale) => {
+            server
+                .link
+                .send_small(&create_failed(instance_id, "stale", STALE_TEXT));
+            return;
+        }
+        Err(NotCreated::Failed(error)) => {
+            server
+                .link
+                .send_small(&create_failed(instance_id, "failed", &error));
             return;
         }
     };
@@ -192,83 +297,57 @@ async fn pooled(server: Arc<Server>, instance_id: u64, mut calls: mpsc::Receiver
         &json!({ "t": "created", "inst": instance_id, "instantiateUs": micros(started) }),
     );
     while let Some(call) = calls.recv().await {
-        let request = Request {
-            id: call.id,
-            init: false,
-        };
         let mut running = Running {
             link: server.link.clone(),
             id: Some(call.id),
         };
-        let outcome = instance.call(request, &call.function, &call.args).await;
+        let (outcome, record) = instance
+            .call(call.id, &call.function, &call.args, call.deadline_ns)
+            .await;
         running.id = None;
-        let trap = outcome.trap;
-        let extra = info(&instance);
-        finish(&server.link, call.id, outcome, extra).await;
-        if trap {
+        let info = info(&instance, &record);
+        let why = finish(
+            &server.link,
+            record,
+            &server.options.request,
+            outcome,
+            info,
+        )
+        .await;
+        if why.ends_instance() {
             break;
         }
     }
 }
 
-/// A new instance for one request: instantiate, `init`, the call, and away with it
-async fn fresh(server: Arc<Server>, call: Call) {
-    let _running = Running {
-        link: server.link.clone(),
-        id: Some(call.id),
-    };
-    let started = Instant::now();
-    let created = Instance::new(&server.loaded, 0, server.link.clone(), &server.options).await;
-    let mut instance = match created {
-        Ok(instance) => instance,
-        Err(error) => {
-            server.link.send_small(&json!({ "t": "done", "id": call.id, "ok": false, "trap": true, "error": host::cut(format!("{error:?}"), 4 << 10) }));
-            return;
-        }
-    };
-    let instantiate_us = micros(started);
-    let started = Instant::now();
-    let init = instance
-        .call(
-            Request {
-                id: call.id,
-                init: true,
-            },
-            "init",
-            &[],
-        )
-        .await;
-    let init_us = micros(started);
-    if !init.ok {
-        let extra = info(&instance);
-        finish(&server.link, call.id, init, extra).await;
-        return;
-    }
-    let started = Instant::now();
-    let request = Request {
-        id: call.id,
-        init: false,
-    };
-    let outcome = instance.call(request, &call.function, &call.args).await;
-    let mut extra = info(&instance);
-    extra["instantiateUs"] = json!(instantiate_us);
-    extra["initUs"] = json!(init_us);
-    extra["callUs"] = json!(micros(started));
-    let started = Instant::now();
-    drop(instance);
-    extra["dropUs"] = json!(micros(started));
-    finish(&server.link, call.id, outcome, extra).await;
+/// A field every frame of its kind carries
+fn whole(message: &Value, field: &str) -> anyhow::Result<u64> {
+    message[field]
+        .as_u64()
+        .with_context(|| format!("a frame without the whole number `{field}`"))
 }
 
-fn call_of(message: &mut Value) -> Call {
-    Call {
-        id: message["id"].as_u64().unwrap_or(0),
-        function: message["fn"].as_str().unwrap_or_default().to_string(),
+/// The end of the permit: nanoseconds of `CLOCK_MONOTONIC` as `{"$u64":"…"}`
+fn deadline(message: &Value) -> anyhow::Result<u64> {
+    message["deadline"]["$u64"]
+        .as_str()
+        .and_then(|text| text.parse().ok())
+        .context("a frame without its `deadline`")
+}
+
+fn call_of(message: &mut Value) -> anyhow::Result<Call> {
+    Ok(Call {
+        id: whole(message, "id")?,
+        deadline_ns: deadline(message)?,
+        function: message["fn"]
+            .as_str()
+            .context("a call without `fn`")?
+            .to_string(),
         args: match message["args"].take() {
             Value::Array(args) => args,
-            _ => Vec::new(),
+            _ => return Err(anyhow!("a call without `args`")),
         },
-    }
+    })
 }
 
 struct Pooled {
@@ -284,7 +363,7 @@ async fn stop(task: JoinHandle<()>) {
 }
 
 async fn serve(arguments: Arguments, loaded: Loaded) -> anyhow::Result<()> {
-    // SAFETY: the parent gives this descriptor to this process alone, and nothing else here uses it
+    // SAFETY: the parent gives this descriptor to this process alone, and nothing else here reads it
     let socket = unsafe { std::os::unix::net::UnixStream::from_raw_fd(arguments.fd) };
     socket.set_nonblocking(true)?;
     let socket = UnixStream::from_std(socket)?;
@@ -298,6 +377,7 @@ async fn serve(arguments: Arguments, loaded: Loaded) -> anyhow::Result<()> {
         "refused": loaded.refused,
         "cwasmSha256": loaded.cwasm_sha256,
         "rejectedCache": arguments.rejected.as_ref().or(loaded.rejected_cache.as_ref()),
+        "compatibility": plugin::compatibility(&loaded.engine),
         "memory": limits::status(),
     }))
     .await;
@@ -308,60 +388,50 @@ async fn serve(arguments: Arguments, loaded: Loaded) -> anyhow::Result<()> {
         options: arguments.options,
     });
     let mut instances: HashMap<u64, Pooled> = HashMap::new();
-    let mut requests: HashMap<u64, JoinHandle<()>> = HashMap::new();
-    while let Some(mut message) = read_frame(&mut input, arguments.max_frame).await? {
-        let instance_id = message["inst"].as_u64().unwrap_or(0);
+    while let Some((mut message, frame_bytes)) =
+        read_frame(&mut input, arguments.max_frame).await?
+    {
         match message["t"].as_str() {
             Some("ping") => link.send_small(&json!({ "t": "pong", "n": message["n"] })),
             Some("hostReply") => {
+                let call = whole(&message, "call")?;
+                // `undefined` of Node leaves the field out: that is the answer `null`
                 let answer = if message["ok"].as_bool() == Some(true) {
                     Ok(message["value"].take())
                 } else {
                     Err(message["value"].as_str().unwrap_or_default().to_string())
                 };
-                link.resolve(message["call"].as_u64().unwrap_or(u64::MAX), answer);
+                link.resolve(call, answer, frame_bytes);
             }
             Some("call") => {
-                let call = call_of(&mut message);
+                let instance_id = whole(&message, "inst")?;
+                let call = call_of(&mut message)?;
                 let id = call.id;
                 let sent = instances
                     .get(&instance_id)
                     .is_some_and(|pooled| pooled.calls.try_send(call).is_ok());
                 if !sent {
-                    link.send_small(&json!({ "t": "done", "id": id, "ok": false, "trap": true, "error": "no such instance" }));
-                }
-            }
-            Some("fresh") => {
-                let call = call_of(&mut message);
-                requests.retain(|_, task| !task.is_finished());
-                if requests.len() >= instances_allowed {
-                    link.send_small(&json!({ "t": "done", "id": call.id, "ok": false, "trap": true, "error": "too many requests at once" }));
-                } else {
-                    let id = call.id;
-                    requests.insert(id, tokio::spawn(fresh(server.clone(), call)));
-                }
-            }
-            Some("cancel") => {
-                if let Some(task) = requests.remove(&message["id"].as_u64().unwrap_or(0)) {
-                    stop(task).await;
+                    let outcome = Outcome::failed(Why::Trap, json!("no such instance"));
+                    link.send_small(&done(id, &outcome, Value::Null));
                 }
             }
             Some("create") => {
+                let instance_id = whole(&message, "inst")?;
+                let deadline_ns = deadline(&message)?;
                 instances.retain(|_, pooled| !pooled.task.is_finished());
                 if instances.len() >= instances_allowed {
-                    link.send_small(&json!({ "t": "createFailed", "inst": instance_id, "error": "too many instances" }));
+                    link.send_small(&create_failed(instance_id, "failed", "too many instances"));
                     continue;
                 }
                 let (calls, queue) = mpsc::channel(1);
-                let task = tokio::spawn(pooled(server.clone(), instance_id, queue));
+                let task = tokio::spawn(pooled(server.clone(), instance_id, deadline_ns, queue));
                 instances.insert(instance_id, Pooled { calls, task });
             }
             Some("drop") => {
-                if let Some(pooled) = instances.remove(&instance_id) {
+                if let Some(pooled) = instances.remove(&whole(&message, "inst")?) {
                     stop(pooled.task).await;
                 }
             }
-            Some("stats") => link.send_small(&json!({ "t": "stats", "memory": limits::status() })),
             _ => return Err(anyhow!("unknown message")),
         }
     }
@@ -389,10 +459,9 @@ fn start_again(loaded: &Loaded, sha256: &str) -> anyhow::Error {
 }
 
 fn main() -> anyhow::Result<()> {
-    let arguments = arguments()?;
-    // First of all, before anything of the plugin is read: a higher limit while it is compiled
-    let load_limit = arguments.load_limit.max(arguments.memory_limit);
-    limits::apply(arguments.memory_kind, load_limit)?;
+    let arguments = arguments(std::env::args().skip(1))?;
+    // Before anything of the plugin is read: a higher limit while it is compiled
+    limits::apply(arguments.load_limit.max(arguments.memory_limit))?;
     let loaded = plugin::load(
         &arguments.options,
         &arguments.component,
@@ -404,7 +473,7 @@ fn main() -> anyhow::Result<()> {
             return Err(start_again(&loaded, sha256));
         }
     }
-    limits::apply(arguments.memory_kind, arguments.memory_limit)?;
+    limits::apply(arguments.memory_limit)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(arguments.threads)
         .max_blocking_threads(2)
@@ -422,4 +491,71 @@ fn main() -> anyhow::Result<()> {
         })?;
     // The socket is read on a worker too, so that only `--threads` threads do the work
     runtime.block_on(async { tokio::spawn(serve(arguments, loaded)).await })?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all() -> Vec<(&'static str, &'static str)> {
+        REQUIRED
+            .into_iter()
+            .map(|flag| {
+                let value = match flag {
+                    "--component" => "plugin.wasm",
+                    "--max-memory-mib" => "128",
+                    _ => "3",
+                };
+                (flag, value)
+            })
+            .collect()
+    }
+
+    fn parse(given: &[(&str, &str)]) -> anyhow::Result<Arguments> {
+        arguments(
+            given
+                .iter()
+                .flat_map(|(flag, value)| [flag.to_string(), value.to_string()]),
+        )
+    }
+
+    #[test]
+    fn all_limits_given_start_the_program() {
+        let arguments = parse(&all()).expect("arguments");
+        assert_eq!(arguments.options.max_memory_bytes, 128 << 20);
+        assert_eq!(arguments.options.request.sent_bytes, 3 << 10);
+        assert_eq!(arguments.options.request.resources, 3);
+    }
+
+    #[test]
+    fn each_limit_left_out_is_named() {
+        for (i, flag) in REQUIRED.into_iter().enumerate() {
+            let mut given = all();
+            given.remove(i);
+            let error = parse(&given).err().expect(flag).to_string();
+            assert_eq!(error, format!("missing required arguments: {flag}"));
+        }
+    }
+
+    #[test]
+    fn a_memory_limit_over_the_reservation_is_refused() {
+        let mut given = all();
+        for pair in &mut given {
+            if pair.0 == "--max-memory-mib" {
+                pair.1 = "129";
+            }
+        }
+        let error = parse(&given).err().expect("an error").to_string();
+        assert_eq!(error, "--max-memory-mib must not be over 128");
+    }
+
+    #[test]
+    fn the_removed_flags_are_unknown() {
+        for flag in ["--local-kv", "--memory-limit", "--fresh"] {
+            let mut given = all();
+            given.push((flag, "1"));
+            let error = parse(&given).err().expect(flag).to_string();
+            assert_eq!(error, format!("unknown flag {flag}"));
+        }
+    }
 }
