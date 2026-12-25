@@ -28,6 +28,7 @@ function withSchemas(count: number) {
 		return object(times(size, () => string));
 	})) };
 }
+
 const nested = (depth: number): Record<string, unknown> => depth === 1 ? string : { type: 'array', items: nested(depth - 1) };
 const config = (field: unknown) => ({ config: object([field]) });
 const defaults = (chars: number) => ({ userSettings: object(times(5, i => ({ type: 'string', default: 'x'.repeat(i < 4 ? 4000 : chars - 4 * 4002 - 2) }))) });
@@ -109,7 +110,7 @@ describe('plugin budget: loading', () => {
 			assert.strictEqual(found[`${what}-at`], null, what);
 			assert.match(found[`${what}-past`] ?? '', /invalid manifest/, what);
 		}
-		assert.match(found['schemas-past']!, /more than 512 schemas/);
+		assert.match(found['schemas-past']!, new RegExp(`more than ${BUDGET.schema.nodes} schemas`));
 		assert.match(found['bytes-past']!, /larger than 65536 bytes/);
 	});
 
@@ -119,6 +120,21 @@ describe('plugin budget: loading', () => {
 		assert.ok(first.ok);
 		assert.strictEqual(validatorsOf(manifest), first);
 		assert.strictEqual(first.validators.params.size, limit.endpoints);
+	});
+
+	test('`userSettings`: a whole value needs what is required, one property is checked alone', () => {
+		put('settings', { userSettings: { type: 'object', required: ['a'], properties: { a: { type: 'string' }, b: { type: 'integer', minimum: 1, default: 2 } } } });
+		const built = validatorsOf(reloadInstalledPlugins().find(plugin => plugin.id === 'settings')!.manifest as PluginManifest);
+		assert.ok(built.ok);
+		const { userSettings, userSettingField } = built.validators;
+		assert.strictEqual(userSettings({ a: 'x', b: 1 }), true);
+		assert.strictEqual(userSettings({ b: 1 }), false);
+		assert.strictEqual(userSettings({ a: 'x', b: 0 }), false);
+		assert.strictEqual(userSettingField('b', 3), true);
+		assert.strictEqual(userSettingField('b', 0), false);
+		put('settings-default', { userSettings: { type: 'object', properties: { b: { type: 'integer', default: 'two' } } } });
+		const wrong = validatorsOf(reloadInstalledPlugins().find(plugin => plugin.id === 'settings-default')!.manifest as PluginManifest);
+		assert.deepStrictEqual(wrong, { ok: false, error: 'userSettings "b": default does not match its schema' });
 	});
 });
 
