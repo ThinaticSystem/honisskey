@@ -49,6 +49,7 @@ import { PluginStateService, reviewDigest, type PluginStatus } from './PluginSta
 import { PluginRuntime } from './plugin-runtime.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
+import { checkSidecar, NOT_CHECKED, type SidecarStatus } from './sidecar/binary.js';
 import { CORE_EVENTS, onCoreEvent, type CoreEventName, type CoreEvents } from './core-events.js';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
@@ -133,6 +134,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	private timers: NodeJS.Timeout[] = [];
 	private unsubscribes: (() => void)[] = [];
 	private logBudget = new LogBudget();
+	/** What the executor binary said of itself, shown to admins. Nothing is decided by it */
+	private sidecar: SidecarStatus = NOT_CHECKED;
 
 	constructor(
 		@Inject(DI.config)
@@ -229,6 +232,12 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	 */
 	@bindThis
 	public async warmUp(): Promise<void> {
+		// Only a plugin with a component has a use for the executor. Not awaited: nothing waits for the binary
+		if ([...this.plugins.values()].some(plugin => plugin.runtime != null)) {
+			void checkSidecar(this.config.rootDir).then(
+				found => { this.sidecar = found; },
+				(err: unknown) => this.logger.warn(`The plugin executor could not be looked for: ${err instanceof Error ? err.message : String(err)}`));
+		}
 		for (const plugin of this.plugins.values()) {
 			const { id } = plugin.manifest;
 			try {

@@ -9,6 +9,7 @@ import { backendDevServerPlugin } from './lib/backend-dev-server.ts';
 import { bullmqEsmPlugin } from './lib/bullmq-esm.ts';
 import { endpointRegistryPlugin } from './lib/endpoint-registry.ts';
 import { esmShimPlugin } from './lib/esm-shim.ts';
+import { pluginWitSha256 } from './lib/plugin-wit.ts';
 import { thirdPartyNoticesPlugin } from './lib/third-party-notices.ts';
 import { typeormPostgresPlugin } from './lib/typeorm-postgres.ts';
 
@@ -66,6 +67,7 @@ export default defineConfig((args) => {
 		'_PREBUILT_OPENAPI_': JSON.stringify(!isWatchMode),
 		// Summalyのバージョンを埋め込む
 		'_SUMMALY_VERSION_': JSON.stringify(summalyVersion),
+		'_PLUGIN_WIT_SHA256_': JSON.stringify(pluginWitSha256()),
 	};
 
 	if (isE2E) {
