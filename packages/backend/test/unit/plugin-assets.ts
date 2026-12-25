@@ -343,8 +343,9 @@ describe('plugin assets: the response', () => {
 		const head = await server.raw(server.url('sample', 'client/index.js'), 'HEAD');
 		assert.deepStrictEqual([head.status, head.body.length, head.headers['content-length']], [200, 0, String(whole.body.length)]);
 		assert.strictEqual(head.headers['content-type'], whole.headers['content-type']);
-		for (const headers of [{ range: 'bytes=0-3' }, { range: 'bytes=999999-' }, { 'if-none-match': '*' }, { 'if-modified-since': new Date(0).toUTCString() }]) {
-			const res = await server.raw(server.url('sample', 'client/index.js'), 'GET', headers as Record<string, string>);
+		const conditions: Record<string, string>[] = [{ range: 'bytes=0-3' }, { range: 'bytes=999999-' }, { 'if-none-match': '*' }, { 'if-modified-since': new Date(0).toUTCString() }];
+		for (const headers of conditions) {
+			const res = await server.raw(server.url('sample', 'client/index.js'), 'GET', headers);
 			assert.deepStrictEqual([res.status, res.body.toString()], [200, whole.body.toString()], JSON.stringify(headers));
 		}
 		assert.strictEqual(whole.headers.etag, undefined);
