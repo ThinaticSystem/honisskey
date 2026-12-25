@@ -1,8 +1,9 @@
-//! What the process does to itself before it reads anything of a plugin, and how it notices that
-//! its parent is gone.
+//! What the process does to itself before it reads anything of a plugin, how it notices that
+//! its parent is gone, and how it says why it ends.
 
 use std::io::Read;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// Where this process stands among those the kernel ends first when memory runs out
 const OOM_SCORE_ADJ: i32 = 900;
@@ -57,6 +58,69 @@ pub fn end_now(code: i32) -> ! {
     unsafe { libc::_exit(code) }
 }
 
+/// Longest wait for a reason to be taken by whoever reads standard error
+const SAY_WITHIN: Duration = Duration::from_secs(1);
+
+/// The one way a reason is said, on standard error. It never panics, and nobody reading, a full
+/// device or a full pipe loses the reason but holds the caller for `SAY_WITHIN` at most.
+pub fn report(reason: &str) {
+    write_within(
+        libc::STDERR_FILENO,
+        format!("{reason}\n").as_bytes(),
+        SAY_WITHIN,
+    );
+}
+
+/// Says why and ends the process with `code`, whether or not the reason could be said
+pub fn end(code: i32, reason: &str) -> ! {
+    report(reason);
+    end_now(code)
+}
+
+/// Writes as much of `bytes` as `fd` takes within `within`
+fn write_within(fd: i32, bytes: &[u8], within: Duration) {
+    // One writer at a time, so that nobody makes the descriptor blocking again under another
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _one = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // SAFETY: only reads and sets the status flags of the descriptor
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    // Not blocking for this write only: the other end of a shared standard error gets its flags back
+    if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+        return;
+    }
+    let until = Instant::now() + within;
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        let mut writable = libc::pollfd {
+            fd,
+            events: libc::POLLOUT,
+            revents: 0,
+        };
+        // SAFETY: one valid `pollfd`
+        if unsafe { libc::poll(&mut writable, 1, left.as_millis() as i32 + 1) } == 0 {
+            break;
+        }
+        // SAFETY: the pointer and the length are those of `rest`
+        let written = unsafe { libc::write(fd, rest.as_ptr().cast(), rest.len()) };
+        if written > 0 {
+            rest = &rest[written as usize..];
+        } else if !matches!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::EAGAIN | libc::EINTR)
+        ) {
+            break;
+        }
+    }
+    // SAFETY: puts back what was read above
+    unsafe { libc::fcntl(fd, libc::F_SETFL, flags) };
+}
+
 /// Has the kernel kill this process when its parent ends, also where somebody else still holds a copy of
 /// the parent's end of the channel. `fd` is the channel: whoever made the pair has to be the parent.
 /// Done at every start of the program. NOTE: "parent" means the thread that started the process, so
@@ -97,9 +161,12 @@ pub fn die_with_parent(fd: i32) -> std::io::Result<()> {
 /// Ends the process as soon as the other end of `fd` is closed, whatever the other threads do: they
 /// may all be computing, or compiling, and not read the channel for a long time.
 pub fn watch_parent(fd: i32) -> std::io::Result<()> {
-    // A descriptor that is not open must be an error that is said, not a parent that has gone
-    // SAFETY: only asks about the descriptor
-    if unsafe { libc::fcntl(fd, libc::F_GETFD) } < 0 {
+    // A number of its own for the watcher: when this process closes `fd` (as it does while unwinding),
+    // the channel stays open here, so that only the other end can end it. It is never closed. A
+    // descriptor that is not open is an error that is said here, not a parent that has gone.
+    // SAFETY: only makes a second descriptor of the same channel
+    let fd = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 3) };
+    if fd < 0 {
         return Err(std::io::Error::last_os_error());
     }
     std::thread::Builder::new()
@@ -152,6 +219,47 @@ mod tests {
     fn a_channel_that_is_not_open_is_refused() {
         // A negative number is never an open descriptor, and `poll` would wait on it for ever
         assert!(watch_parent(-1).is_err());
+    }
+
+    fn pipe() -> (std::os::fd::OwnedFd, std::os::fd::OwnedFd) {
+        use std::os::fd::FromRawFd;
+        let mut ends = [0; 2];
+        // SAFETY: room for two descriptors, which are then owned here and nowhere else
+        unsafe {
+            assert_eq!(libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC), 0);
+            (
+                std::os::fd::OwnedFd::from_raw_fd(ends[0]),
+                std::os::fd::OwnedFd::from_raw_fd(ends[1]),
+            )
+        }
+    }
+
+    #[test]
+    fn a_reason_nobody_takes_holds_the_caller_only_for_a_while() {
+        use std::os::fd::AsRawFd;
+        let (_read, write) = pipe();
+        let started = Instant::now();
+        // far more than a pipe holds, and nobody reads
+        write_within(
+            write.as_raw_fd(),
+            &vec![b'x'; 1 << 20],
+            Duration::from_millis(200),
+        );
+        assert!(started.elapsed() >= Duration::from_millis(200));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        // SAFETY: only reads the status flags
+        let flags = unsafe { libc::fcntl(write.as_raw_fd(), libc::F_GETFL) };
+        assert_eq!(flags & libc::O_NONBLOCK, 0);
+    }
+
+    #[test]
+    fn a_reason_without_a_reader_is_given_up_at_once() {
+        use std::os::fd::AsRawFd;
+        let (read, write) = pipe();
+        drop(read);
+        let started = Instant::now();
+        write_within(write.as_raw_fd(), b"reason", Duration::from_secs(5));
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

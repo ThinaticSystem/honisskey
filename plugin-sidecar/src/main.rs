@@ -391,10 +391,9 @@ async fn serve(arguments: Arguments, loaded: Loaded) -> anyhow::Result<()> {
     let link = Link::start(output, arguments.max_frame);
     let served = converse(&mut input, &link, arguments, loaded).await;
     if let Err(error) = &served {
-        // Said, and the process ended, while the channel is still open: closing it wakes the watcher
-        // of the parent, which would end the process with 0 before anything was said
-        eprintln!("Error: {error:?}");
-        process::end_now(1);
+        // Said, and the process ended, while the channel is still open, so that the server does not
+        // see it close before the reason is there
+        process::end(1, &format!("Error: {error:?}"));
     }
     served
 }
@@ -499,7 +498,15 @@ fn start_again(loaded: &Loaded, sha256: &str) -> anyhow::Error {
         .into()
 }
 
-fn main() -> anyhow::Result<()> {
+fn main() {
+    // A panic is said the same way as every other reason
+    std::panic::set_hook(Box::new(|panic| process::report(&panic.to_string())));
+    if let Err(error) = run() {
+        process::end(1, &format!("Error: {error:?}"));
+    }
+}
+
+fn run() -> anyhow::Result<()> {
     if std::env::args().skip(1).eq(["describe"]) {
         println!("{}", describe::answer()?);
         return Ok(());
@@ -540,7 +547,11 @@ fn main() -> anyhow::Result<()> {
             }
         })?;
     // The socket is read on a worker too, so that only `--threads` threads do the work
-    runtime.block_on(async { tokio::spawn(serve(arguments, loaded)).await })?
+    match runtime.block_on(async { tokio::spawn(serve(arguments, loaded)).await }) {
+        Ok(served) => served,
+        // The serving task broke: said and ended here, before the runtime closes the channel
+        Err(error) => process::end(1, &format!("Error: {error:?}")),
+    }
 }
 
 #[cfg(test)]
