@@ -307,6 +307,20 @@ export function sidecarCompileArguments(cores: number): string[] {
 
 //#region Declaration
 
+// NOTE: the database stores neither NUL nor half of a surrogate pair, so approving or saving such a text would fail
+const isStorable = (text: string): boolean => !text.includes('\0') && !/\p{Surrogate}/u.test(text);
+const UNSTORABLE = 'a key or a text holds NUL or half of a surrogate pair';
+
+/** Why a value the database is to keep cannot be kept, or null. For values already within a budget */
+export function unstorableProblem(value: unknown): string | null {
+	let found = false;
+	JSON.stringify(value, (key, item: unknown) => {
+		found ||= !isStorable(key) || (typeof item === 'string' && !isStorable(item));
+		return item;
+	});
+	return found ? UNSTORABLE : null;
+}
+
 /** Names that would reach the prototype of an object built from the manifest */
 export const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -320,10 +334,12 @@ function shapeProblem(manifest: unknown): string | null {
 		if (++values > limit.values) return `more than ${limit.values} values`;
 		if (depth > limit.depth) return `nested deeper than ${limit.depth}`;
 		if (typeof value === 'string' && value.length > limit.stringChars) return `a string longer than ${limit.stringChars}`;
+		if (typeof value === 'string' && !isStorable(value)) return UNSTORABLE;
 		if (typeof value !== 'object' || value === null) continue;
 		const entries = Object.entries(value);
 		if (entries.length > limit.entries) return `more than ${limit.entries} entries in one place`;
 		for (const [key, item] of entries) {
+			if (!isStorable(key)) return UNSTORABLE;
 			if (FORBIDDEN_KEYS.has(key) || key.length > limit.keyChars) return `the key "${key.slice(0, 32)}" is not allowed`;
 			pending.push([item, depth + 1]);
 		}

@@ -65,6 +65,9 @@ describe('plugin host: settings and records of the admin', () => {
 		assert.deepStrictEqual(fs.readdirSync(root), [], 'give an empty directory');
 		build('probe', manifest => ({ ...manifest, config: CONFIG, requires: ['service.appId', 'service.appToken'] }));
 		build('broken', manifest => ({ ...bare(manifest), unknown: true }));
+		// What the database cannot store (G-03): in a value, and half of a surrogate pair in a name of a field
+		build('nul', manifest => ({ ...bare(manifest), config: { type: 'object', properties: { a: { type: 'string', default: 'x\u0000y' } } } }));
+		build('half', manifest => ({ ...bare(manifest), config: { type: 'object', properties: { ['a\ud800']: { type: 'string' } } } }));
 		await sendEnvResetRequest();
 		admin = await signup({ username: 'root' });
 		user = await signup({ username: 'admin_user' });
@@ -118,6 +121,18 @@ describe('plugin host: settings and records of the admin', () => {
 		assert.match(plugin.configDigest, /^[0-9a-f]{64}$/);
 		const broken = await listed('broken');
 		assert.deepStrictEqual([broken.requirements, broken.configDigest], [null, null]);
+	});
+
+	test('a manifest with what the database cannot store is not loaded, and approving it is no server error', async () => {
+		for (const name of ['nul', 'half']) {
+			const plugin = await listed(name);
+			const res = await call('admin/plugins/update', { name, enabled: true, declarationDigest: plugin.declarationDigest ?? 'none' }, admin);
+			assert.strictEqual(res.body?.error?.code, 'NO_SUCH_PLUGIN', `${name}: ${res.status}`);
+			assert.match(plugin.error ?? 'loaded', /NUL or half of a surrogate pair/, name);
+		}
+		const res = await update({ config: { greeting: 'x\u0000' } });
+		assert.strictEqual(res.code, 'INVALID_CONFIG', String(res.status));
+		assert.strictEqual(await stored(), undefined);
 	});
 
 	test('nothing is recorded for requests that are refused, change nothing or are not an administrator\'s', async () => {

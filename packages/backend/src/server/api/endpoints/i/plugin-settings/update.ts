@@ -10,6 +10,8 @@ import { ApiError } from '@/server/api/error.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
 import { BUDGET, inputProblem } from '@/core/plugin-host/plugin-budget.js';
+import { RateLimiterService } from '@/server/api/RateLimiterService.js';
+import { RoleService } from '@/core/RoleService.js';
 import { hasUndeclared, type ValueSchema } from '@/core/plugin-host/plugin-schema.js';
 import { validatorsOf } from '@/core/plugin-host/plugin-validators.js';
 
@@ -19,10 +21,7 @@ export const meta = {
 	requireCredential: true,
 	kind: 'write:account',
 
-	limit: {
-		duration: ms('1hour'),
-		max: BUDGET.rate.userSettingsSavesPerHour,
-	},
+	// NOTE: no `limit` here: core counts by endpoint, and each plugin has a budget of saves of its own (below)
 
 	errors: {
 		noSuchPlugin: {
@@ -34,6 +33,13 @@ export const meta = {
 			message: 'Invalid settings.',
 			code: 'INVALID_SETTINGS',
 			id: '2e9d9c61-7a0f-4a1d-bc3e-5b0d6f4e8a27',
+		},
+		// As core answers when the limit of an endpoint is reached
+		rateLimitExceeded: {
+			message: 'Rate limit exceeded. Please try again later.',
+			code: 'RATE_LIMIT_EXCEEDED',
+			id: 'd5826d14-3982-4d2e-8011-b9e9f02499ef',
+			httpStatusCode: 429,
 		},
 	},
 } as const;
@@ -52,10 +58,20 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private pluginHostService: PluginHostService,
 		private pluginStateService: PluginStateService,
+		private rateLimiterService: RateLimiterService,
+		private roleService: RoleService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			const manifest = this.pluginHostService.manifest(ps.name);
-			if (manifest?.userSettings == null || !(await this.pluginStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
+			if (manifest?.userSettings == null) throw new ApiError(meta.errors.noSuchPlugin);
+			// Counted by the id of an installed plugin, not by what was sent, so that nobody makes up budgets
+			const factor = (await this.roleService.getUserPolicies(me.id)).rateLimitFactor;
+			if (factor > 0) {
+				const limit = { key: `i/plugin-settings/update:${manifest.id}`, duration: ms('1hour'), max: BUDGET.rate.userSettingsSavesPerHour };
+				const reached = await this.rateLimiterService.limit(limit, me.id, factor);
+				if (reached != null) throw new ApiError(meta.errors.rateLimitExceeded, reached.info);
+			}
+			if (!(await this.pluginStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
 			const value = ps.value as Record<string, unknown>;
 			const problem = inputProblem(value);
 			if (problem != null) throw new ApiError(meta.errors.invalidSettings, { reason: problem });

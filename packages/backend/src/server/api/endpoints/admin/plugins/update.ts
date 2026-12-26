@@ -11,7 +11,7 @@ import { PluginStateService, reviewDigest } from '@/core/plugin-host/PluginState
 import { changedConfigPaths, resolvePluginConfig, undeclaredConfig } from '@/core/plugin-host/plugin-config.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { ModerationLogPayloads } from '@/types.js';
-import { inputProblem } from '@/core/plugin-host/plugin-budget.js';
+import { inputProblem, unstorableProblem } from '@/core/plugin-host/plugin-budget.js';
 import { validatorsOf } from '@/core/plugin-host/plugin-validators.js';
 import { approvalSubject } from '@/core/plugin-host/plugin-registry.js';
 
@@ -107,7 +107,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 				if (manifest == null) throw new ApiError(meta.errors.noSuchPlugin);
 				if (config !== undefined) {
-					const problem = inputProblem(config);
+					const problem = inputProblem(config) ?? unstorableProblem(config);
 					if (problem != null) throw new ApiError(meta.errors.invalidConfig, { reason: problem });
 					if (undeclaredConfig(manifest, config)) throw new ApiError(meta.errors.invalidConfig, { reason: 'the manifest does not declare some of these values' });
 					const resolved = resolvePluginConfig(manifest, config);
