@@ -18,7 +18,7 @@
 //
 // Nothing here runs a plugin, and nothing that runs one uses this yet.
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, constants, openSync, readFileSync, realpathSync, type Stats } from 'node:fs';
 import * as fs from 'node:fs/promises';
@@ -26,7 +26,8 @@ import { availableParallelism, setPriority } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Duplex, Readable } from 'node:stream';
 import { BUDGET, sidecarCompileArguments, sidecarLimitArguments } from '../plugin-budget.js';
-import { endWithServer, inspectSidecar, shownText, type SidecarCode, type SidecarFound } from './binary.js';
+import { inspectSidecar, shownText, type SidecarCode, type SidecarFound } from './binary.js';
+import { killExecutor, startExecutor } from './launcher.js';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const VERSION_DIRECTORY = /^wasmtime-[0-9.]+-[0-9a-f]{64}$/;
@@ -43,6 +44,8 @@ export type MachineCode = {
 	compatibility: string;
 	/** `present`: it was there; `compiled`: it was made now */
 	how: 'present' | 'compiled';
+	/** The executor that made or checked it, as it is named: what has to run it */
+	binary: string;
 	/** Keeps what holds this code from being swept as unused. For who runs it, once a day while it runs */
 	markUsed: () => Promise<void>;
 };
@@ -57,6 +60,8 @@ export type NotPrepared = {
 	reason: string;
 	/** Of `unusable`: it stays so until the server starts again (or the executor, the plugin or the config is changed) */
 	final?: boolean;
+	/** Of `unusable`: `compile` refused the component; trying again is worth it only a few times */
+	counted?: boolean;
 };
 
 export type Preparation = { ok: true; code: MachineCode } | NotPrepared;
@@ -143,6 +148,9 @@ function ownershipProblem(path: string, found: Stats): string | null {
 
 const unusable = (reason: string, final = false): NotPrepared => ({ ok: false, why: 'unusable', reason: shownText(reason), ...(final ? { final } : {}) });
 const cancelled = (): NotPrepared => ({ ok: false, why: 'cancelled', reason: 'the request was given up' });
+
+/** The component is not what was approved: it stays so until a restart */
+class NotApproved extends Error {}
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
 
 /** Where one version keeps its files */
@@ -239,7 +247,7 @@ async function approvedCopy(component: ComponentToPrepare, temporaries: string):
 		} finally {
 			await copy.close();
 		}
-		if (hash.digest('hex') !== component.sha256) throw new Error('the component changed on disk since it was approved: restart to review it');
+		if (hash.digest('hex') !== component.sha256) throw new NotApproved('the component changed on disk since it was approved: restart to review it');
 		return openSync(path, 'r');
 	} finally {
 		await source.close();
@@ -280,7 +288,8 @@ type Compiled =
 	/** Status 3 after the channel was closed here */
 	| { kind: 'closed' }
 	| { kind: 'cancelled' }
-	| { kind: 'failed'; reason: string };
+	/** `exit` is there when `compile` ended by itself */
+	| { kind: 'failed'; reason: string; exit?: number | null };
 
 /**
  * Starts `compile` and speaks `locked` / `go` with it. Its copies of the component and the output are closed
@@ -296,16 +305,15 @@ async function compile(
 ): Promise<Compiled> {
 	let child: ChildProcess;
 	try {
-		child = spawn(binary,
+		child = startExecutor(binary,
 			['compile', '--component-fd', '3', '--output-fd', '4', '--lock-fd', '5', '--fd', '6', ...sidecarCompileArguments(availableParallelism())],
-			{ stdio: ['ignore', 'pipe', 'pipe', files.component, files.output, files.lock, 'pipe'], env: {} });
+			['ignore', 'pipe', 'pipe', files.component, files.output, files.lock, 'pipe']);
 	} catch (err) {
 		return { kind: 'failed', reason: `compile was not started: ${messageOf(err)}` };
 	} finally {
 		closeSync(files.component);
 		closeSync(files.output);
 	}
-	endWithServer(child);
 	const end = ended(child);
 	// NOTE: the types of Node name five of the descriptors, this one is the seventh. None of them is there when the
 	// OS had no descriptor left for them
@@ -315,7 +323,7 @@ async function compile(
 	let gone = false;
 	const stop = (reason: string) => {
 		failure ??= reason;
-		child.kill('SIGKILL');
+		killExecutor(child);
 	};
 	child.on('error', err => stop(`compile was not started: ${err.message}`));
 	if (child.stderr == null || channel === null) {
@@ -328,7 +336,7 @@ async function compile(
 	child.stdout?.on('error', () => {}).resume();
 	channel.on('error', () => {});
 	let deadline: NodeJS.Timeout | undefined;
-	const abort = () => child.kill('SIGKILL');
+	const abort = () => killExecutor(child);
 	signal.addEventListener('abort', abort, { once: true });
 	if (signal.aborted) abort();
 	let said = '';
@@ -369,7 +377,7 @@ async function compile(
 	if (failure !== null) return { kind: 'failed', reason: failure };
 	if (how.exit === 3 && closed) return { kind: 'closed' };
 	if (how.exit === 0 && gone) return { kind: 'written' };
-	return { kind: 'failed', reason: `compile ended ${howItEnded(how)}: ${reason()}` };
+	return { kind: 'failed', reason: `compile ended ${howItEnded(how)}: ${reason()}`, exit: how.exit };
 }
 
 type Checked =
@@ -396,18 +404,17 @@ async function check(
 ): Promise<Checked> {
 	let child: ChildProcess;
 	try {
-		child = spawn(binary, ['serve', '--fd', '3', '--code-fd', '4', '--code-sha256', sha256, ...limits],
-			{ stdio: ['ignore', 'ignore', 'pipe', 'pipe', code], env: {} });
+		child = startExecutor(binary, ['serve', '--fd', '3', '--code-fd', '4', '--code-sha256', sha256, ...limits],
+			['ignore', 'ignore', 'pipe', 'pipe', code]);
 	} catch (err) {
 		return { kind: 'failed', reason: `serve was not started: ${messageOf(err)}` };
 	}
-	endWithServer(child);
 	const end = ended(child);
 	const channel = ((child.stdio as ChildProcess['stdio'] | undefined)?.[3] ?? null) as Duplex | null;
 	let verdict: Checked | null = null;
 	const finish = (found: Checked) => {
 		verdict ??= found;
-		child.kill('SIGKILL');
+		killExecutor(child);
 	};
 	child.on('error', err => finish({ kind: 'failed', reason: `serve was not started: ${err.message}` }));
 	if (child.stderr == null || channel === null) {
@@ -517,7 +524,7 @@ async function sweepCache(cacheRoot: string, current: ReadonlySet<string>, insta
 	}
 }
 
-type JobResult = { ok: true; how: MachineCode['how']; directory: Directory; compatibility: string } | NotPrepared;
+type JobResult = { ok: true; how: MachineCode['how']; directory: Directory; compatibility: string; binary: string } | NotPrepared;
 
 type Job = {
 	controller: AbortController;
@@ -661,9 +668,10 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 				return 'go';
 			}, () => report('compiling'));
 			if (compiled.kind === 'cancelled') return cancelled();
-			if (compiled.kind === 'failed') return unusable(compiled.reason);
+			// Status 1 is what `compile` says of the component: that counts against the plugin
+			if (compiled.kind === 'failed') return compiled.exit === 1 ? { ...unusable(compiled.reason), counted: true } : unusable(compiled.reason);
 			if (compiled.kind === 'closed') {
-				if (decided === 'present') return { ok: true, how: 'present', directory, compatibility: code.compatibility };
+				if (decided === 'present') return { ok: true, how: 'present', directory, compatibility: code.compatibility, binary };
 				return { ok: false, why: 'waitingForMemory', reason: `less than ${times.availableMiB} MiB of memory is available` };
 			}
 			const written = await digest(output);
@@ -684,7 +692,7 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 			await place(directory, component.sha256, output, {
 				...written, component: component.sha256, version: name, inode: String(file.ino), modified: String(file.mtimeNs), createdAt: new Date().toISOString(), checked: limits,
 			});
-			return { ok: true, how: 'compiled', directory, compatibility: code.compatibility };
+			return { ok: true, how: 'compiled', directory, compatibility: code.compatibility, binary };
 		} finally {
 			// Only now may another compile have the queue: the code is in its place, or nothing is
 			if (lock !== null) closeSync(lock);
@@ -712,7 +720,7 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 				// What is found is run: the directories that hold it have to be this user's alone
 				const problem = await prepareDirectory(directory);
 				if (problem !== null) return unusable(problem, true);
-				return { ok: true, how: 'present', directory, compatibility: found.code.compatibility };
+				return { ok: true, how: 'present', directory, compatibility: found.code.compatibility, binary: found.binary! };
 			}
 			const made = await make(job, component, limits.args, report);
 			if (made.ok || made.why !== 'refused') return made;
@@ -728,7 +736,7 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 			for (const listener of job.listeners) listener(phase);
 		};
 		job.done = run(job, component, report)
-			.catch((err: unknown) => unusable(`the machine code could not be prepared: ${messageOf(err)}`))
+			.catch((err: unknown) => unusable(`the machine code could not be prepared: ${messageOf(err)}`, err instanceof NotApproved))
 			.finally(() => {
 				if (jobs.get(key) === job) jobs.delete(key);
 			});
@@ -787,7 +795,7 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 			}
 			const markUsed = () => touch([result.directory.base, result.directory.record(component.sha256)]);
 			await markUsed();
-			return { ok: true, code: { file: there.file, sha256: there.record.sha256, bytes: there.record.bytes, compatibility: result.compatibility, how: result.how, markUsed } };
+			return { ok: true, code: { file: there.file, sha256: there.record.sha256, bytes: there.record.bytes, compatibility: result.compatibility, how: result.how, binary: result.binary, markUsed } };
 		}
 	}
 

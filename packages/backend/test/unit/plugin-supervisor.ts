@@ -1,0 +1,534 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// The runner that runs a plugin in a process of its own, with a stand-in for the process
+// (test/resources/sidecar-serve-fake.ts). What it has to hold is in section 8 of `plugin-sidecar/frames.md`.
+
+import * as assert from 'node:assert';
+import * as fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, describe, test, vi } from 'vitest';
+import { PluginHostError } from '@/core/plugin-host/plugin-error.js';
+import { PluginNotRun, type PluginReply } from '@/core/plugin-host/plugin-runner.js';
+import type { Preparation } from '@/core/plugin-host/sidecar/machine-code.js';
+import { SidecarRunner, type SidecarPlugin, type SupervisorTimes } from '@/core/plugin-host/sidecar/supervisor.js';
+import { fakeServe, FAKE_COMPATIBILITY, type FakeServe, type Scenario } from '../resources/sidecar-serve-fake.js';
+
+const roots: string[] = [];
+const runners: SidecarRunner<string>[] = [];
+const sleep = (ms: number) => new Promise(done => setTimeout(done, ms));
+const WAIT = { timeout: 20_000, interval: 10 };
+
+afterEach(async () => {
+	await Promise.all(runners.splice(0).map(runner => runner.close()));
+});
+
+afterAll(() => {
+	for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
+});
+
+const alive = (pid: number): boolean => {
+	try {
+		// A process that ended and was not collected yet still answers a signal
+		return !/\) Z /.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'));
+	} catch {
+		return false;
+	}
+};
+
+type World = {
+	runner: SidecarRunner<string>;
+	fake: FakeServe;
+	failures: (string | null)[];
+	troubles: (string | null)[];
+	warned: string[];
+	logs: [string, string, string | undefined][];
+	hostCalls: [string, string, unknown[]][];
+	/** Answers of the host, by method */
+	answers: Map<string, () => Promise<unknown>>;
+	prepared: () => number;
+	served: { sha256: string; reason: string }[];
+	/** The files that `prepare` opened */
+	files: fs.promises.FileHandle[];
+};
+
+type Options = {
+	scenario?: Scenario;
+	times?: Partial<SupervisorTimes>;
+	instanceMiB?: number;
+	/** How long the machine code takes */
+	prepareMs?: number;
+	prepare?: () => Preparation | null;
+	serveFailed?: () => Preparation | null;
+	listenerThrows?: boolean;
+};
+
+const FAST: Partial<SupervisorTimes> = { backoffMs: [20, 40, 80], environmentPauseMs: 150 };
+
+function world(options: Options = {}): World {
+	const root = fs.mkdtempSync(join(tmpdir(), 'plugin-supervisor-'));
+	roots.push(root);
+	const fake = fakeServe(root, options.scenario);
+	fs.writeFileSync(join(root, 'code'), 'code');
+	const state = { prepared: 0 };
+	const made: Omit<World, 'runner' | 'fake' | 'prepared'> = { failures: [], troubles: [], warned: [], logs: [], hostCalls: [], answers: new Map(), served: [], files: [] };
+	const code = async (): Promise<Preparation> => {
+		const file = await fs.promises.open(join(root, 'code'), 'r');
+		made.files.push(file);
+		return { ok: true, code: { file, sha256: 'a'.repeat(64), bytes: 4, compatibility: FAKE_COMPATIBILITY, how: 'present', binary: fake.path, markUsed: async () => {} } };
+	};
+	const plugin: SidecarPlugin<string> = {
+		prepare: async signal => {
+			state.prepared++;
+			if (options.prepareMs !== undefined) await sleep(options.prepareMs);
+			if (signal.aborted) return { ok: false, why: 'cancelled', reason: 'given up' };
+			return options.prepare?.() ?? await code();
+		},
+		serveFailed: async (failed, reason) => {
+			made.served.push({ sha256: failed.sha256, reason });
+			return options.serveFailed?.() ?? await code();
+		},
+		instanceMiB: options.instanceMiB ?? 128,
+		systemContext: async () => 'system',
+		hostCall: async (context, method, args) => {
+			made.hostCalls.push([context, method, args]);
+			return await (made.answers.get(method) ?? (async () => 'answer'))();
+		},
+		guestLog: (_, level, message, attributes) => { made.logs.push([level, message, attributes]); },
+		onFailure: reason => { made.failures.push(reason); },
+		onTrouble: reason => { made.troubles.push(reason); },
+		onPreparing: () => { if (options.listenerThrows) throw new Error('a listener fails'); },
+		onHostFailure: method => { made.warned.push(`host failure ${method}`); },
+		warn: message => { made.warned.push(message); },
+		times: { ...FAST, ...options.times },
+	};
+	const runner = new SidecarRunner<string>(plugin);
+	runners.push(runner);
+	return { runner, fake, prepared: () => state.prepared, ...made };
+}
+
+const request = (w: World, name: string, params = '{}', kind: 'user' | 'moderator' = 'user') => w.runner.call('handleRequest', [name, 'alice', params], 'alice', { kind });
+const notRun = (why: PluginNotRun['why'], message?: RegExp) => (err: unknown) => err instanceof PluginNotRun && err.why === why && (message === undefined || message.test(err.message));
+const sent = (w: World, t: string) => w.fake.received().filter(frame => frame.t === t);
+const trapped = (reply: PluginReply): boolean => !reply.ok && reply.trap;
+const gone = async (w: World) => await vi.waitFor(() => assert.deepStrictEqual(w.fake.starts().filter(start => alive(start.pid)), []), WAIT);
+
+describe('plugin process: calls', () => {
+	test('the instances are made and initialised in order before a call, nothing is sent before `ready`, and the numbers are used once', async () => {
+		const w = world({ scenario: { readyDelayMs: 200 } });
+		assert.deepStrictEqual(await request(w, 'ok', '{"a":1}'), { ok: true, value: '{"a":1}' });
+		const frames = w.fake.received();
+		assert.deepStrictEqual(frames.filter(frame => frame.early), []);
+		assert.deepStrictEqual(frames.filter(frame => frame.t === 'create' || frame.t === 'call').map(frame => frame.t === 'call' ? `${frame.fn}` : frame.t),
+			['create', 'init', 'create', 'init', 'create', 'init', 'handleRequest']);
+		const numbers = [...sent(w, 'create').map(frame => frame.inst), ...sent(w, 'call').map(frame => frame.id)];
+		assert.strictEqual(new Set(numbers).size, numbers.length);
+		const call = sent(w, 'call').at(-1)!;
+		assert.deepStrictEqual(call.args, ['ok', 'alice', '{"a":1}']);
+		// A deadline of now on the clock and the limit of the call
+		const left = BigInt((call.deadline as { $u64: string }).$u64) - process.hrtime.bigint();
+		assert.ok(left > 20_000_000_000n && left <= 30_000_000_000n, `${left}`);
+		assert.deepStrictEqual(w.fake.starts().map(start => start.env.filter(name => name !== 'NODE_V8_COVERAGE')), [[]]);
+		assert.deepStrictEqual(w.files.map(file => file.fd), [-1]);
+	});
+
+	test('the fourth of the users is told busy at once; an event and a timer wait and run once when an instance is free', async () => {
+		const w = world();
+		await w.runner.start();
+		const busy = [1, 2, 3].map(() => request(w, 'slow:400'));
+		const began = performance.now();
+		await assert.rejects(request(w, 'ok'), notRun('busy'));
+		await assert.rejects(request(w, 'ok', '{}', 'moderator'), notRun('busy'));
+		assert.ok(performance.now() - began < 100);
+		const event = w.runner.call('onEvent', ['userDeleted', '{}'], 'system', { kind: 'event' });
+		const timer = w.runner.call('onTimer', ['tick'], 'system', { kind: 'timer' });
+		assert.deepStrictEqual((await Promise.all(busy)).map(reply => reply.ok), [true, true, true]);
+		assert.deepStrictEqual([(await event).ok, (await timer).ok], [true, true]);
+		assert.deepStrictEqual(sent(w, 'call').filter(frame => frame.fn !== 'init').map(frame => frame.fn),
+			['handleRequest', 'handleRequest', 'handleRequest', 'onEvent', 'onTimer']);
+	});
+
+	test('a plugin that takes 2 seconds to be prepared answers the request that came at once', async () => {
+		const w = world({ prepareMs: 2000, times: {} });
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+	}, 30_000);
+
+	test('one that takes 6 seconds is `preparing` after 5; an event waits on', async () => {
+		const w = world({ prepareMs: 6000, times: {} });
+		const event = w.runner.call('onEvent', ['userDeleted', '{}'], 'system', { kind: 'event' });
+		const began = performance.now();
+		await assert.rejects(request(w, 'ok'), notRun('preparing'));
+		const took = performance.now() - began;
+		assert.ok(took >= 4900 && took < 5800, `${took}`);
+		assert.strictEqual((await event).ok, true);
+	}, 30_000);
+
+	test('one call in an instance at a time; a trapped one is dropped before the next is made, and counts for nothing', async () => {
+		const w = world();
+		await w.runner.start();
+		assert.strictEqual(trapped(await request(w, 'trap')), true);
+		await vi.waitFor(() => assert.strictEqual(sent(w, 'create').length, 4), WAIT);
+		const frames = w.fake.received();
+		const dropped = sent(w, 'drop')[0];
+		assert.ok(frames.findIndex(frame => frame.t === 'drop') < frames.findLastIndex(frame => frame.t === 'create'));
+		// And a `ping` right after `drop`
+		assert.strictEqual(frames[frames.findIndex(frame => frame.t === 'drop') + 1].t, 'ping');
+		assert.ok(sent(w, 'create').slice(0, 3).some(frame => frame.inst === dropped.inst));
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.deepStrictEqual([w.failures, w.fake.starts().length], [[], 1]);
+	});
+
+	test('an instance that has served its calls is replaced', async () => {
+		const w = world({ times: { recycleAfterCalls: 2 } });
+		await w.runner.start();
+		for (let i = 0; i < 7; i++) assert.strictEqual((await request(w, 'ok')).ok, true);
+		await vi.waitFor(() => assert.ok(sent(w, 'drop').length >= 2), WAIT);
+		const used = new Map<unknown, number>();
+		for (const call of sent(w, 'call').filter(frame => frame.fn === 'handleRequest')) used.set(call.inst, (used.get(call.inst) ?? 0) + 1);
+		assert.ok([...used.values()].every(count => count <= 2), JSON.stringify([...used]));
+	});
+
+	test.each([['create', 'never'], ['init', 'never'], ['call', 'hang']])('%s without an answer ends at the limit of its time with `drop`', async (which, mode) => {
+		const elapsedMs = { create: 300, init: 300, call: 300 };
+		const w = world({ scenario: which === 'call' ? {} : { [which]: mode }, times: { elapsedMs, failures: 1 } });
+		if (which === 'call') {
+			const reply = await request(w, 'hang');
+			assert.deepStrictEqual(reply, { ok: false, trap: true, error: 'call timed out after 300ms' });
+		} else {
+			await assert.rejects(request(w, 'ok'), notRun('unavailable', which === 'create' ? /an instance was not made within 300ms/ : /call timed out after 300ms/));
+		}
+		// NOTE: where the pool is not made yet, the process is ended with it, and may not read the `drop` before
+		if (which === 'call') await vi.waitFor(() => assert.ok(sent(w, 'drop').length >= 1), WAIT);
+	}, 30_000);
+
+	test('`create` that one process leaves unanswered twice ends the process', async () => {
+		const w = world({ times: { elapsedMs: { create: 200, init: 200, call: 200 }, failures: 10, failuresWithoutSuccess: 10, recycleAfterCalls: 1 } });
+		await w.runner.start();
+		w.fake.set({ create: 'never' });
+		// The process that runs has read its scenario already: it is the next one that would not answer
+		await assert.doesNotReject(request(w, 'ok'));
+		assert.strictEqual(w.fake.starts().length, 1);
+	});
+
+	test('a process that does not answer `create` after the pool was made is killed after two', async () => {
+		const w = world({ scenario: { create: 'never' }, times: { elapsedMs: { create: 200, init: 200, call: 200 }, createTimeouts: 1, failures: 2 } });
+		await assert.rejects(request(w, 'ok'), notRun('unavailable', /did not answer `create` 1 times/));
+		await gone(w);
+	}, 30_000);
+
+	test('a late answer of a dropped call is discarded, and too many of them end the process', async () => {
+		const w = world({ times: { staleFramesPerSecond: 10, failures: 1 } });
+		await w.runner.start();
+		assert.deepStrictEqual(await request(w, 'late:5'), { ok: true, value: 'first' });
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		await request(w, 'late:50');
+		await vi.waitFor(() => assert.match(w.failures.at(-1) ?? '', /more frames about calls that are over/), WAIT);
+	});
+
+	test('`stale` and `refused` mean the code did not start: the instance stays, nothing is counted or sent again', async () => {
+		const w = world({ times: { failures: 1 } });
+		await w.runner.start();
+		await assert.rejects(request(w, 'stale'), notRun('host', /not started in time/));
+		await assert.rejects(request(w, 'refused'), notRun('host', /refused the call: no such instance/));
+		assert.ok(w.warned.includes('the plugin process refused a call: no such instance'), w.warned.join('\n'));
+		assert.deepStrictEqual([sent(w, 'drop'), sent(w, 'call').filter(frame => frame.fn === 'handleRequest').length, w.failures], [[], 2, []]);
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+	});
+
+	test('a failure that the plugin declared comes back as it gave it', async () => {
+		assert.deepStrictEqual(await request(world(), 'declared'), { ok: false, trap: false, error: { tag: 'declared', val: 'GONE' } });
+	});
+
+	test('log lines are cut as the other runner cuts them, and the lines that were dropped are said', async () => {
+		const w = world();
+		await request(w, 'log');
+		assert.deepStrictEqual(w.logs.map(([level, message, attributes]) => [level, message.length, attributes]),
+			[['warn', 2000, undefined], ['info', 1, '{}'], ['warn', '2 more lines of this call were not logged'.length, undefined]]);
+	});
+});
+
+describe('plugin process: what the host is asked and told', () => {
+	test('a host call is made with the context of the record of the call, `null` and `u64` decoded; one of another instance is not made', async () => {
+		const w = world({ scenario: { init: 'host' } });
+		await w.runner.start();
+		assert.deepStrictEqual(w.hostCalls.map(([context]) => context), ['system', 'system', 'system']);
+		w.hostCalls.length = 0;
+		await request(w, 'echo:kv.set', JSON.stringify(['k', 'v', { $u64: '18446744073709551615' }, null]));
+		assert.deepStrictEqual(w.hostCalls, [['alice', 'kv.set', ['k', 'v', 18446744073709551615n, undefined]]]);
+		w.hostCalls.length = 0;
+		assert.strictEqual((await request(w, 'wrong-inst')).ok, true);
+		assert.deepStrictEqual(w.hostCalls, []);
+	});
+
+	test('a failure of the host is told the plugin as the other runner tells it', async () => {
+		const w = world();
+		w.answers.set('config.get', async () => { throw new PluginHostError('refused: too much'); });
+		w.answers.set('config.isSet', async () => { throw new Error('the database is at /srv/db'); });
+		const reply = async (method: string) => JSON.parse((await request(w, `echo:${method}`, '[]') as { value: string }).value) as { ok: boolean; value: unknown };
+		assert.deepStrictEqual(await reply('config.get').then(({ ok, value }) => [ok, value]), [false, 'refused: too much']);
+		assert.deepStrictEqual(await reply('config.isSet').then(({ ok, value }) => [ok, value]), [false, 'the host could not do this']);
+		assert.ok(w.warned.includes('host failure config.isSet'));
+	});
+
+	test('what is sent has no half of an emoji, and an answer larger than a frame is replaced', async () => {
+		const w = world();
+		await request(w, 'ok', `"a\ud83d"`);
+		assert.strictEqual((sent(w, 'call').at(-1)!.args as string[])[2], '"a\ufffd"');
+		w.answers.set('config.get', async () => `\ud83d${'x'.repeat(8)}\udc00`);
+		await request(w, 'echo:config.get', '[]');
+		assert.strictEqual(sent(w, 'hostReply').at(-1)!.value, `\ufffd${'x'.repeat(8)}\ufffd`);
+		w.answers.set('config.get', async () => 'x'.repeat(4 * 1024 * 1024));
+		await request(w, 'echo:config.get', '[]');
+		assert.deepStrictEqual([sent(w, 'hostReply').at(-1)!.ok, sent(w, 'hostReply').at(-1)!.value], [false, 'the answer of the host is too large']);
+		await assert.rejects(request(w, 'ok', 'x'.repeat(4 * 1024 * 1024)), notRun('host', /too large to be sent/));
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.strictEqual(w.fake.starts().length, 1);
+	});
+
+	test('more host calls in one request than the limit end it as a trap', async () => {
+		const w = world({ times: { hostCallsPerRequest: 3 } });
+		assert.strictEqual(trapped(await request(w, 'calls:4')), true);
+		assert.strictEqual(w.hostCalls.length, 3);
+		assert.strictEqual((await request(w, 'calls:3')).ok, true);
+	});
+});
+
+describe('plugin process: a process that breaks a rule is ended', () => {
+	test.each([
+		['a frame over the limit', 'large', /a frame of 5242880 bytes, over the limit/],
+		['a body that is not JSON', 'json', /a frame that cannot be read/],
+		['a kind that is not known', 'unknown', /a frame of an unknown kind/],
+		['`ok` with `trap`', 'disagree', /disagree/],
+		['`why: trap` without `trap`', 'why', /disagree/],
+		['a number that was not handed out', 'number', /was not handed out/],
+		['a `$u64` out of its range', 'u64', /a `\$u64` that is not one/],
+		['a frame nested too deep', 'deep', /nested deeper than 32/],
+		['too many values', 'many', /more than 270000 values/],
+		['a second `ready`', 'ready', /a second `ready`/],
+		['more frames at once than allowed', 'flood', /more frames in a second/],
+	])('%s', async (_, frame, reason) => {
+		const limits = frame === 'flood' ? { frameBurst: 100, framesPerSecond: 100 } : {};
+		const w = world({ times: { failures: 1, pingEveryMs: 60_000, ...limits } });
+		await w.runner.start();
+		assert.strictEqual(trapped(await request(w, `frame:${frame}`)), true);
+		assert.match(w.failures.at(-1)!, reason);
+		await gone(w);
+	}, 30_000);
+
+	test('more host calls waiting for an answer than the limit', async () => {
+		const w = world({ times: { failures: 1 } });
+		w.answers.set('config.get', async () => await new Promise(() => {}));
+		assert.strictEqual(trapped(await request(w, 'burst:40')), true);
+		assert.match(w.failures.at(-1)!, /more calls to the host at once/);
+	});
+
+	test('no `ready` in time', async () => {
+		const w = world({ scenario: { ready: 'never' }, times: { readyMs: 300, failures: 1 } });
+		await assert.rejects(request(w, 'ok'), notRun('unavailable', /did not say `ready` within 300ms/));
+		await gone(w);
+	});
+
+	test('no answer to `ping`', async () => {
+		const w = world({ scenario: { ping: 'never' }, times: { pingEveryMs: 50, pingTimeoutMs: 200, failures: 1 } });
+		await w.runner.start();
+		await vi.waitFor(() => assert.match(w.failures.at(-1) ?? '', /did not answer for 200ms/), WAIT);
+		await gone(w);
+	});
+});
+
+describe('plugin process: failures and starting again', () => {
+	test('after 100, 400 and 1,600ms of pause, and the third failure within a minute gives up', async () => {
+		const w = world({ scenario: { init: 'fail' }, times: { backoffMs: [100, 400, 1600] } });
+		const began = performance.now();
+		const call = request(w, 'ok');
+		await assert.rejects(w.runner.start(), /init failed: no config/);
+		await assert.rejects(call, notRun('unavailable', /init failed/));
+		const took = performance.now() - began;
+		assert.ok(took >= 500 && took < 15_000, `${took}`);
+		assert.deepStrictEqual([w.fake.starts().length, w.failures.length, w.failures[0]], [3, 1, 'init failed: no config']);
+		// The reason was listed from the first failure on, before it was given up
+		assert.strictEqual(w.troubles[0], 'init failed: no config');
+		await assert.rejects(request(w, 'ok'), notRun('unavailable'));
+		await gone(w);
+		await sleep(200);
+		assert.strictEqual(w.fake.starts().length, 3);
+		w.fake.set({});
+		w.runner.reset();
+		assert.strictEqual(w.failures.at(-1), null);
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+	}, 30_000);
+
+	test('requests are not refused while it is started again', async () => {
+		const w = world({ scenario: { init: 'fail' }, times: { backoffMs: [300, 300, 300] } });
+		await assert.rejects(w.runner.start());
+		w.fake.set({});
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.deepStrictEqual([w.failures, w.troubles.at(-1)], [[], null]);
+	});
+
+	test('five failures without an answered call give up however far apart; an answered call starts the count over', async () => {
+		const w = world({ times: { failureWindowMs: 1, backoffMs: [10] } });
+		for (let i = 0; i < 4; i++) {
+			assert.strictEqual(trapped(await request(w, 'die')), true);
+			await sleep(5);
+		}
+		assert.deepStrictEqual(w.failures, []);
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		for (let i = 0; i < 4; i++) await request(w, 'die');
+		assert.deepStrictEqual(w.failures, []);
+		await request(w, 'die');
+		await vi.waitFor(() => assert.strictEqual(w.failures.length, 1), WAIT);
+	}, 30_000);
+
+	test('a process that ends after a call was sent ends the call as a trap, whatever the status, and it is not sent again', async () => {
+		const w = world();
+		await w.runner.start();
+		for (const status of [0, 3]) {
+			const reply = await request(w, `die:${status}`);
+			assert.ok(trapped(reply));
+			assert.match((reply as { error: string }).error, new RegExp(`ended with status ${status}`));
+		}
+		await request(w, 'ok');
+		assert.strictEqual(sent(w, 'call').filter(frame => (frame.args as unknown[])[0]?.toString().startsWith('die')).length, 2);
+		assert.strictEqual(w.troubles.filter(reason => reason !== null).length, 2);
+	});
+
+	test('the standard error is read to its end, and the reason is its last part', async () => {
+		const w = world({ times: { failures: 1 } });
+		await w.runner.start();
+		await request(w, 'stderr');
+		await vi.waitFor(() => assert.strictEqual(w.failures.length, 1), WAIT);
+		assert.match(w.failures[0]!, /the last words$/);
+		assert.ok(w.failures[0]!.length < 9000);
+	});
+
+	test.each<[string, Scenario]>([
+		['killed by another before `ready`', { ready: 'sigkill' }],
+		['refused an instance as stale', { create: 'stale' }],
+		['refused an instance', { create: 'refused' }],
+		['short of memory for an instance', { create: 'memory' }],
+		['of another compatibility than the code', { ready: 'other-compatibility' }],
+	])('%s is not counted, and started again after the long pause', async (_, scenario) => {
+		const w = world({ scenario, times: { failures: 1, failuresWithoutSuccess: 1, environmentPauseMs: 100 } });
+		await assert.rejects(w.runner.start());
+		await vi.waitFor(() => assert.ok(w.fake.starts().length >= 3), WAIT);
+		assert.deepStrictEqual(w.failures, []);
+		assert.ok(w.troubles.some(reason => reason !== null));
+		w.fake.set({});
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+	}, 30_000);
+
+	test('a kill by another after it ran is not counted either', async () => {
+		const w = world({ times: { failures: 1 } });
+		await w.runner.start();
+		assert.ok(trapped(await request(w, 'sigkill')));
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.deepStrictEqual(w.failures, []);
+	});
+
+	test.each<[string, Scenario, RegExp]>([
+		['ends with status 0', { ready: 'exit0' }, /ended with status 0/],
+		['makes no instance', { create: 'failed' }, /no instance could be made: the component trapped/],
+	])('a process that %s is counted', async (_, scenario, reason) => {
+		const w = world({ scenario, times: { failures: 2 } });
+		await assert.rejects(request(w, 'ok'), notRun('unavailable', reason));
+		assert.strictEqual(w.fake.starts().length, 2);
+	});
+
+	test('a component that asks for what the host does not give is given up at once', async () => {
+		const w = world({ scenario: { ready: 'refused-imports' } });
+		await assert.rejects(request(w, 'ok'), notRun('unavailable', /cannot be instantiated with what the host provides: wasi:sockets\/tcp@0.2.10/));
+		assert.strictEqual(w.fake.starts().length, 1);
+	});
+
+	test('an end with status 1 before `ready` is told to the cache once, and the code it gives back is run', async () => {
+		const w = world({ scenario: { ready: 'exit1' }, serveFailed: () => null, prepare: () => null });
+		w.fake.set({ ready: 'exit1' });
+		const started = w.runner.start();
+		await vi.waitFor(() => assert.strictEqual(w.fake.starts().length, 1), WAIT);
+		w.fake.set({});
+		await started;
+		assert.deepStrictEqual(w.served.map(({ sha256, reason }) => [sha256, /the code cannot be used/.test(reason)]), [['a'.repeat(64), true]]);
+		assert.deepStrictEqual([w.troubles.filter(reason => reason !== null), w.prepared()], [[], 1]);
+	});
+
+	test.each<[string, Preparation, number, boolean]>([
+		['unusable for good', { ok: false, why: 'unusable', reason: 'no executor', final: true }, 1, true],
+		['a component that `compile` refuses', { ok: false, why: 'unusable', reason: 'no export', counted: true }, 3, true],
+		['another failure of the preparation', { ok: false, why: 'unusable', reason: 'no space on the disk' }, 4, false],
+		['too little memory to compile', { ok: false, why: 'waitingForMemory', reason: 'less than 600 MiB' }, 4, false],
+	])('%s: tried %i times, given up %s', async (_, preparation, tries, given) => {
+		const w = world({ prepare: () => preparation, times: { environmentPauseMs: 50 } });
+		await assert.rejects(w.runner.start());
+		if (given) {
+			await vi.waitFor(() => assert.strictEqual(w.failures.length, 1), WAIT);
+			await sleep(150);
+			assert.strictEqual(w.prepared(), tries);
+		} else {
+			await vi.waitFor(() => assert.ok(w.prepared() >= tries), WAIT);
+			assert.deepStrictEqual(w.failures, []);
+		}
+	});
+
+	test('a memory limit above 128 MiB is refused before anything is started', async () => {
+		const w = world({ instanceMiB: 256 });
+		await assert.rejects(request(w, 'ok'), notRun('unavailable', /an instance takes 32 to 128 MiB, not 256/));
+		assert.deepStrictEqual([w.fake.starts(), w.files.map(file => file.fd)], [[], [-1]]);
+	});
+
+	test('a listener that throws does not stop the server or the plugin', async () => {
+		const w = world({ listenerThrows: true });
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.ok(w.warned.some(message => message === 'a listener of the plugin process failed: a listener fails'));
+	});
+});
+
+describe('plugin process: stop and close', () => {
+	test('`stop` ends at once: what waits is revoked, what runs ends as a trap, and the next call starts over', async () => {
+		const w = world();
+		await w.runner.start();
+		const running = [1, 2, 3].map(() => request(w, 'hang'));
+		const waiting = w.runner.call('onEvent', ['userDeleted', '{}'], 'system', { kind: 'event' });
+		await vi.waitFor(() => assert.strictEqual(sent(w, 'call').filter(frame => frame.fn === 'handleRequest').length, 3), WAIT);
+		const rejected = assert.rejects(waiting, notRun('revoked'));
+		w.runner.stop();
+		await rejected;
+		assert.deepStrictEqual((await Promise.all(running)).map(trapped), [true, true, true]);
+		await gone(w);
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.strictEqual(w.fake.starts().length, 2);
+	});
+
+	test('after `close` a call is `unavailable`, what waited too, and no process is left', async () => {
+		const w = world({ scenario: { readyDelayMs: 5000 } });
+		const waiting = w.runner.call('onTimer', ['tick'], 'system', { kind: 'timer' });
+		const rejected = assert.rejects(waiting, notRun('unavailable', /closing/));
+		await vi.waitFor(() => assert.strictEqual(w.fake.starts().length, 1), WAIT);
+		await w.runner.close();
+		await rejected;
+		await assert.rejects(request(w, 'ok'), notRun('unavailable'));
+		await assert.rejects(w.runner.start(), /closing/);
+		await gone(w);
+	});
+
+	test.each<[string, Options, (w: World) => Promise<unknown>]>([
+		['while the code is made', { prepareMs: 200 }, async () => await sleep(50)],
+		['while `ready` is waited for', { scenario: { readyDelayMs: 2000 } }, async w => await vi.waitFor(() => assert.strictEqual(w.fake.starts().length, 1), WAIT)],
+		['while the instances are made', { scenario: { init: 'never' } }, async w => await vi.waitFor(() => assert.ok(sent(w, 'call').length >= 1), WAIT)],
+		['in the pause before it is started again', { scenario: { init: 'fail' }, times: { backoffMs: [300] } }, async w => await vi.waitFor(() => assert.ok(w.troubles.length >= 1), WAIT)],
+	])('closed %s, nothing is started afterwards', async (_, options, until) => {
+		const w = world(options);
+		const call = assert.rejects(request(w, 'ok'), notRun('unavailable'));
+		await until(w);
+		await w.runner.close();
+		await call;
+		const started = w.fake.starts().length;
+		await sleep(600);
+		assert.strictEqual(w.fake.starts().length, started);
+		assert.deepStrictEqual(w.files.filter(file => file.fd !== -1), []);
+		await gone(w);
+	});
+});

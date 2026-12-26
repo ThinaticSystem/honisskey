@@ -1,0 +1,853 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// Runs the component of one plugin in a process of its own (`plugin-sidecar serve`): one process, the instances
+// that fit its memory, one call at a time in each. It makes the machine code before the process is started, keeps
+// the calls that wait, notices that the process ended or no longer answers, starts it again after a pause and
+// gives up on one that keeps failing. What is said over the channel is in `plugin-sidecar/frames.md`.
+//
+// Three kinds of failure are told apart:
+//   counted      the plugin or the process is to blame: started again after a growing pause; too many give up
+//   environment  the machine is (memory, a kill from outside, a disk): started again after a long pause, not counted
+//   final        trying again gives the same (no executor, code that `serve` refuses twice): given up at once
+
+import { type ChildProcess } from 'node:child_process';
+import type { Duplex } from 'node:stream';
+import { BUDGET, pendingLimits, sidecarLimitArguments } from '../plugin-budget.js';
+import { PluginHostError } from '../plugin-error.js';
+import { PluginNotRun, type CallOptions, type PluginFunction, type PluginReply, type PluginRunner } from '../plugin-runner.js';
+import { shownText } from './binary.js';
+import { budget, check, encode, shapeProblem, type Budget, type ExecutorMessage } from './intake.js';
+import { killExecutor, startExecutor } from './launcher.js';
+import type { MachineCode, Preparation } from './machine-code.js';
+
+export type SupervisorTimes = {
+	-readonly [TName in keyof typeof BUDGET.runner.supervision]: TName extends 'backoffMs' ? readonly number[] : number;
+} & {
+	-readonly [TName in keyof typeof BUDGET.runner.receive]: number;
+} & {
+	elapsedMs: { create: number; init: number; call: number };
+	prepareWaitMs: number;
+	recycleAfterCalls: number;
+	hostCallsPerRequest: number;
+};
+
+export type SidecarPlugin<TContext> = {
+	/** The machine code of the component, made if there is none */
+	prepare: (signal: AbortSignal) => Promise<Preparation>;
+	/** `serve` ended with status 1 before `ready`: the code is made again, or the component stays unusable */
+	serveFailed: (failed: { sha256: string }, reason: string, signal: AbortSignal) => Promise<Preparation>;
+	/** What one instance may have; what is out of the range of the table is refused by `prepare` */
+	instanceMiB: number;
+	systemContext: () => Promise<TContext>;
+	hostCall: (context: TContext, method: string, args: unknown[]) => Promise<unknown>;
+	guestLog: (context: TContext, level: string, message: string, attributes: string | undefined) => void;
+	/** Why the plugin is given up, or null when it may be tried again */
+	onFailure: (reason: string | null) => void;
+	/** Why the last start failed while it is still being tried, or null. Calls are not refused because of it */
+	onTrouble: (reason: string | null) => void;
+	/** Told when the first start begins and ends */
+	onPreparing: (preparing: boolean) => void;
+	onHostFailure: (method: string, error: unknown) => void;
+	warn: (message: string) => void;
+	/** Values of the table replaced, for tests */
+	times?: Partial<SupervisorTimes>;
+};
+
+type State = 'idle' | 'starting' | 'running' | 'pausing' | 'failed' | 'closed';
+
+type Instance = { inst: number; calls: number; busy: boolean };
+
+type Request<TContext> = {
+	id: number;
+	inst: number;
+	context: TContext;
+	hostCalls: number;
+	settle: (reply: PluginReply) => void;
+	/** The code of this call did not start */
+	refuse: (why: PluginNotRun['why'], message: string) => void;
+};
+
+type Waiter = {
+	urgent: boolean;
+	give: (instance: Instance) => void;
+	fail: (why: PluginNotRun['why'], message: string) => void;
+};
+
+type Blame = 'counted' | 'environment';
+
+/** An instance that could not be made, and whose fault that is */
+class NotMade extends Error {
+	constructor(public readonly blame: Blame, message: string) {
+		super(message);
+	}
+}
+
+/** One process from its start to its end; nothing of an old one reaches a new one */
+type Session<TContext> = {
+	child: ChildProcess;
+	channel: Duplex;
+	code: MachineCode;
+	alive: boolean;
+	ready: ((message: Extract<ExecutorMessage, { t: 'ready' }>) => void) | null;
+	/** A process says `ready` once */
+	saidReady: boolean;
+	instances: Set<Instance>;
+	creating: Map<number, (answer: Extract<ExecutorMessage, { t: 'created' | 'createFailed' }> | null) => void>;
+	requests: Map<number, Request<TContext>>;
+	/** Call numbers of the process whose answer is still being worked out */
+	answering: Set<number>;
+	allowance: { frames: Budget; bytes: Budget; stale: Budget };
+	ping: { n: number; sentAt: number } | null;
+	pings: number;
+	timers: Set<NodeJS.Timeout>;
+	createTimeouts: number;
+	stderr: Buffer;
+	/** Settles when the process is gone and its standard error was read to the end */
+	gone: Promise<void>;
+};
+
+const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
+const deadlineIn = (ms: number): bigint => process.hrtime.bigint() + BigInt(ms) * 1_000_000n;
+
+export class SidecarRunner<TContext> implements PluginRunner<TContext> {
+	private readonly times: SupervisorTimes;
+	private state: State = 'idle';
+	/** Raised by `stop` and `close`: what was started before is thrown away */
+	private generation = 0;
+	private preparing = new AbortController();
+	private attempting: Promise<void> = Promise.resolve();
+	private session: Session<TContext> | null = null;
+	private restart: NodeJS.Timeout | undefined;
+	private queue: Waiter[] = [];
+	private starters: { resolve: () => void; reject: (error: Error) => void }[] = [];
+	/** When a counted failure happened, newest last, only inside the window */
+	private failures: number[] = [];
+	/** Counted failures since the last call that was answered; time does not wear this away */
+	private sinceSuccess = 0;
+	private reason = '';
+	private nextId = 0;
+
+	constructor(private readonly plugin: SidecarPlugin<TContext>) {
+		this.times = {
+			...BUDGET.runner.supervision,
+			...BUDGET.runner.receive,
+			elapsedMs: BUDGET.runner.elapsedMs,
+			prepareWaitMs: BUDGET.runner.call.prepareWaitMs,
+			recycleAfterCalls: BUDGET.runner.instance.recycleAfterCalls,
+			hostCallsPerRequest: BUDGET.runner.call.hostCalls,
+			...plugin.times,
+		};
+	}
+
+	//#region The interface
+
+	public start(): Promise<void> {
+		if (this.state === 'closed') return Promise.reject(new Error('the plugin host is closing'));
+		if (this.state === 'failed') return Promise.reject(new Error(this.reason));
+		if (this.state === 'running') return Promise.resolve();
+		const started = new Promise<void>((resolve, reject) => this.starters.push({ resolve, reject }));
+		if (this.state === 'idle') this.boot();
+		return started;
+	}
+
+	public async call(fn: PluginFunction, args: unknown[], context: TContext, options: CallOptions = {}): Promise<PluginReply> {
+		if (this.state === 'closed') throw new PluginNotRun('unavailable', 'the plugin host is closing');
+		if (this.state === 'failed') throw new PluginNotRun('unavailable', this.reason);
+		const kind = options.kind ?? 'user';
+		const urgent = kind === 'user' || kind === 'moderator';
+		if (this.state === 'idle') this.boot();
+		const running = this.state === 'running';
+		const free = running ? this.free() : null;
+		const instance = free ?? await this.wait(urgent, running
+			? { ms: options.waitMs ?? BUDGET.runner.call.waitMs, why: 'busy', message: 'every instance is busy' }
+			: { ms: options.prepareWaitMs ?? this.times.prepareWaitMs, why: 'preparing', message: 'the plugin is not ready yet' });
+		return await this.run(instance, fn, args, context, options.runMs ?? this.times.elapsedMs.call);
+	}
+
+	public reset(): void {
+		if (this.state !== 'failed') return;
+		this.state = 'idle';
+		this.forgetFailures();
+		this.tell(() => this.plugin.onFailure(null));
+	}
+
+	public stop(): void {
+		if (this.state === 'closed') return;
+		this.state = 'idle';
+		this.forgetFailures();
+		this.halt('revoked', 'the plugin was stopped');
+		this.tell(() => this.plugin.onFailure(null));
+	}
+
+	public async close(): Promise<void> {
+		const session = this.session;
+		this.state = 'closed';
+		this.halt('unavailable', 'the plugin host is closing');
+		await Promise.all([this.attempting, session?.gone]);
+	}
+
+	//#endregion
+
+	//#region Waiting
+
+	/** Resolves with an instance of one's own; rejects with `PluginNotRun`. `limit` holds only for the urgent */
+	private wait(urgent: boolean, limit: { ms: number; why: PluginNotRun['why']; message: string }): Promise<Instance> {
+		return new Promise((resolve, reject) => {
+			if (urgent && limit.ms <= 0) {
+				reject(new PluginNotRun(limit.why, limit.message));
+				return;
+			}
+			let timer: NodeJS.Timeout | undefined;
+			const waiter: Waiter = {
+				urgent,
+				give: instance => {
+					clearTimeout(timer);
+					instance.busy = true;
+					resolve(instance);
+				},
+				fail: (why, message) => {
+					clearTimeout(timer);
+					reject(new PluginNotRun(why, message));
+				},
+			};
+			if (urgent) {
+				timer = setTimeout(() => {
+					this.queue.splice(this.queue.indexOf(waiter), 1);
+					waiter.fail(limit.why, limit.message);
+				}, limit.ms);
+			}
+			this.queue.push(waiter);
+		});
+	}
+
+	/** Whether another call may be given to the instance */
+	private accepts(instance: Instance): boolean {
+		return !instance.busy && instance.calls < this.times.recycleAfterCalls;
+	}
+
+	/** An instance taken for the caller, or null when none is free */
+	private free(): Instance | null {
+		const instance = [...this.session?.instances ?? []].find(found => this.accepts(found));
+		if (instance === undefined) return null;
+		instance.busy = true;
+		return instance;
+	}
+
+	/** Hands the free instance to who has waited longest */
+	private release(instance: Instance): void {
+		instance.busy = false;
+		if (this.state === 'running') this.queue.shift()?.give(instance);
+	}
+
+	//#endregion
+
+	//#region The life of the process
+
+	private boot(): void {
+		this.state = 'starting';
+		this.tell(() => this.plugin.onPreparing(true));
+		this.attempting = this.attempt(this.generation);
+	}
+
+	private async attempt(generation: number): Promise<void> {
+		try {
+			const signal = this.preparing.signal;
+			await this.serve(await this.plugin.prepare(signal), generation);
+		} catch (err) {
+			if (generation === this.generation) this.failed('environment', `the plugin process could not be started: ${messageOf(err)}`);
+		}
+	}
+
+	private async serve(prepared: Preparation, generation: number): Promise<void> {
+		if (generation !== this.generation) {
+			if (prepared.ok) await prepared.code.file.close();
+			return;
+		}
+		if (!prepared.ok) {
+			if (prepared.final === true) this.giveUp(prepared.reason);
+			else this.failed(prepared.counted === true ? 'counted' : 'environment', prepared.reason);
+			return;
+		}
+		const { code } = prepared;
+		let session: Session<TContext>;
+		try {
+			const limits = sidecarLimitArguments(this.plugin.instanceMiB);
+			if (!limits.ok) {
+				this.giveUp(limits.problem);
+				return;
+			}
+			const child = startExecutor(code.binary,
+				['serve', '--fd', '3', '--code-fd', '4', '--code-sha256', code.sha256, ...limits.args],
+				['ignore', 'ignore', 'pipe', 'pipe', code.file.fd]);
+			session = this.open(child, code, generation);
+		} finally {
+			// The child has its own copy by now
+			await code.file.close();
+		}
+		try {
+			await this.load(session, generation);
+		} catch (err) {
+			// A process that ended is reported by its end
+			if (!session.alive || generation !== this.generation) return;
+			const blame = err instanceof NotMade ? err.blame : 'counted';
+			this.end(session, messageOf(err));
+			this.failed(blame, messageOf(err));
+		}
+	}
+
+	/** Waits for `ready` and makes the instances. What fails here ends the process */
+	private async load(session: Session<TContext>, generation: number): Promise<void> {
+		const ready = await new Promise<Extract<ExecutorMessage, { t: 'ready' }> | null>(resolve => {
+			const timer = setTimeout(() => resolve(null), this.times.readyMs);
+			session.timers.add(timer);
+			session.ready = message => {
+				clearTimeout(timer);
+				resolve(message);
+			};
+			void session.gone.then(() => {
+				clearTimeout(timer);
+				resolve(null);
+			});
+		});
+		if (!session.alive || generation !== this.generation) return;
+		if (ready === null) throw new NotMade('counted', `it did not say \`ready\` within ${this.times.readyMs}ms`);
+		if (ready.compatibility !== session.code.compatibility) throw new NotMade('environment', 'it reads code of another compatibility than the code was made for');
+		if (ready.refused.length > 0) {
+			// As the other runner: what asks for what the host does not give is not run
+			this.giveUp(shownText(`the component cannot be instantiated with what the host provides: ${ready.refused.join(', ')}`));
+			return;
+		}
+		if (ready.vmDataKiB !== null && ready.vmDataKiB > BUDGET.runner.process.baseMiB * 1024) {
+			this.tell(() => this.plugin.warn(`the plugin process takes ${ready.vmDataKiB} KiB of data before any instance, more than the ${BUDGET.runner.process.baseMiB} MiB counted for it`));
+		}
+		this.watch(session);
+		const limits = sidecarLimitArguments(this.plugin.instanceMiB);
+		const count = limits.ok ? Number(limits.args[limits.args.indexOf('--instances') + 1]) : 0;
+		for (let i = 0; i < count; i++) {
+			session.instances.add(await this.createInstance(session));
+			if (!session.alive || generation !== this.generation) return;
+		}
+		this.ran(session);
+	}
+
+	/** The process is ready for calls: who waited gets an instance; a user that finds none is told it is busy */
+	private ran(session: Session<TContext>): void {
+		this.state = 'running';
+		const marking = setInterval(() => void session.code.markUsed().catch(() => {}), this.times.markUsedMs);
+		marking.unref();
+		session.timers.add(marking);
+		this.tell(() => this.plugin.onTrouble(null));
+		this.tell(() => this.plugin.onPreparing(false));
+		for (const starter of this.starters.splice(0)) starter.resolve();
+		for (let instance = this.free(); instance !== null; instance = this.free()) {
+			const waiter = this.queue.shift();
+			if (waiter === undefined) {
+				instance.busy = false;
+				break;
+			}
+			waiter.give(instance);
+		}
+		for (const waiter of this.queue.filter(found => found.urgent)) {
+			this.queue.splice(this.queue.indexOf(waiter), 1);
+			waiter.fail('busy', 'every instance is busy');
+		}
+	}
+
+	/** Ends everything of this generation, for `stop` and `close`. What runs ends as a call that trapped */
+	private halt(why: PluginNotRun['why'], message: string): void {
+		this.generation++;
+		this.preparing.abort();
+		this.preparing = new AbortController();
+		clearTimeout(this.restart);
+		for (const waiter of this.queue.splice(0)) waiter.fail(why, message);
+		for (const starter of this.starters.splice(0)) starter.reject(new Error(message));
+		if (this.session !== null) this.end(this.session, message);
+		this.tell(() => this.plugin.onTrouble(null));
+		this.tell(() => this.plugin.onPreparing(false));
+	}
+
+	private forgetFailures(): void {
+		this.failures = [];
+		this.sinceSuccess = 0;
+	}
+
+	/** Counts a failure that is the plugin's or the process's; true when there are too many */
+	private tooMany(reason: string): boolean {
+		const now = performance.now();
+		this.failures = [...this.failures.filter(at => now - at < this.times.failureWindowMs), now];
+		this.sinceSuccess++;
+		this.tell(() => this.plugin.onTrouble(reason));
+		return this.failures.length >= this.times.failures || this.sinceSuccess >= this.times.failuresWithoutSuccess;
+	}
+
+	private backoff(): number {
+		const { backoffMs } = this.times;
+		return backoffMs[Math.min(Math.max(this.failures.length, this.sinceSuccess), backoffMs.length) - 1] ?? 0;
+	}
+
+	/** The process is gone or not to be used: it is started again, unless it is given up */
+	private failed(blame: Blame, reason: string): void {
+		if (this.state === 'closed' || this.state === 'failed' || this.state === 'idle') return;
+		const shown = shownText(reason);
+		for (const starter of this.starters.splice(0)) starter.reject(new Error(shown));
+		let pause = this.times.environmentPauseMs;
+		if (blame === 'counted') {
+			if (this.tooMany(shown)) {
+				this.giveUp(shown);
+				return;
+			}
+			pause = this.backoff();
+		} else {
+			this.tell(() => this.plugin.onTrouble(shown));
+		}
+		this.state = 'pausing';
+		const generation = this.generation;
+		clearTimeout(this.restart);
+		this.restart = setTimeout(() => {
+			if (generation !== this.generation || this.state !== 'pausing') return;
+			this.state = 'starting';
+			this.attempting = this.attempt(generation);
+		}, pause);
+		this.restart.unref();
+	}
+
+	private giveUp(reason: string): void {
+		if (this.state === 'closed' || this.state === 'failed') return;
+		this.state = 'failed';
+		this.reason = shownText(reason);
+		clearTimeout(this.restart);
+		if (this.session !== null) this.end(this.session, this.reason);
+		for (const waiter of this.queue.splice(0)) waiter.fail('unavailable', this.reason);
+		for (const starter of this.starters.splice(0)) starter.reject(new Error(this.reason));
+		this.tell(() => this.plugin.onTrouble(null));
+		this.tell(() => this.plugin.onFailure(this.reason));
+		this.tell(() => this.plugin.onPreparing(false));
+	}
+
+	/** Every word to the host goes through here: a listener that throws must not end the server */
+	private tell(word: () => void): void {
+		try {
+			word();
+		} catch (err) {
+			try {
+				this.plugin.warn(`a listener of the plugin process failed: ${messageOf(err)}`);
+			} catch {
+				// Nothing is left to tell it to
+			}
+		}
+	}
+
+	//#endregion
+
+	//#region One process
+
+	private open(child: ChildProcess, code: MachineCode, generation: number): Session<TContext> {
+		const now = performance.now();
+		let gone!: () => void;
+		const session: Session<TContext> = {
+			child,
+			channel: child.stdio?.[3] as Duplex,
+			code,
+			alive: true,
+			ready: null,
+			saidReady: false,
+			instances: new Set(),
+			creating: new Map(),
+			requests: new Map(),
+			answering: new Set(),
+			allowance: {
+				frames: budget(this.times.framesPerSecond, now, this.times.frameBurst),
+				bytes: budget(this.times.bytesPerSecond, now),
+				stale: budget(this.times.staleFramesPerSecond, now),
+			},
+			ping: null,
+			pings: 0,
+			timers: new Set(),
+			createTimeouts: 0,
+			stderr: Buffer.alloc(0),
+			gone: new Promise<void>(done => gone = done),
+		};
+		this.session = session;
+		child.stderr?.on('error', () => {});
+		// Read to its end, the end of it kept: a full pipe would stop the process
+		child.stderr?.on('data', (piece: Buffer) => {
+			session.stderr = Buffer.concat([session.stderr, piece]).subarray(-this.times.stderrBytes);
+		});
+		const over = (how: { exit: number | null; signal: NodeJS.Signals | null }) => {
+			gone();
+			if (session.alive && generation === this.generation) this.ended(session, how);
+		};
+		// `close` comes after the standard error was read
+		child.once('close', (exit, signal) => over({ exit, signal }));
+		child.on('error', err => {
+			if (child.pid !== undefined) return;
+			session.stderr = Buffer.from(err.message);
+			over({ exit: null, signal: null });
+		});
+		if (session.channel === undefined || session.channel === null) {
+			this.end(session, 'it was not started');
+			this.failed('environment', 'the plugin process was not started');
+			return session;
+		}
+		this.read(session);
+		return session;
+	}
+
+	/** The process ended by itself: this server did not end it */
+	private ended(session: Session<TContext>, { exit, signal }: { exit: number | null; signal: NodeJS.Signals | null }): void {
+		// Its last part: the reason is what was said last, and a text that is shown is cut at its end
+		const reason = shownText(`the plugin process ended ${signal === null ? `with status ${exit}` : `by ${signal}`}: ${session.stderr.toString().trim().slice(-1_000)}`);
+		const loading = !session.saidReady;
+		this.end(session, reason);
+		if (signal === 'SIGKILL' || (exit === null && signal === null)) {
+			// Killed from outside, mostly for memory; or never started
+			this.failed('environment', reason);
+		} else if (loading && exit === 1) {
+			const generation = this.generation;
+			this.state = 'starting';
+			this.attempting = this.plugin.serveFailed({ sha256: session.code.sha256 }, reason, this.preparing.signal)
+				.then(prepared => this.serve(prepared, generation))
+				.catch((err: unknown) => {
+					if (generation === this.generation) this.failed('environment', `the plugin process could not be started: ${messageOf(err)}`);
+				});
+		} else {
+			this.failed('counted', reason);
+		}
+	}
+
+	/** Kills the process and ends whatever waits for it. Calls that were sent may have run: they end as trapped */
+	private end(session: Session<TContext>, reason: string): void {
+		if (!session.alive) return;
+		session.alive = false;
+		if (this.session === session) this.session = null;
+		for (const timer of session.timers) clearTimeout(timer);
+		killExecutor(session.child);
+		session.channel?.destroy();
+		for (const instance of session.instances) this.endCalls(session, instance.inst, reason);
+		for (const request of [...session.requests.values()]) this.endCalls(session, request.inst, reason);
+		session.instances.clear();
+		for (const answered of [...session.creating.values()]) answered(null);
+	}
+
+	/** Every call of one instance ends here */
+	private endCalls(session: Session<TContext>, inst: number, reason: string): void {
+		for (const request of [...session.requests.values()]) {
+			if (request.inst === inst) request.settle({ ok: false, trap: true, error: `the plugin process failed: ${reason}` });
+		}
+	}
+
+	/** The process broke a rule of the channel or a limit: it is killed, which counts */
+	private violation(session: Session<TContext>, what: string): void {
+		if (!session.alive) return;
+		this.broken(session, `the plugin process broke a rule: ${what}`);
+	}
+
+	private broken(session: Session<TContext>, reason: string): void {
+		this.end(session, reason);
+		this.failed('counted', reason);
+	}
+
+	/** Pings it, so that one that no longer answers is noticed */
+	private watch(session: Session<TContext>): void {
+		const overdue = () => session.ping !== null && performance.now() - session.ping.sentAt > this.times.pingTimeoutMs;
+		const timer = setInterval(() => {
+			if (!session.alive) return;
+			if (overdue()) {
+				// Answers that arrived while this event loop was busy are read first
+				setImmediate(() => setImmediate(() => {
+					if (session.alive && overdue()) this.broken(session, `the plugin process did not answer for ${this.times.pingTimeoutMs}ms`);
+				}));
+			} else {
+				this.ping(session);
+			}
+		}, this.times.pingEveryMs);
+		timer.unref();
+		session.timers.add(timer);
+	}
+
+	private ping(session: Session<TContext>): void {
+		if (session.ping !== null) return;
+		session.ping = { n: ++session.pings, sentAt: performance.now() };
+		this.send(session, { t: 'ping', n: session.ping.n });
+	}
+
+	/** The one way out to the process. False when the frame cannot be sent, and then nothing is */
+	private send(session: Session<TContext>, message: Record<string, unknown>): boolean {
+		const frame = encode(message, BUDGET.runner.process.frameKiB * 1024);
+		if (frame === null) return false;
+		if (!session.alive) return true;
+		session.channel.write(frame);
+		if (session.channel.writableLength > pendingLimits(session.instances.size).writeBytes) this.violation(session, 'it does not take what is sent to it');
+		return true;
+	}
+
+	private read(session: Session<TContext>): void {
+		// Pieces are joined only when a whole frame is there, so the work is proportional to the bytes
+		let pieces: Buffer[] = [];
+		let held = 0;
+		let wanted = 4;
+		session.channel.on('error', () => {});
+		session.channel.on('data', (piece: Buffer) => {
+			if (!session.alive) return;
+			pieces.push(piece);
+			held += piece.length;
+			if (held < wanted) return;
+			// SAFETY: nothing a process sends may throw its way out of here and end Node
+			try {
+				const all = pieces.length === 1 ? pieces[0] : Buffer.concat(pieces, held);
+				let at = 0;
+				for (;;) {
+					if (all.length - at < 4) {
+						wanted = 4;
+						break;
+					}
+					const length = all.readUInt32LE(at);
+					if (length > BUDGET.runner.process.frameKiB * 1024) {
+						this.violation(session, `a frame of ${length} bytes, over the limit`);
+						return;
+					}
+					if (all.length - at - 4 < length) {
+						wanted = 4 + length;
+						break;
+					}
+					this.accept(session, all.subarray(at + 4, at + 4 + length));
+					at += 4 + length;
+					if (!session.alive) return;
+				}
+				const rest = all.subarray(at);
+				pieces = rest.length === 0 ? [] : [rest];
+				held = rest.length;
+			} catch (err) {
+				this.violation(session, `a frame that cannot be read: ${messageOf(err).slice(0, 200)}`);
+			}
+		});
+	}
+
+	/** One whole frame: counted, looked at, parsed and checked before anything of it is used */
+	private accept(session: Session<TContext>, body: Buffer): void {
+		const now = performance.now();
+		if (!session.allowance.frames.take(1, now)) return this.violation(session, 'more frames in a second than allowed');
+		if (!session.allowance.bytes.take(4 + body.length, now)) return this.violation(session, 'more bytes in a second than allowed');
+		const shape = shapeProblem(body, this.times.jsonDepth, this.times.jsonValues);
+		if (shape !== null) return this.violation(session, `a frame ${shape}`);
+		const checked = check(JSON.parse(body.toString('utf8')), this.nextId, { arguments: this.times.arguments, errorChars: this.times.errorChars });
+		if (!checked.ok) return this.violation(session, checked.problem);
+		this.receive(session, checked.message);
+	}
+
+	/** A frame about what is over, such as the late answer of a call that was given up */
+	private stale(session: Session<TContext>): void {
+		if (!session.allowance.stale.take(1, performance.now())) this.violation(session, 'more frames about calls that are over than allowed');
+	}
+
+	private receive(session: Session<TContext>, message: ExecutorMessage): void {
+		switch (message.t) {
+			case 'ready':
+				if (session.saidReady) return this.violation(session, 'a second `ready`');
+				session.saidReady = true;
+				session.ready?.(message);
+				return;
+			case 'pong':
+				if (session.ping?.n === message.n) session.ping = null;
+				return;
+			case 'created':
+			case 'createFailed': {
+				const answered = session.creating.get(message.inst);
+				return answered === undefined ? this.stale(session) : answered(message);
+			}
+			case 'host':
+				void this.answer(session, message).catch((err: unknown) => this.violation(session, `its call could not be answered: ${messageOf(err).slice(0, 200)}`));
+				return;
+			case 'log': {
+				const request = session.requests.get(message.id);
+				if (request === undefined) return this.stale(session);
+				const { logMessageChars, logAttributeChars } = BUDGET.runner.instance;
+				const attributes = message.attributes !== null && message.attributes.length <= logAttributeChars ? message.attributes : undefined;
+				this.tell(() => this.plugin.guestLog(request.context, message.level, message.message.slice(0, logMessageChars), attributes));
+				return;
+			}
+			case 'done': {
+				const request = session.requests.get(message.id);
+				if (request === undefined) return this.stale(session);
+				if (message.droppedLogs > 0) {
+					this.tell(() => this.plugin.guestLog(request.context, 'warn', `${message.droppedLogs} more lines of this call were not logged`, undefined));
+				}
+				if (message.why === 'stale') return request.refuse('host', 'the call was not started in time');
+				if (message.why === 'refused') {
+					const why = shownText(String(message.error));
+					this.tell(() => this.plugin.warn(`the plugin process refused a call: ${why}`));
+					return request.refuse('host', `the plugin process refused the call: ${why}`);
+				}
+				return request.settle(message.ok ? { ok: true, value: message.value } : { ok: false, error: message.error, trap: message.trap });
+			}
+		}
+	}
+
+	private async answer(session: Session<TContext>, message: Extract<ExecutorMessage, { t: 'host' }>): Promise<void> {
+		const request = session.requests.get(message.id);
+		if (request === undefined || request.inst !== message.inst) return this.stale(session);
+		if (++request.hostCalls > this.times.hostCallsPerRequest) {
+			request.settle({ ok: false, trap: true, error: 'too many calls to the host in one request' });
+			return;
+		}
+		if (session.answering.size >= pendingLimits(session.instances.size).hostCalls) return this.violation(session, 'more calls to the host at once than allowed');
+		if (session.answering.has(message.call)) return this.violation(session, 'a call number that is still being answered');
+		session.answering.add(message.call);
+		let ok = true;
+		let value: unknown;
+		try {
+			// Who the call is for is taken from the record of this server, never from the frame
+			value = await this.plugin.hostCall(request.context, message.method, message.args);
+		} catch (err) {
+			if (!(err instanceof PluginHostError)) this.tell(() => this.plugin.onHostFailure(message.method, err));
+			ok = false;
+			value = err instanceof PluginHostError ? err.message : 'the host could not do this';
+		}
+		session.answering.delete(message.call);
+		if (!this.send(session, { t: 'hostReply', call: message.call, ok, value })) {
+			this.send(session, { t: 'hostReply', call: message.call, ok: false, value: 'the answer of the host is too large' });
+		}
+	}
+
+	//#endregion
+
+	//#region Instances and calls
+
+	private drop(session: Session<TContext>, inst: number): void {
+		this.send(session, { t: 'drop', inst });
+		// What comes before the `pong` may be of the dropped instance; none comes after it
+		this.ping(session);
+		this.endCalls(session, inst, 'the instance was dropped');
+	}
+
+	/** One instance, after its `init` passed. Rejects with `NotMade` */
+	private async createInstance(session: Session<TContext>): Promise<Instance> {
+		const instance: Instance = { inst: ++this.nextId, calls: 0, busy: false };
+		const ms = this.times.elapsedMs.create;
+		const answer = await new Promise<Extract<ExecutorMessage, { t: 'created' | 'createFailed' }> | 'late' | null>(resolve => {
+			const timer = setTimeout(() => resolve('late'), ms);
+			session.timers.add(timer);
+			session.creating.set(instance.inst, found => {
+				clearTimeout(timer);
+				session.timers.delete(timer);
+				resolve(found);
+			});
+			this.send(session, { t: 'create', inst: instance.inst, deadline: deadlineIn(ms) });
+		});
+		session.creating.delete(instance.inst);
+		if (answer === null || !session.alive) throw new NotMade('counted', 'the plugin process is gone');
+		if (answer === 'late') {
+			this.drop(session, instance.inst);
+			const reason = `an instance was not made within ${ms}ms`;
+			if (++session.createTimeouts >= this.times.createTimeouts) this.broken(session, `the plugin process did not answer \`create\` ${session.createTimeouts} times`);
+			throw new NotMade('counted', reason);
+		}
+		if (answer.t === 'createFailed') {
+			this.send(session, { t: 'drop', inst: instance.inst });
+			// Too little memory is not the plugin's doing; neither is a deadline that passed or a refusal of the process
+			const environment = answer.why !== 'failed' || answer.error.includes('Cannot allocate memory');
+			if (answer.why === 'refused') this.tell(() => this.plugin.warn(`the plugin process refused an instance: ${shownText(answer.error)}`));
+			throw new NotMade(environment ? 'environment' : 'counted', shownText(`no instance could be made: ${answer.error}`));
+		}
+		let reply: PluginReply;
+		try {
+			instance.busy = true;
+			reply = await this.exchange(session, instance.inst, 'init', [], await this.plugin.systemContext(), this.times.elapsedMs.init);
+		} catch (err) {
+			this.drop(session, instance.inst);
+			throw new NotMade(err instanceof PluginNotRun ? 'environment' : 'counted', shownText(`init failed: ${messageOf(err)}`));
+		}
+		instance.busy = false;
+		if (!reply.ok) {
+			this.drop(session, instance.inst);
+			throw new NotMade('counted', shownText(`init failed: ${typeof reply.error === 'string' ? reply.error : JSON.stringify(reply.error)}`));
+		}
+		return instance;
+	}
+
+	/** Sends one call and waits for its end, no longer than `ms` of the clock */
+	private exchange(session: Session<TContext>, inst: number, fn: PluginFunction, args: unknown[], context: TContext, ms: number): Promise<PluginReply> {
+		return new Promise((resolve, reject) => {
+			const id = ++this.nextId;
+			let timer: NodeJS.Timeout | undefined;
+			const over = (): boolean => {
+				if (!session.requests.delete(id)) return false;
+				clearTimeout(timer);
+				session.timers.delete(timer!);
+				return true;
+			};
+			session.requests.set(id, {
+				id, inst, context, hostCalls: 0,
+				settle: reply => {
+					if (over()) resolve(reply);
+				},
+				refuse: (why, message) => {
+					if (over()) reject(new PluginNotRun(why, message));
+				},
+			});
+			timer = setTimeout(() => session.requests.get(id)?.settle({ ok: false, trap: true, error: `call timed out after ${ms}ms` }), ms);
+			session.timers.add(timer);
+			// Not tied to the permit of a revocation yet: that is a later cut
+			if (!this.send(session, { t: 'call', id, inst, fn, args, deadline: deadlineIn(ms) })) {
+				session.requests.get(id)?.refuse('host', 'the request is too large to be sent');
+			}
+		});
+	}
+
+	/** A call in an instance that was taken for it; afterwards the instance is given on or replaced */
+	private async run(instance: Instance, fn: PluginFunction, args: unknown[], context: TContext, ms: number): Promise<PluginReply> {
+		const session = this.session;
+		if (session === null || !session.instances.has(instance)) throw new PluginNotRun('host', 'the plugin process ended before the call was sent');
+		let trapped = false;
+		try {
+			const reply = await this.exchange(session, instance.inst, fn, args, context, ms);
+			trapped = !reply.ok && reply.trap;
+			// NOTE: only a call the plugin answered says that it works: the calls of `init` do not
+			if (!trapped) this.sinceSuccess = 0;
+			return reply;
+		} finally {
+			instance.calls++;
+			if (session.alive && session.instances.has(instance)) {
+				// One that has served its calls is replaced too: its memory never shrinks
+				if (trapped || instance.calls >= this.times.recycleAfterCalls) {
+					session.instances.delete(instance);
+					this.drop(session, instance.inst);
+					this.replace(session);
+				} else {
+					this.release(instance);
+				}
+			}
+		}
+	}
+
+	private replace(session: Session<TContext>): void {
+		const generation = this.generation;
+		void this.createInstance(session).then(
+			instance => {
+				if (!session.alive || generation !== this.generation) return;
+				session.instances.add(instance);
+				this.release(instance);
+			},
+			(err: unknown) => {
+				if (!session.alive || generation !== this.generation) return;
+				// With other instances left the process goes on with fewer, and tries again
+				const counted = err instanceof NotMade && err.blame === 'counted';
+				if (counted && this.tooMany(messageOf(err))) return this.giveUp(messageOf(err));
+				if (session.instances.size === 0) {
+					this.end(session, messageOf(err));
+					this.failed(counted ? 'counted' : 'environment', messageOf(err));
+					return;
+				}
+				const timer = setTimeout(() => {
+					if (session.alive && generation === this.generation) this.replace(session);
+				}, counted ? this.backoff() : this.times.environmentPauseMs);
+				timer.unref();
+				session.timers.add(timer);
+			});
+	}
+
+	//#endregion
+}

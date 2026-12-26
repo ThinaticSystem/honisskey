@@ -1,0 +1,208 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// What goes over the channel of the executor, as pure checks: how fast frames may come, the shape of their JSON
+// before it is parsed, the types of every field that is used afterwards, and the one way a frame is written
+// (`plugin-sidecar/frames.md`). The executor is not trusted. Nothing here does I/O or reads a clock.
+
+/** A bucket that refills continuously at `perSecond` and holds at most `burst` (one second's worth unless said) */
+export type Budget = { take: (amount: number, nowMs: number) => boolean };
+
+export function budget(perSecond: number, nowMs: number, burst = perSecond): Budget {
+	let left = burst;
+	let at = nowMs;
+	return {
+		take(amount, now) {
+			left = Math.min(burst, left + Math.max(0, now - at) * perSecond / 1_000);
+			at = now;
+			if (amount > left) return false;
+			left -= amount;
+			return true;
+		},
+	};
+}
+
+/** Bytes of a string looked at one by one before `indexOf` is used: a native call costs more than that for short ones */
+const NEAR_BYTES = 32;
+const QUOTE = 0x22, BACKSLASH = 0x5c, COMMA = 0x2c, OPEN_ARRAY = 0x5b, OPEN_OBJECT = 0x7b, CLOSE_ARRAY = 0x5d, CLOSE_OBJECT = 0x7d;
+
+/** Where the string that starts at `from` closes; the end of the text when it does not */
+function endOfString(body: Buffer, from: number): number {
+	for (let at = from; ;) {
+		const near = Math.min(body.length, at + NEAR_BYTES);
+		while (at < near && body[at] !== QUOTE && body[at] !== BACKSLASH) at++;
+		if (at < near) {
+			if (body[at] === QUOTE) return at;
+			at += 2;
+			continue;
+		}
+		const quote = body.indexOf(QUOTE, at);
+		if (quote === -1) return body.length;
+		let escapes = 0;
+		while (body[quote - 1 - escapes] === BACKSLASH) escapes++;
+		if (escapes % 2 === 0) return quote;
+		at = quote + 1;
+	}
+}
+
+/**
+ * Looks at a JSON text before it is parsed: how deep it nests and about how many values it holds. Strings are
+ * skipped with `indexOf`, so that the cost of a frame that is one large string stays small. Returns what is
+ * wrong, or null. Whether the text is JSON at all is left to the parser.
+ */
+export function shapeProblem(body: Buffer, maxDepth: number, maxValues: number): string | null {
+	let depth = 0;
+	let values = 0;
+	for (let i = 0; i < body.length; i++) {
+		const byte = body[i];
+		if (byte === QUOTE) {
+			i = endOfString(body, i + 1);
+		} else if (byte === OPEN_ARRAY || byte === OPEN_OBJECT) {
+			if (++depth > maxDepth) return `nested deeper than ${maxDepth}`;
+			if (++values > maxValues) return `more than ${maxValues} values`;
+		} else if (byte === CLOSE_ARRAY || byte === CLOSE_OBJECT) {
+			depth--;
+		} else if (byte === COMMA) {
+			if (++values > maxValues) return `more than ${maxValues} values`;
+		}
+	}
+	return null;
+}
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+export type ExecutorMessage =
+	| { t: 'ready'; compatibility: string; refused: string[]; vmDataKiB: number | null }
+	| { t: 'created'; inst: number }
+	| { t: 'createFailed'; inst: number; why: 'failed' | 'stale' | 'refused'; error: string }
+	| { t: 'host'; call: number; inst: number; id: number; method: string; args: unknown[] }
+	| { t: 'log'; id: number; level: LogLevel; message: string; attributes: string | null }
+	| { t: 'done'; id: number; why: 'answer' | 'trap' | 'limit' | 'stale' | 'refused'; ok: boolean; trap: boolean; value: unknown; error: unknown; droppedLogs: number }
+	| { t: 'pong'; n: number };
+
+export type Checked = { ok: true; message: ExecutorMessage } | { ok: false; problem: string };
+
+export type CheckLimits = { arguments: number; errorChars: number };
+
+const METHOD = /^[A-Za-z]{1,32}\.[A-Za-z]{1,32}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const DECIMAL = /^[0-9]{1,20}$/;
+const U64_MAX = 2n ** 64n - 1n;
+/** Of the nesting of what is sent */
+const SEND_DEPTH = 127;
+
+const isWhole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isOneOf = <TValue extends string>(value: unknown, values: readonly TValue[]): value is TValue => (values as readonly unknown[]).includes(value);
+
+const bad = (problem: string): Checked => ({ ok: false, problem });
+const good = (message: ExecutorMessage): Checked => ({ ok: true, message });
+
+/** `option::none` arrives as null and `u64` as `{ $u64 }`: the host expects undefined and BigInt, as from jco */
+function argument(value: unknown): { ok: true; value: unknown } | { ok: false } {
+	if (value === null) return { ok: true, value: undefined };
+	if (!isObject(value) || !('$u64' in value)) return { ok: true, value };
+	const text = value.$u64;
+	if (typeof text !== 'string' || !DECIMAL.test(text) || BigInt(text) > U64_MAX) return { ok: false };
+	return { ok: true, value: BigInt(text) };
+}
+
+/** A failure of the component: a text, or `{ tag, val }` of an endpoint */
+function failureOf(error: unknown, maxChars: number): { ok: true; value: unknown } | { ok: false } {
+	if (typeof error === 'string') return { ok: true, value: error.slice(0, maxChars) };
+	if (!isObject(error) || typeof error.tag !== 'string' || typeof error.val !== 'string') return { ok: false };
+	return { ok: true, value: { tag: error.tag.slice(0, 64), val: error.val.slice(0, maxChars) } };
+}
+
+/**
+ * Checks the types of a parsed frame. `issued` is the highest number this server has handed out for a call or an
+ * instance: a larger one cannot be an answer to anything.
+ */
+export function check(frame: unknown, issued: number, limits: CheckLimits): Checked {
+	if (!isObject(frame)) return bad('a frame that is not an object');
+	const ours = (value: unknown): value is number => isWhole(value) && value <= issued;
+	switch (frame.t) {
+		case 'ready': {
+			const { compatibility, refused, memory } = frame;
+			if (typeof compatibility !== 'string' || !SHA256.test(compatibility)) return bad('`ready` without a compatibility value');
+			if (!Array.isArray(refused) || !refused.every(name => typeof name === 'string')) return bad('`ready` without a list of what is refused');
+			const data = isObject(memory) && isWhole(memory.vmDataKiB) ? memory.vmDataKiB : null;
+			return good({ t: 'ready', compatibility, refused: refused.map(name => name.slice(0, 128)), vmDataKiB: data });
+		}
+		case 'created':
+			return ours(frame.inst) ? good({ t: 'created', inst: frame.inst }) : bad('an instance number that was not handed out');
+		case 'createFailed': {
+			const { inst, why, error } = frame;
+			if (!ours(inst)) return bad('an instance number that was not handed out');
+			if (!isOneOf(why, ['failed', 'stale', 'refused'] as const)) return bad('a failure to create of an unknown kind');
+			if (typeof error !== 'string') return bad('a failure to create without its text');
+			return good({ t: 'createFailed', inst, why, error: error.slice(0, limits.errorChars) });
+		}
+		case 'host': {
+			const { call, inst, id, method, args } = frame;
+			if (!ours(inst) || !ours(id)) return bad('a host call with a number that was not handed out');
+			if (!isWhole(call)) return bad('a call number that is not a whole number');
+			if (typeof method !== 'string' || !METHOD.test(method)) return bad('a method name of the wrong form');
+			if (!Array.isArray(args) || args.length > limits.arguments) return bad('arguments that are not a short list');
+			const decoded = args.map(argument);
+			if (!decoded.every(found => found.ok)) return bad('a `$u64` that is not one');
+			return good({ t: 'host', call, inst, id, method, args: decoded.map(found => (found as { value: unknown }).value) });
+		}
+		case 'log': {
+			const { id, level, message, attributes } = frame;
+			if (!ours(id)) return bad('a log line with a number that was not handed out');
+			if (!isOneOf(level, ['debug', 'info', 'warn', 'error'] as const)) return bad('a log line of an unknown level');
+			if (typeof message !== 'string' || (attributes !== null && typeof attributes !== 'string')) return bad('a log line of the wrong form');
+			return good({ t: 'log', id, level, message, attributes });
+		}
+		case 'done': {
+			const { id, why, ok, trap, value, error, info } = frame;
+			if (!ours(id)) return bad('a result with a number that was not handed out');
+			if (!isOneOf(why, ['answer', 'trap', 'limit', 'stale', 'refused'] as const)) return bad('a result of an unknown kind');
+			if (typeof ok !== 'boolean' || typeof trap !== 'boolean') return bad('a result without its two bools');
+			if (trap !== (why === 'trap' || why === 'limit') || (ok && why !== 'answer')) return bad('a result whose `why`, `ok` and `trap` disagree');
+			if (value !== undefined && typeof value !== 'string') return bad('an answer that is not a text');
+			const failure = ok ? { ok: true as const, value: undefined } : failureOf(error, limits.errorChars);
+			if (!failure.ok) return bad('a failure of the wrong form');
+			const dropped = isObject(info) && isWhole(info.droppedLogs) ? info.droppedLogs : 0;
+			return good({ t: 'done', id, why, ok, trap, value, error: failure.value, droppedLogs: dropped });
+		}
+		case 'pong':
+			return isWhole(frame.n) ? good({ t: 'pong', n: frame.n }) : bad('a pong without its number');
+		default:
+			return bad('a frame of an unknown kind');
+	}
+}
+
+/** A copy that can be sent: no half of an emoji (the executor would end), `u64` as a text, not too deep */
+function sendable(value: unknown, depth: number): unknown {
+	// NOTE: going through UTF-8 replaces a surrogate without its partner; `JSON.stringify` writes it as an escape
+	if (typeof value === 'string') return Buffer.from(value).toString();
+	if (typeof value === 'bigint') {
+		if (value < 0n || value > U64_MAX) throw new Error('not a u64');
+		return { $u64: String(value) };
+	}
+	if (typeof value !== 'object' || value === null) return value;
+	if (depth > SEND_DEPTH) throw new Error('nested too deeply');
+	if (Array.isArray(value)) return value.map(item => sendable(item, depth + 1));
+	return Object.fromEntries(Object.entries(value).map(([key, item]) => [Buffer.from(key).toString(), sendable(item, depth + 1)]));
+}
+
+/**
+ * One frame: its length in 4 bytes and that much JSON. Null when it cannot be sent: more than `maxBytes` of
+ * JSON (the executor would end), or a value that a frame cannot carry.
+ */
+export function encode(message: Record<string, unknown>, maxBytes: number): Buffer | null {
+	let body: Buffer;
+	try {
+		body = Buffer.from(JSON.stringify(sendable(message, 1)));
+	} catch {
+		return null;
+	}
+	if (body.length > maxBytes) return null;
+	const header = Buffer.allocUnsafe(4);
+	header.writeUInt32LE(body.length, 0);
+	return Buffer.concat([header, body]);
+}
