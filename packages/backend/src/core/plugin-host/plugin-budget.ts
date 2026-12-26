@@ -165,6 +165,25 @@ export const BUDGET = {
 		},
 		/** Time on the clock that the server gives one `create`, `init` or call, whatever it waits for */
 		elapsedMs: { create: 60_000, init: 10_000, call: 30_000 },
+		/** Making the machine code of a component ahead of running it (sidecar/machine-code.ts) */
+		compile: {
+			/** Of one `compile`, from when it has the queue; the wait for the queue has no limit */
+			deadlineMs: 300_000,
+			/** Of memory that has to be available for `compile` to start its work (a peak of about 460 MiB) */
+			availableMiB: 600,
+			/** Of the process of `compile` */
+			nice: 10,
+			/** From the start of the `serve` that checks the code to its `ready` */
+			checkDeadlineMs: 30_000,
+			/** Half-written files older than this are removed */
+			temporaryMs: 24 * 60 * 60 * 1000,
+			/** A directory of another version not used, and the code of a component not installed, this long are removed */
+			unusedMs: 7 * 24 * 60 * 60 * 1000,
+			/** Of the reason a process writes to its standard error */
+			stderrBytes: 8 * KIB,
+			/** Of a record */
+			recordBytes: 8 * KIB,
+		},
 		/** How much the server takes from the executor. Empty until cut 4 puts the supervisor's values here */
 		receive: {},
 	},

@@ -90,7 +90,10 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 const isCompatibility = (value: unknown): value is string => typeof value === 'string' && COMPATIBILITY.test(value);
 
-const shown = (text: string | null): string | null => text === null ? null : oneLine(text).replace(DIRECTION, ' ');
+/** What another program said, made fit to show: one line, and nothing that turns the text */
+export const shownText = (text: string): string => oneLine(text).replace(DIRECTION, ' ');
+
+const shown = (text: string | null): string | null => text === null ? null : shownText(text);
 
 const notPresent = (state: SidecarStatus['state'], path: string | null, reason: string): SidecarFound =>
 	({ status: { ...NOT_CHECKED, state, path, reason: shown(reason) }, code: null });
