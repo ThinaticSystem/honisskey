@@ -25,7 +25,7 @@ export const meta = {
 				sidecar: {
 					type: 'object',
 					optional: false, nullable: false,
-					description: 'What the executor binary of this server said of itself. The same in every entry. Nothing is run differently for it',
+					description: 'What the executor binary of this server said of itself. The same in every entry. Whether a plugin runs is not decided by it',
 					properties: {
 						state: { type: 'string', optional: false, nullable: false, enum: ['notChecked', 'present', 'missing', 'versionMismatch', 'cannotStart'] },
 						path: { type: 'string', optional: false, nullable: true },

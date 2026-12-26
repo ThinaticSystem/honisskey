@@ -193,7 +193,7 @@ export function instanceCount(instanceMiB: number, processMiB: number): Instance
 	return { ok: false, problem: `no instance of ${instanceMiB} MiB fits a process of ${processMiB} MiB, which takes ${limit.baseMiB} MiB itself` };
 }
 
-/** The limit arguments of `plugin-sidecar`: every one it requires except `--fd` and `--component` */
+/** The limit arguments of `plugin-sidecar serve`: every one it requires except `--fd`, `--code-fd` and `--code-sha256` */
 export function sidecarLimitArguments(
 	instanceMiB: number = BUDGET.runner.instance.memoryMiB,
 	processMiB: number = BUDGET.runner.process.dataMiB,
@@ -220,6 +220,14 @@ export function sidecarLimitArguments(
 		'--max-request-reply-kib': call.replyKiB,
 	};
 	return { ok: true, args: Object.entries(values).flatMap(([name, value]) => [name, String(value)]) };
+}
+
+/**
+ * The limit arguments of `plugin-sidecar compile`: every one it requires except `--fd`, `--component-fd`,
+ * `--output-fd` and `--lock-fd`. Half of `cores` compile, at least one, and the server keeps the rest.
+ */
+export function sidecarCompileArguments(cores: number): string[] {
+	return ['--compile-threads', String(Math.max(1, Math.floor(cores / 2))), '--load-limit-mib', String(BUDGET.runner.process.loadDataMiB)];
 }
 
 //#endregion

@@ -134,7 +134,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	private timers: NodeJS.Timeout[] = [];
 	private unsubscribes: (() => void)[] = [];
 	private logBudget = new LogBudget();
-	/** What the executor binary said of itself, shown to admins. Nothing is decided by it */
+	/** What the executor binary said of itself, shown to admins. Whether a plugin runs is not decided by it */
 	private sidecar: SidecarStatus = NOT_CHECKED;
 
 	constructor(

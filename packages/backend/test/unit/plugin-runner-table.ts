@@ -7,7 +7,7 @@ import * as assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'vitest';
-import { BUDGET, instanceCount, sidecarLimitArguments } from '@/core/plugin-host/plugin-budget.js';
+import { BUDGET, instanceCount, sidecarCompileArguments, sidecarLimitArguments } from '@/core/plugin-host/plugin-budget.js';
 
 /** The limit arguments as `name -> value` */
 function limits(instanceMiB?: number, processMiB?: number): Record<string, number> {
@@ -44,11 +44,23 @@ describe('plugin executor limits: how many instances', () => {
 });
 
 describe('plugin executor limits: the arguments', () => {
+	/** The names in `const <name>: [&str; <count>] = [...]` of a source file of the executor */
+	function requiredBy(file: string, name: string, count: number): string[] {
+		const source = readFileSync(fileURLToPath(new URL(`../../../../plugin-sidecar/src/${file}`, import.meta.url)), 'utf8');
+		const found = source.match(new RegExp(`const ${name}: \\[&str; ${count}\\] = \\[([^\\]]*)\\]`))!;
+		const names = [...found[1].matchAll(/"(--[a-z0-9-]+)"/g)].map(match => match[1]);
+		assert.strictEqual(names.length, count);
+		return names;
+	}
+
 	test('every limit the executor requires is given, and nothing else', () => {
-		const source = readFileSync(fileURLToPath(new URL('../../../../plugin-sidecar/src/main.rs', import.meta.url)), 'utf8');
-		const required = [...source.match(/const REQUIRED: \[&str; 18\] = \[([^\]]*)\]/)![1].matchAll(/"(--[a-z-]+)"/g)].map(found => found[1]);
-		assert.strictEqual(required.length, 18);
-		assert.deepStrictEqual(Object.keys(limits()), required.filter(name => name !== '--fd' && name !== '--component'));
+		const serve = requiredBy('main.rs', 'SERVE_REQUIRED', 19);
+		assert.deepStrictEqual(Object.keys(limits()), serve.filter(name => !['--fd', '--code-fd', '--code-sha256'].includes(name)));
+		const compile = requiredBy('compile.rs', 'COMPILE_REQUIRED', 6);
+		const made = sidecarCompileArguments(2);
+		assert.deepStrictEqual(made.filter((_, i) => i % 2 === 0), compile.filter(name => !['--fd', '--component-fd', '--output-fd', '--lock-fd'].includes(name)));
+		assert.deepStrictEqual(made, ['--compile-threads', '1', '--load-limit-mib', '1024']);
+		assert.deepStrictEqual([1, 3, 8].map(cores => sidecarCompileArguments(cores)[1]), ['1', '1', '4']);
 	});
 
 	test('the values of the table', () => {
