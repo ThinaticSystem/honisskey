@@ -1,0 +1,65 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// admin/plugins/list の 1 件から、行に出す状態を決める（サーバーの problems はまだ 2 種類なので、残りはほかの欄から決める）
+
+export type AdminPlugin = Readonly<{
+	name: string;
+	version: string | null;
+	description: string | null;
+	icon: string | null;
+	client: Readonly<{
+		pages: readonly Readonly<{ path: string; replace?: boolean; }>[];
+		uses: readonly string[];
+		coreApi: readonly string[];
+		fileCount: number;
+		totalBytes: number;
+	}> | null;
+	problems: readonly Readonly<{ kind: string; path?: string; by?: string; }>[];
+	texts: Readonly<Record<string, unknown>> | null;
+	changedFiles: readonly string[];
+	/** 英語の 1 文。無ければ null */
+	error: string | null;
+	enabled: boolean;
+	configured: boolean;
+	usable: boolean;
+	approval: Readonly<{ status: 'none' | 'approved' | 'changed'; changed: readonly string[]; }> | null;
+	declaration: Readonly<{
+		endpoints?: Readonly<Record<string, Readonly<{ requireCredential?: boolean; requireModerator?: boolean; requireAdmin?: boolean; }>>>;
+		userEvents?: Readonly<Record<string, unknown>>;
+		policies?: Readonly<Record<string, unknown>>;
+		moderationLogTypes?: readonly string[];
+		permissions?: readonly string[];
+		componentSha256?: string;
+	}> | null;
+	declarationDigest: string | null;
+	coreEvents: readonly Readonly<{ name: string; receives: string; }>[] | null;
+	outbound: readonly Readonly<{ upstream: string; sendsTo: string; secretsSentThere: readonly string[]; }>[] | null;
+	afterTurnOff: Readonly<{
+		endpoints: readonly Readonly<{ name: string; }>[];
+		timers: readonly Readonly<{ name: string; intervalSec: number; }>[];
+		events: readonly string[];
+	}> | null;
+}>;
+
+export type PluginState = 'invalid' | 'pending' | 'changed' | 'preparing' | 'missingConfig' | 'badConfig' | 'failed' | 'off' | 'running';
+
+const MISSING = 'not set: ';
+
+export function stateOf(plugin: AdminPlugin): PluginState {
+	if (plugin.declaration == null || plugin.approval == null) return 'invalid';
+	if (plugin.approval.status === 'none') return 'pending';
+	if (plugin.approval.status === 'changed') return 'changed';
+	if (plugin.error === 'preparing') return 'preparing';
+	if (plugin.error?.startsWith(MISSING)) return 'missingConfig';
+	if (plugin.error != null) return plugin.configured ? 'failed' : 'badConfig';
+	if (!plugin.enabled) return 'off';
+	return plugin.usable ? 'running' : 'failed';
+}
+
+/** 足りない設定の名前（error が「not set: a, b」のとき） */
+export function missingConfigOf(plugin: AdminPlugin): string[] {
+	return plugin.error?.startsWith(MISSING) ? plugin.error.slice(MISSING.length).split(', ') : [];
+}

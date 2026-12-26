@@ -11,7 +11,7 @@ import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import type { HostWidget, WidgetHandle } from '@/interactive-ui-widget.js';
-import { $i } from '@/i.js';
+import { $i, iAmAdmin } from '@/i.js';
 import { instance } from '@/instance.js';
 import { useStream } from '@/stream.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -22,6 +22,8 @@ import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
 import { registerPlace } from '@/interactive-ui-place.js';
+import { tooltipDirective } from '@/directives/tooltip.js';
+import { isTouchUsing } from '@/utility/touch.js';
 import { registerMissingWidgets, registerWidget } from '@/interactive-ui-widget.js';
 import { launchPluginClients } from '@/interactive-ui-clients.js';
 import { i18n } from '@/i18n.js';
@@ -108,6 +110,8 @@ export type Host = {
 	widget: (widget: HostWidget) => WidgetHandle;
 	/** アニメーションの設定。falseなら、動く装飾を止まった形にする */
 	animation: () => boolean;
+	/** 要素に本家の吹き出し（v-tooltip と同じ箱・同じ間）を付ける。文は出すたびに読み、null なら出さない */
+	tooltip: (element: HTMLElement, text: () => string | null) => void;
 	claimAchievement: (name: string) => void;
 	/** クライアント内のパスへ、ページを読み込み直さずに移る */
 	navigate: (path: string) => void;
@@ -241,6 +245,22 @@ function addRoute(path: string, component: Component): void {
 	if (mainRouter.resolve(mainRouter.getCurrentFullPath())?.route === added) mainRouter.init();
 }
 
+/** v-tooltip を、Vue の外の要素に付ける。要素が文書から外れたら、出ている吹き出しは閉じる */
+function attachTooltip(element: HTMLElement, text: () => string | null): void {
+	const directive = tooltipDirective as unknown as Record<'mounted' | 'updated' | 'beforeUnmount', (el: HTMLElement, binding?: { value: string | null; modifiers: Record<string, never>; }) => void>;
+	const binding = () => ({ value: text(), modifiers: {} });
+	const watch = (): void => {
+		if (!element.isConnected) directive.beforeUnmount(element);
+		else if (element.matches(':hover')) window.requestAnimationFrame(watch);
+	};
+	// 出すたびに文を読み直す。directive の受け口より先に登録して、先に呼ばれるようにする
+	element.addEventListener(isTouchUsing ? 'touchstart' : 'mouseenter', () => {
+		directive.updated(element, binding());
+		window.requestAnimationFrame(watch);
+	}, { passive: true });
+	directive.mounted(element, binding());
+}
+
 const createHost = (app: App): Host => ({
 	user: () => $i == null ? null : { id: $i.id, username: $i.username, name: $i.name, avatarUrl: $i.avatarUrl, isAdmin: $i.isAdmin, isModerator: $i.isModerator },
 	language: () => lang,
@@ -303,6 +323,7 @@ const createHost = (app: App): Host => ({
 	place: registerPlace,
 	widget: (widget) => registerWidget(app, widget),
 	animation: () => prefer.s.animation,
+	tooltip: attachTooltip,
 	claimAchievement: (name) => {
 		const type = ACHIEVEMENT_TYPES.find(x => x === name);
 		if (type != null) claimAchievement(type);
@@ -342,9 +363,12 @@ function dropSettings(name: string): void {
 	pluginSettings.value = pluginSettings.value.filter(x => x.name !== name);
 }
 
-/** 管理画面の「プラグイン」の項目。サーバーの一覧で起こす画面では、有効・無効はサーバーが持つので出さない */
+/** サーバーが承認した一覧で起こす画面か（管理の一覧と保存先も、サーバーの口になる） */
+export const interactiveUiFromServer = !loadsFromBoot;
+
+/** 管理画面の「プラグイン」の項目。サーバーの一覧で起こす画面では、口が管理者だけなので、管理者にだけ出す */
 export function interactiveUiAdminItems(routeName: string | undefined): SuperMenuDef['items'] {
-	return loadsFromBoot ? [{ icon: 'ti ti-plug', text: i18n.ts.plugins, to: '/admin/plugins', active: routeName === 'plugins' }] : [];
+	return loadsFromBoot || iAmAdmin ? [{ icon: 'ti ti-plug', text: i18n.ts.plugins, to: '/admin/plugins', active: routeName === 'plugins' }] : [];
 }
 
 /** ノートメニューの「お気に入り」の位置に出す項目。プラグインが登録していなければ null */
@@ -359,7 +383,27 @@ export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknow
 	}
 }
 
+/**
+ * プラグインの起動のあいだは、つかまえ忘れた例外と Promise の失敗を記録するだけにする
+ * （boot.js の見張りは、画面全体を「読み込みに失敗しました」にする）。終わったら戻す
+ */
+async function loggingUncaughtErrors(run: () => Promise<void>): Promise<void> {
+	const { onerror, onunhandledrejection } = window;
+	window.onerror = (event) => { console.error('Uncaught error while launching interactive-ui plugins:', event); };
+	window.onunhandledrejection = (event) => { console.error('Unhandled rejection while launching interactive-ui plugins:', event.reason); };
+	try {
+		await run();
+	} finally {
+		window.onerror = onerror;
+		window.onunhandledrejection = onunhandledrejection;
+	}
+}
+
 export async function launchInteractiveUi(app: App): Promise<void> {
+	await loggingUncaughtErrors(() => launchAll(app));
+}
+
+async function launchAll(app: App): Promise<void> {
 	if (loadsFromBoot) {
 		await launchPlugins(app);
 	} else {

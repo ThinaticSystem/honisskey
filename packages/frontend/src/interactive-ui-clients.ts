@@ -41,6 +41,8 @@ type Slot = Readonly<{
 	owner: string;
 	corePath: string | null;
 	page: ShallowRef<HostPage | null>;
+	/** 起こそうとして失敗した（「有効になっていません」と分ける） */
+	failed: ShallowRef<boolean>;
 }>;
 
 export type PluginClientPorts = {
@@ -144,16 +146,17 @@ function claimRoutes(listed: readonly PluginClient[], titles: readonly string[],
 			claimed.add(key);
 
 			const page = shallowRef<HostPage | null>(null);
+			const failed = shallowRef(false);
 			const core = (ROUTE_DEF as RouteDef[]).find(x => routeKey(x.path) === key);
 			if (core != null) {
 				// 本体のページと同じパスは、replace のあるページだけが場所を取る。置き換えるのは、host.page が呼ばれたとき
-				if (replace && 'component' in core) slots.set(key, { owner: client.id, corePath: core.path, page });
+				if (replace && 'component' in core) slots.set(key, { owner: client.id, corePath: core.path, page, failed });
 				continue;
 			}
 
-			slots.set(key, { owner: client.id, corePath: null, page });
+			slots.set(key, { owner: client.id, corePath: null, page, failed });
 			addRoute(key, defineComponent(() => () => page.value == null
-				? h(XDisabledPage, { title: titles[i], icon: client.icon })
+				? h(XDisabledPage, { title: titles[i], icon: client.icon, failed: failed.value })
 				: h(XPage, { page: page.value })));
 		}
 	}
@@ -207,6 +210,12 @@ export async function launchPluginClients({ host, createPluginPorts, addRoute, d
 
 	const isAllowed = (client: PluginClient): boolean => allowed.some(x => x.id === client.id && x.digest === client.digest && x.state === 'on' && x.apiVersion === API_VERSION && x.entry != null);
 
+	const markFailed = (id: string): void => {
+		for (const slot of slots.values()) if (slot.owner === id) slot.failed.value = true;
+	};
+	// 一覧が取れなかったのは、無効ではなく、読み込めなかった
+	if (fetched == null) listed.forEach(client => markFailed(client.id));
+
 	let library: Promise<void> | null = null;
 	let refetched: Promise<void> | null = null;
 
@@ -231,6 +240,8 @@ export async function launchPluginClients({ host, createPluginPorts, addRoute, d
 			await module.launch(createClientHost(host, createPluginPorts({ name: client.id, title }), client.id, slots));
 		} catch (err) {
 			dropSettings(client.id);
+			// 取り消された（取り直した一覧に無い）ものは、無効のまま
+			if (isAllowed(client)) markFailed(client.id);
 			console.error('Failed to launch interactive-ui plugin:', client.id, err);
 		}
 	};

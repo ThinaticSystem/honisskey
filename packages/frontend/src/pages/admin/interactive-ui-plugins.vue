@@ -6,7 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
-		<div class="_gaps_m">
+		<XServer v-if="interactiveUiFromServer"/>
+		<div v-else class="_gaps_m">
 			<MkInfo v-if="isSafeMode" warn>{{ i18n.ts.pluginsAreDisabledBecauseSafeMode }}</MkInfo>
 
 			<MkResult v-if="rows.length === 0" type="empty"/>
@@ -58,6 +59,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import { isSafeMode } from '@@/js/config.js';
+import XServer from './interactive-ui-plugins.server.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkFormFooter from '@/components/MkFormFooter.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -67,13 +69,13 @@ import { useForm } from '@/composables/use-form.js';
 import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { fetchInstance, instance } from '@/instance.js';
-import { disabledPluginNames, hostedPlugins, pluginUnusableReason } from '@/interactive-ui.js';
+import { disabledPluginNames, hostedPlugins, interactiveUiFromServer, pluginUnusableReason } from '@/interactive-ui.js';
 import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 
-// interactive-ui のプラグインの有効・無効（サーバー全体）を管理する
+// interactive-ui のプラグインの有効・無効（サーバー全体）を管理する。サーバーの一覧で起こす画面では XServer（承認・入切・取り消し）
 // 一覧は、起動時に読み込んだプラグインの記述。記録は meta の clientOptions.interactiveUi.disabled（無効にしたプラグインの名前）で、切り替えは各ユーザーのリロード後に反映される
 // いま有効にできないと答えたプラグインは、スイッチをオフの表示のまま無効にして、プラグインが渡した理由をツールチップで出す（記録は変えない）
 

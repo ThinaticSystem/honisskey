@@ -5736,6 +5736,180 @@ export interface Locale extends ILocale {
      * このサーバーでは{name}が有効になっていません
      */
     "interactiveUiPluginNotEnabled": ParameterizedString<"name">;
+    "_interactiveUiPlugins": {
+        /**
+         * 新しいプラグインや、置き換えたファイルは、サーバーを再起動すると出ます。
+         */
+        "restartNote": string;
+        /**
+         * 承認待ち
+         */
+        "statusPending": string;
+        /**
+         * 承認し直してください
+         */
+        "statusChanged": string;
+        /**
+         * 動いています
+         */
+        "statusRunning": string;
+        /**
+         * 切ってあります
+         */
+        "statusOff": string;
+        /**
+         * 準備しています
+         */
+        "statusPreparing": string;
+        /**
+         * 設定が足りません
+         */
+        "statusMissingConfig": string;
+        /**
+         * 設定が正しくありません
+         */
+        "statusBadConfig": string;
+        /**
+         * 起動に失敗しました
+         */
+        "statusFailed": string;
+        /**
+         * manifest が壊れています
+         */
+        "statusInvalid": string;
+        /**
+         * 足りない設定: {names}
+         */
+        "missingSettings": ParameterizedString<"names">;
+        /**
+         * 前の承認から変わった所
+         */
+        "changedSince": string;
+        /**
+         * このサーバーでは、画面側のコードを許していません
+         */
+        "clientCodeNotAllowed": string;
+        /**
+         * {path} は {by} が使っています
+         */
+        "pagePathTaken": ParameterizedString<"path" | "by">;
+        /**
+         * 承認すると出来るようになること
+         */
+        "reviewTitle": string;
+        /**
+         * 宣言の全文
+         */
+        "fullDeclaration": string;
+        /**
+         * 承認して入にする
+         */
+        "approveAndEnable": string;
+        /**
+         * 入にする
+         */
+        "enable": string;
+        /**
+         * 切る
+         */
+        "disable": string;
+        /**
+         * 承認を取り消す
+         */
+        "revoke": string;
+        /**
+         * {name} の承認を取り消しますか？ プラグインは止まります。開いているタブの中のコードは、読み込み直すまで残ります。
+         */
+        "revokeConfirm": ParameterizedString<"name">;
+        /**
+         * 確かめた内容と、置いてある中身が違っていました。もう一度確かめてください。
+         */
+        "declarationChanged": string;
+        /**
+         * 中身の目印
+         */
+        "digest": string;
+        /**
+         * 画面側のコード
+         */
+        "screenCode": string;
+        /**
+         * {count} 個のファイル（{size}）
+         */
+        "files": ParameterizedString<"count" | "size">;
+        /**
+         * コードが動く所
+         */
+        "whereItRunsLabel": string;
+        /**
+         * 本体のページの中で動きます。ログインしている人と同じことが出来ます。
+         */
+        "whereItRuns": string;
+        /**
+         * 足すページ
+         */
+        "pages": string;
+        /**
+         * 置き換える本体のページ
+         */
+        "replacedPages": string;
+        /**
+         * 描く場所と使う機能
+         */
+        "uses": string;
+        /**
+         * 呼ぶ本体の API
+         */
+        "coreApi": string;
+        /**
+         * 外への通信
+         */
+        "outbound": string;
+        /**
+         * そこへ送る秘密: {names}
+         */
+        "secretsSent": ParameterizedString<"names">;
+        /**
+         * API
+         */
+        "endpoints": string;
+        /**
+         * ログインが要る
+         */
+        "loginRequired": string;
+        /**
+         * ログイン不要
+         */
+        "noLogin": string;
+        /**
+         * モデレーターだけ
+         */
+        "moderatorOnly": string;
+        /**
+         * 管理者だけ
+         */
+        "adminOnly": string;
+        /**
+         * 本人へ届く知らせ
+         */
+        "userEvents": string;
+        /**
+         * 権限
+         */
+        "permissions": string;
+        /**
+         * モデログに残すもの
+         */
+        "moderationLogTypes": string;
+        /**
+         * 受け取る本体の出来事
+         */
+        "coreEvents": string;
+        /**
+         * 切った後も動くもの
+         */
+        "afterTurnOff": string;
+    };
     "_imageEditing": {
         "_vars": {
             /**
