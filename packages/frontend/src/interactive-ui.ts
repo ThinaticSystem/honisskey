@@ -11,6 +11,7 @@ import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import type { HostWidget, WidgetHandle } from '@/interactive-ui-widget.js';
+import type { SearchIndexItem } from '@/utility/inapp-search.js';
 import { $i, iAmAdmin } from '@/i.js';
 import { instance } from '@/instance.js';
 import { useStream } from '@/stream.js';
@@ -80,10 +81,27 @@ type HostStorage = {
 	watch: (changed: (value: unknown) => void) => () => void;
 };
 
+/** 設定の面の項目1つ（設定の検索の索引に足す） */
+type SettingsItem = {
+	/** 面の中で重ならない鍵 */
+	key: string;
+	label: string;
+	/** 探す文（説明） */
+	texts: readonly string[];
+	/** 外側の項目の鍵 */
+	parent?: string;
+};
+
+type SettingsPart = {
+	/** コンテナに描画し、取り外す関数を返す。marked は、検索の結果から開いたときに示す項目の鍵 */
+	mount: (container: Element, marked?: string | null) => () => void;
+	items?: readonly SettingsItem[];
+};
+
 /** プラグインごとに用意する口。名前のある（一覧に載る）プラグインにだけ渡す */
 export type PluginPorts = {
-	/** 「設定 → プラグイン」の、このプラグインの表示名の節の中に描画するものを登録する。コンテナに描画し、取り外す関数を返す */
-	settings: (settings: { mount: (container: Element) => () => void; }) => void;
+	/** 「設定 → プラグイン」の、このプラグインの表示名の節の中に描画するものを登録する */
+	settings: (settings: SettingsPart) => void;
 	storage: HostStorage;
 };
 
@@ -161,8 +179,33 @@ export const hostedPlugins = shallowRef<readonly HostedPluginState[]>([]);
 export const pluginSettings = shallowRef<readonly {
 	name: string;
 	title: string;
-	mounts: readonly Parameters<PluginPorts['settings']>[0]['mount'][];
+	parts: readonly SettingsPart[];
 }[]>([]);
+
+/** 設定の検索の印（URL の # より後）。項目の鍵は、面の中でだけ重ならないので、プラグインと面の順を添える */
+export const pluginSettingsMarkerId = (name: string, part: number, key: string): string => `interactive-ui.${name}.${part}.${key}`;
+
+/**
+ * 設定の検索の索引に、プラグインの設定の項目を足す（本体の「プラグイン」の下に、プラグインの表示名を親にして）
+ * 足した項目がなければ、索引は、そのまま
+ */
+export function withPluginSettingsIndex(index: SearchIndexItem[]): SearchIndexItem[] {
+	const root = index.find(x => x.path === '/settings/plugin' && x.parentId == null);
+	if (root == null || isSafeMode) return index;
+
+	return [...index, ...pluginSettings.value.flatMap(({ name, title, parts }) => {
+		const group = `interactive-ui.${name}`;
+		const items = parts.flatMap((part, i) => (part.items ?? []).map(item => ({
+			id: pluginSettingsMarkerId(name, i, item.key),
+			parentId: item.parent == null ? group : pluginSettingsMarkerId(name, i, item.parent),
+			label: item.label,
+			keywords: [title, name],
+			texts: [...item.texts],
+		})));
+		// プラグインの表示名は、親の名前としてだけ出す（検索の結果には出さない）
+		return items.length === 0 ? [] : [{ id: group, parentId: root.id, label: title, keywords: [], texts: [], unlisted: true }, ...items];
+	})];
+}
 
 /** プラグインの名前から、いま有効にできるかを答える関数 */
 const usabilityChecks = new Map<string, () => Promise<{ usable: true; } | { usable: false; reason: string; }>>();
@@ -357,11 +400,11 @@ const createHost = (app: App): Host => ({
 });
 
 const createPluginPorts = ({ name, title }: { name: string; title: string; }): PluginPorts => ({
-	settings: ({ mount }) => {
+	settings: (part) => {
 		const listed = pluginSettings.value.find(x => x.name === name);
 		pluginSettings.value = listed == null
-			? [...pluginSettings.value, { name, title, mounts: [mount] }]
-			: pluginSettings.value.map(x => x === listed ? { ...x, mounts: [...x.mounts, mount] } : x);
+			? [...pluginSettings.value, { name, title, parts: [part] }]
+			: pluginSettings.value.map(x => x === listed ? { ...x, parts: [...x.parts, part] } : x);
 	},
 	storage: {
 		read: async () => {
