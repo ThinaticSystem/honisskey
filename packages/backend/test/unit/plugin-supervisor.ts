@@ -204,20 +204,26 @@ describe('plugin process: calls', () => {
 		if (which === 'call') await vi.waitFor(() => assert.ok(sent(w, 'drop').length >= 1), WAIT);
 	}, 30_000);
 
-	test('`create` that one process leaves unanswered twice ends the process', async () => {
-		const w = world({ times: { elapsedMs: { create: 200, init: 200, call: 200 }, failures: 10, failuresWithoutSuccess: 10, recycleAfterCalls: 1 } });
+	test('a process that leaves `create` unanswered twice in a row is ended and started again', async () => {
+		const elapsedMs = { create: 300, init: 5_000, call: 5_000 };
+		const w = world({ scenario: { createsAnswered: 3 }, times: { elapsedMs, failures: 10, failuresWithoutSuccess: 10, recycleAfterCalls: 1 } });
 		await w.runner.start();
-		w.fake.set({ create: 'never' });
-		// The process that runs has read its scenario already: it is the next one that would not answer
-		await assert.doesNotReject(request(w, 'ok'));
-		assert.strictEqual(w.fake.starts().length, 1);
-	});
-
-	test('a process that does not answer `create` after the pool was made is killed after two', async () => {
-		const w = world({ scenario: { create: 'never' }, times: { elapsedMs: { create: 200, init: 200, call: 200 }, createTimeouts: 1, failures: 2 } });
-		await assert.rejects(request(w, 'ok'), notRun('unavailable', /did not answer `create` 1 times/));
-		await gone(w);
+		// The instance that served its one call is replaced: that `create` and the next are not answered
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		await vi.waitFor(() => assert.strictEqual(sent(w, 'create').length, 3 + 2 + 3), WAIT);
+		assert.strictEqual(w.fake.starts().length, 2);
+		assert.ok(w.troubles.some(reason => /did not answer `create` 2 times/.test(reason ?? '')), w.troubles.join('\n'));
 	}, 30_000);
+
+	test('a waiting call whose plugin is stopped as it gets its place is revoked, not sent', async () => {
+		const w = world();
+		const rejected = assert.rejects(w.runner.call('onTimer', ['tick'], 'system', { kind: 'timer' }), notRun('revoked'));
+		// Who waits for the start goes on before who was given a place by it
+		await w.runner.start();
+		w.runner.stop();
+		await rejected;
+		assert.deepStrictEqual(sent(w, 'call').filter(frame => frame.fn === 'onTimer'), []);
+	});
 
 	test('a late answer of a dropped call is discarded, and too many of them end the process', async () => {
 		const w = world({ times: { staleFramesPerSecond: 10, failures: 1 } });
@@ -411,6 +417,7 @@ describe('plugin process: failures and starting again', () => {
 		['refused an instance', { create: 'refused' }],
 		['short of memory for an instance', { create: 'memory' }],
 		['of another compatibility than the code', { ready: 'other-compatibility' }],
+		['that did not read the code it was given', { how: 'compiled' }],
 	])('%s is not counted, and started again after the long pause', async (_, scenario) => {
 		const w = world({ scenario, times: { failures: 1, failuresWithoutSuccess: 1, environmentPauseMs: 100 } });
 		await assert.rejects(w.runner.start());

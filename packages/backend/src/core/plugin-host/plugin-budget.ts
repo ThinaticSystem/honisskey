@@ -201,6 +201,10 @@ export const BUDGET = {
 			arguments: 16,
 			/** Of the reason a failure carries */
 			errorChars: 4 * KIB,
+			/** Of the name a failure or a refused import carries */
+			nameChars: 128,
+			/** Of the standard error, what a reason quotes */
+			reasonChars: 1_000,
 			/** Kept of the standard error, which is read to its end */
 			stderrBytes: 8 * KIB,
 			/** At least these, whatever the number of instances (see `pendingLimits`) */

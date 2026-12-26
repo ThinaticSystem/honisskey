@@ -17,7 +17,7 @@ import { type ChildProcess } from 'node:child_process';
 import type { Duplex } from 'node:stream';
 import { BUDGET, pendingLimits, sidecarLimitArguments } from '../plugin-budget.js';
 import { PluginHostError } from '../plugin-error.js';
-import { PluginNotRun, type CallOptions, type PluginFunction, type PluginReply, type PluginRunner } from '../plugin-runner.js';
+import { PluginNotRun, type CallKind, type CallOptions, type PluginFunction, type PluginReply, type PluginRunner } from '../plugin-runner.js';
 import { shownText } from './binary.js';
 import { budget, check, encode, shapeProblem, type Budget, type ExecutorMessage } from './intake.js';
 import { killExecutor, startExecutor } from './launcher.js';
@@ -58,7 +58,8 @@ export type SidecarPlugin<TContext> = {
 
 type State = 'idle' | 'starting' | 'running' | 'pausing' | 'failed' | 'closed';
 
-type Instance = { inst: number; calls: number; busy: boolean };
+/** `active`: calls that are in it now, never more than `limit` (one, until calls are made side by side) */
+type Instance = { inst: number; calls: number; active: number; limit: number };
 
 type Request<TContext> = {
 	id: number;
@@ -71,7 +72,7 @@ type Request<TContext> = {
 };
 
 type Waiter = {
-	urgent: boolean;
+	kind: CallKind;
 	give: (instance: Instance) => void;
 	fail: (why: PluginNotRun['why'], message: string) => void;
 };
@@ -109,6 +110,7 @@ type Session<TContext> = {
 	gone: Promise<void>;
 };
 
+const isUrgent = (kind: CallKind): boolean => kind === 'user' || kind === 'moderator';
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const deadlineIn = (ms: number): bigint => process.hrtime.bigint() + BigInt(ms) * 1_000_000n;
 
@@ -157,13 +159,14 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (this.state === 'closed') throw new PluginNotRun('unavailable', 'the plugin host is closing');
 		if (this.state === 'failed') throw new PluginNotRun('unavailable', this.reason);
 		const kind = options.kind ?? 'user';
-		const urgent = kind === 'user' || kind === 'moderator';
 		if (this.state === 'idle') this.boot();
 		const running = this.state === 'running';
-		const free = running ? this.free() : null;
-		const instance = free ?? await this.wait(urgent, running
+		const generation = this.generation;
+		const instance = (running ? this.take(kind) : null) ?? await this.wait(kind, running
 			? { ms: options.waitMs ?? BUDGET.runner.call.waitMs, why: 'busy', message: 'every instance is busy' }
 			: { ms: options.prepareWaitMs ?? this.times.prepareWaitMs, why: 'preparing', message: 'the plugin is not ready yet' });
+		// Stopped between being given an instance and coming here
+		if (generation !== this.generation) throw new PluginNotRun('revoked', 'the plugin was stopped');
 		return await this.run(instance, fn, args, context, options.runMs ?? this.times.elapsedMs.call);
 	}
 
@@ -193,8 +196,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 
 	//#region Waiting
 
-	/** Resolves with an instance of one's own; rejects with `PluginNotRun`. `limit` holds only for the urgent */
-	private wait(urgent: boolean, limit: { ms: number; why: PluginNotRun['why']; message: string }): Promise<Instance> {
+	/** Resolves with a place in an instance; rejects with `PluginNotRun`. `limit` holds only for the urgent */
+	private wait(kind: CallKind, limit: { ms: number; why: PluginNotRun['why']; message: string }): Promise<Instance> {
+		const urgent = isUrgent(kind);
 		return new Promise((resolve, reject) => {
 			if (urgent && limit.ms <= 0) {
 				reject(new PluginNotRun(limit.why, limit.message));
@@ -202,10 +206,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			}
 			let timer: NodeJS.Timeout | undefined;
 			const waiter: Waiter = {
-				urgent,
+				kind,
 				give: instance => {
 					clearTimeout(timer);
-					instance.busy = true;
 					resolve(instance);
 				},
 				fail: (why, message) => {
@@ -223,23 +226,45 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		});
 	}
 
-	/** Whether another call may be given to the instance */
-	private accepts(instance: Instance): boolean {
-		return !instance.busy && instance.calls < this.times.recycleAfterCalls;
+	/**
+	 * Whether another call may be put into the instance: the one place that decides it. Every kind is treated alike
+	 * here; what differs between them is whether they wait
+	 */
+	private accepts(instance: Instance, _kind: CallKind): boolean {
+		return instance.active < instance.limit && instance.calls + instance.active < this.times.recycleAfterCalls;
 	}
 
-	/** An instance taken for the caller, or null when none is free */
-	private free(): Instance | null {
-		const instance = [...this.session?.instances ?? []].find(found => this.accepts(found));
+	/** A place taken in an instance, or null when none accepts */
+	private take(kind: CallKind): Instance | null {
+		const instance = [...this.session?.instances ?? []].find(found => this.accepts(found, kind));
 		if (instance === undefined) return null;
-		instance.busy = true;
+		instance.active++;
 		return instance;
 	}
 
-	/** Hands the free instance to who has waited longest */
-	private release(instance: Instance): void {
-		instance.busy = false;
-		if (this.state === 'running') this.queue.shift()?.give(instance);
+	/** Gives free places to who has waited longest */
+	private admit(): void {
+		while (this.state === 'running' && this.queue.length > 0) {
+			const instance = this.take(this.queue[0].kind);
+			if (instance === null) return;
+			this.queue.shift()!.give(instance);
+		}
+	}
+
+	/** Frees the place of a call that is over, whatever it answered; an instance not to be used again is replaced */
+	private vacate(session: Session<TContext>, instance: Instance, trapped: boolean): void {
+		instance.active--;
+		instance.calls++;
+		if (!session.alive || !session.instances.has(instance)) return;
+		// One that trapped goes at once; one that has served its calls when the last of them is over, since its memory
+		// never shrinks
+		if (!trapped && !(instance.calls >= this.times.recycleAfterCalls && instance.active === 0)) {
+			this.admit();
+			return;
+		}
+		session.instances.delete(instance);
+		this.drop(session, instance.inst);
+		this.replace(session);
 	}
 
 	//#endregion
@@ -315,6 +340,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (!session.alive || generation !== this.generation) return;
 		if (ready === null) throw new NotMade('counted', `it did not say \`ready\` within ${this.times.readyMs}ms`);
 		if (ready.compatibility !== session.code.compatibility) throw new NotMade('environment', 'it reads code of another compatibility than the code was made for');
+		if (ready.how !== 'deserialized') throw new NotMade('environment', 'it did not run the machine code it was given');
 		if (ready.refused.length > 0) {
 			// As the other runner: what asks for what the host does not give is not run
 			this.giveUp(shownText(`the component cannot be instantiated with what the host provides: ${ready.refused.join(', ')}`));
@@ -342,15 +368,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		this.tell(() => this.plugin.onTrouble(null));
 		this.tell(() => this.plugin.onPreparing(false));
 		for (const starter of this.starters.splice(0)) starter.resolve();
-		for (let instance = this.free(); instance !== null; instance = this.free()) {
-			const waiter = this.queue.shift();
-			if (waiter === undefined) {
-				instance.busy = false;
-				break;
-			}
-			waiter.give(instance);
-		}
-		for (const waiter of this.queue.filter(found => found.urgent)) {
+		this.admit();
+		for (const waiter of this.queue.filter(found => isUrgent(found.kind))) {
 			this.queue.splice(this.queue.indexOf(waiter), 1);
 			waiter.fail('busy', 'every instance is busy');
 		}
@@ -499,7 +518,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	/** The process ended by itself: this server did not end it */
 	private ended(session: Session<TContext>, { exit, signal }: { exit: number | null; signal: NodeJS.Signals | null }): void {
 		// Its last part: the reason is what was said last, and a text that is shown is cut at its end
-		const reason = shownText(`the plugin process ended ${signal === null ? `with status ${exit}` : `by ${signal}`}: ${session.stderr.toString().trim().slice(-1_000)}`);
+		const said = session.stderr.toString().trim().slice(-this.times.reasonChars);
+		const reason = shownText(`the plugin process ended ${signal === null ? `with status ${exit}` : `by ${signal}`}: ${said}`);
 		const loading = !session.saidReady;
 		this.end(session, reason);
 		if (signal === 'SIGKILL' || (exit === null && signal === null)) {
@@ -633,7 +653,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (!session.allowance.bytes.take(4 + body.length, now)) return this.violation(session, 'more bytes in a second than allowed');
 		const shape = shapeProblem(body, this.times.jsonDepth, this.times.jsonValues);
 		if (shape !== null) return this.violation(session, `a frame ${shape}`);
-		const checked = check(JSON.parse(body.toString('utf8')), this.nextId, { arguments: this.times.arguments, errorChars: this.times.errorChars });
+		const checked = check(JSON.parse(body.toString('utf8')), this.nextId, this.times);
 		if (!checked.ok) return this.violation(session, checked.problem);
 		this.receive(session, checked.message);
 	}
@@ -725,7 +745,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 
 	/** One instance, after its `init` passed. Rejects with `NotMade` */
 	private async createInstance(session: Session<TContext>): Promise<Instance> {
-		const instance: Instance = { inst: ++this.nextId, calls: 0, busy: false };
+		const instance: Instance = { inst: ++this.nextId, calls: 0, active: 0, limit: 1 };
 		const ms = this.times.elapsedMs.create;
 		const answer = await new Promise<Extract<ExecutorMessage, { t: 'created' | 'createFailed' }> | 'late' | null>(resolve => {
 			const timer = setTimeout(() => resolve('late'), ms);
@@ -741,6 +761,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (answer === null || !session.alive) throw new NotMade('counted', 'the plugin process is gone');
 		if (answer === 'late') {
 			this.drop(session, instance.inst);
+			// Counted in a row: an instance that was made starts the count over
 			const reason = `an instance was not made within ${ms}ms`;
 			if (++session.createTimeouts >= this.times.createTimeouts) this.broken(session, `the plugin process did not answer \`create\` ${session.createTimeouts} times`);
 			throw new NotMade('counted', reason);
@@ -752,15 +773,14 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			if (answer.why === 'refused') this.tell(() => this.plugin.warn(`the plugin process refused an instance: ${shownText(answer.error)}`));
 			throw new NotMade(environment ? 'environment' : 'counted', shownText(`no instance could be made: ${answer.error}`));
 		}
+		session.createTimeouts = 0;
 		let reply: PluginReply;
 		try {
-			instance.busy = true;
 			reply = await this.exchange(session, instance.inst, 'init', [], await this.plugin.systemContext(), this.times.elapsedMs.init);
 		} catch (err) {
 			this.drop(session, instance.inst);
 			throw new NotMade(err instanceof PluginNotRun ? 'environment' : 'counted', shownText(`init failed: ${messageOf(err)}`));
 		}
-		instance.busy = false;
 		if (!reply.ok) {
 			this.drop(session, instance.inst);
 			throw new NotMade('counted', shownText(`init failed: ${typeof reply.error === 'string' ? reply.error : JSON.stringify(reply.error)}`));
@@ -809,17 +829,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			if (!trapped) this.sinceSuccess = 0;
 			return reply;
 		} finally {
-			instance.calls++;
-			if (session.alive && session.instances.has(instance)) {
-				// One that has served its calls is replaced too: its memory never shrinks
-				if (trapped || instance.calls >= this.times.recycleAfterCalls) {
-					session.instances.delete(instance);
-					this.drop(session, instance.inst);
-					this.replace(session);
-				} else {
-					this.release(instance);
-				}
-			}
+			this.vacate(session, instance, trapped);
 		}
 	}
 
@@ -829,7 +839,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			instance => {
 				if (!session.alive || generation !== this.generation) return;
 				session.instances.add(instance);
-				this.release(instance);
+				this.admit();
 			},
 			(err: unknown) => {
 				if (!session.alive || generation !== this.generation) return;

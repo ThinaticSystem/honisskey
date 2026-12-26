@@ -649,3 +649,57 @@ describe('machine code: what the directories must be, and what is left alone', (
 		}
 	});
 });
+
+describe('machine code: what a sweep and a shared job leave alone', () => {
+	const past = (path: string) => { const at = new Date(Date.now() - 30 * DAY); fs.lutimesSync(path, at, at); };
+	const oldFile = (path: string) => { fs.mkdirSync(join(path, '..'), { recursive: true }); fs.writeFileSync(path, 'x'); past(path); };
+
+	test('an old link with the name of a version is left, and what it leads to', async () => {
+		const w = world();
+		const link = join(w.cacheRoot, `wasmtime-50.0.0-${'e'.repeat(64)}`);
+		oldFile(join(w.root, 'elsewhere/tmp/mine'));
+		fs.mkdirSync(w.cacheRoot);
+		fs.symlinkSync(join(w.root, 'elsewhere'), link);
+		past(link);
+		await createMachineCodeCache(w.places).sweep();
+		assert.deepStrictEqual([fs.lstatSync(link, { throwIfNoEntry: false }) !== undefined, fs.existsSync(join(w.root, 'elsewhere/tmp/mine'))], [true, true]);
+	});
+
+	test('a file in `code` that is not named after a component is left', async () => {
+		const w = world();
+		oldFile(join(w.version, 'code/README.txt'));
+		await createMachineCodeCache({ ...w.places, installed: () => [] }).sweep();
+		assert.ok(fs.existsSync(join(w.version, 'code/README.txt')));
+	});
+
+	test('when a request is given up during the sweep, the sweep is over when it returns', async () => {
+		const w = world();
+		for (let i = 0; i < 1500; i++) oldFile(join(w.version, 'tmp', `${i}.cwasm`));
+		const controller = new AbortController();
+		const cache = createMachineCodeCache({ ...w.places, installed: () => { controller.abort(); return []; } });
+		const result = await cache.prepare(w.component, { signal: controller.signal });
+		assert.ok(!result.ok && result.why === 'cancelled');
+		assert.strictEqual(fs.readdirSync(join(w.version, 'tmp')).length, 0);
+	});
+
+	test('who asks right after the last one gave up is not given its cancellation', async () => {
+		const w = world();
+		w.fake.compile('silent');
+		const cache = createMachineCodeCache(w.places);
+		const controller = new AbortController();
+		const first = cache.prepare(w.component, {
+			signal: controller.signal,
+			onProgress: phase => {
+				if (phase !== 'compiling') return;
+				w.fake.compile('ok');
+				setTimeout(() => controller.abort(), 200);
+			},
+		});
+		await new Promise(done => controller.signal.addEventListener('abort', () => setImmediate(done)));
+		const again = await cache.prepare(w.component);
+		assert.ok(again.ok, JSON.stringify(again));
+		await again.code.file.close();
+		const given = await first;
+		assert.ok(!given.ok && given.why === 'cancelled');
+	});
+});

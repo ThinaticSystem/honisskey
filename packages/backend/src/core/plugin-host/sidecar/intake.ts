@@ -74,7 +74,7 @@ export function shapeProblem(body: Buffer, maxDepth: number, maxValues: number):
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export type ExecutorMessage =
-	| { t: 'ready'; compatibility: string; refused: string[]; vmDataKiB: number | null }
+	| { t: 'ready'; how: string; compatibility: string; refused: string[]; vmDataKiB: number | null }
 	| { t: 'created'; inst: number }
 	| { t: 'createFailed'; inst: number; why: 'failed' | 'stale' | 'refused'; error: string }
 	| { t: 'host'; call: number; inst: number; id: number; method: string; args: unknown[] }
@@ -84,7 +84,10 @@ export type ExecutorMessage =
 
 export type Checked = { ok: true; message: ExecutorMessage } | { ok: false; problem: string };
 
-export type CheckLimits = { arguments: number; errorChars: number };
+export type CheckLimits = { arguments: number; errorChars: number; nameChars: number };
+
+/** Cut to `max`, and never in the middle of an emoji */
+const cut = (text: string, max: number): string => text.slice(0, max).toWellFormed();
 
 const METHOD = /^[A-Za-z]{1,32}\.[A-Za-z]{1,32}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -110,10 +113,10 @@ function argument(value: unknown): { ok: true; value: unknown } | { ok: false } 
 }
 
 /** A failure of the component: a text, or `{ tag, val }` of an endpoint */
-function failureOf(error: unknown, maxChars: number): { ok: true; value: unknown } | { ok: false } {
-	if (typeof error === 'string') return { ok: true, value: error.slice(0, maxChars) };
+function failureOf(error: unknown, limits: CheckLimits): { ok: true; value: unknown } | { ok: false } {
+	if (typeof error === 'string') return { ok: true, value: cut(error, limits.errorChars) };
 	if (!isObject(error) || typeof error.tag !== 'string' || typeof error.val !== 'string') return { ok: false };
-	return { ok: true, value: { tag: error.tag.slice(0, 64), val: error.val.slice(0, maxChars) } };
+	return { ok: true, value: { tag: cut(error.tag, limits.nameChars), val: cut(error.val, limits.errorChars) } };
 }
 
 /**
@@ -125,11 +128,12 @@ export function check(frame: unknown, issued: number, limits: CheckLimits): Chec
 	const ours = (value: unknown): value is number => isWhole(value) && value <= issued;
 	switch (frame.t) {
 		case 'ready': {
-			const { compatibility, refused, memory } = frame;
+			const { how, compatibility, refused, memory } = frame;
+			if (typeof how !== 'string') return bad('`ready` without saying how the code was read');
 			if (typeof compatibility !== 'string' || !SHA256.test(compatibility)) return bad('`ready` without a compatibility value');
 			if (!Array.isArray(refused) || !refused.every(name => typeof name === 'string')) return bad('`ready` without a list of what is refused');
 			const data = isObject(memory) && isWhole(memory.vmDataKiB) ? memory.vmDataKiB : null;
-			return good({ t: 'ready', compatibility, refused: refused.map(name => name.slice(0, 128)), vmDataKiB: data });
+			return good({ t: 'ready', how, compatibility, refused: refused.map(name => cut(name, limits.nameChars)), vmDataKiB: data });
 		}
 		case 'created':
 			return ours(frame.inst) ? good({ t: 'created', inst: frame.inst }) : bad('an instance number that was not handed out');
@@ -138,7 +142,7 @@ export function check(frame: unknown, issued: number, limits: CheckLimits): Chec
 			if (!ours(inst)) return bad('an instance number that was not handed out');
 			if (!isOneOf(why, ['failed', 'stale', 'refused'] as const)) return bad('a failure to create of an unknown kind');
 			if (typeof error !== 'string') return bad('a failure to create without its text');
-			return good({ t: 'createFailed', inst, why, error: error.slice(0, limits.errorChars) });
+			return good({ t: 'createFailed', inst, why, error: cut(error, limits.errorChars) });
 		}
 		case 'host': {
 			const { call, inst, id, method, args } = frame;
@@ -164,7 +168,7 @@ export function check(frame: unknown, issued: number, limits: CheckLimits): Chec
 			if (typeof ok !== 'boolean' || typeof trap !== 'boolean') return bad('a result without its two bools');
 			if (trap !== (why === 'trap' || why === 'limit') || (ok && why !== 'answer')) return bad('a result whose `why`, `ok` and `trap` disagree');
 			if (value !== undefined && typeof value !== 'string') return bad('an answer that is not a text');
-			const failure = ok ? { ok: true as const, value: undefined } : failureOf(error, limits.errorChars);
+			const failure = ok ? { ok: true as const, value: undefined } : failureOf(error, limits);
 			if (!failure.ok) return bad('a failure of the wrong form');
 			const dropped = isObject(info) && isWhole(info.droppedLogs) ? info.droppedLogs : 0;
 			return good({ t: 'done', id, why, ok, trap, value, error: failure.value, droppedLogs: dropped });
