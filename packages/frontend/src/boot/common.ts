@@ -30,11 +30,13 @@ import { fetchCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { launchPlugins } from '@/plugin.js';
-import { launchInteractiveUi } from '@/interactive-ui.js';
+import { launchInteractiveUi, prepareInteractiveUi } from '@/interactive-ui.js';
 import { initTelemetry } from '@/telemetry.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
 	console.info(`Misskey v${version}`);
+
+	prepareInteractiveUi();
 
 	if (_DEV_) {
 		console.warn('Development mode!!!');

@@ -4,7 +4,7 @@
  */
 
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, withDirectives } from 'vue';
-import type { App, PropType } from 'vue';
+import type { App, Component, PropType, ShallowRef } from 'vue';
 import type { WidgetName } from '@/widgets/index.js';
 import type { Widget, WidgetComponentExpose } from '@/widgets/widget.js';
 import type { FormWithDefault, GetFormResultType } from '@/utility/form.js';
@@ -55,6 +55,8 @@ export type WidgetHandle = {
 };
 
 const titles = new Map<string, string>();
+/** 代わりの枠を置いた名前。画面を開いた後にプラグインが足したら、枠の中身を本物に替える（登録し直しても、描いた物は替わらない） */
+const standIns = new Map<string, ShallowRef<Component | null>>();
 
 // 本体のウィジェットの名前（WidgetName）は、ビルド時に決まる一覧。プラグインが足す名前は、同じ所で同じように扱えるよう、その型として渡す
 const registeredNames = shallowRef<WidgetName[]>([]);
@@ -114,20 +116,23 @@ function createWidgetComponent(widget: HostWidget, name: WidgetName) {
 	});
 }
 
-function createMissingWidgetComponent(name: string) {
+function createMissingWidgetComponent(name: string, arrived: ShallowRef<Component | null>) {
 	return defineComponent({
 		props: {
 			widget: { type: Object as PropType<Widget<Record<string, unknown>>>, required: false, default: undefined },
 		},
-		setup(props, { expose }) {
+		emits: ['updateProps'],
+		setup(props, { emit, expose }) {
+			const real = shallowRef<WidgetComponentExpose | null>(null);
+
 			expose({
 				name,
-				// 設定できるものはない
-				configure: () => {},
+				// 代わりの枠には、設定できるものはない
+				configure: () => real.value?.configure(),
 				id: props.widget ? props.widget.id : null,
 			} satisfies WidgetComponentExpose);
 
-			return () => h(MkContainer, { showHeader: true }, {
+			return () => arrived.value != null ? h(arrived.value, { ref: real, widget: props.widget, onUpdateProps: (value: unknown) => emit('updateProps', value) }) : h(MkContainer, { showHeader: true }, {
 				icon: () => h('i', { class: 'ti ti-plug' }),
 				header: () => i18n.ts.plugins,
 				default: () => h('div', { style: 'padding: 16px; text-align: center; font-size: 0.9em; opacity: 0.7;' }, [
@@ -147,7 +152,10 @@ export function registerWidget(app: App, widget: HostWidget): WidgetHandle {
 	const name = NAME_PREFIX + widget.name;
 	if (titles.has(name)) throw new Error('widget already registered: ' + widget.name);
 
-	app.component(`widget-${name}`, createWidgetComponent(widget, name as WidgetName));
+	const component = createWidgetComponent(widget, name as WidgetName);
+	const standIn = standIns.get(name);
+	if (standIn == null) app.component(`widget-${name}`, component);
+	else standIn.value = component;
 	titles.set(name, widget.title);
 	registeredNames.value = [...registeredNames.value, name as WidgetName];
 
@@ -162,10 +170,12 @@ export function registerWidget(app: App, widget: HostWidget): WidgetHandle {
 	};
 }
 
-/** 保存された並びに残っているのに、プラグインが足さなかったウィジェットに、代わりの枠を用意する（プラグインの起動が終わってから呼ぶ） */
+/** 保存された並びに残っているのに、プラグインが足していないウィジェットに、代わりの枠を用意する（画面を開く直前に呼ぶ） */
 export function registerMissingWidgets(app: App, savedNames: readonly string[]): void {
 	for (const name of new Set(savedNames)) {
 		if (!name.startsWith(NAME_PREFIX) || titles.has(name)) continue;
-		app.component(`widget-${name}`, createMissingWidgetComponent(name));
+		const arrived = shallowRef<Component | null>(null);
+		standIns.set(name, arrived);
+		app.component(`widget-${name}`, createMissingWidgetComponent(name, arrived));
 	}
 }

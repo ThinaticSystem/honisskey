@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, defineAsyncComponent, defineComponent, h, ref, shallowRef } from 'vue';
+import { computed, defineAsyncComponent, defineComponent, h, ref, shallowReactive, shallowRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { lang, isSafeMode } from '@@/js/config.js';
 import type { App, Component, Ref } from 'vue';
@@ -22,11 +22,12 @@ import { ROUTE_DEF } from '@/router.definition.js';
 import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
+import { store } from '@/store.js';
 import { registerPlace } from '@/interactive-ui-place.js';
 import { popup } from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
 import { registerMissingWidgets, registerWidget } from '@/interactive-ui-widget.js';
-import { launchPluginClients } from '@/interactive-ui-clients.js';
+import { launchPluginClients, preparePluginClients } from '@/interactive-ui-clients.js';
 import { i18n } from '@/i18n.js';
 import XPage from '@/pages/interactive-ui.vue';
 import XDisabledPage from '@/pages/interactive-ui-disabled.vue';
@@ -199,24 +200,28 @@ export function fromPluginItems<T>(name: string, read: () => T[]): T[] {
 
 /**
  * 設定の検索の索引に、プラグインの設定の項目を足す（本体の「プラグイン」の下に、プラグインの表示名を親にして）
- * 足した項目がなければ、索引は、そのまま
+ * 画面を開いた後に起きたプラグインの分も出るよう、返した配列の中身を、後から足す（設定の画面の setup で呼ぶ）
  */
 export function withPluginSettingsIndex(index: SearchIndexItem[]): SearchIndexItem[] {
 	const root = index.find(x => x.path === '/settings/plugin' && x.parentId == null);
 	if (root == null || isSafeMode) return index;
 
-	return [...index, ...pluginSettings.value.flatMap(({ name, title, parts }) => {
-		const group = `interactive-ui.${name}`;
-		const items = fromPluginItems(name, () => parts.flatMap((part, i) => (part.items ?? []).map(item => ({
-			id: pluginSettingsMarkerId(name, i, item.key),
-			parentId: item.parent == null ? group : pluginSettingsMarkerId(name, i, item.parent),
-			label: item.label,
-			keywords: [title, name],
-			texts: [...item.texts],
-		}))));
-		// プラグインの表示名は、親の名前としてだけ出す（検索の結果には出さない）
-		return items.length === 0 ? [] : [{ id: group, parentId: root.id, label: title, keywords: [], texts: [], unlisted: true }, ...items];
-	})];
+	const combined = shallowReactive([...index]);
+	watch(pluginSettings, (listed) => {
+		combined.splice(index.length, combined.length, ...listed.flatMap(({ name, title, parts }) => {
+			const group = `interactive-ui.${name}`;
+			const items = fromPluginItems(name, () => parts.flatMap((part, i) => (part.items ?? []).map(item => ({
+				id: pluginSettingsMarkerId(name, i, item.key),
+				parentId: item.parent == null ? group : pluginSettingsMarkerId(name, i, item.parent),
+				label: item.label,
+				keywords: [title, name],
+				texts: [...item.texts],
+			}))));
+			// プラグインの表示名は、親の名前としてだけ出す（検索の結果には出さない）
+			return items.length === 0 ? [] : [{ id: group, parentId: root.id, label: title, keywords: [], texts: [], unlisted: true }, ...items];
+		}));
+	}, { immediate: true });
+	return combined;
 }
 
 /** プラグインの名前から、いま有効にできるかを答える関数 */
@@ -291,13 +296,22 @@ function getPersistentStack(): HTMLElement {
 	return stack;
 }
 
-/** 既存のルートにないパスを、ログインが必要なルートとして追加する（末尾の `/:(*)` より前に置く） */
-function addRoute(path: string, component: Component): void {
+/** 既存のルートにないパスを、ログインが必要なルートとして追加する（末尾の `/:(*)` より前に置く）。返るのは、外す関数 */
+function addRoute(path: string, component: Component): () => void {
 	const added: RouteDef = { path, component, loginRequired: true };
 	(ROUTE_DEF as RouteDef[]).splice(ROUTE_DEF.length - 1, 0, added);
 
 	// 追加したパスを直接開いていた場合、起動時にはnot-foundに解決されているので解決し直す
-	if (mainRouter.resolve(mainRouter.getCurrentFullPath())?.route === added) mainRouter.init();
+	if (mainRouter.resolve(mainRouter.getCurrentFullPath())?.route === added) {
+		// init は画面に知らせないので、画面を開いた後は、同じパスへ移り直す
+		if ((window.document.getElementById('misskey_app')?.childElementCount ?? 0) > 0) mainRouter.replaceByPath(mainRouter.getCurrentFullPath());
+		else mainRouter.init();
+	}
+
+	return () => {
+		const index = (ROUTE_DEF as RouteDef[]).indexOf(added);
+		if (index >= 0) (ROUTE_DEF as RouteDef[]).splice(index, 1);
+	};
 }
 
 /**
@@ -428,6 +442,8 @@ const createPluginPorts = ({ name, title }: { name: string; title: string; }): P
 			await misskeyApi('i/registry/set', { scope: REGISTRY_SCOPE, key: name, value });
 		},
 		watch: (changed) => {
+			// リアルタイムモードを切っている利用者では、本体と同じく、WebSocket を開かない
+			if (!store.s.realtimeMode) return () => {};
 			const connection = useStream().useChannel('main');
 			connection.on('registryUpdated', ({ scope, key, value }) => {
 				if (key === name && scope?.join('/') === REGISTRY_SCOPE.join('/')) changed(value);
@@ -474,6 +490,17 @@ async function loggingUncaughtErrors(run: () => Promise<void>): Promise<void> {
 	} finally {
 		window.onerror = onerror;
 		window.onunhandledrejection = onunhandledrejection;
+	}
+}
+
+/** 起動の初めに呼ぶ。一覧の取り直しと、プラグインの file の取得を、本体の用意と同時に始める（code は動かさない） */
+export function prepareInteractiveUi(): void {
+	if (loadsFromBoot) return;
+	// プラグインのまわりで何が起きても、本体の起動は続ける
+	try {
+		preparePluginClients(loadAllIcons);
+	} catch (err) {
+		console.error('Failed to prepare interactive-ui plugins:', err);
 	}
 }
 
