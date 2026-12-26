@@ -95,7 +95,10 @@ pub fn passed_file(flag: &str, fd: i32) -> anyhow::Result<File> {
 pub fn read_whole(file: &File, largest: u64) -> anyhow::Result<Vec<u8>> {
     let length = file.metadata()?.len();
     anyhow::ensure!(length <= largest, "a file of {length} bytes is too large");
-    let mut bytes = vec![0; length as usize];
+    // Asked for, not assumed: under the memory limit of the process this is an error with a reason
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(length as usize)?;
+    bytes.resize(length as usize, 0);
     file.read_exact_at(&mut bytes, 0)?;
     Ok(bytes)
 }
