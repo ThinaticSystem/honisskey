@@ -363,13 +363,18 @@ export async function launchInteractiveUi(app: App): Promise<void> {
 	if (loadsFromBoot) {
 		await launchPlugins(app);
 	} else {
-		await launchPluginClients({
-			host: createHost(app),
-			createPluginPorts,
-			addRoute,
-			dropSettings,
-			loadIcons: loadAllIcons,
-		});
+		// プラグインのまわりで何が起きても、画面は開く
+		try {
+			await launchPluginClients({
+				host: createHost(app),
+				createPluginPorts,
+				addRoute,
+				dropSettings,
+				loadIcons: loadAllIcons,
+			});
+		} catch (err) {
+			console.error('Failed to launch interactive-ui plugins:', err);
+		}
 	}
 
 	// プラグインが足さなかった（置かれていない・無効・壊れている・セーフモード）のに、保存された並びに残っているウィジェットには、代わりの枠を用意する

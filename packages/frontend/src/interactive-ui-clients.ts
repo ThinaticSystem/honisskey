@@ -83,7 +83,7 @@ function readList(value: unknown): PluginClient[] {
 
 function embeddedList(): PluginClient[] {
 	try {
-		const meta: unknown = JSON.parse(window.document.getElementById('misskey_meta')?.textContent || 'null');
+		const meta: unknown = JSON.parse(window.document.getElementById('misskey_meta')?.textContent ?? 'null');
 		return readList(isRecord(meta) ? meta.pluginClients : null);
 	} catch (err) {
 		console.error('Failed to read the embedded meta:', err);
@@ -210,7 +210,7 @@ export async function launchPluginClients({ host, createPluginPorts, addRoute, d
 	let library: Promise<void> | null = null;
 	let refetched: Promise<void> | null = null;
 
-	const launch = async (client: PluginClient, title: string): Promise<void> => {
+	const launch = async (client: PluginClient, entry: string, title: string): Promise<void> => {
 		try {
 			// 束は、読み込むときにライブラリを受け取る
 			library ??= import('@/interactive-ui-library/index.js').then(module => {
@@ -218,7 +218,7 @@ export async function launchPluginClients({ host, createPluginPorts, addRoute, d
 			});
 			await library;
 
-			const module = await import(/* @vite-ignore */ assetUrl(client, client.entry!)).catch(async (err) => {
+			const module = await import(/* @vite-ignore */ assetUrl(client, entry)).catch(async (err) => {
 				// 読めないこと（404 を含む）は、取り消しの合図にしない。1回だけ取り直して、残りを起こすかはその応答で決める
 				refetched ??= fetchList(AbortSignal.timeout(LAUNCH_DEADLINE_MS)).then(list => {
 					allowed = list ?? [];
@@ -237,6 +237,6 @@ export async function launchPluginClients({ host, createPluginPorts, addRoute, d
 
 	// 一覧の順に呼んで、順に待つ。期限を過ぎたら、残りは待たずに呼ぶ
 	for (const [i, client] of listed.entries()) {
-		if (isAllowed(client)) await Promise.race([launch(client, titles[i]), expired]);
+		if (client.entry != null && isAllowed(client)) await Promise.race([launch(client, client.entry, titles[i]), expired]);
 	}
 }
