@@ -25979,8 +25979,8 @@ function settingsItemsOf(region2, states) {
     const operations = region2.flatMap((view) => {
       const subject = view.type === "operation" ? subjectOf(view) : null;
       if (view.type !== "operation" || subject === null || !holdersOf(region2, subject.entity).some((holder) => holder.state === name)) return [];
-      const shape = unwrap(shapeOf(view.input));
-      const fields2 = shape.kind === "object" ? shape.fields.filter((field2) => !Object.hasOwn(view.refs, field2.key)) : [];
+      const shape = view.input === null ? null : unwrap(shapeOf(view.input));
+      const fields2 = shape?.kind === "object" ? shape.fields.filter((field2) => !Object.hasOwn(view.refs, field2.key)) : [];
       return [{ view, fields: fields2, toggle: fields2.length === 1 && unwrap(fields2[0].shape).kind === "boolean" }];
     });
     const main = operations.find((operation3) => operation3.toggle);
