@@ -37,7 +37,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import type { IEndpoint } from '@/server/api/endpoints.js';
 import { afterTurnOffOf, approvalSubject, clientCodeAllowed, clientSummaryOf, componentHash, installedPlugins, outboundOf, pluginFiles, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
-import { effectiveConfig } from './plugin-config.js';
+import { configDigestOf, effectiveConfig, requirementsOf } from './plugin-config.js';
 import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
 import { rangeWithin } from './plugin-index.js';
@@ -551,7 +551,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		const taken = new Map((await this.pluginStateService.listedScreens(statusOf)).map(screen => [screen.manifest.id, screen.taken]));
 		return Promise.all(installedPlugins().map(async installed => {
 			if (installed.manifest == null) {
-				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
+				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null, requirements: null, configDigest: null };
 			}
 			const manifest = installed.manifest;
 			const status = statusOf(manifest);
@@ -595,6 +595,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				afterTurnOff,
 				configSchema: manifest.config ?? null,
 				config: status.adminConfig,
+				requirements: requirementsOf(manifest, status.adminConfig),
+				configDigest: configDigestOf(status.adminConfig),
 			};
 		}));
 	}

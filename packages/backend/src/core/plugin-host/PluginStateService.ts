@@ -13,7 +13,7 @@ import { DI } from '@/di-symbols.js';
 import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import { approvalSubject, bootEntryOf, changedFiles, changedParts, clientCodeAllowed, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginBootEntry, type PluginClient, type PluginManifest } from './plugin-registry.js';
-import { resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
+import { configDigestOf, resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { inputProblem } from './plugin-budget.js';
 import { validatorsOf } from './plugin-validators.js';
@@ -28,6 +28,12 @@ export const reviewDigest = (declarationDigest: string, revocations: number): st
 
 /** Role policies are resolved very often; another process sees a change within this time */
 const ACTIVE_CACHE_MS = 2000;
+
+/** What a write replaced, read under the same lock as the write: each change is seen by one request only */
+export type ReplacedState = { enabled: boolean; approvedDigest: string | null; config: Record<string, unknown> };
+
+/** Not written: `revoked` since the review, or the stored config is not the one the request was made over */
+export type StateWritten = { ok: true; before: ReplacedState } | { ok: false; why: 'revoked' | 'config' };
 
 export type PluginStatus = {
 	/** The admin's switch */
@@ -107,36 +113,67 @@ export class PluginStateService {
 		await this.pluginStatesRepository.createQueryBuilder().insert().values({ name }).orIgnore().execute();
 	}
 
+	/** Of the stored admin values, also before anything was stored */
+	@bindThis
+	public async configDigest(name: string): Promise<string> {
+		return configDigestOf((await this.pluginStatesRepository.findOneBy({ name }))?.config);
+	}
+
 	/**
 	 * Writes the changed columns only, in one statement: a write never puts back what another one changed
 	 * meanwhile. An approval is written only while the number of revocations is still `approve.revocations`
-	 * (the one its review was checked against). False: it was revoked since, and nothing was written.
+	 * (the one its review was checked against), and anything is written only while the stored config still has
+	 * the mark `configDigest`, when one is given.
 	 */
 	@bindThis
-	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown>; approve?: ApprovalSubject & { revocations: number } }): Promise<boolean> {
-		const { enabled, config, approve } = changes;
+	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown>; approve?: ApprovalSubject & { revocations: number }; configDigest?: string }): Promise<StateWritten> {
+		const { enabled, config, approve, configDigest } = changes;
 		await this.ensureRow(name);
-		const columns = {
-			...(enabled === undefined ? {} : { enabled }),
-			...(config === undefined ? {} : { config: config as never }),
-			...(approve === undefined ? {} : { approvedDigest: approve.digest, approvedDeclaration: approve.declaration as never }),
-		};
-		if (Object.keys(columns).length === 0) return true;
-		const result = await this.pluginStatesRepository.update(approve === undefined ? { name } : { name, revocations: approve.revocations }, columns);
+		let expected: Record<string, unknown> | null = null;
+		if (configDigest !== undefined) {
+			expected = (await this.pluginStatesRepository.findOneByOrFail({ name })).config;
+			if (configDigestOf(expected) !== configDigest) return { ok: false, why: 'config' };
+		}
+		const json = (value: unknown) => value === undefined || value === null ? null : JSON.stringify(value);
+		// NOTE: raw SQL, as the values replaced have to come from the statement that replaces them
+		const [before]: ReplacedState[] = await this.pluginStatesRepository.query(`
+			WITH "before" AS (SELECT * FROM "plugin_state" WHERE "name" = $1 FOR UPDATE),
+			"written" AS (
+				UPDATE "plugin_state" AS "state" SET
+					"enabled" = COALESCE($2::boolean, "state"."enabled"),
+					"config" = COALESCE($3::jsonb, "state"."config"),
+					"approvedDigest" = COALESCE($4, "state"."approvedDigest"),
+					"approvedDeclaration" = COALESCE($5::jsonb, "state"."approvedDeclaration")
+				FROM "before"
+				WHERE "state"."name" = "before"."name"
+					AND ($6::integer IS NULL OR "before"."revocations" = $6::integer)
+					AND ($7::jsonb IS NULL OR "before"."config" = $7::jsonb)
+				RETURNING "before"."enabled", "before"."approvedDigest", "before"."config"
+			)
+			SELECT * FROM "written"
+		`, [name, enabled ?? null, json(config), approve?.digest ?? null, json(approve?.declaration), approve?.revocations ?? null, json(expected)]);
 		this.activeCache = null;
-		return (result.affected ?? 0) > 0;
+		if (before !== undefined) return { ok: true, before };
+		return { ok: false, why: approve !== undefined && await this.revocations(name) !== approve.revocations ? 'revoked' : 'config' };
 	}
 
 	/** Turns the plugin off and forgets the approval: nothing of it runs until an admin approves it again */
 	@bindThis
-	public async revoke(name: string): Promise<void> {
+	public async revoke(name: string): Promise<Pick<ReplacedState, 'enabled' | 'approvedDigest'>> {
 		// Also without a stored state, so that an approval on its way is refused
 		await this.ensureRow(name);
-		await this.pluginStatesRepository.createQueryBuilder().update()
-			.set({ enabled: false, approvedDigest: null, approvedDeclaration: null as never, revocations: () => '"revocations" + 1' })
-			.where({ name })
-			.execute();
+		const [before]: ReplacedState[] = await this.pluginStatesRepository.query(`
+			WITH "before" AS (SELECT * FROM "plugin_state" WHERE "name" = $1 FOR UPDATE),
+			"written" AS (
+				UPDATE "plugin_state" AS "state" SET "enabled" = false, "approvedDigest" = NULL, "approvedDeclaration" = NULL, "revocations" = "state"."revocations" + 1
+				FROM "before"
+				WHERE "state"."name" = "before"."name"
+				RETURNING "before"."enabled", "before"."approvedDigest"
+			)
+			SELECT * FROM "written"
+		`, [name]);
 		this.activeCache = null;
+		return before;
 	}
 
 	@bindThis
