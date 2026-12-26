@@ -15,7 +15,7 @@ import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { PluginHostError } from '@/core/plugin-host/plugin-error.js';
 import { PluginNotRun, type PluginReply } from '@/core/plugin-host/plugin-runner.js';
 import type { Preparation } from '@/core/plugin-host/sidecar/machine-code.js';
-import { wallet } from '@/core/plugin-host/sidecar/intake.js';
+import { wallet, type Wallet } from '@/core/plugin-host/sidecar/intake.js';
 import { SidecarRunner, type SidecarPlugin, type SupervisorTimes } from '@/core/plugin-host/sidecar/supervisor.js';
 import { fakeServe, FAKE_COMPATIBILITY, type FakeServe, type Scenario } from '../resources/sidecar-serve-fake.js';
 
@@ -432,6 +432,17 @@ describe('plugin process: one that takes more of the server than its share is ma
 		await w.runner.start();
 		assert.strictEqual((await use(w)).ok, true);
 		assert.deepStrictEqual([w.failures, rests(w)], [[], 1]);
+	}, 30_000);
+
+	test('a rest that is over by the time it is looked at a second time still ends: the process is read again', async () => {
+		const w = world({ times: { ...FREE, failures: 1, elapsedMs: { create: 60_000, init: 10_000, call: 2_000 } } });
+		await w.runner.start();
+		const owned = (w.runner as unknown as { session: { wallet: Wallet } }).session.wallet;
+		// What a timer that fires a little early finds: a millisecond still owed, and a moment later nothing
+		const owed = [5, 1];
+		vi.spyOn(owned, 'owedMs').mockImplementation(() => owed.shift() ?? 0);
+		assert.strictEqual((await request(w, 'calls:2')).ok, true);
+		assert.deepStrictEqual([w.hostCalls.length, w.failures], [2, []]);
 	}, 30_000);
 
 	test('a flood of well-formed frames does not end the process: it is read slowly, and the request ends at its time', async () => {

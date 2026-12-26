@@ -635,35 +635,38 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	/** Takes the estimated time from the process's share; one that owes is not read from until it does not */
 	private spend(session: Session<TContext>, us: number): void {
 		session.wallet.spend(us, performance.now());
-		if (session.restingSince === null) this.rest(session);
+		if (session.restingSince === null) this.pace(session);
 	}
 
-	/** Stops reading for as long as the process owes. What it writes meanwhile waits in the channel, and then it does */
-	private rest(session: Session<TContext>): void {
+	/**
+	 * Stops reading from a process that owes, until it does not, and then takes what was held in order. What it
+	 * writes meanwhile waits in the channel, and then it does.
+	 * NOTE: how long it still owes is read once: a second reading is a moment later, and could find nothing owed
+	 * where the first found something, so that no timer would be set and the rest would never end
+	 */
+	private pace(session: Session<TContext>): void {
+		if (!session.alive) return;
 		const now = performance.now();
 		const ms = session.wallet.owedMs(now);
-		if (ms === 0 || !session.alive) return;
-		if (session.restingSince === null) {
-			session.restingSince = now;
-			session.channel.pause();
-			if (now - this.restSaidAt >= 60_000) {
-				this.restSaidAt = now;
-				this.tell(() => this.plugin.warn('the plugin takes more of the server than its share: its process is read more slowly'));
+		if (ms > 0) {
+			if (session.restingSince === null) {
+				session.restingSince = now;
+				session.channel.pause();
+				if (now - this.restSaidAt >= 60_000) {
+					this.restSaidAt = now;
+					this.tell(() => this.plugin.warn('the plugin takes more of the server than its share: its process is read more slowly'));
+				}
 			}
+			const timer = setTimeout(() => {
+				session.timers.delete(timer);
+				this.pace(session);
+			}, ms);
+			session.timers.add(timer);
+			return;
 		}
-		const timer = setTimeout(() => {
-			session.timers.delete(timer);
-			this.wake(session);
-		}, ms);
-		session.timers.add(timer);
-	}
-
-	private wake(session: Session<TContext>): void {
-		const now = performance.now();
-		// More was taken meanwhile, such as by an answer that was still being worked out
-		if (session.wallet.owedMs(now) > 0) return this.rest(session);
+		if (session.restingSince === null) return;
 		// The time it was not read from is not time in which it did not answer
-		if (session.ping !== null) session.ping.sentAt += now - Math.max(session.restingSince ?? now, session.ping.sentAt);
+		if (session.ping !== null) session.ping.sentAt += now - Math.max(session.restingSince, session.ping.sentAt);
 		session.restingSince = null;
 		session.drain();
 		if (session.alive && session.restingSince === null) session.channel.resume();
