@@ -364,6 +364,56 @@ describe('plugin process: a process that breaks a rule is ended', () => {
 	});
 });
 
+describe('plugin process: how much of the server a process may take in a second', () => {
+	const gaveUp = async (w: World, reason: RegExp) => {
+		await vi.waitFor(() => assert.match(w.failures.at(-1) ?? '', reason), WAIT);
+		await gone(w);
+	};
+
+	test('more calls to the host than allowed end the process, and count; fewer do not', async () => {
+		const w = world({ times: { failures: 1, hostCallsPerSecond: 20 } });
+		await w.runner.start();
+		assert.strictEqual((await request(w, 'calls:10')).ok, true);
+		assert.strictEqual(trapped(await request(w, 'calls:40')), true);
+		await gaveUp(w, /more calls to the host in a second/);
+		assert.ok(w.hostCalls.length < 30, `${w.hostCalls.length}`);
+	}, 30_000);
+
+	test('more bytes of answers than allowed end the process', async () => {
+		const w = world({ times: { failures: 1, replyBytesPerSecond: 100_000, replyBurstBytes: 100_000 } });
+		w.answers.set('config.get', async () => 'x'.repeat(60_000));
+		await w.runner.start();
+		assert.strictEqual((await request(w, 'calls:1')).ok, true);
+		assert.strictEqual(trapped(await request(w, 'calls:3')), true);
+		await gaveUp(w, /more bytes of answers in a second/);
+	}, 30_000);
+
+	test('an answer that is too large to be sent is counted as a largest frame', async () => {
+		const w = world({ times: { failures: 1, replyBytesPerSecond: 6 * 1024 * 1024, replyBurstBytes: 6 * 1024 * 1024 } });
+		w.answers.set('config.get', async () => 'x'.repeat(5 * 1024 * 1024));
+		await w.runner.start();
+		assert.strictEqual(trapped(await request(w, 'calls:3')), true);
+		await gaveUp(w, /more bytes of answers in a second/);
+	}, 30_000);
+
+	test('more standard error than allowed ends the process; a little does not', async () => {
+		const w = world({ times: { failures: 1, stderrBytesPerSecond: 10_000 } });
+		await w.runner.start();
+		void request(w, 'chatter:5000').catch(() => {});
+		await sleep(200);
+		assert.deepStrictEqual(w.failures, []);
+		void request(w, 'chatter:20000').catch(() => {});
+		await gaveUp(w, /more standard error in a second/);
+	}, 30_000);
+
+	test('a frame that arrives in more pieces than allowed ends the process', async () => {
+		const w = world({ times: { failures: 1, fragmentsPerSecond: 30, pingEveryMs: 60_000 } });
+		await w.runner.start();
+		assert.strictEqual(trapped(await request(w, 'drip')), true);
+		await gaveUp(w, /more pieces of unfinished frames/);
+	}, 30_000);
+});
+
 describe('plugin process: failures and starting again', () => {
 	test('a replacement that fails when no instance is left is one failure, not two', async () => {
 		const w = world({ scenario: { createsMade: 3 }, times: { failures: 2, failuresWithoutSuccess: 100 } });

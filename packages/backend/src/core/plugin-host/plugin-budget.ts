@@ -195,6 +195,13 @@ export const BUDGET = {
 			bytesPerSecond: 32 * KIB * KIB,
 			/** Frames about calls that are over (late answers of a call that was given up) */
 			staleFramesPerSecond: 1_000,
+			/** Of the answers of the host, also of one too large to be sent; `replyBurstBytes` may come at once */
+			replyBytesPerSecond: 32 * KIB * KIB,
+			replyBurstBytes: 32 * KIB * KIB,
+			/** Of the standard error: the executor says nothing there while it works */
+			stderrBytesPerSecond: 2 * KIB * KIB,
+			/** Reads of the channel that end no frame */
+			fragmentsPerSecond: 4_000,
 			jsonDepth: 32,
 			jsonValues: 270_000,
 			/** Of one host call */

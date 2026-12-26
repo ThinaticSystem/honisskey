@@ -92,6 +92,15 @@ async function handle(request) {
 			held.push(request.id);
 			if (held.length === Number(value)) raw(Buffer.concat(held.splice(0).map(id => framed(JSON.stringify({ t: 'done', id, ok: false, trap: true, why: 'trap', error: 'trapped', info: null })))));
 			return;
+		// Says something on its standard error and goes on
+		case 'chatter': process.stderr.write('x'.repeat(Number(value))); return;
+		// A frame that arrives byte by byte
+		case 'drip': {
+			const header = Buffer.alloc(4);
+			header.writeUInt32LE(100000, 0);
+			raw(header);
+			return setInterval(() => raw(Buffer.from(' ')), 2);
+		}
 		case 'declared': return failed(request.id, 'answer', { tag: 'declared', val: 'GONE' });
 		case 'stale': return failed(request.id, 'stale', 'too late');
 		case 'refused': return failed(request.id, 'refused', 'no such instance');

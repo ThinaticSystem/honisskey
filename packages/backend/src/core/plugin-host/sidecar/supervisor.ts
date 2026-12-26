@@ -32,6 +32,7 @@ export type SupervisorTimes = {
 	prepareWaitMs: number;
 	recycleAfterCalls: number;
 	hostCallsPerRequest: number;
+	hostCallsPerSecond: number;
 };
 
 export type SidecarPlugin<TContext> = {
@@ -100,7 +101,7 @@ type Session<TContext> = {
 	requests: Map<number, Request<TContext>>;
 	/** Call numbers of the process whose answer is still being worked out */
 	answering: Set<number>;
-	allowance: { frames: Budget; bytes: Budget; stale: Budget };
+	allowance: Record<'frames' | 'bytes' | 'stale' | 'hostCalls' | 'replyBytes' | 'stderrBytes' | 'fragments', Budget>;
 	ping: { n: number; sentAt: number } | null;
 	pings: number;
 	timers: Set<NodeJS.Timeout>;
@@ -140,6 +141,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			prepareWaitMs: BUDGET.runner.call.prepareWaitMs,
 			recycleAfterCalls: BUDGET.runner.instance.recycleAfterCalls,
 			hostCallsPerRequest: BUDGET.runner.call.hostCalls,
+			hostCallsPerSecond: BUDGET.runner.call.hostCallsPerSecond,
 			...plugin.times,
 		};
 	}
@@ -485,6 +487,10 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				frames: budget(this.times.framesPerSecond, now, this.times.frameBurst),
 				bytes: budget(this.times.bytesPerSecond, now),
 				stale: budget(this.times.staleFramesPerSecond, now),
+				hostCalls: budget(this.times.hostCallsPerSecond, now),
+				replyBytes: budget(this.times.replyBytesPerSecond, now, this.times.replyBurstBytes),
+				stderrBytes: budget(this.times.stderrBytesPerSecond, now),
+				fragments: budget(this.times.fragmentsPerSecond, now),
 			},
 			ping: null,
 			pings: 0,
@@ -498,6 +504,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		// Read to its end, the end of it kept: a full pipe would stop the process
 		child.stderr?.on('data', (piece: Buffer) => {
 			session.stderr = Buffer.concat([session.stderr, piece]).subarray(-this.times.stderrBytes);
+			if (session.alive && !session.allowance.stderrBytes.take(piece.length, performance.now())) this.violation(session, 'more standard error in a second than allowed');
 		});
 		const over = (how: { exit: number | null; signal: NodeJS.Signals | null }) => {
 			gone();
@@ -600,7 +607,13 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 
 	/** The one way out to the process. False when the frame cannot be sent, and then nothing is */
 	private send(session: Session<TContext>, message: Record<string, unknown>): boolean {
-		const frame = encode(message, BUDGET.runner.process.frameKiB * 1024);
+		const maxBytes = BUDGET.runner.process.frameKiB * 1024;
+		const frame = encode(message, maxBytes);
+		// NOTE: an answer of the host takes the server's thread by its size, also one that is too large to be sent
+		if (message.t === 'hostReply' && session.alive && !session.allowance.replyBytes.take(frame?.length ?? maxBytes, performance.now())) {
+			this.violation(session, 'more bytes of answers in a second than allowed');
+			return true;
+		}
 		if (frame === null) return false;
 		if (!session.alive) return true;
 		session.channel.write(frame);
@@ -614,11 +627,15 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		let held = 0;
 		let wanted = 4;
 		session.channel.on('error', () => {});
+		// A read that ends no frame costs a turn of the event loop for nothing
+		const fragment = () => {
+			if (!session.allowance.fragments.take(1, performance.now())) this.violation(session, 'more pieces of unfinished frames in a second than allowed');
+		};
 		session.channel.on('data', (piece: Buffer) => {
 			if (!session.alive) return;
 			pieces.push(piece);
 			held += piece.length;
-			if (held < wanted) return;
+			if (held < wanted) return fragment();
 			// SAFETY: nothing a process sends may throw its way out of here and end Node
 			try {
 				const all = pieces.length === 1 ? pieces[0] : Buffer.concat(pieces, held);
@@ -644,6 +661,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				const rest = all.subarray(at);
 				pieces = rest.length === 0 ? [] : [rest];
 				held = rest.length;
+				if (at === 0) fragment();
 			} catch (err) {
 				this.violation(session, `a frame that cannot be read: ${messageOf(err).slice(0, 200)}`);
 			}
@@ -683,6 +701,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				return answered === undefined ? this.stale(session) : answered(message);
 			}
 			case 'host':
+				// Every one counts, also one of a call that is over: each takes the server's thread
+				if (!session.allowance.hostCalls.take(1, performance.now())) return this.violation(session, 'more calls to the host in a second than allowed');
 				void this.answer(session, message).catch((err: unknown) => this.violation(session, `its call could not be answered: ${messageOf(err).slice(0, 200)}`));
 				return;
 			case 'log': {
