@@ -744,6 +744,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 
 	/** One instance, after its `init` passed. Rejects with `NotMade` */
 	private async createInstance(session: Session<TContext>): Promise<Instance> {
+		// Nothing would answer, and the timer of an ended process is not cleared by anything any more
+		if (!session.alive) throw new NotMade('counted', 'the plugin process is gone');
 		const instance: Instance = { inst: ++this.nextId, calls: 0, active: 0, limit: 1 };
 		const ms = this.times.elapsedMs.create;
 		const answer = await new Promise<Extract<ExecutorMessage, { t: 'created' | 'createFailed' }> | 'late' | null>(resolve => {
@@ -790,6 +792,10 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	/** Sends one call and waits for its end, no longer than `ms` of the clock */
 	private exchange(session: Session<TContext>, inst: number, fn: PluginFunction, args: unknown[], context: TContext, ms: number): Promise<PluginReply> {
 		return new Promise((resolve, reject) => {
+			if (!session.alive) {
+				reject(new PluginNotRun('host', 'the plugin process ended before the call was sent'));
+				return;
+			}
 			const id = ++this.nextId;
 			let timer: NodeJS.Timeout | undefined;
 			const over = (): boolean => {

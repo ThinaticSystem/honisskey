@@ -64,6 +64,7 @@ type Options = {
 	prepare?: () => Preparation | null;
 	serveFailed?: () => Preparation | null;
 	listenerThrows?: boolean;
+	context?: () => Promise<string>;
 };
 
 const FAST: Partial<SupervisorTimes> = { backoffMs: [20, 40, 80], environmentPauseMs: 150 };
@@ -92,7 +93,7 @@ function world(options: Options = {}): World {
 			return options.serveFailed?.() ?? await code();
 		},
 		instanceMiB: options.instanceMiB ?? 128,
-		systemContext: async () => 'system',
+		systemContext: options.context ?? (async () => 'system'),
 		hostCall: async (context, method, args) => {
 			made.hostCalls.push([context, method, args]);
 			return await (made.answers.get(method) ?? (async () => 'answer'))();
@@ -517,6 +518,22 @@ describe('plugin process: stop and close', () => {
 		await rejected;
 		await assert.rejects(request(w, 'ok'), notRun('unavailable'));
 		await assert.rejects(w.runner.start(), /closing/);
+		await gone(w);
+	});
+
+	test('closed while the context of `init` is read, `close` does not wait for the limit of the call', async () => {
+		let asked = 0;
+		let give!: () => void;
+		const held = new Promise<void>(done => give = done);
+		const w = world({ context: async () => { asked++; await held; return 'system'; } });
+		const call = assert.rejects(request(w, 'ok'), notRun('unavailable'));
+		await vi.waitFor(() => assert.strictEqual(asked, 1), WAIT);
+		const closing = w.runner.close();
+		give();
+		const began = performance.now();
+		await closing;
+		await call;
+		assert.ok(performance.now() - began < 2_000, `${performance.now() - began}`);
 		await gone(w);
 	});
 
