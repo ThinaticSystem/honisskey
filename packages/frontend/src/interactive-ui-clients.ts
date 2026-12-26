@@ -149,10 +149,11 @@ function isPagePath(path: unknown): path is string {
 	return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') && !/[\\:(]/.test(path) && ![...path].some(x => x < ' ' || x === '\u007f');
 }
 
-const XNotFoundPage = lazyPage(() => import('@/pages/not-found.vue'));
-
 /** 経路に置く画面。original は、置き換える本体のページ */
 function slotComponent(slot: Slot, original: { component: Component; loginRequired: boolean; } | null): Component {
+	// NOTE: この file は、実績の一覧からも早く読み込まれるので、ほかの module の値（lazyPage など）を、読み込みの時に使わない
+	const XNotFoundPage = lazyPage(() => import('@/pages/not-found.vue'));
+
 	return defineComponent({
 		inheritAttrs: false,
 		setup(_, { attrs }) {
