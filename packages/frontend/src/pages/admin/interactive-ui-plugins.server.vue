@@ -47,13 +47,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 						</div>
 					</MkFolder>
 
+					<!-- 宣言が変わったら、欄を作り直す -->
+					<XSettings v-if="row.hasSettings" :key="JSON.stringify(row.plugin.configSchema)" :plugin="row.plugin" :busy="busy" :save="(config, configDigest) => saveConfig(row.plugin.name, config, configDigest)" :reload="load"/>
+
 					<div class="_buttons">
 						<MkButton v-if="row.plugin.approval?.status !== 'approved'" primary :disabled="busy" data-action="approve" @click="turnOn(row.plugin)">{{ i18n.ts._interactiveUiPlugins.approveAndEnable }}</MkButton>
 						<MkButton v-else-if="!row.plugin.enabled" primary :disabled="busy || row.state === 'missingConfig' || row.state === 'badConfig'" data-action="enable" @click="turnOn(row.plugin)">{{ i18n.ts._interactiveUiPlugins.enable }}</MkButton>
 						<MkButton v-if="row.plugin.enabled" :disabled="busy" data-action="disable" @click="turnOff(row.plugin)">{{ i18n.ts._interactiveUiPlugins.disable }}</MkButton>
 						<MkButton v-if="row.plugin.approval?.status !== 'none'" danger :disabled="busy" data-action="revoke" @click="revoke(row.plugin, row.title)">{{ i18n.ts._interactiveUiPlugins.revoke }}</MkButton>
 					</div>
-					<div v-if="row.plugin.enabled && row.afterTurnOff.length > 0" style="opacity: 0.7; font-size: 0.85em;">
+					<div v-if="row.plugin.enabled && !row.needsApproval && row.afterTurnOff.length > 0" style="opacity: 0.7; font-size: 0.85em;">
 						{{ i18n.ts._interactiveUiPlugins.afterTurnOff }}: {{ row.afterTurnOff.join(', ') }}
 					</div>
 				</template>
@@ -65,6 +68,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, shallowRef } from 'vue';
+import { configFieldsOf } from './interactive-ui-plugins.config.js';
+import XSettings from './interactive-ui-plugins.settings.vue';
 import { missingConfigOf, stateOf } from './interactive-ui-plugins.state.js';
 import type { AdminPlugin, PluginState } from './interactive-ui-plugins.state.js';
 import MkButton from '@/components/MkButton.vue';
@@ -78,8 +83,7 @@ import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import bytes from '@/filters/bytes.js';
 
-// 管理 → プラグイン（サーバーの口で承認・入切・取り消し）。一覧も保存先もサーバーで、画面は何も覚えない
-// 設定の値の編集は、ここにはまだ無い（足りない名前を出すだけ）
+// 管理 → プラグイン（サーバーの口で承認・入切・取り消し・設定）。一覧も保存先もサーバーで、画面は何も覚えない（保存していない入力を除く）
 
 const plugins = shallowRef<readonly AdminPlugin[] | null>(null);
 const failed = ref(false);
@@ -87,14 +91,19 @@ const busy = ref(false);
 /** 「準備しています」のあいだの読み直し */
 let poll: number | null = null;
 let gone = false;
+/** 後から送った読み直しより遅れて返った答えは、捨てる */
+let latest = 0;
 
 const call = <T>(endpoint: string, params: object = {}): Promise<T> => misskeyApi(endpoint as 'meta', params as never) as unknown as Promise<T>;
 
 async function load(): Promise<void> {
 	if (poll != null) window.clearTimeout(poll);
 	poll = null;
+	const mine = ++latest;
 	try {
-		plugins.value = await call<readonly AdminPlugin[]>('admin/plugins/list');
+		const listed = await call<readonly AdminPlugin[]>('admin/plugins/list');
+		if (mine !== latest) return;
+		plugins.value = listed;
 		failed.value = false;
 	} catch (err) {
 		console.error('interactive-ui: failed to list the plugins:', err);
@@ -118,6 +127,16 @@ async function send(params: object): Promise<void> {
 	// 結果がどうでも、サーバーの言う姿を出し直す
 	await load();
 	busy.value = false;
+}
+
+async function saveConfig(name: string, config: Record<string, unknown>, configDigest: string | null): Promise<void> {
+	busy.value = true;
+	try {
+		await call('admin/plugins/update', { name, config, ...(configDigest == null ? {} : { configDigest }) });
+		fetchInstance(true);
+	} finally {
+		busy.value = false;
+	}
 }
 
 const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true, declarationDigest: plugin.declarationDigest });
@@ -179,12 +198,12 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 
 function afterTurnOffLines(after: AdminPlugin['afterTurnOff']): string[] {
 	if (after == null) return [];
-	return [...after.endpoints.map(x => x.name), ...after.timers.map(x => `${x.name} — ${i18n.tsx._interactiveUiPlugins.everySeconds({ n: x.intervalSec })}`), ...after.events];
+	return [...after.endpoints.map(x => x.name), ...after.timers.map(x => `${x.name} — ${i18n.tsx._interactiveUiPlugins.everySeconds({ n: x.intervalSec })}`), ...after.events.map(name => named(i18n.ts._interactiveUiPlugins._coreEvents, name) ?? name)];
 }
 
 const named = (names: Record<string, string>, key: string): string | null => Object.hasOwn(names, key) ? names[key] : null;
 
-/** 注意の箱の行。わけと、することだけ（状態の名前は、行の右に出ている） */
+/** 注意の箱の行。わけと、することだけ（状態の名前は、行の右に出ている）。サーバーの文は英語のまま、そうと分かる形で出す */
 function noticeOf(plugin: AdminPlugin, state: PluginState, missing: readonly string[]): string[] {
 	const labels = i18n.ts._interactiveUiPlugins;
 	if (state === 'changed') {
@@ -197,8 +216,8 @@ function noticeOf(plugin: AdminPlugin, state: PluginState, missing: readonly str
 			...(changed.length > 0 && changed.every(key => key === 'version' || key === 'files' || key === 'componentSha256') ? [labels.declarationSame] : []),
 		];
 	}
-	if (missing.length > 0) return [i18n.tsx._interactiveUiPlugins.missingSettings({ names: missing.join(labels.listSeparator) })];
-	return plugin.error != null && plugin.error !== 'preparing' ? [plugin.error] : [];
+	if (missing.length > 0 && state !== 'badConfig') return [i18n.tsx._interactiveUiPlugins.missingSettings({ names: missing.join(labels.listSeparator) })];
+	return plugin.error != null && plugin.error !== 'preparing' ? [i18n.tsx._interactiveUiPlugins.serverMessage({ message: plugin.error })] : [];
 }
 
 /** 閉じた行でも分かる色（困っていない状態は null） */
@@ -210,7 +229,7 @@ function toneOf(state: PluginState): 'error' | 'warn' | null {
 const rows = computed(() => (plugins.value ?? []).map(plugin => {
 	const state = stateOf(plugin);
 	const tone = toneOf(state);
-	const missing = missingConfigOf(plugin).map(path => pluginText(plugin.texts, ['config', path]) ?? path);
+	const missing = missingConfigOf(plugin).map(path => pluginText(plugin.texts, ['config', path, 'title']) ?? path);
 	return {
 		plugin,
 		state,
@@ -221,6 +240,8 @@ const rows = computed(() => (plugins.value ?? []).map(plugin => {
 		description: pluginText(plugin.texts, ['description']) ?? plugin.description,
 		notice: noticeOf(plugin, state, missing),
 		review: reviewOf(plugin),
+		// 欄の無いサーバーの答え（configDigest が無い）では、今までどおり出さない
+		hasSettings: typeof plugin.configDigest === 'string' && configFieldsOf(plugin.configSchema, plugin.requirements).length > 0,
 		afterTurnOff: afterTurnOffLines(plugin.afterTurnOff),
 	};
 }));

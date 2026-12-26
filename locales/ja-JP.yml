@@ -1478,6 +1478,17 @@ _interactiveUiPlugins:
   coreEvents: "Misskey から受け取るイベント"
   afterTurnOff: "無効にした後も動くもの"
   everySeconds: "{n}秒ごと"
+  required: "必須"
+  resetToDefault: "既定値に戻す"
+  secretFromEnv: "環境変数 {name} から読み込みます"
+  secretSet: "設定済み"
+  secretNotSet: "未設定。サーバーの環境変数に設定して、再起動してください"
+  invalidJson: "JSON の形が正しくありません"
+  configChanged: "ほかの管理者が、先に設定を変更しました"
+  serverMessage: "サーバーからのメッセージ: {message}"
+  approve: "承認する"
+  configPaths: "設定を変更: {names}"
+  pluginChange: "{name}（{changes}）"
   _coreEvents:
     userSuspended: "ユーザーの凍結（凍結されたユーザーの ID）"
     userDeleted: "ユーザーの削除（削除されたユーザーの ID）"
@@ -3206,6 +3217,7 @@ _moderationLogTypes:
   deleteGalleryPost: "ギャラリーの投稿を削除"
   deleteChatRoom: "ダイレクトメッセージのグループを削除"
   updateProxyAccountDescription: "プロキシアカウントの説明を更新"
+  updatePlugin: "プラグインの変更"
 
 _fileViewer:
   title: "ファイルの詳細"

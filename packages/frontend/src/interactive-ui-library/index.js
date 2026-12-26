@@ -26580,7 +26580,7 @@ button.mk-button.mk-primary { font-weight: bold; color: var(--MI_THEME-fgOnAccen
 button.mk-button.mk-primary:not(:disabled):hover { background: hsl(from var(--MI_THEME-accent) h s calc(l + 5)); }
 button.mk-button:disabled, .mk-thing-actions button:disabled, .mk-thing-actions button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 button.mk-button:focus-visible, .mk-thing-actions button:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: 2px; }
-.mk-loading { padding: 32px; text-align: center; cursor: wait; }
+.mk-loading { padding: 32px; text-align: center; cursor: wait; color: var(--MI_THEME-accent); }
 .mk-loading > div { position: relative; inline-size: 38px; block-size: 38px; margin: 0 auto; }
 .mk-loading svg { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 38px; block-size: 38px; stroke-linecap: round; stroke-linejoin: round; }
 .mk-loading-bg { opacity: 0.275; }

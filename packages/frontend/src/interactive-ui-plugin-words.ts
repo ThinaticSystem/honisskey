@@ -7,7 +7,9 @@
 // 言葉は文字としてだけ描く（HTML にしない）。どのプラグインが何をするのかは、ホストは知らない
 
 import { lang } from '@@/js/config.js';
+import type * as Misskey from 'misskey-js';
 import { iAmAdmin } from '@/i.js';
+import { i18n } from '@/i18n.js';
 import { interactiveUiFromServer } from '@/interactive-ui.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
@@ -35,6 +37,22 @@ export function pluginText(texts: PluginTexts | null | undefined, path: readonly
 		if (typeof at === 'string' && at !== '') return at;
 	}
 	return null;
+}
+
+/** モデログの updatePlugin の行の文。「名前 v版（したこと）」。名前と見出しは、引けなければ id と道筋のまま */
+export function pluginChangeText(info: Extract<Misskey.entities.ModerationLog, { type: 'updatePlugin' }>['info'], words: ReadonlyMap<string, PluginWords> | undefined): string {
+	const labels = i18n.ts._interactiveUiPlugins;
+	const texts = words?.get(info.pluginName)?.texts;
+	const names = (info.configPaths ?? []).map(path => pluginText(texts, ['config', path, 'title']) ?? path).join(labels.listSeparator);
+	const approvedAndEnabled = info.changes.includes('approve') && info.changes.includes('enable');
+	const changes = info.changes.flatMap(change => {
+		if (change === 'approve') return [approvedAndEnabled ? labels.approveAndEnable : labels.approve];
+		if (change === 'enable') return approvedAndEnabled ? [] : [labels.enable];
+		if (change === 'config') return [names === '' ? labels._parts.config : i18n.tsx._interactiveUiPlugins.configPaths({ names })];
+		return [change === 'disable' ? labels.disable : labels.revoke];
+	});
+	const name = `${pluginText(texts, ['title']) ?? info.pluginName}${info.version == null ? '' : ` v${info.version}`}`;
+	return i18n.tsx._interactiveUiPlugins.pluginChange({ name, changes: changes.join(labels.listSeparator) });
 }
 
 function logTypesOf(texts: PluginTexts, declared: readonly string[] | undefined): string[] {

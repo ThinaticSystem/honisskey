@@ -5,6 +5,8 @@
 
 // admin/plugins/list の 1 件から、行に出す状態を決める（サーバーの problems はまだ 2 種類なので、残りはほかの欄から決める）
 
+import type { Requirement } from './interactive-ui-plugins.config.js';
+
 export type AdminPlugin = Readonly<{
 	name: string;
 	version: string | null;
@@ -44,6 +46,12 @@ export type AdminPlugin = Readonly<{
 		timers: readonly Readonly<{ name: string; intervalSec: number; }>[];
 		events: readonly string[];
 	}> | null;
+	// 設定の欄が使う物。requirements と configDigest は、古いサーバーの答えには無い
+	configSchema?: unknown;
+	/** 管理人が変えた値だけ */
+	config?: Readonly<Record<string, unknown>> | null;
+	requirements?: readonly Requirement[] | null;
+	configDigest?: string | null;
 }>;
 
 export type PluginState = 'invalid' | 'pending' | 'changed' | 'preparing' | 'missingConfig' | 'badConfig' | 'failed' | 'off' | 'running';
@@ -61,7 +69,8 @@ export function stateOf(plugin: AdminPlugin): PluginState {
 	return plugin.usable ? 'running' : 'failed';
 }
 
-/** 足りない設定の名前（error が「not set: a, b」のとき） */
-export function missingConfigOf(plugin: AdminPlugin): string[] {
+/** 足りない設定の道筋。requirements の無いサーバーの答えでは、error の「not set: a, b」から読む */
+export function missingConfigOf(plugin: Pick<AdminPlugin, 'error' | 'requirements'>): string[] {
+	if (plugin.requirements != null) return plugin.requirements.filter(x => x.required && !x.isSet).map(x => x.path);
 	return plugin.error?.startsWith(MISSING) ? plugin.error.slice(MISSING.length).split(', ') : [];
 }

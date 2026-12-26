@@ -190,6 +190,7 @@ export const moderationLogTypes = [
 	'deleteGalleryPost',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
+	'updatePlugin',
 ] as const;
 
 export const rolePolicies = [
@@ -537,5 +538,11 @@ export type ModerationLogPayloads = {
 	updateProxyAccountDescription: {
 		before: string | null;
 		after: string | null;
+	}
+	updatePlugin: {
+		pluginName: string;
+		version: string | null;
+		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config')[];
+		configPaths?: string[];
 	}
 };

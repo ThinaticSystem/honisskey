@@ -5926,6 +5926,50 @@ export interface Locale extends ILocale {
          * {n}秒ごと
          */
         "everySeconds": ParameterizedString<"n">;
+        /**
+         * 必須
+         */
+        "required": string;
+        /**
+         * 既定値に戻す
+         */
+        "resetToDefault": string;
+        /**
+         * 環境変数 {name} から読み込みます
+         */
+        "secretFromEnv": ParameterizedString<"name">;
+        /**
+         * 設定済み
+         */
+        "secretSet": string;
+        /**
+         * 未設定。サーバーの環境変数に設定して、再起動してください
+         */
+        "secretNotSet": string;
+        /**
+         * JSON の形が正しくありません
+         */
+        "invalidJson": string;
+        /**
+         * ほかの管理者が、先に設定を変更しました
+         */
+        "configChanged": string;
+        /**
+         * サーバーからのメッセージ: {message}
+         */
+        "serverMessage": ParameterizedString<"message">;
+        /**
+         * 承認する
+         */
+        "approve": string;
+        /**
+         * 設定を変更: {names}
+         */
+        "configPaths": ParameterizedString<"names">;
+        /**
+         * {name}（{changes}）
+         */
+        "pluginChange": ParameterizedString<"name" | "changes">;
         "_coreEvents": {
             /**
              * ユーザーの凍結（凍結されたユーザーの ID）
@@ -12112,6 +12156,10 @@ export interface Locale extends ILocale {
          * プロキシアカウントの説明を更新
          */
         "updateProxyAccountDescription": string;
+        /**
+         * プラグインの変更
+         */
+        "updatePlugin": string;
     };
     "_fileViewer": {
         /**
