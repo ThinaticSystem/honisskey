@@ -1,7 +1,77 @@
-/*
- * SPDX-FileCopyrightText: syuilo and misskey-project
- * SPDX-License-Identifier: AGPL-3.0-only
- */
-
-// 本体で束ねた index.js。ホストは中の名前を見ず、読み込んだモジュールをそのまま置くだけ
-export {};
+// tools/plugin-library/build.mjs が作る。型は持たない（全部 any）
+export declare const CONFIRMATION_REQUIRED: any;
+export declare const ENTITY_KEY: any;
+export declare const FIRST: any;
+export declare const ITEMPROPS: any;
+export declare const ITEM_OF: any;
+export declare const TONES: any;
+export declare const actor: any;
+export declare const after: any;
+export declare const app: any;
+export declare const avatarMarkOf: any;
+export declare const before: any;
+export declare const caller: any;
+export declare const changedNames: any;
+export declare const check: any;
+export declare const choice: any;
+export declare const choiceLabels: any;
+export declare const clauseOf: any;
+export declare const createHost: any;
+export declare const current: any;
+export declare const derived: any;
+export declare const entity: any;
+export declare const entityFields: any;
+export declare const entityOf: any;
+export declare const exclusiveSetsOf: any;
+export declare const fieldOrder: any;
+export declare const fields: any;
+export declare const filledValueText: any;
+export declare const functionInCondition: any;
+export declare const group: any;
+export declare const holdersOf: any;
+export declare const iconOf: any;
+export declare const iconsOf: any;
+export declare const id: any;
+export declare const install: any;
+export declare const instancesOf: any;
+export declare const isReadOnly: any;
+export declare const itemKey: any;
+export declare const itemOf: any;
+export declare const itemprop: any;
+export declare const keyword: any;
+export declare const misskey: any;
+export declare const multiline: any;
+export declare const narrowingsOf: any;
+export declare const operation: any;
+export declare const parseText: any;
+export declare const present: any;
+export declare const project: any;
+export declare const ref: any;
+export declare const refTo: any;
+export declare const refusalKind: any;
+export declare const refuse: any;
+export declare const relate: any;
+export declare const relations: any;
+export declare const reread: any;
+export declare const rereadNames: any;
+export declare const resultOf: any;
+export declare const richText: any;
+export declare const richTextMark: any;
+export declare const secret: any;
+export declare const shapeOf: any;
+export declare const shortValueText: any;
+export declare const start: any;
+export declare const state: any;
+export declare const subjectOf: any;
+export declare const supports: any;
+export declare const takersOf: any;
+export declare const target: any;
+export declare const tone: any;
+export declare const unitText: any;
+export declare const unwrap: any;
+export declare const valueText: any;
+export declare const vocabulary: any;
+export declare const waitOf: any;
+export declare const weight: any;
+export declare const withoutDialect: any;
+export declare const z: any;
