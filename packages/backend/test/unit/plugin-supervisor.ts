@@ -388,6 +388,15 @@ describe('plugin process: how much of the server a process may take in a second'
 		await gaveUp(w, /more bytes of answers in a second/);
 	}, 30_000);
 
+	test('more bytes of frames than may come at once end the process; what fits does not', async () => {
+		const w = world({ times: { failures: 1, bytesPerSecond: 1_000, bytesBurst: 200_000 } });
+		await w.runner.start();
+		const large = 'x'.repeat(50_000);
+		for (let i = 0; i < 3; i++) assert.strictEqual((await request(w, 'ok', large)).ok, true);
+		assert.strictEqual(trapped(await request(w, 'ok', large)), true);
+		await gaveUp(w, /more bytes in a second/);
+	}, 30_000);
+
 	test('an answer that is too large to be sent is counted as a largest frame', async () => {
 		const w = world({ times: { failures: 1, replyBytesPerSecond: 6 * 1024 * 1024, replyBurstBytes: 6 * 1024 * 1024 } });
 		w.answers.set('config.get', async () => 'x'.repeat(5 * 1024 * 1024));
