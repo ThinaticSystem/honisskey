@@ -340,7 +340,6 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (!session.alive || generation !== this.generation) return;
 		if (ready === null) throw new NotMade('counted', `it did not say \`ready\` within ${this.times.readyMs}ms`);
 		if (ready.compatibility !== session.code.compatibility) throw new NotMade('environment', 'it reads code of another compatibility than the code was made for');
-		if (ready.how !== 'deserialized') throw new NotMade('environment', 'it did not run the machine code it was given');
 		if (ready.refused.length > 0) {
 			// As the other runner: what asks for what the host does not give is not run
 			this.giveUp(shownText(`the component cannot be instantiated with what the host provides: ${ready.refused.join(', ')}`));

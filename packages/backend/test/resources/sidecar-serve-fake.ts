@@ -21,8 +21,6 @@ export type Scenario = {
 	create?: 'ok' | 'never' | 'failed' | 'stale' | 'refused' | 'memory';
 	/** `create` is answered this often and then not any more */
 	createsAnswered?: number;
-	/** How `ready` says the code was read */
-	how?: string;
 	/** What `init` gets */
 	init?: 'ok' | 'fail' | 'never' | 'host';
 	/** Whether `ping` is answered */
@@ -110,7 +108,7 @@ function frameOf(what, request) {
 		u64: () => framed(JSON.stringify({ t: 'host', call: 1, inst: request.inst, id: request.id, method: 'kv.expire', args: ['k', { $u64: '18446744073709551616' }] })),
 		deep: () => framed('{"t":"pong","n":1,"x":' + '['.repeat(40) + ']'.repeat(40) + '}'),
 		many: () => framed('{"t":"pong","n":1,"x":[' + '0,'.repeat(270001) + '0]}'),
-		ready: () => framed(JSON.stringify({ t: 'ready', how: 'deserialized', compatibility: 'c'.repeat(64), refused: [], memory: null })),
+		ready: () => framed(JSON.stringify({ t: 'ready', compatibility: 'c'.repeat(64), refused: [], memory: null })),
 		flood: () => Buffer.concat(Array.from({ length: 21000 }, () => framed('{"t":"pong","n":0}'))),
 	};
 	return frames[what]();
@@ -156,7 +154,7 @@ setTimeout(() => {
 	if (scenario.ready === 'sigkill') process.kill(process.pid, 'SIGKILL');
 	said = true;
 	send({
-		t: 'ready', how: scenario.how ?? 'deserialized', loadMs: 1, imports: [], refused: scenario.ready === 'refused-imports' ? ['wasi:sockets/tcp@0.2.10'] : [],
+		t: 'ready', loadMs: 1, imports: [], refused: scenario.ready === 'refused-imports' ? ['wasi:sockets/tcp@0.2.10'] : [],
 		compatibility: scenario.ready === 'other-compatibility' ? 'd'.repeat(64) : 'c'.repeat(64), memory: { vmDataKiB: 1 },
 	});
 }, scenario.readyDelayMs ?? 0);

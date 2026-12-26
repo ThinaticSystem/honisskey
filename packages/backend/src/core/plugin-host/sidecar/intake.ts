@@ -74,7 +74,7 @@ export function shapeProblem(body: Buffer, maxDepth: number, maxValues: number):
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export type ExecutorMessage =
-	| { t: 'ready'; how: string; compatibility: string; refused: string[]; vmDataKiB: number | null }
+	| { t: 'ready'; compatibility: string; refused: string[]; vmDataKiB: number | null }
 	| { t: 'created'; inst: number }
 	| { t: 'createFailed'; inst: number; why: 'failed' | 'stale' | 'refused'; error: string }
 	| { t: 'host'; call: number; inst: number; id: number; method: string; args: unknown[] }
@@ -128,12 +128,11 @@ export function check(frame: unknown, issued: number, limits: CheckLimits): Chec
 	const ours = (value: unknown): value is number => isWhole(value) && value <= issued;
 	switch (frame.t) {
 		case 'ready': {
-			const { how, compatibility, refused, memory } = frame;
-			if (typeof how !== 'string') return bad('`ready` without saying how the code was read');
+			const { compatibility, refused, memory } = frame;
 			if (typeof compatibility !== 'string' || !SHA256.test(compatibility)) return bad('`ready` without a compatibility value');
 			if (!Array.isArray(refused) || !refused.every(name => typeof name === 'string')) return bad('`ready` without a list of what is refused');
 			const data = isObject(memory) && isWhole(memory.vmDataKiB) ? memory.vmDataKiB : null;
-			return good({ t: 'ready', how, compatibility, refused: refused.map(name => cut(name, limits.nameChars)), vmDataKiB: data });
+			return good({ t: 'ready', compatibility, refused: refused.map(name => cut(name, limits.nameChars)), vmDataKiB: data });
 		}
 		case 'created':
 			return ours(frame.inst) ? good({ t: 'created', inst: frame.inst }) : bad('an instance number that was not handed out');

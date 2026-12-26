@@ -417,7 +417,6 @@ describe('plugin process: failures and starting again', () => {
 		['refused an instance', { create: 'refused' }],
 		['short of memory for an instance', { create: 'memory' }],
 		['of another compatibility than the code', { ready: 'other-compatibility' }],
-		['that did not read the code it was given', { how: 'compiled' }],
 	])('%s is not counted, and started again after the long pause', async (_, scenario) => {
 		const w = world({ scenario, times: { failures: 1, failuresWithoutSuccess: 1, environmentPauseMs: 100 } });
 		await assert.rejects(w.runner.start());
