@@ -79,6 +79,15 @@ if (parentPort != null && workerData?.pluginWorker === true) {
 	await transpile(parentPort, workerData as { component: Uint8Array; outDir: string });
 }
 
+/**
+ * Sleeps until the server has stored the signal of an answer.
+ * NOTE: the server stores the signal and then wakes this thread. When this thread reads the stored value before
+ * that wake-up, the wake-up arrives during the next wait, so being woken alone does not mean an answer is there
+ */
+export function waitForAnswer(signal: Int32Array): void {
+	while (Atomics.load(signal, 0) === 0) Atomics.wait(signal, 0, 0);
+}
+
 async function transpile(main: MessagePort, data: { component: Uint8Array; outDir: string }) {
 	const { transpileBytes } = await import('@bytecodealliance/jco-transpile');
 	const { files } = await transpileBytes(data.component, { name: 'component', instantiation: 'async' });
@@ -144,7 +153,7 @@ async function run(main: MessagePort, data: WorkerInput) {
 		}
 		Atomics.store(signal, 0, 0);
 		main.postMessage({ type: 'host', method, args });
-		Atomics.wait(signal, 0, 0);
+		waitForAnswer(signal);
 		const reply = receiveMessageOnPort(data.port)!.message as { ok: boolean; value: unknown };
 		// A thrown string becomes the `err` case of the `result`
 		if (!reply.ok) throw reply.value;
