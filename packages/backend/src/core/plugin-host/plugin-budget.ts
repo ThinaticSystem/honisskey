@@ -164,8 +164,8 @@ export const BUDGET = {
 			 * All frames of one request, and all replies to it: what goes over ends that request only. The runner that
 			 * runs a plugin in the server's own process has no such limit, so ordinary use must not come near it
 			 */
-			sentKiB: 5 * KIB,
-			replyKiB: 5 * KIB,
+			sentKiB: 32 * KIB,
+			replyKiB: 32 * KIB,
 		},
 		/** Time on the clock that the server gives one `create`, `init` or call, whatever it waits for */
 		elapsedMs: { create: 60_000, init: 10_000, call: 30_000 },

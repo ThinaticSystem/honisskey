@@ -350,6 +350,16 @@ describe('plugin process: a process that breaks a rule is ended', () => {
 		assert.match(w.failures.at(-1)!, /more calls to the host at once/);
 	});
 
+	test('more lines of log in one request than the executor lets through end the process; as many do not', async () => {
+		const w = world({ times: { failures: 1 } });
+		assert.strictEqual((await request(w, 'logs:50')).ok, true);
+		assert.deepStrictEqual([w.logs.length, w.failures], [50, []]);
+		assert.strictEqual(trapped(await request(w, 'logs:51')), true);
+		assert.match(w.failures.at(-1)!, /more lines of log in one request than allowed/);
+		assert.strictEqual(w.logs.length, 100);
+		await gone(w);
+	});
+
 	test('no `ready` in time', async () => {
 		const w = world({ scenario: { ready: 'never' }, times: { readyMs: 300, failures: 1 } });
 		await assert.rejects(request(w, 'ok'), notRun('unavailable', /did not say `ready` within 300ms/));

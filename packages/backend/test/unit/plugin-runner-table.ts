@@ -79,8 +79,8 @@ describe('plugin executor limits: the arguments', () => {
 			'--max-random-bytes': 65_536,
 			'--max-log-lines': 50,
 			'--max-log-text-bytes': 12_288,
-			'--max-request-sent-kib': 5120,
-			'--max-request-reply-kib': 5120,
+			'--max-request-sent-kib': 32_768,
+			'--max-request-reply-kib': 32_768,
 		});
 		assert.deepStrictEqual(limits(64, 256), { ...limits(), '--instances': 3, '--max-memory-mib': 64, '--memory-limit-mib': 256 });
 	});

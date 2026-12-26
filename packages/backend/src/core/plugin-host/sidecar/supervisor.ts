@@ -68,6 +68,7 @@ type Request<TContext> = {
 	inst: number;
 	context: TContext;
 	hostCalls: number;
+	logLines: number;
 	settle: (reply: PluginReply) => void;
 	/** The code of this call did not start */
 	refuse: (why: PluginNotRun['why'], message: string) => void;
@@ -759,6 +760,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				this.spend(session, this.times.callUs);
 				const request = session.requests.get(message.id);
 				if (request === undefined) return this.stale(session);
+				// NOTE: the executor sends no more: one that does could fill the server's log
+				if (++request.logLines > BUDGET.runner.instance.logLines) return this.violation(session, 'more lines of log in one request than allowed');
 				const { logMessageChars, logAttributeChars } = BUDGET.runner.instance;
 				const attributes = message.attributes !== null && message.attributes.length <= logAttributeChars ? message.attributes : undefined;
 				this.tell(() => this.plugin.guestLog(request.context, message.level, message.message.slice(0, logMessageChars), attributes));
@@ -880,7 +883,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				return true;
 			};
 			session.requests.set(id, {
-				id, inst, context, hostCalls: 0,
+				id, inst, context, hostCalls: 0, logLines: 0,
 				settle: reply => {
 					if (over()) resolve(reply);
 				},
