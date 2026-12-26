@@ -130,6 +130,11 @@ describe('plugin:prepare', () => {
 		await vi.waitFor(() => assert.strictEqual(w.fake.read('compile-go'), 'go\n'), { timeout: 10_000 });
 		const children = fs.readFileSync(`/proc/${child.pid}/task/${child.pid}/children`, 'utf8').trim().split(' ').map(Number);
 		assert.strictEqual(children.length, 1);
+		// Its standard streams are its own, not the ones of the command: what the executor sets on them would stay
+		// on a terminal (Node puts back only what it knows of, and not when it is killed)
+		const streamsOf = (pid: number) => [1, 2].map(fd => fs.readlinkSync(`/proc/${pid}/fd/${fd}`));
+		const own = streamsOf(child.pid!);
+		for (const stream of streamsOf(children[0])) assert.ok(!own.includes(stream), `${stream} is the command's`);
 		child.kill(signal);
 		const found = await ended;
 		assert.deepStrictEqual([found.status, found.out], [130, ''], found.err);
