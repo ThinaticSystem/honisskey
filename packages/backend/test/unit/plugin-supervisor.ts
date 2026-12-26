@@ -64,6 +64,7 @@ type Options = {
 	prepare?: () => Preparation | null;
 	serveFailed?: () => Preparation | null;
 	listenerThrows?: boolean;
+	markUsed?: () => Promise<void>;
 	/** The code is given although the request was given up: it was made just before */
 	lateCode?: boolean;
 	context?: () => Promise<string>;
@@ -81,7 +82,7 @@ function world(options: Options = {}): World {
 	const code = async (): Promise<Preparation> => {
 		const file = await fs.promises.open(join(root, 'code'), 'r');
 		made.files.push(file);
-		return { ok: true, code: { file, sha256: 'a'.repeat(64), bytes: 4, compatibility: FAKE_COMPATIBILITY, how: 'present', binary: fake.path, markUsed: async () => {} } };
+		return { ok: true, code: { file, sha256: 'a'.repeat(64), bytes: 4, compatibility: FAKE_COMPATIBILITY, how: 'present', binary: fake.path, markUsed: options.markUsed ?? (async () => {}) } };
 	};
 	const plugin: SidecarPlugin<string> = {
 		prepare: async signal => {
@@ -501,6 +502,33 @@ describe('plugin process: failures and starting again', () => {
 		const w = world({ instanceMiB: 256 });
 		await assert.rejects(request(w, 'ok'), notRun('unavailable', /an instance takes 32 to 128 MiB, not 256/));
 		assert.deepStrictEqual([w.fake.starts(), w.files.map(file => file.fd)], [[], [-1]]);
+	});
+
+	test('a failure text that is cut does not end in half an emoji', async () => {
+		const w = world({ scenario: { create: 'failed' }, times: { errorChars: 1000, failures: 1 } });
+		w.fake.set({ create: 'failed', createError: 'x'.repeat(999) + '\ud83d\ude00' });
+		await assert.rejects(request(w, 'ok'), notRun('unavailable'));
+		assert.ok(w.failures[0]!.isWellFormed(), JSON.stringify(w.failures[0]!.slice(-20)));
+	});
+
+	test('a process that takes more data before any instance than is counted for it is said in one line', async () => {
+		const w = world({ scenario: { vmDataKiB: 60 * 1024 + 1 } });
+		await w.runner.start();
+		assert.deepStrictEqual(w.warned, ['the plugin process takes 61441 KiB of data before any instance, more than the 60 MiB counted for it']);
+		const under = world({ scenario: { vmDataKiB: 60 * 1024 } });
+		await under.runner.start();
+		assert.deepStrictEqual(under.warned, []);
+	});
+
+	test('the code that a running process uses is marked as used again and again, and not after `close`', async () => {
+		let marked = 0;
+		const w = world({ times: { markUsedMs: 30 }, markUsed: async () => { marked++; } });
+		await w.runner.start();
+		await vi.waitFor(() => assert.ok(marked >= 2), WAIT);
+		await w.runner.close();
+		const after = marked;
+		await sleep(100);
+		assert.strictEqual(marked, after);
 	});
 
 	test('a listener that throws does not stop the server or the plugin', async () => {

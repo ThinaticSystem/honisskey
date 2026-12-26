@@ -21,6 +21,10 @@ export type Scenario = {
 	create?: 'ok' | 'never' | 'failed' | 'stale' | 'refused' | 'memory';
 	/** `create` is answered this often and then not any more */
 	createsAnswered?: number;
+	/** The text of a `createFailed` that is `failed` */
+	createError?: string;
+	/** What `ready` says the process takes of data */
+	vmDataKiB?: number;
 	/** Goes on after its channel is closed and after SIGTERM: only SIGKILL ends it */
 	stubborn?: boolean;
 	/** What `init` gets */
@@ -92,7 +96,7 @@ async function handle(request) {
 			return next(Number(value));
 		}
 		// Asks the host and reads nothing any more
-		case 'deaf': channel.pause(); for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
+		case 'deaf': channel.pause(); setInterval(() => {}, 1000); for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
 		case 'burst': for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
 		case 'wrong-inst': send({ t: 'host', call: ++calls, inst: request.inst - 1, id: request.id, method: 'config.get', args: [] }); return sleep(100).then(() => done(request.id, { value: 'ok' }));
 		case 'log': send({ t: 'log', id: request.id, level: 'level::warn', message: 'm'.repeat(3000), attributes: 'a'.repeat(4001) }); send({ t: 'log', id: request.id, level: 'info', message: 'n', attributes: '{}' }); return done(request.id, { value: 'ok', info: { droppedLogs: 2 } });
@@ -132,7 +136,7 @@ channel.on('data', piece => {
 			case 'ping': if (scenario.ping !== 'never') send({ t: 'pong', n: message.n }); break;
 			case 'create':
 				if (scenario.create === 'never' || ++creates > (scenario.createsAnswered ?? Infinity)) break;
-				if (scenario.create === 'failed') send({ t: 'createFailed', inst: message.inst, why: 'failed', error: 'the component trapped' });
+				if (scenario.create === 'failed') send({ t: 'createFailed', inst: message.inst, why: 'failed', error: scenario.createError ?? 'the component trapped' });
 				else if (scenario.create === 'memory') send({ t: 'createFailed', inst: message.inst, why: 'failed', error: 'Cannot allocate memory (os error 12)' });
 				else if (scenario.create === 'stale' || scenario.create === 'refused') send({ t: 'createFailed', inst: message.inst, why: scenario.create, error: 'not now' });
 				else send({ t: 'created', inst: message.inst, instantiateUs: 1 });
@@ -161,7 +165,7 @@ setTimeout(() => {
 	said = true;
 	send({
 		t: 'ready', loadMs: 1, imports: [], refused: scenario.ready === 'refused-imports' ? ['wasi:sockets/tcp@0.2.10'] : [],
-		compatibility: scenario.ready === 'other-compatibility' ? 'd'.repeat(64) : 'c'.repeat(64), memory: { vmDataKiB: 1 },
+		compatibility: scenario.ready === 'other-compatibility' ? 'd'.repeat(64) : 'c'.repeat(64), memory: { vmDataKiB: scenario.vmDataKiB ?? 1 },
 	});
 }, scenario.readyDelayMs ?? 0);
 `;
