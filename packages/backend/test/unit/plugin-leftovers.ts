@@ -55,6 +55,7 @@ describe('plugin user settings: the limit of saves', () => {
 	const endpoint = (factor = 1) => {
 		const used = new Map<string, number>();
 		const saved: string[] = [];
+		const told: [string, string][] = [];
 		const manifests = new Map(['one', 'two'].map(id => [id, { id, userSettings: settings }]));
 		const made = new (UpdateUserSettings as any)(
 			{ manifest: (id: string) => manifests.get(id) ?? null },
@@ -65,9 +66,11 @@ describe('plugin user settings: the limit of saves', () => {
 				return counted > max / by ? { code: 'RATE_LIMIT_EXCEEDED', info: { reset: 0 } } : null;
 			} },
 			{ getUserPolicies: async () => ({ rateLimitFactor: factor }) },
+			{ pack: async (id: string) => ({ id }) },
+			{ publishMainStream: (userId: string, type: string) => { told.push([userId, type]); } },
 		);
 		const save = (name: string) => made.exec({ name, value: { a: 'x' } }, { id: 'me' }, null).then(() => 'saved', (err: { code: string }) => err.code);
-		return { save, used, saved };
+		return { save, used, saved, told };
 	};
 
 	test('saving the settings of one plugin takes nothing from another', async () => {
@@ -76,6 +79,14 @@ describe('plugin user settings: the limit of saves', () => {
 		assert.strictEqual(await save('one'), 'RATE_LIMIT_EXCEEDED');
 		assert.strictEqual(await save('two'), 'saved');
 		assert.strictEqual(saved.length, 21);
+	});
+
+	test('a save refused for the limit tells nobody', async () => {
+		const { save, told } = endpoint();
+		for (let i = 0; i < 20; i++) assert.strictEqual(await save('one'), 'saved');
+		assert.deepStrictEqual(told, Array.from({ length: 20 }, () => ['me', 'meUpdated']));
+		assert.strictEqual(await save('one'), 'RATE_LIMIT_EXCEEDED');
+		assert.strictEqual(told.length, 20);
 	});
 
 	test('a plugin that is not installed is not counted, and a role without a limit has none', async () => {

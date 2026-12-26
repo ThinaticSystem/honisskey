@@ -12,6 +12,8 @@ import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
 import { BUDGET, inputProblem, unstorableProblem } from '@/core/plugin-host/plugin-budget.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { RoleService } from '@/core/RoleService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { hasUndeclared, type ValueSchema } from '@/core/plugin-host/plugin-schema.js';
 import { validatorsOf } from '@/core/plugin-host/plugin-validators.js';
 
@@ -60,8 +62,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private pluginStateService: PluginStateService,
 		private rateLimiterService: RateLimiterService,
 		private roleService: RoleService,
+		private userEntityService: UserEntityService,
+		private globalEventService: GlobalEventService,
 	) {
-		super(meta, paramDef, async (ps, me) => {
+		super(meta, paramDef, async (ps, me, token) => {
 			const manifest = this.pluginHostService.manifest(ps.name);
 			if (manifest?.userSettings == null) throw new ApiError(meta.errors.noSuchPlugin);
 			// Counted by the id of an installed plugin, not by what was sent, so that nobody makes up budgets
@@ -81,6 +85,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.invalidSettings);
 			}
 			await this.pluginStateService.updateUserSettings(me.id, manifest.id, value);
+
+			// As `i/update` does, so that the person's other screens take the new value
+			const iObj = await this.userEntityService.pack(me.id, me, { schema: 'MeDetailed', includeSecrets: token == null });
+			this.globalEventService.publishMainStream(me.id, 'meUpdated', iObj);
 		});
 	}
 }
