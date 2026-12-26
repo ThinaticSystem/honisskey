@@ -25957,15 +25957,8 @@ function settingsOf(definition, views, states, person, { style: style2 }, host) 
   const region2 = regionOf(views, states);
   if (person().identity !== null && host.settings !== void 0) {
     const narrowed = narrowedTo(definition, (all) => regionOf(all, states).sort((one, other) => states.indexOf(one.name) - states.indexOf(other.name)));
-    const session = definition.connect(person());
-    for (const name of states) void session.load(name);
     host.settings({
-      get items() {
-        return settingsItemsOf(region2, states.filter((name) => {
-          const { phase, value: value2 } = session.loaded(name);
-          return phase !== "loaded" || value2 !== null;
-        }));
-      },
+      items: settingsItemsOf(region2, states),
       mount: (container, marked2 = null) => {
         const holder = document.createElement("div");
         if (marked2 !== null) holder.setAttribute(MARKED, marked2);
