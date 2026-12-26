@@ -5959,17 +5959,51 @@ export interface Locale extends ILocale {
          */
         "serverMessage": ParameterizedString<"message">;
         /**
-         * 承認する
+         * {min} 以上の数を入力してください
          */
-        "approve": string;
+        "numberTooSmall": ParameterizedString<"min">;
         /**
-         * 設定を変更: {names}
+         * {max} 以下の数を入力してください
          */
-        "configPaths": ParameterizedString<"names">;
+        "numberTooLarge": ParameterizedString<"max">;
         /**
-         * {name}（{changes}）
+         * 整数を入力してください
          */
-        "pluginChange": ParameterizedString<"name" | "changes">;
+        "notInteger": string;
+        /**
+         * 一覧を更新できませんでした。表示が古い可能性があります。
+         */
+        "listRefreshFailed": string;
+        /**
+         * {name}（{names}）
+         */
+        "pluginChange": ParameterizedString<"name" | "names">;
+        "_changes": {
+            /**
+             * プラグインを承認して有効化
+             */
+            "approveAndEnable": string;
+            /**
+             * プラグインを承認
+             */
+            "approve": string;
+            /**
+             * プラグインを有効化
+             */
+            "enable": string;
+            /**
+             * プラグインを無効化
+             */
+            "disable": string;
+            /**
+             * プラグインの承認を取り消し
+             */
+            "revoke": string;
+            /**
+             * プラグインの設定を変更
+             */
+            "config": string;
+        };
         "_coreEvents": {
             /**
              * ユーザーの凍結（凍結されたユーザーの ID）

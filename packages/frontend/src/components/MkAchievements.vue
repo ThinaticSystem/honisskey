@@ -68,21 +68,20 @@ const props = withDefaults(defineProps<{
 	withDescription: true,
 });
 
-const achievements = ref<Misskey.entities.UsersAchievementsResponse | null>(null);
+const fetched = ref<Misskey.entities.UsersAchievementsResponse | null>(null);
 // 本体の名前の後ろに、入のプラグインの実績
 const names = computed<string[]>(() => [...ACHIEVEMENT_TYPES, ...pluginAchievements.value.map(x => x.name)]);
+// 本体の分は、プラグインの訳語を待たずに出す。プラグインの分は、届いたら足される
+const achievements = computed(() => fetched.value == null ? null : names.value.flatMap(name => fetched.value?.find(x => x.name === name) ?? []));
 const lockedAchievements = computed(() => names.value.filter(x => !(achievements.value ?? []).some(a => a.name === x)));
 const pluginOf = (name: string) => pluginAchievements.value.find(x => x.name === name);
 const badgeOf = (name: string) => pluginOf(name) ?? ACHIEVEMENT_BADGES[name as typeof ACHIEVEMENT_TYPES[number]];
 const wordsOf = (name: string) => pluginOf(name) ?? i18n.ts._achievements._types[`_${name}` as `_${typeof ACHIEVEMENT_TYPES[number]}`];
 
 function _fetch_() {
-	Promise.all([misskeyApi('users/achievements', { userId: props.user.id }), loadPluginAchievements(true)]).then(([res]) => {
-		achievements.value = [];
-		for (const t of names.value) {
-			const a = res.find(x => x.name === t);
-			if (a) achievements.value.push(a);
-		}
+	loadPluginAchievements(true);
+	misskeyApi('users/achievements', { userId: props.user.id }).then(res => {
+		fetched.value = res;
 		//achievements = res.sort((a, b) => b.unlockedAt - a.unlockedAt);
 	});
 }

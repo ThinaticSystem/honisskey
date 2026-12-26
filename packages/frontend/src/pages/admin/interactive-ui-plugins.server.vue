@@ -8,8 +8,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkInfo>{{ i18n.ts._interactiveUiPlugins.restartNote }}</MkInfo>
 	<MkLoading v-if="plugins == null && !failed"/>
 	<MkError v-else-if="plugins == null" @retry="load"/>
-	<MkResult v-else-if="plugins.length === 0" type="empty"/>
-	<div v-else class="_gaps_s">
+	<!-- 取り直しだけが失敗した時は、前の一覧を残して、古いかもしれないと分かるようにする -->
+	<MkInfo v-if="failed && plugins != null" warn>
+		<div class="_gaps_s">
+			<div role="alert">{{ i18n.ts._interactiveUiPlugins.listRefreshFailed }}</div>
+			<div class="_buttons">
+				<MkButton :disabled="busy" @click="operate(load)">{{ i18n.ts.retry }}</MkButton>
+			</div>
+		</div>
+	</MkInfo>
+	<MkResult v-if="plugins?.length === 0" type="empty"/>
+	<div v-else-if="plugins != null" class="_gaps_s">
 		<MkFolder v-for="row in rows" :key="row.plugin.name" :data-plugin="row.plugin.name" :data-state="row.state" :defaultOpen="row.open">
 			<template #icon><i :class="row.plugin.icon ?? 'ti ti-plug'"></i></template>
 			<template #label>{{ row.title }}<span v-if="row.plugin.version != null" style="margin-left: 1em; opacity: 0.7;">v{{ row.plugin.version }}</span></template>
@@ -48,7 +57,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</MkFolder>
 
 					<!-- 宣言が変わったら、欄を作り直す -->
-					<XSettings v-if="row.hasSettings" :key="JSON.stringify(row.plugin.configSchema)" :plugin="row.plugin" :busy="busy" :save="(config, configDigest) => saveConfig(row.plugin.name, config, configDigest)" :reload="load"/>
+					<XSettings v-if="row.hasSettings" :key="JSON.stringify(row.plugin.configSchema)" :plugin="row.plugin" :busy="busy" :operate="operate" :save="(config, configDigest) => saveConfig(row.plugin.name, config, configDigest)" :reload="load"/>
 
 					<div class="_buttons">
 						<MkButton v-if="row.plugin.approval?.status !== 'approved'" primary :disabled="busy" data-action="approve" @click="turnOn(row.plugin)">{{ i18n.ts._interactiveUiPlugins.approveAndEnable }}</MkButton>
@@ -70,7 +79,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { computed, onUnmounted, ref, shallowRef } from 'vue';
 import { configFieldsOf } from './interactive-ui-plugins.config.js';
 import XSettings from './interactive-ui-plugins.settings.vue';
-import { missingConfigOf, stateOf } from './interactive-ui-plugins.state.js';
+import { asPlainMfm, missingConfigOf, stateOf } from './interactive-ui-plugins.state.js';
 import type { AdminPlugin, PluginState } from './interactive-ui-plugins.state.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
@@ -112,38 +121,51 @@ async function load(): Promise<void> {
 	if (!gone && plugins.value?.some(x => stateOf(x) === 'preparing')) poll = window.setTimeout(load, 2000);
 }
 
-async function send(params: object): Promise<void> {
+/** 操作が済んだ後も、この間は口を押せないままにする（同じ場所に入れ替わった口・上がってきた口へ、二度目の押しを通さない） */
+const SETTLE_IN_MS = 700;
+
+async function operate(run: () => Promise<void>): Promise<void> {
 	busy.value = true;
+	try {
+		await run();
+	} finally {
+		window.setTimeout(() => { busy.value = false; }, SETTLE_IN_MS);
+	}
+}
+
+/** 版を添えた要求が、今の版と違うと断られた時の知らせ */
+const staleNotices: Partial<Record<string, string>> = {
+	DECLARATION_CHANGED: i18n.ts._interactiveUiPlugins.declarationChanged,
+	CONFIG_CHANGED: i18n.ts._interactiveUiPlugins.configChanged,
+};
+
+const send = (params: object) => operate(async () => {
 	try {
 		await call('admin/plugins/update', params);
 		// ロールの項目などは、meta に混ざって届く
 		fetchInstance(true);
 	} catch (err) {
 		const error = err as { code?: string; message?: string; info?: { reason?: string; }; };
-		await os.alert(error.code === 'DECLARATION_CHANGED'
-			? { type: 'warning', text: i18n.ts._interactiveUiPlugins.declarationChanged }
-			: { type: 'error', title: i18n.ts.somethingHappened, text: [error.message, error.info?.reason].filter(Boolean).join('\n') });
+		const stale = staleNotices[error.code ?? ''];
+		await os.alert(stale != null
+			? { type: 'warning', text: stale }
+			: { type: 'error', title: i18n.ts.somethingHappened, text: asPlainMfm([error.message, error.info?.reason].filter(Boolean).join('\n')) });
 	}
 	// 結果がどうでも、サーバーの言う姿を出し直す
 	await load();
-	busy.value = false;
-}
+});
 
 async function saveConfig(name: string, config: Record<string, unknown>, configDigest: string | null): Promise<void> {
-	busy.value = true;
-	try {
-		await call('admin/plugins/update', { name, config, ...(configDigest == null ? {} : { configDigest }) });
-		fetchInstance(true);
-	} finally {
-		busy.value = false;
-	}
+	await call('admin/plugins/update', { name, config, ...(configDigest == null ? {} : { configDigest }) });
+	fetchInstance(true);
 }
 
-const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true, declarationDigest: plugin.declarationDigest });
+// 有効にする時は、見ていた設定の版も添える（外部への通信の宛先は、設定で変わる）。止める操作には添えない（断られないように）
+const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true, declarationDigest: plugin.declarationDigest, ...(plugin.configDigest == null ? {} : { configDigest: plugin.configDigest }) });
 const turnOff = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: false });
 
 async function revoke(plugin: AdminPlugin, title: string): Promise<void> {
-	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._interactiveUiPlugins.revokeConfirm({ name: title }), okText: i18n.ts._interactiveUiPlugins.revoke });
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._interactiveUiPlugins.revokeConfirm({ name: asPlainMfm(title) }), okText: i18n.ts._interactiveUiPlugins.revoke });
 	if (!canceled) await send({ name: plugin.name, revoke: true });
 }
 

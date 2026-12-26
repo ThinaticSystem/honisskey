@@ -84,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-else-if="log.type === 'deleteFlash'">: @{{ log.info.flashUserUsername }}</span>
 		<span v-else-if="log.type === 'deleteGalleryPost'">: @{{ log.info.postUserUsername }}</span>
 		<span v-else-if="log.type === 'deleteChatRoom'">: @{{ log.info.room.name }}</span>
-		<span v-else-if="log.type === 'updatePlugin'">: {{ pluginChangeText(log.info, pluginWords) }}</span>
+		<span v-else-if="log.type === 'updatePlugin'">: {{ pluginChange?.target }}</span>
 		<span v-else-if="plugin != null && pluginUser != null">: @{{ pluginUser }}</span>
 	</template>
 	<template #icon>
@@ -241,7 +241,7 @@ import { computed } from 'vue';
 import { CodeDiff } from 'v-code-diff';
 import JSON5 from 'json5';
 import { i18n } from '@/i18n.js';
-import { pluginChangeText, pluginText } from '@/interactive-ui-plugin-words.js';
+import { pluginChangeOf, pluginText } from '@/interactive-ui-plugin-words.js';
 import type { PluginWords } from '@/interactive-ui-plugin-words.js';
 import MkFolder from '@/components/MkFolder.vue';
 
@@ -251,10 +251,13 @@ const props = defineProps<{
 	pluginWords?: ReadonlyMap<string, PluginWords>;
 }>();
 
+/** 管理の操作（承認・入切・取り消し・設定）の行の文 */
+const pluginChange = computed(() => props.log.type === 'updatePlugin' ? pluginChangeOf(props.log.info, props.pluginWords) : null);
+
 /** プラグインの記録（種類が `<id>:<種類>`）。名前が引けなければ、鍵のまま */
 const plugin = computed(() => {
-	// 管理の操作（承認・入切・取り消し・設定）は、本体の種類の名前に、そのプラグインの絵
-	if (props.log.type === 'updatePlugin') return { label: i18n.ts._moderationLogTypes.updatePlugin, icon: props.pluginWords?.get(props.log.info.pluginName)?.icon ?? null };
+	// 管理の操作の見出しは、種類の名前ではなく、したこと（行が切れても、先に読める）。絵は、そのプラグインの物
+	if (props.log.type === 'updatePlugin') return { label: pluginChange.value?.done, icon: props.pluginWords?.get(props.log.info.pluginName)?.icon ?? null };
 	const type: string = props.log.type;
 	const at = type.indexOf(':');
 	if (at < 0) return null;

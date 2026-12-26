@@ -44,19 +44,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
 		<template v-if="description != null" #caption>{{ description }}</template>
 	</MkTextarea>
-	<MkCodeEditor v-else lang="json" :modelValue="String(value)" :disabled="disabled" @update:modelValue="set">
+	<!-- 色付きの編集の欄が読めない時は、同じ値と題の、ふつうの複数行の欄 -->
+	<MkTextarea v-else-if="jsonEditor === 'plain'" code pre :modelValue="String(value)" :disabled="disabled" @update:modelValue="set">
 		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
 		<template v-if="description != null" #caption>{{ description }}</template>
-	</MkCodeEditor>
+	</MkTextarea>
+	<component :is="jsonEditor" v-else-if="jsonEditor != null" lang="json" :modelValue="String(value)" :disabled="disabled" @update:modelValue="set">
+		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
+		<template v-if="description != null" #caption>{{ description }}</template>
+	</component>
+	<MkLoading v-else/>
 
-	<div v-if="broken" role="alert" :class="$style.error">{{ i18n.ts._interactiveUiPlugins.invalidJson }}</div>
-	<button v-if="resettable" type="button" class="_textButton" :class="$style.note" :disabled="disabled" data-action="reset" @click="set(defaultValueOf(field))">{{ i18n.ts._interactiveUiPlugins.resetToDefault }}</button>
+	<div v-if="problemText != null" role="alert" :class="$style.error">{{ problemText }}</div>
+	<button v-if="resettable" type="button" class="_textButton" :class="$style.reset" :disabled="disabled" data-action="reset" @click="set(defaultValueOf(field))">{{ i18n.ts._interactiveUiPlugins.resetToDefault }}</button>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent } from 'vue';
-import { brokenPathsOf, defaultValueOf, differsFromDefault } from './interactive-ui-plugins.config.js';
+import { computed, shallowRef } from 'vue';
+import type { Component } from 'vue';
+import { defaultValueOf, offersReset, problemOf } from './interactive-ui-plugins.config.js';
 import type { ConfigField, EditorValue, EditorValues } from './interactive-ui-plugins.config.js';
 import XField from './interactive-ui-plugins.field.vue';
 import FormSection from '@/components/form/section.vue';
@@ -73,7 +80,14 @@ import type { PluginTexts } from '@/interactive-ui-plugin-words.js';
 // 設定の欄の 1 つ（組は、中を同じ決まりで）。どの部品にするかは interactive-ui-plugins.config.ts が決める
 
 // MkCodeEditor は、色付けの定義を外（esm.sh）から読む。取れないサーバーで管理の画面ごと開けなくならないように、JSON の欄がある時だけ読む
-const MkCodeEditor = defineAsyncComponent(() => import('@/components/MkCodeEditor.vue'));
+const EDITOR_WAIT_IN_MS = 5_000;
+
+async function loadCodeEditor(): Promise<Component> {
+	const [editor, highlighter] = await Promise.all([import('@/components/MkCodeEditor.vue'), import('@/utility/code-highlighter.js')]);
+	// 値の字は色付けの側が描くので、その用意が済むまでは、読めたことにしない
+	await highlighter.getHighlighter();
+	return editor.default;
+}
 
 const props = defineProps<{
 	field: ConfigField;
@@ -91,8 +105,30 @@ const selected = computed(() => value.value as string | number | null);
 const options = computed(() => props.field.kind === 'select' ? props.field.options.map(x => ({ value: x, label: String(x) })) : []);
 const modified = computed(() => props.form.modifiedStates[props.field.path]);
 const leaf = computed(() => props.field.kind === 'group' || props.field.kind === 'secret' ? null : props.field);
-const broken = computed(() => leaf.value != null && brokenPathsOf([leaf.value], props.form.state).length > 0);
-const resettable = computed(() => leaf.value != null && differsFromDefault(leaf.value, value.value));
+/** JSON の欄の部品。読んでいる間は null、読めない（待っても読めない）時は 'plain' */
+const jsonEditor = shallowRef<Component | 'plain' | null>(null);
+if (props.field.kind === 'json') {
+	const waited = new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('timed out')), EDITOR_WAIT_IN_MS));
+	Promise.race([loadCodeEditor(), waited]).then(editor => {
+		jsonEditor.value = editor;
+	}, err => {
+		console.warn('interactive-ui: failed to load the code editor:', err);
+		jsonEditor.value = 'plain';
+	});
+}
+
+const problemText = computed(() => {
+	const problem = leaf.value == null ? null : problemOf(leaf.value, value.value);
+	if (problem == null) return null;
+	switch (problem.kind) {
+		case 'json': return i18n.ts._interactiveUiPlugins.invalidJson;
+		case 'integer': return i18n.ts._interactiveUiPlugins.notInteger;
+		case 'min': return i18n.tsx._interactiveUiPlugins.numberTooSmall({ min: problem.limit });
+		case 'max': return i18n.tsx._interactiveUiPlugins.numberTooLarge({ max: problem.limit });
+	}
+});
+// 欄がまだ出ていない間は、戻す口も出さない（何を戻すのか分からない）
+const resettable = computed(() => leaf.value != null && (props.field.kind !== 'json' || jsonEditor.value != null) && offersReset(leaf.value, value.value));
 
 function set(next: EditorValue): void {
 	props.form.state[props.field.path] = next;
@@ -111,6 +147,11 @@ function setNumber(event: Event): void {
 }
 
 .note {
+	font-size: 0.85em;
+}
+
+.reset {
+	min-height: 32px;
 	font-size: 0.85em;
 }
 

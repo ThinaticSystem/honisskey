@@ -15,7 +15,7 @@ type FieldBase = Readonly<{ path: string; keys: readonly string[]; required: boo
 
 export type LeafField = FieldBase & (
 	| Readonly<{ kind: 'boolean' | 'text' | 'lines' | 'json'; fallback: unknown; }>
-	| Readonly<{ kind: 'number'; fallback: unknown; min: number | undefined; max: number | undefined; }>
+	| Readonly<{ kind: 'number'; fallback: unknown; integer: boolean; min: number | undefined; max: number | undefined; }>
 	| Readonly<{ kind: 'select'; fallback: unknown; options: readonly (string | number)[]; }>
 );
 
@@ -70,7 +70,7 @@ function fieldOf(schema: unknown, keys: readonly string[], required: boolean, re
 				return options.length === node.enum.length ? { ...base, kind: 'select', fallback, options } : json;
 			}
 			if (node.type === 'string') return { ...base, kind: 'text', fallback };
-			return { ...base, kind: 'number', fallback, min: typeof node.minimum === 'number' ? node.minimum : undefined, max: typeof node.maximum === 'number' ? node.maximum : undefined };
+			return { ...base, kind: 'number', fallback, integer: node.type === 'integer', min: typeof node.minimum === 'number' ? node.minimum : undefined, max: typeof node.maximum === 'number' ? node.maximum : undefined };
 		}
 		case 'array': {
 			const items = node.items;
@@ -104,7 +104,7 @@ export function editorValuesOf(fields: readonly ConfigField[], stored: unknown):
 	return Object.fromEntries(leafFieldsOf(fields).map(field => [field.path, editorValueOf(field, valueAt(stored, field.keys))]));
 }
 
-/** 欄の値を、送る値にする。undefined は「管理人の値は無い」。壊れた JSON は例外（保存の前に brokenPathsOf で止める） */
+/** 欄の値を、送る値にする。undefined は「管理人の値は無い」。壊れた JSON は例外（保存の前に problemOf で止める） */
 function sentValueOf(field: LeafField, value: EditorValue): unknown {
 	switch (field.kind) {
 		case 'lines': return String(value).split('\n').map(x => x.trim()).filter(x => x !== '');
@@ -115,26 +115,44 @@ function sentValueOf(field: LeafField, value: EditorValue): unknown {
 	}
 }
 
-/** JSON が壊れている欄の道筋 */
-export function brokenPathsOf(fields: readonly ConfigField[], values: EditorValues): string[] {
-	return leafFieldsOf(fields).filter(field => {
-		if (field.kind !== 'json') return false;
+/** 画面でも分かる、欄の値の誤り。ほかの決まりは、サーバーが見る */
+export type FieldProblem = Readonly<{ kind: 'json' | 'integer'; }> | Readonly<{ kind: 'min' | 'max'; limit: number; }>;
+
+export function problemOf(field: LeafField, value: EditorValue): FieldProblem | null {
+	if (field.kind === 'json') {
 		try {
-			sentValueOf(field, values[field.path]);
-			return false;
+			sentValueOf(field, value);
+			return null;
 		} catch {
-			return true;
+			return { kind: 'json' };
 		}
-	}).map(field => field.path);
+	}
+	// 空の数の欄は、鍵を消すので、誤りではない
+	if (field.kind !== 'number' || typeof value !== 'number') return null;
+	if (field.integer && !Number.isInteger(value)) return { kind: 'integer' };
+	if (field.min !== undefined && value < field.min) return { kind: 'min', limit: field.min };
+	if (field.max !== undefined && value > field.max) return { kind: 'max', limit: field.max };
+	return null;
 }
 
-/** 欄の値が、既定値と違うか（「既定値に戻す」を出すか） */
-export function differsFromDefault(field: LeafField, value: EditorValue): boolean {
+/** 誤りのある欄の道筋（在る間は、保存できない） */
+export function brokenPathsOf(fields: readonly ConfigField[], values: EditorValues): string[] {
+	return leafFieldsOf(fields).filter(field => problemOf(field, values[field.path]) != null).map(field => field.path);
+}
+
+/** 欄の値が、既定値と違うか */
+function differsFromDefault(field: LeafField, value: EditorValue): boolean {
 	if (field.kind !== 'json') return value !== editorValueOf(field, undefined);
 	return brokenPathsOf([field], { [field.path]: value }).length > 0 || !deepEqual(sentValueOf(field, value) as never, field.fallback as never);
 }
 
 export const defaultValueOf = (field: LeafField): EditorValue => editorValueOf(field, undefined);
+
+/** 「既定値に戻す」を出すか。必須で、既定値が空の欄は、戻すと足りなくなるだけなので、出さない */
+export function offersReset(field: LeafField, value: EditorValue): boolean {
+	const initial = defaultValueOf(field);
+	return differsFromDefault(field, value) && !(field.required && (initial === '' || initial === null));
+}
 
 /**
  * update に送る config（管理人の値の丸ごと置き換え）。

@@ -8,12 +8,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 <MkFolder :key="opening" :defaultOpen="needsAttention" data-settings>
 	<template #label>{{ i18n.ts.settings }}</template>
 	<template v-if="form.modified.value" #footer>
-		<MkFormFooter :form="footerForm" :canSaving="!saving && !busy && broken.length === 0"/>
+		<!-- 断られた理由は、下へ送らなくても見えるように、帯の中の、保存の口のすぐ上に出す -->
+		<div class="_gaps_s">
+			<MkInfo v-if="reason != null" warn>{{ i18n.tsx._interactiveUiPlugins.serverMessage({ message: reason }) }}</MkInfo>
+			<MkFormFooter :form="footerForm" :canSaving="!saving && !busy && broken.length === 0"/>
+		</div>
 	</template>
 
 	<div class="_gaps_m">
 		<XField v-for="field in fields" :key="field.path" :field="field" :form="form" :texts="plugin.texts" :disabled="saving"/>
-		<MkInfo v-if="reason != null" warn>{{ i18n.tsx._interactiveUiPlugins.serverMessage({ message: reason }) }}</MkInfo>
 	</div>
 </MkFolder>
 </template>
@@ -23,7 +26,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import XField from './interactive-ui-plugins.field.vue';
 import { brokenPathsOf, configFieldsOf, configToSend, editorValuesOf } from './interactive-ui-plugins.config.js';
 import type { EditorValues } from './interactive-ui-plugins.config.js';
-import { missingConfigOf, stateOf } from './interactive-ui-plugins.state.js';
+import { asPlainMfm, missingConfigOf, stateOf } from './interactive-ui-plugins.state.js';
 import type { AdminPlugin } from './interactive-ui-plugins.state.js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkFormFooter from '@/components/MkFormFooter.vue';
@@ -38,6 +41,8 @@ import * as os from '@/os.js';
 const props = defineProps<{
 	plugin: AdminPlugin;
 	busy: boolean;
+	/** 操作を 1 つ流す。その間と、済んだ後の少しの間は、画面の口を押せない */
+	operate: (run: () => Promise<void>) => Promise<void>;
 	/** update を送る。断られたら例外 */
 	save: (config: Record<string, unknown>, configDigest: string | null) => Promise<void>;
 	/** 一覧を読み直す */
@@ -71,7 +76,7 @@ const form = useForm<EditorValues>(editorValuesOf(fields.value, props.plugin.con
 			conflicted = true;
 			os.alert({ type: 'warning', text: i18n.ts._interactiveUiPlugins.configChanged });
 		} else {
-			os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: [error.message, error.info?.reason].filter(Boolean).join('\n') });
+			os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: asPlainMfm([error.message, error.info?.reason].filter(Boolean).join('\n')) });
 		}
 		throw err;
 	}
@@ -82,17 +87,26 @@ const broken = computed(() => brokenPathsOf(fields.value, form.state));
 async function submit(): Promise<void> {
 	if (saving.value) return;
 	saving.value = true;
-	// 断られた時の知らせは、保存の関数で済んでいる。入力は残る
-	await form.save().catch(err => console.warn('interactive-ui: failed to save the config of a plugin:', err));
-	await props.reload();
-	await nextTick();
-	// 知らせた後の次の保存は、読み直した版を土台にする
-	if (conflicted) baseDigest = props.plugin.configDigest ?? null;
-	conflicted = false;
-	saving.value = false;
+	await props.operate(async () => {
+		// 断られた時の知らせは、保存の関数で済んでいる。入力は残る
+		await form.save().catch(err => console.warn('interactive-ui: failed to save the config of a plugin:', err));
+		await props.reload();
+		await nextTick();
+		// 知らせた後の次の保存は、読み直した版を土台にする
+		if (conflicted) baseDigest = props.plugin.configDigest ?? null;
+		conflicted = false;
+		saving.value = false;
+	});
 }
 
-const footerForm = { ...form, save: submit };
+// 保存の返事を待つ間は、「破棄」も効かない
+const footerForm = {
+	...form,
+	save: submit,
+	discard: () => {
+		if (!saving.value) form.discard();
+	},
+};
 
 watch(() => props.plugin, plugin => {
 	const next = editorValuesOf(fields.value, plugin.config);

@@ -69,6 +69,14 @@ export function stateOf(plugin: AdminPlugin): PluginState {
 	return plugin.usable ? 'running' : 'failed';
 }
 
+/**
+ * 窓（os.alert・os.confirm）の文は MFM で描かれるので、外から来た文（プラグインの名前・サーバーの文）は <plain> で包んで、文字のまま出す。
+ * 中に終わりの印が在っても抜けないように、印の途中で分けて包み直す
+ */
+export function asPlainMfm(text: string): string {
+	return text === '' ? '' : `<plain>${text.replaceAll('</plain>', '<</plain><plain>/plain>')}</plain>`;
+}
+
 /** 足りない設定の道筋。requirements の無いサーバーの答えでは、error の「not set: a, b」から読む */
 export function missingConfigOf(plugin: Pick<AdminPlugin, 'error' | 'requirements'>): string[] {
 	if (plugin.requirements != null) return plugin.requirements.filter(x => x.required && !x.isSet).map(x => x.path);

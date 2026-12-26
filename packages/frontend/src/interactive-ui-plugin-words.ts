@@ -28,6 +28,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const LANGUAGES = [...new Set([lang, 'en-US', 'ja-JP'])];
+/** 訳語の file の返事を、これより長くは待たない */
+const WORDS_WAIT_IN_MS = 5_000;
 
 /** texts（言語ごとの _manifest）から、path の文。言語は、いまの言語・en-US・ja-JP の順。無ければ null */
 export function pluginText(texts: PluginTexts | null | undefined, path: readonly string[]): string | null {
@@ -39,20 +41,23 @@ export function pluginText(texts: PluginTexts | null | undefined, path: readonly
 	return null;
 }
 
-/** モデログの updatePlugin の行の文。「名前 v版（したこと）」。名前と見出しは、引けなければ id と道筋のまま */
-export function pluginChangeText(info: Extract<Misskey.entities.ModerationLog, { type: 'updatePlugin' }>['info'], words: ReadonlyMap<string, PluginWords> | undefined): string {
+/**
+ * モデログの updatePlugin の行の文。done は見出し（したこと）、target はその後ろの「名前 v版」（設定の変更は、項目の名前も）。
+ * 名前と項目の見出しは、引けなければ id と道筋のまま
+ */
+export function pluginChangeOf(info: Extract<Misskey.entities.ModerationLog, { type: 'updatePlugin' }>['info'], words: ReadonlyMap<string, PluginWords> | undefined): { done: string; target: string; } {
 	const labels = i18n.ts._interactiveUiPlugins;
 	const texts = words?.get(info.pluginName)?.texts;
-	const names = (info.configPaths ?? []).map(path => pluginText(texts, ['config', path, 'title']) ?? path).join(labels.listSeparator);
 	const approvedAndEnabled = info.changes.includes('approve') && info.changes.includes('enable');
-	const changes = info.changes.flatMap(change => {
-		if (change === 'approve') return [approvedAndEnabled ? labels.approveAndEnable : labels.approve];
-		if (change === 'enable') return approvedAndEnabled ? [] : [labels.enable];
-		if (change === 'config') return [names === '' ? labels._parts.config : i18n.tsx._interactiveUiPlugins.configPaths({ names })];
-		return [change === 'disable' ? labels.disable : labels.revoke];
-	});
+	const done = info.changes.flatMap(change => {
+		if (change === 'approve' && approvedAndEnabled) return [labels._changes.approveAndEnable];
+		if (change === 'enable' && approvedAndEnabled) return [];
+		return [labels._changes[change]];
+	}).join(labels.listSeparator);
 	const name = `${pluginText(texts, ['title']) ?? info.pluginName}${info.version == null ? '' : ` v${info.version}`}`;
-	return i18n.tsx._interactiveUiPlugins.pluginChange({ name, changes: changes.join(labels.listSeparator) });
+	const paths = info.changes.includes('config') ? info.configPaths ?? [] : [];
+	const names = paths.map(path => pluginText(texts, ['config', path, 'title']) ?? path).join(labels.listSeparator);
+	return { done, target: names === '' ? name : i18n.tsx._interactiveUiPlugins.pluginChange({ name, names }) };
 }
 
 function logTypesOf(texts: PluginTexts, declared: readonly string[] | undefined): string[] {
@@ -64,7 +69,7 @@ function logTypesOf(texts: PluginTexts, declared: readonly string[] | undefined)
 export async function fetchPluginTexts(id: string, digest: string): Promise<PluginTexts> {
 	const texts: Record<string, unknown> = {};
 	await Promise.all(LANGUAGES.map(async language => {
-		const response = await window.fetch(`/plugin-assets/${id}/${digest}/locale/${encodeURIComponent(language)}.json`);
+		const response = await window.fetch(`/plugin-assets/${id}/${digest}/locale/${encodeURIComponent(language)}.json`, { signal: AbortSignal.timeout(WORDS_WAIT_IN_MS) });
 		const file: unknown = response.ok ? await response.json() : null;
 		if (isRecord(file) && isRecord(file._manifest)) texts[language] = file._manifest;
 	}));

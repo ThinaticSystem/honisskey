@@ -186,6 +186,18 @@ export const pluginSettings = shallowRef<readonly {
 export const pluginSettingsMarkerId = (name: string, part: number, key: string): string => `interactive-ui.${name}.${part}.${key}`;
 
 /**
+ * 面の項目の並びは、プラグインが渡した物。読む所で例外が起きたら、そのプラグインの分だけ載せない（設定の画面と検索は開く）
+ */
+export function fromPluginItems<T>(name: string, read: () => T[]): T[] {
+	try {
+		return read();
+	} catch (err) {
+		console.error('Failed to read the settings items of interactive-ui plugin:', name, err);
+		return [];
+	}
+}
+
+/**
  * 設定の検索の索引に、プラグインの設定の項目を足す（本体の「プラグイン」の下に、プラグインの表示名を親にして）
  * 足した項目がなければ、索引は、そのまま
  */
@@ -195,13 +207,13 @@ export function withPluginSettingsIndex(index: SearchIndexItem[]): SearchIndexIt
 
 	return [...index, ...pluginSettings.value.flatMap(({ name, title, parts }) => {
 		const group = `interactive-ui.${name}`;
-		const items = parts.flatMap((part, i) => (part.items ?? []).map(item => ({
+		const items = fromPluginItems(name, () => parts.flatMap((part, i) => (part.items ?? []).map(item => ({
 			id: pluginSettingsMarkerId(name, i, item.key),
 			parentId: item.parent == null ? group : pluginSettingsMarkerId(name, i, item.parent),
 			label: item.label,
 			keywords: [title, name],
 			texts: [...item.texts],
-		})));
+		}))));
 		// プラグインの表示名は、親の名前としてだけ出す（検索の結果には出さない）
 		return items.length === 0 ? [] : [{ id: group, parentId: root.id, label: title, keywords: [], texts: [], unlisted: true }, ...items];
 	})];
