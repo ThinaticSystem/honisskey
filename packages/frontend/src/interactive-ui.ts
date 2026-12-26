@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, defineComponent, h, ref, shallowRef } from 'vue';
+import { computed, defineAsyncComponent, defineComponent, h, ref, shallowRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { lang, isSafeMode } from '@@/js/config.js';
-import type { App, Component } from 'vue';
+import type { App, Component, Ref } from 'vue';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
@@ -22,7 +22,7 @@ import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
 import { registerPlace } from '@/interactive-ui-place.js';
-import { tooltipDirective } from '@/directives/tooltip.js';
+import { popup } from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
 import { registerMissingWidgets, registerWidget } from '@/interactive-ui-widget.js';
 import { launchPluginClients } from '@/interactive-ui-clients.js';
@@ -245,20 +245,43 @@ function addRoute(path: string, component: Component): void {
 	if (mainRouter.resolve(mainRouter.getCurrentFullPath())?.route === added) mainRouter.init();
 }
 
-/** v-tooltip を、Vue の外の要素に付ける。要素が文書から外れたら、出ている吹き出しは閉じる */
+/**
+ * 本家の v-tooltip と同じ箱（MkTooltip）・同じ間・同じ触り方を、要素に付ける。要素が文書から外れたら、出ている吹き出しは閉じる
+ * （v-tooltip の directive は document.body.contains で確かめるので、プラグインの影の木の中の要素には出ない）
+ */
 function attachTooltip(element: HTMLElement, text: () => string | null): void {
-	const directive = tooltipDirective as unknown as Record<'mounted' | 'updated' | 'beforeUnmount', (el: HTMLElement, binding?: { value: string | null; modifiers: Record<string, never>; }) => void>;
-	const binding = () => ({ value: text(), modifiers: {} });
-	const watch = (): void => {
-		if (!element.isConnected) directive.beforeUnmount(element);
-		else if (element.matches(':hover')) window.requestAnimationFrame(watch);
+	let shown: Ref<boolean> | null = null;
+	let timer: number | null = null;
+	const close = (): void => {
+		if (shown != null) shown.value = false;
+		shown = null;
 	};
-	// 出すたびに文を読み直す。directive の受け口より先に登録して、先に呼ばれるようにする
-	element.addEventListener(isTouchUsing ? 'touchstart' : 'mouseenter', () => {
-		directive.updated(element, binding());
+	const show = (): void => {
+		const value = text();
+		if (shown != null || value == null || !element.isConnected) return;
+		const showing = ref(true);
+		shown = showing;
+		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkTooltip.vue')), { showing, text: value, direction: 'top', anchorElement: element }, {
+			closed: () => dispose(),
+		});
+		const watch = (): void => {
+			if (shown !== showing) return;
+			if (!element.isConnected) close();
+			else window.requestAnimationFrame(watch);
+		};
 		window.requestAnimationFrame(watch);
+	};
+	const later = (run: () => void): void => {
+		if (timer != null) window.clearTimeout(timer);
+		timer = window.setTimeout(run, 100);
+	};
+	element.addEventListener(isTouchUsing ? 'touchstart' : 'mouseenter', () => later(show), { passive: true });
+	element.addEventListener(isTouchUsing ? 'touchend' : 'mouseleave', () => later(close), { passive: true });
+	element.addEventListener('click', () => {
+		if (timer != null) window.clearTimeout(timer);
+		close();
 	}, { passive: true });
-	directive.mounted(element, binding());
+	element.addEventListener('selectstart', event => event.preventDefault());
 }
 
 const createHost = (app: App): Host => ({
