@@ -24110,6 +24110,17 @@ function waitOf(marked2) {
   return marked2.extensions?.misskey?.wait === true;
 }
 
+// adapter/dom.contract.js
+var SUBMITTED = "interactive-ui-submitted";
+var refusalLines = ({ message, first }) => [message, ...first.length === 0 ? [] : [`先に実行する操作: ${first.map((found) => found.name).join("、")}`]];
+var originLines = ({ origin, retryAfter }) => [
+  ...origin === null ? [] : [`出どころ: ${origin.code}${origin.id === null ? "" : `（id ${origin.id}）`}`],
+  ...retryAfter === null ? [] : [`待つ秒数: ${retryAfter}`]
+];
+var MARKED = "data-interactive-ui-marked";
+var TOGGLED = "interactive-ui-toggled";
+var ANSWERED = "interactive-ui-answered";
+
 // adapter/dom.requirement.js
 var kindOf = (name) => Object.freeze({ type: "kind", name });
 var surface = kindOf("surface");
@@ -24935,16 +24946,6 @@ function fieldsOf(input2) {
   const shape = shapeOf(input2);
   return shape.kind === "object" ? shape.fields : [];
 }
-
-// adapter/dom.contract.js
-var SUBMITTED = "interactive-ui-submitted";
-var refusalLines = ({ message, first }) => [message, ...first.length === 0 ? [] : [`先に実行する操作: ${first.map((found) => found.name).join("、")}`]];
-var originLines = ({ origin, retryAfter }) => [
-  ...origin === null ? [] : [`出どころ: ${origin.code}${origin.id === null ? "" : `（id ${origin.id}）`}`],
-  ...retryAfter === null ? [] : [`待つ秒数: ${retryAfter}`]
-];
-var TOGGLED = "interactive-ui-toggled";
-var ANSWERED = "interactive-ui-answered";
 
 // adapter/dom.style.js
 function part(kind, declared2) {
@@ -25957,8 +25958,10 @@ function settingsOf(definition, views, states, person, { style: style2 }, host) 
   if (person().identity !== null && host.settings !== void 0) {
     const narrowed = narrowedTo(definition, (all) => regionOf(all, states).sort((one, other) => states.indexOf(one.name) - states.indexOf(other.name)));
     host.settings({
-      mount: (container) => {
+      items: settingsItemsOf(region2, states),
+      mount: (container, marked2 = null) => {
         const holder = document.createElement("div");
+        if (marked2 !== null) holder.setAttribute(MARKED, marked2);
         container.append(holder);
         void dom({ container: holder, identify: () => person().identity, site: "settings", ...style2 === void 0 ? {} : { style: style2 } }).mount(narrowed);
         return () => {
@@ -25968,6 +25971,30 @@ function settingsOf(definition, views, states, person, { style: style2 }, host) 
     });
   }
   return region2.filter((view) => !others.includes(view)).map((view) => view.name);
+}
+function settingsItemsOf(region2, states) {
+  return states.flatMap((name) => {
+    const state3 = region2.find((view) => view.type === "state" && view.name === name);
+    if (state3?.type !== "state") return [];
+    const operations = region2.flatMap((view) => {
+      const subject = view.type === "operation" ? subjectOf(view) : null;
+      if (view.type !== "operation" || subject === null || !holdersOf(region2, subject.entity).some((holder) => holder.state === name)) return [];
+      const shape = unwrap(shapeOf(view.input));
+      const fields2 = shape.kind === "object" ? shape.fields.filter((field2) => !Object.hasOwn(view.refs, field2.key)) : [];
+      return [{ view, fields: fields2, toggle: fields2.length === 1 && unwrap(fields2[0].shape).kind === "boolean" }];
+    });
+    const main = operations.find((operation3) => operation3.toggle);
+    const written = (...texts) => texts.flatMap((text) => typeof text === "string" && text !== "" ? [text] : []);
+    return [
+      { key: name, label: state3.text.name, texts: written(state3.text.purpose, main?.fields[0].shape.description) },
+      ...operations.filter((operation3) => operation3 !== main).flatMap(({ view, fields: fields2 }) => fields2.map((field2) => ({
+        key: `${view.name}.${field2.key}`,
+        label: unwrap(field2.shape).label ?? view.text.name,
+        texts: written(field2.shape.description),
+        parent: name
+      })))
+    ];
+  });
 }
 function watchWidget({ state: stateName }, who, { show }, watch) {
   if (who.identity === null) return;
@@ -26607,6 +26634,13 @@ function announce(text) {
   }, SETTLE_IN_MS);
 }
 
+// kit/misskey/motion.js
+var moving = () => true;
+function followMotion(read) {
+  moving = read;
+}
+var moves = () => moving();
+
 // kit/misskey/words.js
 var WORDS = Object.freeze({
   ja: {
@@ -26690,9 +26724,38 @@ var INLINE_WAIT = "mk-inline-wait";
 var waitsInline = (host) => host.closest(`.${INLINE_WAIT}`) !== null;
 var DONE_SHOWN_IN_MS = 1e3;
 var AGREED = "agreed";
+var LEAVE_IN_MS = 200;
+var windowOf = (phase) => phase === "done" ? "waiting" : phase;
+var newCourse = () => ({ wasBusy: false, phase: null, shown: null, raise: false, dialog: null });
+function leave(course) {
+  const { dialog, shown } = course;
+  course.shown = null;
+  if (shown === null || dialog === null || !dialog.isConnected || !moves()) return;
+  const ghost = (
+    /** @type {HTMLDialogElement} */
+    dialog.cloneNode(true)
+  );
+  for (const name of ["open", "data-enter", "role", "aria-label", "aria-describedby"]) ghost.removeAttribute(name);
+  for (const element of ghost.querySelectorAll("[role], [id], [autofocus]")) for (const name of ["role", "id", "autofocus"]) element.removeAttribute(name);
+  ghost.classList.add("mk-window-leaving");
+  ghost.inert = true;
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.popover = "manual";
+  dialog.before(ghost);
+  ghost.showPopover();
+  ghost.setAttribute("open", "");
+  course.raise = true;
+  setTimeout(() => ghost.remove(), LEAVE_IN_MS);
+}
+function enter(dialog) {
+  dialog.removeAttribute("data-enter");
+  if (!moves()) return;
+  void dialog.offsetWidth;
+  dialog.setAttribute("data-enter", "");
+}
 var courses = /* @__PURE__ */ new WeakMap();
 function courseOf(host, requirement, quiet, invalid) {
-  const course = courses.get(host) ?? { wasBusy: requirement.place === "apart", phase: null, dialog: null };
+  const course = courses.get(host) ?? { ...newCourse(), wasBusy: requirement.place === "apart" };
   courses.set(host, course);
   if ((requirement.confirm?.asking ?? null) !== null) {
     course.wasBusy = false;
@@ -26708,6 +26771,7 @@ function courseOf(host, requirement, quiet, invalid) {
       setTimeout(() => {
         if (course.phase !== "done") return;
         course.phase = null;
+        leave(course);
         course.dialog?.close();
       }, DONE_SHOWN_IN_MS);
     }
@@ -26717,15 +26781,15 @@ function courseOf(host, requirement, quiet, invalid) {
   return course;
 }
 function expectCourse(host) {
-  const course = courses.get(host) ?? { wasBusy: false, phase: null, dialog: null };
+  const course = courses.get(host) ?? newCourse();
   course.wasBusy = true;
   courses.set(host, course);
 }
 function windowContent(requirement, phase, tools, answered, invalid) {
   const { html, nothing, host } = tools;
   const words = wordsFor(host);
-  if (phase === "waiting") return html`<div role="status">${spinner(tools, words.waiting)}</div>`;
-  if (phase === "done") return html`<div role="status"><i class="ti ti-check mk-window-done" role="img" aria-label=${requirement.done ?? words.done}></i></div>`;
+  if (phase === "waiting") return html`<div role="status" class="mk-window-status">${spinner(tools, words.waiting)}</div>`;
+  if (phase === "done") return html`<div role="status" class="mk-window-status"><i class="ti ti-check mk-window-done" role="img" aria-label=${requirement.done ?? words.done}></i></div>`;
   if (phase === "failed" && (requirement.failure !== null || invalid.length > 0)) {
     const { message, details, refusal } = invalid.length > 0 ? { message: invalid[0], details: invalid.slice(1), refusal: void 0 } : (
       /** @type {NonNullable<FormRequirement['failure']>} */
@@ -26752,28 +26816,38 @@ function courseWindow(requirement, tools, { quiet = false, invalid = [] } = {}) 
   const course = courseOf(host, requirement, quiet, invalid);
   if (quiet && (course.phase === "waiting" || course.phase === "done")) course.phase = null;
   const { phase } = course;
+  if (course.shown !== windowOf(phase)) leave(course);
   const talking = phase === "failed" || phase === "asking";
   const sync = (element) => {
     if (!(element instanceof HTMLDialogElement)) return;
     course.dialog = element;
     queueMicrotask(() => {
       if (!element.isConnected) return;
-      if (course.phase === null) {
+      const window2 = windowOf(course.phase);
+      if (window2 === null) {
         if (element.open) element.close();
         return;
       }
+      const entering = course.shown !== window2;
+      if (element.open && course.raise) element.close();
+      course.raise = false;
       if (!element.open) element.showModal();
+      course.shown = window2;
+      if (entering) enter(element);
       if (course.phase === "failed" || course.phase === "asking") element.querySelector("button")?.focus();
     });
   };
   const closed = () => {
+    if (course.dialog?.open) return;
     const was = course.phase;
     if (was === "waiting") return;
+    leave(course);
     course.phase = null;
     if (was === "asking") emit(ANSWERED, { requirement, confirmed: course.dialog?.returnValue === AGREED });
   };
   const answered = (event) => {
     if (course.phase === "failed") {
+      leave(course);
       course.phase = null;
       return;
     }
@@ -26781,15 +26855,19 @@ function courseWindow(requirement, tools, { quiet = false, invalid = [] } = {}) 
       event.preventDefault();
       return;
     }
-    if (!(event.submitter instanceof HTMLButtonElement) || event.submitter.value !== AGREED) return;
+    if (!(event.submitter instanceof HTMLButtonElement) || event.submitter.value !== AGREED) {
+      leave(course);
+      return;
+    }
     event.preventDefault();
     course.phase = "waiting";
     course.wasBusy = true;
     emit(ANSWERED, { requirement, confirmed: true });
   };
   const cancel = (event) => {
-    if (course.phase === "waiting" || course.phase === "done") event.preventDefault();
-    else if (course.phase === "failed") course.phase = null;
+    if (course.phase === "waiting" || course.phase === "done") return event.preventDefault();
+    leave(course);
+    if (course.phase === "failed") course.phase = null;
   };
   return html`<dialog class=${talking ? "mk-window mk-window-talk" : "mk-window"} role=${phase === "failed" ? "alertdialog" : nothing} aria-label=${requirement.name}
         aria-describedby=${talking ? `${requirement.id}-window-text` : nothing} ${ref2(sync)} @close=${closed} @cancel=${cancel}>${windowContent(requirement, phase, tools, answered, invalid)}</dialog>`;
@@ -26829,7 +26907,7 @@ dialog.mk-window::backdrop { background: var(--MI_THEME-modalBg, rgb(0 0 0 / 0.3
 dialog.mk-window .mk-loading { padding: 0; opacity: 0.7; }
 dialog.mk-window .mk-loading > div, dialog.mk-window .mk-loading svg { inline-size: 32px; block-size: 32px; }
 .mk-window-done { display: block; font-size: 32px; color: var(--MI_THEME-accent); }
-dialog.mk-window [role="status"] { margin: 0; padding: 0; border: none; background: none; }
+dialog.mk-window .mk-window-status { margin: 0; padding: 0; border: none; background: none; }
 dialog.mk-window.mk-window-talk { inline-size: fit-content; block-size: fit-content; min-inline-size: min(320px, 100vw - 32px); max-inline-size: min(480px, 100vw - 32px); padding: 32px; border-radius: 16px; }
 dialog.mk-window.mk-window-talk[open] { display: block; }
 dialog.mk-window .mk-mark { display: block; inline-size: 45px; block-size: 45px; }
@@ -26838,6 +26916,14 @@ dialog.mk-window .mk-mark { display: block; inline-size: 45px; block-size: 45px;
 .mk-window-title { margin-block-end: 8px; font-size: 1.1em; font-weight: bold; }
 .mk-window-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0 0; }
 .mk-window-buttons button.mk-button { margin-inline: 0; }
+dialog.mk-window[data-enter] { animation: mk-window-in 0.2s; }
+dialog.mk-window[data-enter]::backdrop { animation: mk-fade-in 0.2s; }
+dialog.mk-window.mk-window-leaving { pointer-events: none; animation: mk-window-out 0.2s forwards; }
+dialog.mk-window.mk-window-leaving::backdrop { animation: mk-fade-out 0.2s forwards; }
+@keyframes mk-window-in { from { opacity: 0; transform: scale(0.9); } }
+@keyframes mk-window-out { to { opacity: 0; transform: scale(0.9); } }
+@keyframes mk-fade-in { from { opacity: 0; } }
+@keyframes mk-fade-out { to { opacity: 0; } }
 `;
 
 // kit/misskey/avatar-mark.js
@@ -26847,10 +26933,6 @@ var DURATION_IN_S = 3.6;
 var SPAWN_HALF_WIDTH = 42;
 var SPAWN_LIFT = 18;
 var SPAWN_MIN_GAP = 0.7;
-var moving = () => true;
-function followMotion(read) {
-  moving = read;
-}
 var avatarMarksOf = (marked2) => [...new Set(marked2.flatMap((one) => avatarMarkOf(one) ?? []))].slice(0, AVATAR_MARKS_MAX);
 var CSS = `
 :host { position: absolute; inset: 0; z-index: 3; pointer-events: none; user-select: none; -webkit-user-select: none; container-type: size; }
@@ -26917,7 +26999,7 @@ function pictureOf(document2, emoji4) {
 }
 var drawn = /* @__PURE__ */ new WeakMap();
 function drawAvatarMarks(box, emojis, random = Math.random) {
-  const animated = moving();
+  const animated = moves();
   const key = `${animated ? "moving" : "still"} ${emojis.join(" ")}`;
   if (drawn.get(box) === key) return;
   drawn.set(box, key);
@@ -27657,6 +27739,9 @@ button.mk-run[aria-disabled="true"] { opacity: 0.5; cursor: wait !important; }
 .mk-folder-icon { flex-shrink: 0; margin-inline-end: 0.75em; text-align: center; opacity: 0.8; }
 button.mk-button.mk-gradate { font-weight: bold; color: var(--MI_THEME-fgOnAccent); background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA, var(--MI_THEME-accent)), var(--MI_THEME-buttonGradateB, var(--MI_THEME-accent))); }
 .mk-row > .mk-row-actions button.mk-gradate { color: var(--MI_THEME-fgOnAccent); background: var(--MI_THEME-accent); font-weight: bold; }
+/* 主の色の口に乗せる・押すと、本家の MkButton と同じに、少し明るくする（gradate は両端の色を同じだけ）。実行の途中の口は、変えない */
+button.mk-button.mk-gradate:not(:disabled, [aria-disabled="true"]):is(:hover, :active) { background: linear-gradient(90deg, hsl(from var(--MI_THEME-buttonGradateA, var(--MI_THEME-accent)) h s calc(l + 5)), hsl(from var(--MI_THEME-buttonGradateB, var(--MI_THEME-accent)) h s calc(l + 5))); }
+.mk-row > .mk-row-actions button.mk-gradate:not(:disabled, [aria-disabled="true"]):is(:hover, :active) { background: hsl(from var(--MI_THEME-accent) h s calc(l + 5)); }
 button.mk-button.mk-danger { font-weight: bold; color: var(--MI_THEME-error); }
 form.mk-setting { display: block; margin: 0; justify-items: normal; }
 .mk-setting-label { padding: 0 0 8px; font-size: 0.85em; }
@@ -27740,6 +27825,7 @@ ${looks(".mk-attached.mk-attached-banner .mk-row-actions button.mk-run", ".mk-at
 .mk-attached.mk-attached-form .mk-row-actions button.mk-run:not(:disabled):hover { background: var(--MI_THEME-buttonHoverBg); }
 .mk-attached.mk-attached-form .mk-row-actions button.mk-run.mk-danger { font-weight: bold; color: var(--MI_THEME-error); }
 .mk-attached.mk-attached-form .mk-row-actions button.mk-run.mk-gradate { font-weight: bold; color: var(--MI_THEME-fgOnAccent); background: var(--MI_THEME-accent); }
+.mk-attached.mk-attached-form .mk-row-actions button.mk-run.mk-gradate:not(:disabled, [aria-disabled="true"]):is(:hover, :active) { background: hsl(from var(--MI_THEME-accent) h s calc(l + 5)); }
 .mk-attached.mk-attached-form .mk-row-actions button.mk-run:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: 2px; }
 `;
 var sheets2 = /* @__PURE__ */ new WeakMap();
@@ -28262,6 +28348,27 @@ function summaryOf(thing2, words) {
   if (flag?.content.form === "boolean" && !flag.content.value) return words.none;
   return pairs.find((pair) => pair.valueText !== void 0)?.valueText ?? (flag === void 0 ? "" : words.enabled);
 }
+function markedOf(host) {
+  let element = host;
+  while (element !== null) {
+    const found = element.closest(`[${MARKED}]`);
+    if (found !== null) return found.getAttribute(MARKED);
+    const tree = element.getRootNode();
+    element = tree instanceof ShadowRoot ? tree.host : null;
+  }
+  return null;
+}
+var revealing = /* @__PURE__ */ new WeakSet();
+function reveal(element) {
+  if (!(element instanceof HTMLElement) || revealing.has(element)) return;
+  revealing.add(element);
+  const watcher = new ResizeObserver(() => {
+    if (element.offsetHeight === 0) return;
+    watcher.disconnect();
+    if (element.classList.contains("mk-marked")) element.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  watcher.observe(element);
+}
 var openFolders = /* @__PURE__ */ new WeakMap();
 var marked = /* @__PURE__ */ new WeakMap();
 function inPanel(action) {
@@ -28271,7 +28378,7 @@ function inPanel(action) {
   return found;
 }
 function folder(state3, thing2, tools) {
-  const { html, repeat, draw, host } = tools;
+  const { html, repeat, draw, ref: ref2, host } = tools;
   const opened2 = openFolders.get(host) ?? /* @__PURE__ */ new Set();
   openFolders.set(host, opened2);
   const open2 = opened2.has(state3.atom);
@@ -28282,7 +28389,10 @@ function folder(state3, thing2, tools) {
   };
   const facts = thing2.content.form === "pairs" ? factsOf({ ...thing2, content: { form: "pairs", pairs: thing2.content.pairs.filter((pair) => !pair.edited) } }, tools) : [];
   const actions = thing2.actions.filter((action) => action.run.refusal?.code !== "not_permitted");
-  return html`<div class="mk-settings-folder" role="group">
+  const marked2 = markedOf(host);
+  const inside = actions.some((action) => action.fields.some((field2) => `${action.atom}.${field2.key}` === marked2));
+  const shown = marked2 === state3.atom || inside && !open2;
+  return html`<div class=${shown ? "mk-settings-folder mk-marked" : "mk-settings-folder"} role="group" ${ref2(reveal)}>
     <button type="button" class=${open2 ? "mk-folder-header mk-folder-opened" : "mk-folder-header"} aria-expanded=${open2 ? "true" : "false"} aria-controls=${bodyId} @click=${toggle}>
       <span class="mk-folder-text"><span class="mk-folder-label">${state3.name}</span></span>
       <span class="mk-folder-right"><span class="mk-folder-suffix">${summaryOf(thing2, wordsFor(host))}</span><i class=${open2 ? "ti ti-chevron-up" : "ti ti-chevron-down"} aria-hidden="true"></i></span>
@@ -28313,8 +28423,9 @@ var misskeySettingsPanel = {
 var misskeySwitch = {
   tag: "iu-misskey-switch",
   render: (requirement, tools) => {
-    const { html, nothing, emit, host } = tools;
+    const { html, nothing, ref: ref2, emit, host } = tools;
     const [field2] = requirement.fields;
+    const shown = markedOf(host) === `${requirement.atom}.${field2.key}`;
     const checked = field2.control.form === "boolean" && field2.control.initial;
     const { run: run2, busy } = requirement;
     const words = wordsFor(host);
@@ -28330,7 +28441,7 @@ var misskeySwitch = {
       }
       input2.checked = checked;
     };
-    return html`<form novalidate class=${run2.enabled ? "mk-switch" : "mk-switch mk-disabled"} aria-busy=${busy ? "true" : nothing} title=${run2.refusal === null ? nothing : refusalLines(run2.refusal).join("\n")}
+    return html`<form novalidate class=${`${run2.enabled ? "mk-switch" : "mk-switch mk-disabled"}${shown ? " mk-marked" : ""}`} ${ref2(reveal)} aria-busy=${busy ? "true" : nothing} title=${run2.refusal === null ? nothing : refusalLines(run2.refusal).join("\n")}
         @change=${change} @submit=${(event) => {
       event.preventDefault();
     }}>
@@ -28368,6 +28479,7 @@ var misskeyNumber = {
     const { run: run2, busy } = requirement;
     const words = wordsFor(host);
     const value2 = control.initial ?? "";
+    const shown = markedOf(host) === `${requirement.atom}.${field2.key}`;
     const inputId = `${requirement.id}-number`;
     const messages = [...new Set(field2.messages)];
     const changed = changedInputs.get(host) ?? false;
@@ -28390,7 +28502,7 @@ var misskeyNumber = {
         host.querySelector("input")?.focus();
       });
     } };
-    return html`<form novalidate class=${run2.enabled ? "mk-input-form" : "mk-input-form mk-disabled"} aria-busy=${busy ? "true" : nothing} @submit=${submit2}>
+    return html`<form novalidate class=${`${run2.enabled ? "mk-input-form" : "mk-input-form mk-disabled"}${shown ? " mk-marked" : ""}`} ${ref2(reveal)} aria-busy=${busy ? "true" : nothing} @submit=${submit2}>
         <label class="mk-input-label" for=${inputId}>${field2.label}</label>
         <div class="mk-input">
           <input id=${inputId} class="mk-input-core" type="number" inputmode=${control.input === "integer" ? "numeric" : "decimal"} name=${field2.key}
@@ -28437,6 +28549,13 @@ input.mk-input-core:focus { border-color: var(--MI_THEME-accent); }
 .mk-input-suffix { position: absolute; z-index: 1; inset-block-start: 0; inset-inline-end: 0; display: flex; align-items: center; box-sizing: border-box; min-inline-size: 16px; max-inline-size: 150px; block-size: 36px;
   padding: 0 12px 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 button.mk-button.mk-input-save { margin: 8px 0 0; border-radius: 5px; }
+/* 本家の SearchMarker の光り方（components/global/SearchMarker.vue の .highlighted） */
+.mk-marked { position: relative; }
+.mk-marked::after { content: ''; position: absolute; box-sizing: border-box; top: -8px; left: -8px; width: calc(100% + 16px); height: calc(100% + 16px); border-radius: 6px; animation: mk-blink 1s 3.5; pointer-events: none; }
+@keyframes mk-blink {
+  0%, 100% { background: color(from var(--MI_THEME-accent) srgb r g b / 0.1); border: 1px solid color(from var(--MI_THEME-accent) srgb r g b / 0.75); }
+  50% { background: transparent; border: 1px solid transparent; }
+}
 `;
 
 // kit/misskey/widget.js
