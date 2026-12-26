@@ -445,6 +445,15 @@ describe('plugin process: one that takes more of the server than its share is ma
 		assert.deepStrictEqual([w.hostCalls.length, w.failures], [2, []]);
 	}, 30_000);
 
+	test('what an event carries is paid for twice: it is received, and the server sends it on', async () => {
+		const w = world({ times: { ...FREE, kiBUs: 1_000, failures: 1 } });
+		await w.runner.start();
+		const began = performance.now();
+		assert.strictEqual((await request(w, 'echo:events.publish', JSON.stringify(['c', 'e', 'x'.repeat(300 * 1024)]))).ok, true);
+		// 0.6s of the thread with 0.1s saved and 0.1s coming back in a second: 5s. Only received, it would be 2s
+		assert.ok(performance.now() - began >= 3_500, `${performance.now() - began}`);
+	}, 30_000);
+
 	test('a flood of well-formed frames does not end the process: it is read slowly, and the request ends at its time', async () => {
 		const w = world({ times: { ...FREE, frameUs: 1_000, failures: 1, elapsedMs: { create: 60_000, init: 10_000, call: 1_000 } } });
 		await w.runner.start();

@@ -755,7 +755,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			case 'host': {
 				// Every one is paid for, also one of a call that is over: each takes the server's thread
 				const items = message.args.reduce<number>((sum, arg) => sum + (Array.isArray(arg) ? Math.min(arg.length, BUDGET.output.listItems) : 0), 0);
-				this.spend(session, callPrice(message.method, this.times) + this.times.itemUs * items);
+				// What an event carries is also sent on by the server, and taken in by it again
+				const sentOn = message.method.startsWith('events.') ? message.args.reduce<number>((sum, arg) => sum + (typeof arg === 'string' ? arg.length : 0), 0) : 0;
+				this.spend(session, callPrice(message.method, this.times) + this.times.itemUs * items + this.times.kiBUs * sentOn / 1024);
 				void this.answer(session, message).catch((err: unknown) => this.violation(session, `its call could not be answered: ${messageOf(err).slice(0, 200)}`));
 				return;
 			}

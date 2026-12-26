@@ -210,7 +210,7 @@ export const BUDGET = {
 			heavyCallUs: 1200,
 			/** Of each item of a list that is an argument or the answer: 1 (keys, members) to 10 (users) */
 			itemUs: 2,
-			/** Of each KiB received and each KiB answered: 3 (one long string) to 13 (many short ones) */
+			/** Of each KiB received, each KiB answered and each KiB an event carries: 3 (one long string) to 13 (many short ones) */
 			kiBUs: 13,
 		},
 		/** What the server takes from the executor, which it does not trust. Over any of these the process is ended */
