@@ -7,6 +7,7 @@ import { computed, defineComponent, h, ref, shallowRef } from 'vue';
 import * as Misskey from 'misskey-js';
 import { lang, isSafeMode } from '@@/js/config.js';
 import type { App, Component } from 'vue';
+import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import type { HostWidget, WidgetHandle } from '@/interactive-ui-widget.js';
@@ -22,13 +23,16 @@ import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
 import { registerPlace } from '@/interactive-ui-place.js';
 import { registerMissingWidgets, registerWidget } from '@/interactive-ui-widget.js';
+import { launchPluginClients } from '@/interactive-ui-clients.js';
+import { i18n } from '@/i18n.js';
 import XPage from '@/pages/interactive-ui.vue';
 import XDisabledPage from '@/pages/interactive-ui-disabled.vue';
 
 // interactive-ui のプラグインに渡すホストの口
-// プラグインのコードはビルドに含めず、決まったURLから読み込む。同意・権限・語彙はここでは持たない
-// 載っているプラグインの一覧は、読み込んだモジュールが出す。サーバー全体で無効にされたプラグインは起動しない（切り替えはリロード後に反映される）
-// 無効にされたプラグインが追加するはずだったページのパスには、無効であることを知らせるページを置く
+// プラグインのコードはビルドに含めず、サーバーから読み込む。同意・権限・語彙はここでは持たない
+// 起こし方は2つで、文書の印（meta name="interactive-ui-loader" content="boot"）があるかで決める。届いたデータでは決めない
+// 印がなければ、サーバーの一覧（pluginClients）で起こす（interactive-ui-clients.ts）。有効・無効の正はサーバー
+// 印があれば、決まったURLのモジュールが一覧を出す形。サーバー全体で無効にされたプラグインは起動せず（切り替えはリロード後に反映される）、追加するはずだったページのパスには、無効であることを知らせるページを置く
 // ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所、本体の画面の中の名前つきの置き場所、ウィジェットの枠、「設定 → プラグイン」の中の節）だけで、処理中やエラーのダイアログはプラグインが描画する
 // 保存の置き場はプラグインごとのレジストリで、中身の意味はプラグインが決める
 
@@ -75,13 +79,13 @@ type HostStorage = {
 };
 
 /** プラグインごとに用意する口。名前のある（一覧に載る）プラグインにだけ渡す */
-type PluginPorts = {
+export type PluginPorts = {
 	/** 「設定 → プラグイン」の、このプラグインの表示名の節の中に描画するものを登録する。コンテナに描画し、取り外す関数を返す */
 	settings: (settings: { mount: (container: Element) => () => void; }) => void;
 	storage: HostStorage;
 };
 
-type Host = {
+export type Host = {
 	user: () => { id: string; username: string; name: string | null; avatarUrl: string | null; isAdmin: boolean; isModerator: boolean; } | null;
 	language: () => string;
 	origin: string;
@@ -140,6 +144,8 @@ export type HostedPluginState = Omit<HostedPlugin, 'launch' | 'usable'> & {
 };
 
 const PLUGIN_URL = '/interactive-ui/boot.js';
+/** 起動の初めに1度だけ読む。印のない文書では、サーバーが承認したプラグインしか起こさない */
+const loadsFromBoot = window.document.head.querySelector('meta[name="interactive-ui-loader"]')?.getAttribute('content') === 'boot';
 const PLUGIN_NAME = /^[\w.-]+$/;
 // scope には `.` や `-` が使えないので、プラグインの名前はキーにする
 const REGISTRY_SCOPE = ['client', 'interactiveUi'];
@@ -332,6 +338,15 @@ const createPluginPorts = ({ name, title }: { name: string; title: string; }): P
 	},
 });
 
+function dropSettings(name: string): void {
+	pluginSettings.value = pluginSettings.value.filter(x => x.name !== name);
+}
+
+/** 管理画面の「プラグイン」の項目。サーバーの一覧で起こす画面では、有効・無効はサーバーが持つので出さない */
+export function interactiveUiAdminItems(routeName: string | undefined): SuperMenuDef['items'] {
+	return loadsFromBoot ? [{ icon: 'ti ti-plug', text: i18n.ts.plugins, to: '/admin/plugins', active: routeName === 'plugins' }] : [];
+}
+
 /** ノートメニューの「お気に入り」の位置に出す項目。プラグインが登録していなければ null */
 export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknown>): MenuItem[] | null {
 	if (noteMenuProvider == null) return null;
@@ -345,7 +360,17 @@ export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknow
 }
 
 export async function launchInteractiveUi(app: App): Promise<void> {
-	await launchPlugins(app);
+	if (loadsFromBoot) {
+		await launchPlugins(app);
+	} else {
+		await launchPluginClients({
+			host: createHost(app),
+			createPluginPorts,
+			addRoute,
+			dropSettings,
+			loadIcons: loadAllIcons,
+		});
+	}
 
 	// プラグインが足さなかった（置かれていない・無効・壊れている・セーフモード）のに、保存された並びに残っているウィジェットには、代わりの枠を用意する
 	registerMissingWidgets(app, prefer.s.widgets.map(x => x.name));
@@ -415,7 +440,7 @@ async function launchPlugins(app: App): Promise<void> {
 			states.push({ ...about, status: 'launched', error: null });
 		} catch (err) {
 			// 起動に失敗したプラグインの節は出さない
-			pluginSettings.value = pluginSettings.value.filter(x => x.name !== about.name);
+			dropSettings(about.name);
 			console.error('Failed to launch interactive-ui plugin:', about.name, err);
 			states.push({ ...about, status: 'failed', error: err instanceof Error ? err.message : String(err) });
 		}
