@@ -33,6 +33,8 @@ export type Scenario = {
 	init?: 'ok' | 'fail' | 'never' | 'host';
 	/** Whether `ping` is answered */
 	ping?: 'ok' | 'never';
+	/** And after how long */
+	pingDelayMs?: number;
 };
 
 export type Frame = { t: string; [key: string]: unknown };
@@ -177,7 +179,7 @@ channel.on('data', piece => {
 		buffered = buffered.subarray(4 + length);
 		fs.appendFileSync(path.join(directory, 'received'), JSON.stringify(said ? message : { ...message, early: true }) + '\n');
 		switch (message.t) {
-			case 'ping': if (scenario.ping !== 'never') send({ t: 'pong', n: message.n }); break;
+			case 'ping': if (scenario.ping !== 'never') setTimeout(() => send({ t: 'pong', n: message.n }), scenario.pingDelayMs ?? 0); break;
 			case 'create':
 				if (scenario.create === 'never' || ++creates > (scenario.createsAnswered ?? Infinity)) break;
 				if (scenario.create === 'failed' || creates > (scenario.createsMade ?? Infinity)) send({ t: 'createFailed', inst: message.inst, why: 'failed', error: scenario.createError ?? 'the component trapped' });

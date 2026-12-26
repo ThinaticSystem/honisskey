@@ -25,6 +25,7 @@ const sleep = (ms: number) => new Promise(done => setTimeout(done, ms));
 const WAIT = { timeout: 20_000, interval: 10 };
 
 afterEach(async () => {
+	vi.restoreAllMocks();
 	await Promise.all(runners.splice(0).map(runner => runner.close()));
 });
 
@@ -402,10 +403,9 @@ describe('plugin process: one that takes more of the server than its share is ma
 	/** A tenth of a second of the thread in a second, and nothing has a price but what a test gives one */
 	const FREE: Partial<SupervisorTimes> = { threadUsPerSecond: 100_000, frameUs: 0, lightCallUs: 0, callUs: 0, heavyCallUs: 0, itemUs: 0, kiBUs: 0 };
 	const rests = (w: World) => w.warned.filter(message => /read more slowly/.test(message)).length;
-	const timers = () => process.getActiveResourcesInfo().filter(name => name === 'Timeout').length;
-
 	test('calls over the share are answered later, all of them, in the order they came; nothing is counted and it is said once', async () => {
-		const w = world({ times: { ...FREE, lightCallUs: 10_000, failures: 1 } });
+		// No ping meanwhile: nothing new is written by the process, so what was held has to be taken up by the rest's end
+		const w = world({ times: { ...FREE, lightCallUs: 10_000, failures: 1, pingEveryMs: 60_000 } });
 		await w.runner.start();
 		const began = performance.now();
 		assert.strictEqual((await request(w, 'ordered:16')).ok, true);
@@ -497,10 +497,21 @@ describe('plugin process: one that takes more of the server than its share is ma
 		assert.deepStrictEqual([w.failures, w.troubles.filter(reason => reason !== null)], [[], []]);
 	}, 30_000);
 
+	test('the time it was not read is not time in which it did not answer a ping', async () => {
+		// The answer to the ping comes 1.5s later, a rest of 1s lies between, and 0.9s are allowed
+		const w = world({ scenario: { pingDelayMs: 1_500 }, times: { ...FREE, lightCallUs: 100_000, failures: 1, pingEveryMs: 200, pingTimeoutMs: 900 } });
+		await w.runner.start();
+		await vi.waitFor(() => assert.strictEqual(sent(w, 'ping').length, 1), WAIT);
+		assert.strictEqual((await request(w, 'calls:2')).ok, true);
+		await sleep(700);
+		assert.deepStrictEqual([w.failures, w.troubles.filter(reason => reason !== null)], [[], []]);
+	});
+
 	test.each(['stop', 'close'] as const)('`%s` in a rest ends at once and leaves no timer', async how => {
-		const before = timers();
 		const w = world({ times: { ...FREE, lightCallUs: 1_000_000_000 } });
 		await w.runner.start();
+		const set = vi.spyOn(globalThis, 'setTimeout');
+		const cleared = vi.spyOn(globalThis, 'clearTimeout');
 		const reply = request(w, 'calls:2');
 		await vi.waitFor(() => assert.strictEqual(rests(w), 1), WAIT);
 		const began = performance.now();
@@ -509,7 +520,10 @@ describe('plugin process: one that takes more of the server than its share is ma
 		assert.strictEqual(trapped(await reply), true);
 		await gone(w);
 		assert.ok(performance.now() - began < 2_000, `${performance.now() - began}`);
-		await vi.waitFor(() => assert.ok(timers() <= before, `${timers()} timers, ${before} before`), { timeout: 2_000, interval: 50 });
+		// The timer of the rest, which would otherwise run for hours
+		const rest = set.mock.calls.findIndex(([, ms]) => (ms ?? 0) > 1_000_000);
+		assert.ok(rest >= 0);
+		assert.ok(cleared.mock.calls.some(([timer]) => timer === set.mock.results[rest].value));
 	}, 30_000);
 
 	test('a request over its time while the process is made to wait fails alone', async () => {
