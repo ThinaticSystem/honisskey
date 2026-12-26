@@ -232,6 +232,33 @@ describe('machine code: made and kept', () => {
 	});
 });
 
+describe('machine code: things that go wrong around the children', () => {
+	test('a binary that cannot be started for `compile` is a reason, and leaves no listener', async () => {
+		const w = world();
+		w.fake.vanishAfterTwoDescribes();
+		const before = process.listenerCount('exit');
+		const result = await createMachineCodeCache(w.places).prepare(w.component);
+		assert.ok(!result.ok);
+		assert.match(result.reason, /^compile was not started: .*ENOENT/);
+		nothingPlaced(w);
+		await sleep(200);
+		assert.strictEqual(process.listenerCount('exit'), before);
+	}, 30_000);
+
+	test('a listener of progress that throws does not change the preparation', async () => {
+		const warned: string[] = [];
+		const w = world({ warn: message => warned.push(message) });
+		const cache = createMachineCodeCache(w.places);
+		const [first, second] = await Promise.all([
+			cache.prepare(w.component, { onProgress: () => { throw new Error('a listener fails'); } }),
+			cache.prepare(w.component),
+		]);
+		await closed(first);
+		await closed(second);
+		assert.strictEqual(warned.length, 3);
+	});
+});
+
 describe('machine code: what does not fit its record is made again', () => {
 	const flip = (path: string) => {
 		const bytes = fs.readFileSync(path);

@@ -20,6 +20,8 @@ export type Fake = {
 	path: string;
 	compile: (mode: CompileMode) => void;
 	serve: (mode: ServeMode) => void;
+	/** After the second `describe` from now on the file cannot be started any more */
+	vanishAfterTwoDescribes: () => void;
 	/** The first word of every start: `describe`, `compile` or `serve` */
 	starts: () => string[];
 	read: (name: string) => string | null;
@@ -41,7 +43,13 @@ export function fakeExecutor(directory: string, compatibilities: string[] = [COM
 d='${directory}'
 echo "$1" >> "$d/starts"
 case "$1" in
-describe) printf '%s' '${answer}' ;;
+describe)
+	printf '%s' '${answer}'
+	if [ -e "$d/vanish" ]; then
+		if [ -e "$d/described" ]; then printf '#!/nonexistent/interpreter\\n' > "$d/fake-executor"; exit 0; fi
+		: > "$d/described"
+	fi
+	;;
 compile)
 	export -p > "$d/compile-environment"
 	echo "$*" > "$d/compile-arguments"
@@ -85,6 +93,7 @@ esac
 		path,
 		compile: write('compile-mode'),
 		serve: write('serve-mode'),
+		vanishAfterTwoDescribes: () => fs.writeFileSync(join(directory, 'vanish'), ''),
 		starts: () => fake.read('starts')?.split('\n').filter(Boolean) ?? [],
 		read: name => fs.existsSync(join(directory, name)) ? fs.readFileSync(join(directory, name), 'utf8') : null,
 	};

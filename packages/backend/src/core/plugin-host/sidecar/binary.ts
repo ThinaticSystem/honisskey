@@ -65,9 +65,14 @@ function killRunning(): void {
 export function endWithServer(child: ChildProcess): void {
 	if (running.size === 0) process.once('exit', killRunning);
 	running.add(child);
-	child.once('close', () => {
+	const gone = () => {
 		running.delete(child);
 		if (running.size === 0) process.off('exit', killRunning);
+	};
+	child.once('close', gone);
+	// One that was never started may not be said to close
+	child.once('error', () => {
+		if (child.pid === undefined) gone();
 	});
 }
 

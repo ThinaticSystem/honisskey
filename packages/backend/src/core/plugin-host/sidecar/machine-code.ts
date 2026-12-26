@@ -220,7 +220,13 @@ function reasonOf(stream: Readable, maxBytes: number): () => string {
 
 type Ending = { exit: number | null; signal: NodeJS.Signals | null };
 
-const ended = (child: ChildProcess): Promise<Ending> => new Promise(done => child.once('close', (exit, signal) => done({ exit, signal })));
+/** When the child has closed, or could not be started at all. Listens to `error`, which would else end the server */
+const ended = (child: ChildProcess): Promise<Ending> => new Promise(done => {
+	child.once('close', (exit, signal) => done({ exit, signal }));
+	child.on('error', () => {
+		if (child.pid === undefined) done({ exit: null, signal: null });
+	});
+});
 
 const howItEnded = ({ exit, signal }: Ending): string => signal === null ? `with status ${exit}` : `by ${signal}`;
 
@@ -260,8 +266,9 @@ async function compile(
 	}
 	endWithServer(child);
 	const end = ended(child);
-	// NOTE: the types of Node name five of the descriptors, this one is the seventh
-	const channel = (child.stdio as unknown as (Duplex | null | undefined)[])[6] ?? null;
+	// NOTE: the types of Node name five of the descriptors, this one is the seventh. None of them is there when the
+	// OS had no descriptor left for them
+	const channel = (child.stdio as unknown as (Duplex | null | undefined)[] | undefined)?.[6] ?? null;
 	let failure: string | null = null;
 	let closed = false;
 	let gone = false;
@@ -270,7 +277,7 @@ async function compile(
 		child.kill('SIGKILL');
 	};
 	child.on('error', err => stop(`compile was not started: ${err.message}`));
-	if (child.stderr === null || channel === null) {
+	if (child.stderr == null || channel === null) {
 		stop('compile was not started');
 		await end;
 		return { kind: 'failed', reason: failure! };
@@ -285,6 +292,8 @@ async function compile(
 	if (signal.aborted) abort();
 	let said = '';
 	let locked = false;
+	/** What is done while the queue is ours, which may outlast the child */
+	let continuing: Promise<void> = Promise.resolve();
 	channel.on('data', (piece: Buffer) => {
 		if (locked) return;
 		said += piece.toString('latin1').slice(0, 16);
@@ -296,7 +305,7 @@ async function compile(
 		}
 		// The queue is waited for without a limit, the work is not
 		deadline = setTimeout(() => stop(`compile did not end within ${times.deadlineMs}ms of having the queue`), times.deadlineMs);
-		onLocked().then(decision => {
+		continuing = onLocked().then(decision => {
 			if (signal.aborted || failure !== null || child.exitCode !== null || child.signalCode !== null) return;
 			if (decision === 'close') {
 				closed = true;
@@ -311,6 +320,8 @@ async function compile(
 		}).catch((err: unknown) => stop(`compile could not be continued: ${messageOf(err)}`));
 	});
 	const how = await end;
+	// The caller closes the queue next: nothing may still be working under it
+	await continuing;
 	clearTimeout(deadline);
 	signal.removeEventListener('abort', abort);
 	if (signal.aborted) return { kind: 'cancelled' };
@@ -349,14 +360,14 @@ async function check(
 	}
 	endWithServer(child);
 	const end = ended(child);
-	const channel = (child.stdio[3] ?? null) as Duplex | null;
+	const channel = ((child.stdio as ChildProcess['stdio'] | undefined)?.[3] ?? null) as Duplex | null;
 	let verdict: Checked | null = null;
 	const finish = (found: Checked) => {
 		verdict ??= found;
 		child.kill('SIGKILL');
 	};
 	child.on('error', err => finish({ kind: 'failed', reason: `serve was not started: ${err.message}` }));
-	if (child.stderr === null || channel === null) {
+	if (child.stderr == null || channel === null) {
 		finish({ kind: 'failed', reason: 'serve was not started' });
 		await end;
 		return verdict!;
@@ -464,7 +475,8 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 	/** How often `serve` ended before `ready` with code of one component, and why it then stays unusable */
 	const refusals = new Map<string, number>();
 	const broken = new Map<string, string>();
-	const rebuilding = new Set<string>();
+	/** Settles when what a report found is put aside; with what to answer when it is not to be made again */
+	const rebuilding = new Map<string, Promise<NotPrepared | null>>();
 
 	const inside = (): boolean => {
 		const from = relative(places.pluginsDir, places.cacheRoot);
@@ -539,11 +551,12 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 		const output = join(directory.temporaries, `${randomUUID()}.cwasm`);
 		let lock: number | null = null;
 		try {
+			// The queue first: a descriptor opened after it would be left open when opening it fails
+			lock = openSync(join(places.cacheRoot, 'compile.lock'), 'a', 0o600);
 			const componentFile = await approvedCopy(component, directory.temporaries);
 			let outputFile: number;
 			try {
 				outputFile = openSync(output, 'wx', 0o600);
-				lock = openSync(join(places.cacheRoot, 'compile.lock'), 'a', 0o600);
 			} catch (err) {
 				closeSync(componentFile);
 				throw err;
@@ -650,7 +663,14 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 			if (signal?.aborted) return cancelled();
 			const job = jobs.get(key) ?? start(key, component);
 			job.waiting++;
-			const listener = onProgress === undefined ? null : (phase: PreparationPhase) => onProgress(phase);
+			// What a requester does with a phase does not decide how the preparation goes
+			const listener = onProgress === undefined ? null : (phase: PreparationPhase) => {
+				try {
+					onProgress(phase);
+				} catch (err) {
+					warn(`A listener of the preparation of machine code failed: ${messageOf(err)}`);
+				}
+			};
 			if (listener !== null) {
 				job.listeners.add(listener);
 				if (job.phase !== null) listener(job.phase);
@@ -695,18 +715,24 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 		}
 	}
 
+	async function discard(component: ComponentToPrepare, failed: string, reason: string): Promise<NotPrepared | null> {
+		const found = await inspect();
+		if (found.code === null) return executorProblem(found);
+		const name = versionName(found.code.wasmtime, found.code.compatibility);
+		if (refusal(`${name}/${jobKey(component)}`, shownText(reason))) return unusable(reason);
+		await putAside(directoryOf(places.cacheRoot, name), component.sha256, failed);
+		return null;
+	}
+
 	async function serveFailed(component: ComponentToPrepare, failed: { sha256: string }, reason: string, options: PreparationOptions = {}): Promise<Preparation> {
 		const key = jobKey(component);
-		// Several reports of one code are one failure
-		if (rebuilding.has(key)) return await prepare(component, options);
-		rebuilding.add(key);
+		// Several reports while one is dealt with are one failure
+		const underWay = rebuilding.get(key);
+		if (underWay !== undefined) return await underWay ?? await prepare(component, options);
+		const discarding = discard(component, failed.sha256, reason);
+		rebuilding.set(key, discarding);
 		try {
-			const found = await inspect();
-			if (found.code === null) return executorProblem(found);
-			const name = versionName(found.code.wasmtime, found.code.compatibility);
-			if (refusal(`${name}/${key}`, shownText(reason))) return unusable(reason);
-			await putAside(directoryOf(places.cacheRoot, name), component.sha256, failed.sha256);
-			return await prepare(component, options);
+			return await discarding ?? await prepare(component, options);
 		} finally {
 			rebuilding.delete(key);
 		}
