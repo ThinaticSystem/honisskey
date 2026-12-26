@@ -27,9 +27,9 @@ export type AdminPlugin = Readonly<{
 	usable: boolean;
 	approval: Readonly<{ status: 'none' | 'approved' | 'changed'; changed: readonly string[]; }> | null;
 	declaration: Readonly<{
-		endpoints?: Readonly<Record<string, Readonly<{ requireCredential?: boolean; requireModerator?: boolean; requireAdmin?: boolean; }>>>;
-		userEvents?: Readonly<Record<string, unknown>>;
-		policies?: Readonly<Record<string, unknown>>;
+		endpoints?: readonly Readonly<{ name: string; requireCredential?: boolean; requireModerator?: boolean; requireAdmin?: boolean; }>[];
+		userEvents?: readonly Readonly<{ name: string; }>[];
+		policies?: readonly Readonly<{ name: string; }>[];
 		moderationLogTypes?: readonly string[];
 		permissions?: readonly string[];
 		componentSha256?: string;

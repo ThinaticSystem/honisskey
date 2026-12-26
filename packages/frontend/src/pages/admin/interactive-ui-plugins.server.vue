@@ -166,9 +166,9 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 		add('coreApi', labels.coreApi, client.coreApi.length === 0 ? [] : [client.coreApi.join(', ')]);
 	}
 	add('outbound', labels.outbound, (outbound ?? []).flatMap(x => [x.sendsTo, ...(x.secretsSentThere.length === 0 ? [] : [i18n.tsx._interactiveUiPlugins.secretsSent({ names: x.secretsSentThere.join(', ') })])]));
-	add('endpoints', labels.endpoints, Object.entries(declaration?.endpoints ?? {}).map(([name, endpoint]) => `${name} — ${endpoint.requireAdmin ? labels.adminOnly : endpoint.requireModerator ? labels.moderatorOnly : endpoint.requireCredential ? labels.loginRequired : labels.noLogin}`));
-	add('userEvents', labels.userEvents, Object.keys(declaration?.userEvents ?? {}));
-	add('policies', i18n.ts._role.policies, Object.keys(declaration?.policies ?? {}).map(name => text('policies', name) ?? name));
+	add('endpoints', labels.endpoints, (declaration?.endpoints ?? []).map(endpoint => `${endpoint.name} — ${endpoint.requireAdmin ? labels.adminOnly : endpoint.requireModerator ? labels.moderatorOnly : endpoint.requireCredential ? labels.loginRequired : labels.noLogin}`));
+	add('userEvents', labels.userEvents, (declaration?.userEvents ?? []).map(x => x.name));
+	add('policies', i18n.ts._role.policies, (declaration?.policies ?? []).map(x => text('policies', x.name) ?? x.name));
 	add('permissions', labels.permissions, (declaration?.permissions ?? []).map(name => text('permissions', name) ?? name));
 	add('logTypes', labels.moderationLogTypes, (declaration?.moderationLogTypes ?? []).map(name => text('moderationLogTypes', name) ?? name));
 	add('coreEvents', labels.coreEvents, (coreEvents ?? []).map(x => `${x.name}: ${x.receives}`));
