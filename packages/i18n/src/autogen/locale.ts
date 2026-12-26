@@ -5738,7 +5738,7 @@ export interface Locale extends ILocale {
     "interactiveUiPluginNotEnabled": ParameterizedString<"name">;
     "_interactiveUiPlugins": {
         /**
-         * 新しいプラグインや、置き換えたファイルは、サーバーを再起動すると出ます。
+         * プラグインの追加や更新は、サーバーを再起動すると反映されます。
          */
         "restartNote": string;
         /**
@@ -5746,19 +5746,19 @@ export interface Locale extends ILocale {
          */
         "statusPending": string;
         /**
-         * 承認し直してください
+         * 再承認が必要
          */
         "statusChanged": string;
         /**
-         * 動いています
+         * 動作中
          */
         "statusRunning": string;
         /**
-         * 切ってあります
+         * 無効
          */
         "statusOff": string;
         /**
-         * 準備しています
+         * 準備中
          */
         "statusPreparing": string;
         /**
@@ -5774,7 +5774,7 @@ export interface Locale extends ILocale {
          */
         "statusFailed": string;
         /**
-         * manifest が壊れています
+         * manifest.json を読み込めません
          */
         "statusInvalid": string;
         /**
@@ -5782,19 +5782,31 @@ export interface Locale extends ILocale {
          */
         "missingSettings": ParameterizedString<"names">;
         /**
-         * 前の承認から変わった所
+         * 承認し直すまで、このプラグインは動きません。後片付けも止まり、その間に起きたことは、あとから届きません。
          */
-        "changedSince": string;
+        "changedNotice": string;
         /**
-         * このサーバーでは、画面側のコードを許していません
+         * 前回の承認から変わったもの
+         */
+        "changedParts": string;
+        /**
+         * 変わったファイル
+         */
+        "changedFiles": string;
+        /**
+         * できることの宣言は、前回と同じです。
+         */
+        "declarationSame": string;
+        /**
+         * このサーバーでは、プラグインの画面側のコードが許可されていません。許可するには、サーバーの環境変数 MISSKEY_PLUGIN_ALLOW_CLIENT_CODE を 1 にして再起動します。
          */
         "clientCodeNotAllowed": string;
         /**
-         * {path} は {by} が使っています
+         * {path} は、すでに {by} が使っています
          */
         "pagePathTaken": ParameterizedString<"path" | "by">;
         /**
-         * 承認すると出来るようになること
+         * このプラグインができること
          */
         "reviewTitle": string;
         /**
@@ -5802,15 +5814,15 @@ export interface Locale extends ILocale {
          */
         "fullDeclaration": string;
         /**
-         * 承認して入にする
+         * 承認して有効にする
          */
         "approveAndEnable": string;
         /**
-         * 入にする
+         * 有効にする
          */
         "enable": string;
         /**
-         * 切る
+         * 無効にする
          */
         "disable": string;
         /**
@@ -5818,15 +5830,16 @@ export interface Locale extends ILocale {
          */
         "revoke": string;
         /**
-         * {name} の承認を取り消しますか？ プラグインは止まります。開いているタブの中のコードは、読み込み直すまで残ります。
+         * {name}の承認を取り消しますか？
+         * プラグインは止まります。すでに開いているタブでは、ページを読み込み直すまで、画面側のコードが動き続けます。
          */
         "revokeConfirm": ParameterizedString<"name">;
         /**
-         * 確かめた内容と、置いてある中身が違っていました。もう一度確かめてください。
+         * 表示していた内容が、サーバーに置かれているプラグインと違っていました。内容をもう一度確認してください。
          */
         "declarationChanged": string;
         /**
-         * 中身の目印
+         * 内容のハッシュ値
          */
         "digest": string;
         /**
@@ -5838,43 +5851,39 @@ export interface Locale extends ILocale {
          */
         "files": ParameterizedString<"count" | "size">;
         /**
-         * コードが動く所
-         */
-        "whereItRunsLabel": string;
-        /**
-         * 本体のページの中で動きます。ログインしている人と同じことが出来ます。
+         * 画面側のコードは、Misskey のページの中で動きます。ページを開いた人のアカウントで、その人と同じ操作ができます。
          */
         "whereItRuns": string;
         /**
-         * 足すページ
+         * 追加するページ
          */
         "pages": string;
         /**
-         * 置き換える本体のページ
+         * 置き換える Misskey のページ
          */
         "replacedPages": string;
         /**
-         * 描く場所と使う機能
+         * 表示する場所と使う機能
          */
         "uses": string;
         /**
-         * 呼ぶ本体の API
+         * 画面側から呼び出す Misskey の API
          */
         "coreApi": string;
         /**
-         * 外への通信
+         * 外部への通信
          */
         "outbound": string;
         /**
-         * そこへ送る秘密: {names}
+         * 一緒に送る秘密の設定: {names}
          */
         "secretsSent": ParameterizedString<"names">;
         /**
-         * API
+         * 追加する API
          */
         "endpoints": string;
         /**
-         * ログインが要る
+         * ログインが必要
          */
         "loginRequired": string;
         /**
@@ -5882,33 +5891,105 @@ export interface Locale extends ILocale {
          */
         "noLogin": string;
         /**
-         * モデレーターだけ
+         * モデレーターのみ
          */
         "moderatorOnly": string;
         /**
-         * 管理者だけ
+         * 管理者のみ
          */
         "adminOnly": string;
         /**
-         * 本人へ届く知らせ
+         * 本人の画面へ送るイベント
          */
         "userEvents": string;
         /**
-         * 権限
+         * アプリ連携に追加する権限
          */
         "permissions": string;
         /**
-         * モデログに残すもの
+         * モデログに記録する操作
          */
         "moderationLogTypes": string;
         /**
-         * 受け取る本体の出来事
+         * 追加する実績
+         */
+        "achievements": string;
+        /**
+         * Misskey から受け取るイベント
          */
         "coreEvents": string;
         /**
-         * 切った後も動くもの
+         * 無効にした後も動くもの
          */
         "afterTurnOff": string;
+        /**
+         * {n}秒ごと
+         */
+        "everySeconds": ParameterizedString<"n">;
+        "_coreEvents": {
+            /**
+             * ユーザーの凍結（凍結されたユーザーの ID）
+             */
+            "userSuspended": string;
+            /**
+             * ユーザーの削除（削除されたユーザーの ID）
+             */
+            "userDeleted": string;
+            /**
+             * ブロックの解除（解除した人と、解除された人の ID）
+             */
+            "blockingDeleted": string;
+        };
+        "_parts": {
+            /**
+             * 版
+             */
+            "version": string;
+            /**
+             * 画面側のファイル
+             */
+            "files": string;
+            /**
+             * サーバー側のコード
+             */
+            "componentSha256": string;
+            /**
+             * 画面側の宣言
+             */
+            "client": string;
+            /**
+             * 追加する API
+             */
+            "endpoints": string;
+            /**
+             * 権限
+             */
+            "permissions": string;
+            /**
+             * ロールの許可
+             */
+            "policies": string;
+            /**
+             * 外部への通信
+             */
+            "upstreams": string;
+            /**
+             * 設定
+             */
+            "config": string;
+            /**
+             * 設定
+             */
+            "requires": string;
+            /**
+             * Misskey から受け取るイベント
+             */
+            "subscribes": string;
+            /**
+             * 追加する実績
+             */
+            "achievements": string;
+        };
     };
     "_imageEditing": {
         "_vars": {

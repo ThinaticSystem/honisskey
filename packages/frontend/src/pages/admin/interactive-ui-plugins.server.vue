@@ -10,22 +10,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<MkError v-else-if="plugins == null" @retry="load"/>
 	<MkResult v-else-if="plugins.length === 0" type="empty"/>
 	<div v-else class="_gaps_s">
-		<MkFolder v-for="row in rows" :key="row.plugin.name" :data-plugin="row.plugin.name" :data-state="row.state" :defaultOpen="row.state === 'pending' || row.state === 'changed'">
+		<MkFolder v-for="row in rows" :key="row.plugin.name" :data-plugin="row.plugin.name" :data-state="row.state" :defaultOpen="row.open">
 			<template #icon><i :class="row.plugin.icon ?? 'ti ti-plug'"></i></template>
 			<template #label>{{ row.title }}<span v-if="row.plugin.version != null" style="margin-left: 1em; opacity: 0.7;">v{{ row.plugin.version }}</span></template>
 			<template #suffix>
 				<i v-if="row.state === 'running'" class="ti ti-circle-check" style="color: var(--MI_THEME-success); margin-right: 4px;"></i>
-				<span>{{ stateLabel(row.state) }}</span>
+				<span :style="row.tone == null ? undefined : { color: `var(--MI_THEME-${row.tone})` }"><i v-if="row.tone != null" class="ti ti-alert-triangle" style="margin-right: 4px;"></i>{{ stateLabel(row.state) }}</span>
 			</template>
 
 			<div class="_gaps">
 				<div v-if="row.description != null">{{ row.description }}</div>
 
-				<MkInfo v-if="row.state !== 'running' && row.state !== 'off'" warn>
-					<div>{{ stateLabel(row.state) }}</div>
-					<div v-if="row.missing.length > 0">{{ i18n.tsx._interactiveUiPlugins.missingSettings({ names: row.missing.join('、') }) }}</div>
-					<div v-if="row.plugin.changedFiles.length > 0 || (row.plugin.approval?.changed.length ?? 0) > 0">{{ i18n.ts._interactiveUiPlugins.changedSince }}: {{ [...(row.plugin.approval?.changed ?? []), ...row.plugin.changedFiles].join(', ') }}</div>
-					<div v-if="row.plugin.error != null && row.plugin.error !== 'preparing' && row.missing.length === 0">{{ row.plugin.error }}</div>
+				<MkInfo v-if="row.notice.length > 0" warn>
+					<div v-for="(line, index) in row.notice" :key="index">{{ line }}</div>
 				</MkInfo>
 				<MkInfo v-for="problem in row.plugin.problems" :key="problem.kind + (problem.path ?? '')" warn>
 					<template v-if="problem.kind === 'clientCodeNotAllowed'">{{ i18n.ts._interactiveUiPlugins.clientCodeNotAllowed }}</template>
@@ -37,6 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkFolder :defaultOpen="row.state === 'pending' || row.state === 'changed'">
 						<template #label>{{ i18n.ts._interactiveUiPlugins.reviewTitle }}</template>
 						<div class="_gaps_s">
+							<MkInfo v-if="row.plugin.client != null" warn>{{ i18n.ts._interactiveUiPlugins.whereItRuns }}</MkInfo>
 							<MkKeyValue v-for="item in row.review" :key="item.key">
 								<template #key>{{ item.label }}</template>
 								<template #value><div v-for="(line, index) in item.lines" :key="index">{{ line }}</div></template>
@@ -125,7 +123,7 @@ const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true,
 const turnOff = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: false });
 
 async function revoke(plugin: AdminPlugin, title: string): Promise<void> {
-	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._interactiveUiPlugins.revokeConfirm({ name: title }) });
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._interactiveUiPlugins.revokeConfirm({ name: title }), okText: i18n.ts._interactiveUiPlugins.revoke });
 	if (!canceled) await send({ name: plugin.name, revoke: true });
 }
 
@@ -159,7 +157,6 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 	add('digest', labels.digest, plugin.declarationDigest == null ? [] : [plugin.declarationDigest.slice(0, 16)]);
 	add('code', labels.screenCode, client == null ? [i18n.ts.none] : [i18n.tsx._interactiveUiPlugins.files({ count: client.fileCount, size: bytes(client.totalBytes) })]);
 	if (client != null) {
-		add('where', labels.whereItRunsLabel, [labels.whereItRuns]);
 		add('pages', labels.pages, client.pages.filter(x => !x.replace).map(x => x.path));
 		add('replaced', labels.replacedPages, client.pages.filter(x => x.replace).map(x => x.path));
 		add('uses', labels.uses, client.uses.length === 0 ? [] : [client.uses.join(', ')]);
@@ -171,25 +168,59 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 	add('policies', i18n.ts._role.policies, (declaration?.policies ?? []).map(x => text('policies', x.name) ?? x.name));
 	add('permissions', labels.permissions, (declaration?.permissions ?? []).map(name => text('permissions', name) ?? name));
 	add('logTypes', labels.moderationLogTypes, (declaration?.moderationLogTypes ?? []).map(name => text('moderationLogTypes', name) ?? name));
-	add('coreEvents', labels.coreEvents, (coreEvents ?? []).map(x => `${x.name}: ${x.receives}`));
+	add('achievements', labels.achievements, (declaration?.achievements ?? []).map(name => text('achievements', name, 'title') ?? name));
+	// ホストが決めた出来事の名前は訳語で出す。知らない名前は、サーバーの英語の文のまま
+	add('coreEvents', labels.coreEvents, (coreEvents ?? []).map(x => named(labels._coreEvents, x.name) ?? `${x.name}: ${x.receives}`));
 	add('afterTurnOff', labels.afterTurnOff, afterTurnOffLines(afterTurnOff));
 	return items;
 }
 
 function afterTurnOffLines(after: AdminPlugin['afterTurnOff']): string[] {
 	if (after == null) return [];
-	return [...after.endpoints.map(x => x.name), ...after.timers.map(x => `${x.name} (${x.intervalSec}s)`), ...after.events];
+	return [...after.endpoints.map(x => x.name), ...after.timers.map(x => `${x.name} — ${i18n.tsx._interactiveUiPlugins.everySeconds({ n: x.intervalSec })}`), ...after.events];
 }
 
-const rows = computed(() => (plugins.value ?? []).map(plugin => ({
-	plugin,
-	state: stateOf(plugin),
-	title: pluginText(plugin.texts, ['title']) ?? plugin.name,
-	description: pluginText(plugin.texts, ['description']) ?? plugin.description,
-	missing: missingConfigOf(plugin).map(path => pluginText(plugin.texts, ['config', path]) ?? path),
-	review: reviewOf(plugin),
-	afterTurnOff: afterTurnOffLines(plugin.afterTurnOff),
-})));
+const named = (names: Record<string, string>, key: string): string | null => Object.hasOwn(names, key) ? names[key] : null;
+
+/** 注意の箱の行。わけと、することだけ（状態の名前は、行の右に出ている） */
+function noticeOf(plugin: AdminPlugin, state: PluginState, missing: readonly string[]): string[] {
+	const labels = i18n.ts._interactiveUiPlugins;
+	if (state === 'changed') {
+		const changed = plugin.approval?.changed ?? [];
+		const parts = [...new Set(changed.map(key => named(labels._parts, key) ?? key))];
+		return [
+			labels.changedNotice,
+			...(parts.length === 0 ? [] : [`${labels.changedParts}: ${parts.join('、')}`]),
+			...(plugin.changedFiles.length === 0 ? [] : [`${labels.changedFiles}: ${plugin.changedFiles.join(', ')}`]),
+			...(changed.length > 0 && changed.every(key => key === 'version' || key === 'files' || key === 'componentSha256') ? [labels.declarationSame] : []),
+		];
+	}
+	if (missing.length > 0) return [i18n.tsx._interactiveUiPlugins.missingSettings({ names: missing.join('、') })];
+	return plugin.error != null && plugin.error !== 'preparing' ? [plugin.error] : [];
+}
+
+/** 閉じた行でも分かる色（困っていない状態は null） */
+function toneOf(state: PluginState): 'error' | 'warn' | null {
+	if (state === 'failed' || state === 'invalid') return 'error';
+	return state === 'changed' || state === 'missingConfig' || state === 'badConfig' ? 'warn' : null;
+}
+
+const rows = computed(() => (plugins.value ?? []).map(plugin => {
+	const state = stateOf(plugin);
+	const tone = toneOf(state);
+	const missing = missingConfigOf(plugin).map(path => pluginText(plugin.texts, ['config', path]) ?? path);
+	return {
+		plugin,
+		state,
+		tone,
+		open: state === 'pending' || tone != null,
+		title: pluginText(plugin.texts, ['title']) ?? plugin.name,
+		description: pluginText(plugin.texts, ['description']) ?? plugin.description,
+		notice: noticeOf(plugin, state, missing),
+		review: reviewOf(plugin),
+		afterTurnOff: afterTurnOffLines(plugin.afterTurnOff),
+	};
+}));
 
 onUnmounted(() => {
 	gone = true;
