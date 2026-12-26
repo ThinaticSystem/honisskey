@@ -265,7 +265,7 @@ function attachTooltip(element: HTMLElement, text: () => string | null): void {
 			closed: () => dispose(),
 		});
 		const watch = (): void => {
-			if (shown !== showing) return;
+			if (!showing.value) return;
 			if (!element.isConnected) close();
 			else window.requestAnimationFrame(watch);
 		};
