@@ -25957,8 +25957,15 @@ function settingsOf(definition, views, states, person, { style: style2 }, host) 
   const region2 = regionOf(views, states);
   if (person().identity !== null && host.settings !== void 0) {
     const narrowed = narrowedTo(definition, (all) => regionOf(all, states).sort((one, other) => states.indexOf(one.name) - states.indexOf(other.name)));
+    const session = definition.connect(person());
+    for (const name of states) void session.load(name);
     host.settings({
-      items: settingsItemsOf(region2, states),
+      get items() {
+        return settingsItemsOf(region2, states.filter((name) => {
+          const { phase, value: value2 } = session.loaded(name);
+          return phase !== "loaded" || value2 !== null;
+        }));
+      },
       mount: (container, marked2 = null) => {
         const holder = document.createElement("div");
         if (marked2 !== null) holder.setAttribute(MARKED, marked2);
@@ -26829,7 +26836,9 @@ function courseWindow(requirement, tools, { quiet = false, invalid = [] } = {}) 
         return;
       }
       const entering = course.shown !== window2;
-      if (element.open && course.raise) element.close();
+      const fallen = element.open && !element.matches(":modal");
+      if (fallen && !entering) element.removeAttribute("data-enter");
+      if (element.open && (course.raise || fallen)) element.close();
       course.raise = false;
       if (!element.open) element.showModal();
       course.shown = window2;

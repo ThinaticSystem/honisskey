@@ -54,7 +54,8 @@ function fieldOf(schema: unknown, keys: readonly string[], required: boolean, re
 		case 'object': {
 			if (node.secret === true) {
 				const declared = isRecord(fallback) && typeof fallback.env === 'string' ? fallback.env : null;
-				return { ...base, kind: 'secret', env: requirement?.env ?? declared, isSet: requirement?.isSet === true };
+				// requirements に在れば、その env のまま（null は、そのプラグイン用の変数を指していない）
+				return { ...base, kind: 'secret', env: requirement === undefined ? declared : requirement.env, isSet: requirement?.isSet === true };
 			}
 			const fields = fieldsOf(node, keys, requirements);
 			return fields.length > 0 ? { ...base, kind: 'group', fields } : json;

@@ -55,12 +55,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, defineAsyncComponent } from 'vue';
 import { brokenPathsOf, defaultValueOf, differsFromDefault } from './interactive-ui-plugins.config.js';
 import type { ConfigField, EditorValue, EditorValues } from './interactive-ui-plugins.config.js';
 import XField from './interactive-ui-plugins.field.vue';
 import FormSection from '@/components/form/section.vue';
-import MkCodeEditor from '@/components/MkCodeEditor.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkSelect from '@/components/MkSelect.vue';
@@ -72,6 +71,9 @@ import { pluginText } from '@/interactive-ui-plugin-words.js';
 import type { PluginTexts } from '@/interactive-ui-plugin-words.js';
 
 // 設定の欄の 1 つ（組は、中を同じ決まりで）。どの部品にするかは interactive-ui-plugins.config.ts が決める
+
+// MkCodeEditor は、色付けの定義を外（esm.sh）から読む。取れないサーバーで管理の画面ごと開けなくならないように、JSON の欄がある時だけ読む
+const MkCodeEditor = defineAsyncComponent(() => import('@/components/MkCodeEditor.vue'));
 
 const props = defineProps<{
 	field: ConfigField;
