@@ -596,7 +596,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		// While it is not read from, it is this server that keeps the answer waiting
 		const overdue = () => session.restingSince === null && session.ping !== null && performance.now() - session.ping.sentAt > this.times.pingTimeoutMs;
 		const timer = setInterval(() => {
-			if (!session.alive || session.restingSince !== null) return;
+			if (!session.alive) return;
 			if (overdue()) {
 				// Answers that arrived while this event loop was busy are read first
 				setImmediate(() => setImmediate(() => {

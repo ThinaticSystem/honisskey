@@ -418,6 +418,7 @@ describe('plugin process: one that takes more of the server than its share is ma
 	const list = (length: number) => Array.from({ length }, (_, i) => `m${i}`);
 	test.each<[string, Partial<SupervisorTimes>, (w: World) => Promise<PluginReply>]>([
 		['a frame', { frameUs: 40_000 }, w => request(w, 'calls:3')],
+		['a line of log', { callUs: 40_000 }, w => request(w, 'logs:4')],
 		['a call that reads the settings', { lightCallUs: 40_000 }, w => request(w, 'calls:4')],
 		['any other call', { callUs: 200_000 }, w => request(w, 'echo:kv.get', '["k"]')],
 		['a call that asks the database or sends an event', { heavyCallUs: 200_000 }, w => request(w, 'echo:events.publish', '["c","e","{}",null]')],
@@ -444,6 +445,18 @@ describe('plugin process: one that takes more of the server than its share is ma
 		assert.strictEqual((await request(w, 'calls:2')).ok, true);
 		assert.deepStrictEqual([w.hostCalls.length, w.failures], [2, []]);
 	}, 30_000);
+
+	test('what was already read waits too: nothing of it is handled while the process rests', async () => {
+		const w = world({ times: { ...FREE, lightCallUs: 1_000_000_000 } });
+		await w.runner.start();
+		// Sixteen calls in one write: the first owes everything
+		const reply = request(w, 'ordered:16');
+		await vi.waitFor(() => assert.strictEqual(rests(w), 1), WAIT);
+		await sleep(200);
+		assert.strictEqual(w.hostCalls.length, 1);
+		w.runner.stop();
+		assert.strictEqual(trapped(await reply), true);
+	});
 
 	test('what an event carries is paid for twice: it is received, and the server sends it on', async () => {
 		const w = world({ times: { ...FREE, kiBUs: 1_000, failures: 1 } });
