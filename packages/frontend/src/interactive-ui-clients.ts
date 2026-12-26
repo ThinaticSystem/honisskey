@@ -231,6 +231,7 @@ export async function launchPluginClients({ host, createPluginPorts, addRoute, d
 				// 読めないこと（404 を含む）は、取り消しの合図にしない。1回だけ取り直して、残りを起こすかはその応答で決める
 				refetched ??= fetchList(AbortSignal.timeout(LAUNCH_DEADLINE_MS)).then(list => {
 					allowed = list ?? [];
+					if (list == null) listed.forEach(x => markFailed(x.id));
 				});
 				await refetched;
 				throw err;

@@ -3335,7 +3335,10 @@ function absorbRead(registry2, entry, value2, caller) {
 function syncWatches(registry2, memory) {
   for (const [key, watching] of registry2.watches) {
     for (const member of watching.members) {
-      if (member.memory === memory && (memory.watchers === 0 || memory.entries.get(key) !== member.remembered)) watching.members.delete(member);
+      if (member.memory !== memory) continue;
+      if (memory.watchers === 0) member.remembered.stale = true;
+      else if (memory.entries.get(key) === member.remembered) continue;
+      watching.members.delete(member);
     }
     if (watching.members.size > 0) continue;
     registry2.watches.delete(key);
