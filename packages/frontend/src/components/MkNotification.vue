@@ -176,7 +176,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -203,7 +203,9 @@ const props = withDefaults(defineProps<{
 });
 
 // プラグインの実績の題は、訳語を読んでから出る。引けない名前は「実績を獲得」だけになる
-if (props.notification.type === 'achievementEarned' && props.notification.achievement.includes(':')) loadPluginAchievements();
+onMounted(() => {
+	if (props.notification.type === 'achievementEarned' && props.notification.achievement.includes(':')) loadPluginAchievements();
+});
 
 type ExportCompletedNotification = Misskey.entities.Notification & { type: 'exportCompleted' };
 
