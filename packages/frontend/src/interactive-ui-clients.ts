@@ -8,6 +8,7 @@ import { isSafeMode, lang } from '@@/js/config.js';
 import type { Component, ShallowRef } from 'vue';
 import type { Host, HostPage, PluginPorts } from '@/interactive-ui.js';
 import type { RouteDef } from '@/lib/nirax.js';
+import { claimPluginAchievement } from '@/interactive-ui-achievements.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ROUTE_DEF } from '@/router.definition.js';
 import XPage from '@/pages/interactive-ui.vue';
@@ -34,6 +35,8 @@ type PluginClient = Readonly<{
 	entry: string | null;
 	icon: string | undefined;
 	pages: readonly Readonly<{ path: unknown; replace: boolean; }>[];
+	/** 宣言のままの実績（interactive-ui-achievements.ts が読む） */
+	achievements: readonly unknown[];
 }>;
 
 /** 持ち主の決まった経路。corePath があれば本体のページの置き換え、なければ足すページ */
@@ -78,12 +81,13 @@ function readList(value: unknown): PluginClient[] {
 			entry: typeof item.entry === 'string' && ENTRY.test(item.entry) ? item.entry : null,
 			icon: typeof item.icon === 'string' ? item.icon : undefined,
 			pages: Array.isArray(item.pages) ? item.pages.filter(isRecord).map(x => ({ path: x.path, replace: x.replace === true })) : [],
+			achievements: Array.isArray(item.achievements) ? item.achievements : [],
 		});
 	}
 	return listed;
 }
 
-function embeddedList(): PluginClient[] {
+export function embeddedList(): PluginClient[] {
 	try {
 		const meta: unknown = JSON.parse(window.document.getElementById('misskey_meta')?.textContent ?? 'null');
 		return readList(isRecord(meta) ? meta.pluginClients : null);
@@ -94,7 +98,7 @@ function embeddedList(): PluginClient[] {
 }
 
 /** いまのサーバーの一覧。取れなければ null */
-async function fetchList(signal: AbortSignal): Promise<PluginClient[] | null> {
+export async function fetchList(signal: AbortSignal): Promise<PluginClient[] | null> {
 	try {
 		// detail: false の応答には、プラグインがあっても pluginClients がない
 		const meta: unknown = await misskeyApi('meta', { detail: true }, undefined, signal);
@@ -106,7 +110,7 @@ async function fetchList(signal: AbortSignal): Promise<PluginClient[] | null> {
 }
 
 // digest が変われば URL が変わる。query を付けると、サーバーは 404 にする
-const assetUrl = (client: PluginClient, path: string): string => `/plugin-assets/${client.id}/${client.digest}/${path}`;
+export const assetUrl = (client: PluginClient, path: string): string => `/plugin-assets/${client.id}/${client.digest}/${path}`;
 
 /** 表示名（訳語の _manifest.title）。読めなければ id */
 async function fetchTitle(client: PluginClient, signal: AbortSignal): Promise<string> {
@@ -165,7 +169,9 @@ function claimRoutes(listed: readonly PluginClient[], titles: readonly string[],
 }
 
 /** 自分のものでないパスへのページと導線は、例外にせず、記録して無視する（起動を途中で止めない） */
-function createClientHost(host: Host, ports: PluginPorts, id: string, slots: ReadonlyMap<string, Slot>): Host & PluginPorts {
+function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, slots: ReadonlyMap<string, Slot>): Host & PluginPorts {
+	const { id } = client;
+	const declares = (name: string): boolean => client.achievements.some(x => isRecord(x) && x.name === name);
 	const own = (path: unknown): Slot | null => {
 		const slot = isPagePath(path) ? slots.get(routeKey(path)) : undefined;
 		if (slot?.owner === id) return slot;
@@ -184,6 +190,8 @@ function createClientHost(host: Host, ports: PluginPorts, id: string, slots: Rea
 		},
 		navigation: (item) => own(item.path) != null ? host.navigation(item) : { indicate: () => {}, show: () => {} },
 		widget: (widget) => host.widget(widget.link != null && own(widget.link.path) == null ? { ...widget, link: undefined } : widget),
+		// 自分の宣言にある名前は、このプラグインの実績。ほかは本体の名前として扱う
+		claimAchievement: (name) => declares(name) ? claimPluginAchievement(id, name) : host.claimAchievement(name),
 	};
 }
 
@@ -238,7 +246,7 @@ export async function launchPluginClients({ host, createPluginPorts, addRoute, d
 			});
 			if (!isAllowed(client)) return;
 
-			await module.launch(createClientHost(host, createPluginPorts({ name: client.id, title }), client.id, slots));
+			await module.launch(createClientHost(host, createPluginPorts({ name: client.id, title }), client, slots));
 		} catch (err) {
 			dropSettings(client.id);
 			// 取り消された（取り直した一覧に無い）ものは、無効のまま

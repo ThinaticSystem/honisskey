@@ -42,6 +42,17 @@ function logTypesOf(texts: PluginTexts, declared: readonly string[] | undefined)
 	return [...new Set([...declared ?? [], ...named])];
 }
 
+/** 承認された版の訳語の _manifest（言語ごと） */
+export async function fetchPluginTexts(id: string, digest: string): Promise<PluginTexts> {
+	const texts: Record<string, unknown> = {};
+	await Promise.all(LANGUAGES.map(async language => {
+		const response = await window.fetch(`/plugin-assets/${id}/${digest}/locale/${encodeURIComponent(language)}.json`);
+		const file: unknown = response.ok ? await response.json() : null;
+		if (isRecord(file) && isRecord(file._manifest)) texts[language] = file._manifest;
+	}));
+	return texts;
+}
+
 /** 管理者は置いてある全部（admin/plugins/list）。ほかの人は、承認されて一覧（pluginClients）に出ている分 */
 export async function loadPluginWords(): Promise<ReadonlyMap<string, PluginWords>> {
 	const words = new Map<string, PluginWords>();
@@ -54,12 +65,7 @@ export async function loadPluginWords(): Promise<ReadonlyMap<string, PluginWords
 		} else {
 			const meta = await misskeyApi('meta', { detail: true }) as unknown as { pluginClients?: { id: string; digest: string; icon?: string; }[]; };
 			await Promise.all((meta.pluginClients ?? []).map(async client => {
-				const texts: Record<string, unknown> = {};
-				await Promise.all(LANGUAGES.map(async language => {
-					const response = await window.fetch(`/plugin-assets/${client.id}/${client.digest}/locale/${encodeURIComponent(language)}.json`);
-					const file: unknown = response.ok ? await response.json() : null;
-					if (isRecord(file) && isRecord(file._manifest)) texts[language] = file._manifest;
-				}));
+				const texts = await fetchPluginTexts(client.id, client.digest);
 				words.set(client.id, { icon: client.icon ?? null, texts, logTypes: logTypesOf(texts, undefined) });
 			}));
 		}
