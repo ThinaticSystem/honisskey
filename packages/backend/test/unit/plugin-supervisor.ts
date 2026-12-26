@@ -329,7 +329,7 @@ describe('plugin process: a process that breaks a rule is ended', () => {
 	}, 30_000);
 
 	test('more waiting to be taken than the limit: it asks and does not read the answers', async () => {
-		const w = world({ times: { failures: 1, pingEveryMs: 60_000 } });
+		const w = world({ times: { failures: 1, pingEveryMs: 60_000, replyBytesPerSecond: 1e12, replyBurstBytes: 1e12 } });
 		w.answers.set('config.get', async () => 'x'.repeat(3 * 1024 * 1024));
 		assert.strictEqual(trapped(await request(w, 'deaf:20')), true);
 		assert.match(w.failures.at(-1)!, /does not take what is sent to it/);

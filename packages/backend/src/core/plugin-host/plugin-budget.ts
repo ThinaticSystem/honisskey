@@ -160,11 +160,18 @@ export const BUDGET = {
 			/** For the plugin to be ready (its code made and its instances started), for a call that does not wait */
 			prepareWaitMs: 5_000,
 			hostCalls: 100_000,
-			/** Provisional, decided in cut 4 (measured there with the real host) */
+			/**
+			 * NOTE: still provisional. A call takes 50us (config) to 135us (kv, index) of the server's thread, and
+			 * ordinary use reaches 526 calls in a second: no number gives a plugin 15% of the thread at most and
+			 * three times that room. TODO(c4b): decide, or count calls by their cost
+			 */
 			hostCallsPerSecond: 6000,
-			/** Provisional, decided in cut 4: all frames of one request, and all replies to it */
-			sentKiB: KIB * KIB,
-			replyKiB: KIB * KIB,
+			/**
+			 * All frames of one request, and all replies to it: what goes over ends that request only. Below what
+			 * `receive` takes at once, so that one request never ends the process for it
+			 */
+			sentKiB: 5 * KIB,
+			replyKiB: 5 * KIB,
 		},
 		/** Time on the clock that the server gives one `create`, `init` or call, whatever it waits for */
 		elapsedMs: { create: 60_000, init: 10_000, call: 30_000 },
@@ -192,12 +199,17 @@ export const BUDGET = {
 			framesPerSecond: 100_000,
 			/** Frames that may come at once: all of them are read before anything else of the server runs */
 			frameBurst: 20_000,
-			bytesPerSecond: 32 * KIB * KIB,
+			/** A list of short strings takes about 13ms of the server's thread for a MiB; `bytesBurst` may come at once */
+			bytesPerSecond: 8 * KIB * KIB,
+			bytesBurst: 16 * KIB * KIB,
 			/** Frames about calls that are over (late answers of a call that was given up) */
 			staleFramesPerSecond: 1_000,
-			/** Of the answers of the host, also of one too large to be sent; `replyBurstBytes` may come at once */
-			replyBytesPerSecond: 32 * KIB * KIB,
-			replyBurstBytes: 32 * KIB * KIB,
+			/**
+			 * Of the answers of the host, also of one too large to be sent (about 11ms of the thread for a MiB of a
+			 * long index range). `replyBurstBytes` may come at once: a largest answer for each of three instances
+			 */
+			replyBytesPerSecond: 12 * KIB * KIB,
+			replyBurstBytes: 16 * KIB * KIB,
 			/** Of the standard error: the executor says nothing there while it works */
 			stderrBytesPerSecond: 2 * KIB * KIB,
 			/** Reads of the channel that end no frame */

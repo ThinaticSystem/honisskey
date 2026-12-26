@@ -485,7 +485,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			answering: new Set(),
 			allowance: {
 				frames: budget(this.times.framesPerSecond, now, this.times.frameBurst),
-				bytes: budget(this.times.bytesPerSecond, now),
+				bytes: budget(this.times.bytesPerSecond, now, this.times.bytesBurst),
 				stale: budget(this.times.staleFramesPerSecond, now),
 				hostCalls: budget(this.times.hostCallsPerSecond, now),
 				replyBytes: budget(this.times.replyBytesPerSecond, now, this.times.replyBurstBytes),

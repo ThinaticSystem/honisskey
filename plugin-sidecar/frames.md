@@ -229,8 +229,8 @@ plugin-sidecar serve --fd <番号> --code-fd <番号> --code-sha256 <16 進> <�
 | `--max-random-bytes` | byte | 1 回に求められる乱数（1048576） |
 | `--max-log-lines` | 行 | 1 要求の log の行数（100） |
 | `--max-log-text-bytes` | byte | log の本文と属性の長さ（8192） |
-| `--max-request-sent-kib` | KiB | 5 節（値は区切り 4 で決める） |
-| `--max-request-reply-kib` | KiB | 5 節（値は区切り 4 で決める） |
+| `--max-request-sent-kib` | KiB | 5 節（サーバーの表の値は 5120） |
+| `--max-request-reply-kib` | KiB | 5 節（サーバーの表の値は 5120） |
 
 - 機械語の sha256 が違う、読めない、この実行ファイルで使えない、上限に合わない時は、`ready` を送らず、理由を出して終了コード 1。file は何も変えない
 - 実体の memory の上限（32MiB と 128MiB など）が違う `serve` は、同じ機械語の file を読めます
