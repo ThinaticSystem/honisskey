@@ -458,6 +458,18 @@ describe('plugin process: one that takes more of the server than its share is ma
 		assert.strictEqual(trapped(await reply), true);
 	});
 
+	test('what it writes while it rests is not taken from it: it waits where it writes', async () => {
+		const w = world({ times: { ...FREE, frameUs: 10_000 } });
+		await w.runner.start();
+		// 12 MiB of frames
+		const reply = request(w, 'pump:200');
+		await vi.waitFor(() => assert.strictEqual(rests(w), 1), WAIT);
+		await sleep(1_000);
+		assert.strictEqual(w.fake.pumped(), false);
+		w.runner.stop();
+		assert.strictEqual(trapped(await reply), true);
+	});
+
 	test('what an event carries is paid for twice: it is received, and the server sends it on', async () => {
 		const w = world({ times: { ...FREE, kiBUs: 1_000, failures: 1 } });
 		await w.runner.start();

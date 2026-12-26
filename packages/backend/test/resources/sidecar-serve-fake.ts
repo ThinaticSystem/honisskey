@@ -42,6 +42,8 @@ export type FakeServe = {
 	set: (scenario: Scenario) => void;
 	/** One per process that was started: its process id, and the names of its environment */
 	starts: () => { pid: number; env: string[]; argv: string[] }[];
+	/** Whether all that `pump` sends was taken from it */
+	pumped: () => boolean;
 	/** The frames of all processes, in the order they came; `early` was sent before `ready` was said */
 	received: () => (Frame & { early?: true })[];
 };
@@ -122,6 +124,16 @@ async function handle(request) {
 		case 'deaf': channel.pause(); setInterval(() => {}, 1000); for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
 		// N calls in one write, each saying which it is; done when all are answered
 		case 'ordered': { let left = Number(value); for (let i = 0; i < Number(value); i++) host(request, 'config.get', [i], () => { if (--left === 0) done(request.id, { value: 'done' }); }); return; }
+		// N batches of 3,000 frames, only as fast as they are taken; says in a file when the last one was
+		case 'pump': {
+			const batch = Buffer.concat(Array.from({ length: 3000 }, () => framed('{"t":"pong","n":0}')));
+			let left = Number(value);
+			const go = () => {
+				while (left > 0) { left--; if (!raw(batch)) return channel.once('drain', go); }
+				fs.writeFileSync(path.join(directory, 'pumped'), '');
+			};
+			return go();
+		}
 		case 'logs': for (let i = 0; i < Number(value); i++) send({ t: 'log', id: request.id, level: 'info', message: String(i), attributes: null }); return done(request.id, { value: 'ok' });
 		case 'burst': for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
 		case 'wrong-inst': send({ t: 'host', call: ++calls, inst: request.inst - 1, id: request.id, method: 'config.get', args: [] }); return sleep(100).then(() => done(request.id, { value: 'ok' }));
@@ -210,5 +222,5 @@ export function fakeServe(directory: string, scenario: Scenario = {}): FakeServe
 	const lines = <TValue>(name: string): TValue[] => fs.existsSync(join(directory, name))
 		? fs.readFileSync(join(directory, name), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as TValue)
 		: [];
-	return { path, set, starts: () => lines('starts'), received: () => lines('received') };
+	return { path, set, pumped: () => fs.existsSync(join(directory, 'pumped')), starts: () => lines('starts'), received: () => lines('received') };
 }
