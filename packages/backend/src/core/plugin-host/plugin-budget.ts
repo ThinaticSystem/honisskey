@@ -130,8 +130,8 @@ export const BUDGET = {
 	rate: { userSettingsSavesPerHour: 20 },
 	/**
 	 * Limits of the executor that runs a component in a process of its own (`plugin-sidecar/frames.md`).
-	 * NOTE: nothing that runs a plugin reads this section yet: `PluginRuntime` keeps numbers of its own (instances of
-	 * 256 MiB, 30s for a call, no limit on waiting)
+	 * Only the runner of `MISSKEY_PLUGIN_RUNNER=sidecar` reads it: `PluginRuntime` keeps numbers of its own
+	 * (instances of 256 MiB, 30s for a call, no limit on waiting)
 	 */
 	runner: {
 		/** One process of the executor, which runs the instances of one plugin */
@@ -148,7 +148,7 @@ export const BUDGET = {
 			randomBytes: 64 * KIB,
 			logLines: 50,
 			/** Where the executor cuts a message and the attributes; the server then cuts to the characters below */
-			logTextBytes: 8 * KIB,
+			logTextBytes: 12 * KIB,
 			logMessageChars: 2000,
 			logAttributeChars: 4000,
 			recycleAfterCalls: 500,
@@ -157,6 +157,8 @@ export const BUDGET = {
 		call: {
 			/** For a free instance: when all are busy, the call is refused at once */
 			waitMs: 0,
+			/** For the plugin to be ready (its code made and its instances started), for a call that does not wait */
+			prepareWaitMs: 5_000,
 			hostCalls: 100_000,
 			/** Provisional, decided in cut 4 (measured there with the real host) */
 			hostCallsPerSecond: 6000,
@@ -185,14 +187,61 @@ export const BUDGET = {
 			/** Of a record */
 			recordBytes: 8 * KIB,
 		},
-		/** How much the server takes from the executor. Empty until cut 4 puts the supervisor's values here */
-		receive: {},
+		/** What the server takes from the executor, which it does not trust. Over any of these the process is ended */
+		receive: {
+			framesPerSecond: 100_000,
+			/** Frames that may come at once: all of them are read before anything else of the server runs */
+			frameBurst: 20_000,
+			bytesPerSecond: 32 * KIB * KIB,
+			/** Frames about calls that are over (late answers of a call that was given up) */
+			staleFramesPerSecond: 1_000,
+			jsonDepth: 32,
+			jsonValues: 270_000,
+			/** Of one host call */
+			arguments: 16,
+			/** Of the reason a failure carries */
+			errorChars: 4 * KIB,
+			/** Kept of the standard error, which is read to its end */
+			stderrBytes: 8 * KIB,
+			/** At least these, whatever the number of instances (see `pendingLimits`) */
+			pendingHostCalls: 32,
+			pendingWriteBytes: 32 * KIB * KIB,
+			/** Beside one largest frame for each instance, what may be written and not yet taken */
+			pendingWriteSlackBytes: 4 * KIB * KIB,
+		},
+		/** The life of the process of one plugin */
+		supervision: {
+			readyMs: 60_000,
+			pingEveryMs: 1_000,
+			pingTimeoutMs: 3_000,
+			/** Before it is started again after a failure; the last one is used from then on */
+			backoffMs: [100, 400, 1_600],
+			/** This many failures within the window, or this many without a successful call in between, and it is given up */
+			failures: 3,
+			failureWindowMs: 60_000,
+			failuresWithoutSuccess: 5,
+			/** Before it is started again when the machine, not the plugin, is to blame. Not counted */
+			environmentPauseMs: 30_000,
+			/** `create` that was not answered this often by one process ends it */
+			createTimeouts: 2,
+			/** How often the code that a running process uses is marked as used */
+			markUsedMs: 24 * 60 * 60 * 1000,
+		},
 	},
 } as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 //#region Executor
+
+/** What may wait for the executor or be waiting from it, by the number of its instances */
+export function pendingLimits(instances: number): { hostCalls: number; writeBytes: number } {
+	const { receive, process: limit } = BUDGET.runner;
+	return {
+		hostCalls: Math.max(receive.pendingHostCalls, instances),
+		writeBytes: Math.max(receive.pendingWriteBytes, instances * limit.frameKiB * KIB + receive.pendingWriteSlackBytes),
+	};
+}
 
 export type InstanceCount = { ok: true; instances: number } | { ok: false; problem: string };
 

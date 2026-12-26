@@ -92,6 +92,15 @@ const unavailableFallback = {
 	id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71',
 };
 
+/** Every instance is at work. Answered before any error a plugin declared for not being available */
+const busy = {
+	message: 'This feature is busy. Please try again.',
+	code: 'PLUGIN_BUSY',
+	id: '6a1f0b3c-2d8e-4c97-b5a4-9e0f7c13d8a2',
+	kind: 'server' as const,
+	httpStatusCode: 503,
+};
+
 type EndpointErrors = Record<string, { code: string; id: string; message: string }>;
 
 /** As core answers a param that does not fit */
@@ -310,7 +319,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		// One process per interval, however many processes run timers
 		const intervalMs = (plugin.manifest.timers?.[name]?.intervalSec ?? 1) * 1000;
 		if (await this.redisClient.set(`plugin:${pluginId}:timer:${name}`, '1', 'PX', Math.max(intervalMs - 500, 500), 'NX') == null) return;
-		this.expectOk(pluginId, `timer ${name}`, await plugin.runtime.call('onTimer', [name], invocation));
+		this.expectOk(pluginId, `timer ${name}`, await plugin.runtime.call('onTimer', [name], invocation, { kind: 'timer' }));
 	}
 
 	private async deliverEvent(name: 'userSuspended' | 'userDeleted', userId: string): Promise<void> {
@@ -328,7 +337,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				if (CORE_EVENTS[name].whileOff ? !approved || !configured || failure != null : !usable) continue;
 				const problem = inputProblem(payload, BUDGET.coreEvent);
 				if (problem != null) throw new PluginHostError(problem);
-				this.expectOk(plugin.manifest.id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation));
+				this.expectOk(plugin.manifest.id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation, { kind: 'event' }));
 			} catch (err) {
 				this.pluginLog(plugin.manifest.id, 'error', `Plugin "${plugin.manifest.id}" failed to handle ${name}: ${err instanceof Error ? err.message : String(err)}`);
 			}
@@ -427,6 +436,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		}
 
 		let reply: PluginReply;
+		const asModerator = (declared.requireModerator ?? false) || (declared.requireAdmin ?? false);
 		try {
 			// NOTE: only a plugin with a component has endpoints (the registry refuses others)
 			reply = await plugin.runtime!.call('handleRequest', [name, me?.id, JSON.stringify(params)], {
@@ -435,14 +445,14 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				caller: me,
 				subjects: subjectsOf(declared.params, params),
 				event: null,
-				asModerator: (declared.requireModerator ?? false) || (declared.requireAdmin ?? false),
-			});
+				asModerator,
+			}, { kind: asModerator ? 'moderator' : 'user' });
 		} catch (err) {
 			// `PluginNotRun`: the code did not start. Anything else is a fault of the runner, and whether it started is
-			// not known. Every reason, and a fault, is answered alike
+			// not known. Every reason but `busy`, and a fault, is answered alike
 			const what = err instanceof PluginNotRun ? 'cannot run' : 'was not answered by its runner';
 			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" ${what}: ${err instanceof Error ? err.message : String(err)}`);
-			throw unavailable(declared, meta.errors);
+			throw err instanceof PluginNotRun && err.why === 'busy' ? new ApiError(busy) : unavailable(declared, meta.errors);
 		}
 		if (reply.ok) {
 			const admitted = admitOutput('result', reply.value);

@@ -307,13 +307,15 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	}
 
 	// NOTE: the `options` of the interface are not read: a call waits for a free instance without limit and then has
-	// `CALL_TIMEOUT_MS`. So `busy` and `preparing` never happen here
+	// `CALL_TIMEOUT_MS`. So `busy`, `preparing` and `host` never happen here
 	public async call(fn: PluginFunction, args: unknown[], context: TContext): Promise<PluginReply> {
 		const generation = this.generation;
 		let slot: Slot<TContext>;
 		try {
 			await this.start();
 			if (generation !== this.generation) throw new Error('the plugin was stopped');
+			// Before it could wait for an instance: nobody frees one after `close`
+			if (this.closed) throw new Error('the plugin host is closing');
 			slot = this.idle.pop() ?? await new Promise<Slot<TContext>>((resolve, reject) => this.waiting.push({ resolve, reject }));
 		} catch (err) {
 			// Nothing of this call was given to an instance

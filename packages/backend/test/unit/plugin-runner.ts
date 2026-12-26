@@ -44,7 +44,7 @@ const calling: Change = (dir, manifest, outside) => {
 };
 
 /** The host with `p` approved and turned on, run by a runner that does what `behave` says */
-async function host(behave: (fn: string) => Promise<PluginReply> = async () => ({ ok: true, value: '{}' })) {
+async function host(behave: (fn: string) => Promise<PluginReply> = async () => ({ ok: true, value: '{}' }), told: (kind: unknown) => void = () => {}) {
 	const root = fs.mkdtempSync(join(tmpdir(), 'plugin-runner-'));
 	roots.push(root);
 	install(join(root, 'plugins'), 'p', calling, join(root, 'outside'));
@@ -66,8 +66,9 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 	const done: unknown[][] = [];
 	const runner: PluginRunner<unknown> = {
 		start: async () => { done.push(['start']); },
-		call: async (fn, args) => {
+		call: async (fn, args, _, options) => {
 			done.push([fn, ...args]);
+			told(options?.kind);
 			return await behave(fn);
 		},
 		reset: () => { done.push(['reset']); },
@@ -81,7 +82,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 	return { service, request, done, logged };
 }
 
-const NOT_RUN = ['busy', 'preparing', 'unavailable', 'revoked'] as const;
+const NOT_RUN = ['busy', 'preparing', 'unavailable', 'revoked', 'host'] as const;
 
 describe('plugin runner: the host knows only the interface', () => {
 	test('a request, a timer and a core event go to the runner, and what an admin does too', async () => {
@@ -106,11 +107,28 @@ describe('plugin runner: the host knows only the interface', () => {
 		]);
 	});
 
-	test.each(NOT_RUN)('a request that did not start (%s) gets the unavailable answer', async why => {
+	test.each(NOT_RUN.filter(why => why !== 'busy'))('a request that did not start (%s) gets the unavailable answer', async why => {
 		const { request, logged } = await host(async () => { throw new PluginNotRun(why, 'no instance'); });
 		await assert.rejects(request('p/declared'), { code: 'GONE', id: GONE.id, message: GONE.message });
 		await assert.rejects(request('p/plain'), { code: 'PLUGIN_UNAVAILABLE', id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71' });
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
+	});
+
+	test('a request that finds every instance busy is answered so, also by an endpoint with its own unavailable error', async () => {
+		const { request, logged } = await host(async () => { throw new PluginNotRun('busy', 'no instance'); });
+		for (const name of ['p/declared', 'p/plain']) {
+			await assert.rejects(request(name), { code: 'PLUGIN_BUSY', kind: 'server', httpStatusCode: 503 });
+		}
+		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
+	});
+
+	test('the runner is told who waits: a user, a moderator, a timer and a core event', async () => {
+		const kinds: unknown[] = [];
+		const { service, request } = await host(undefined, kind => kinds.push(kind));
+		await request('p/plain');
+		await service.runTimer('p', 'tick');
+		emitCoreEvent('userSuspended', { userId: 'u1' });
+		await vi.waitFor(() => assert.deepStrictEqual(kinds, ['user', 'timer', 'event']));
 	});
 
 	test('a runner that fails otherwise gets the same answer and is logged as that', async () => {
@@ -147,6 +165,13 @@ describe('plugin runner: what the runtime of worker threads rejects with', () =>
 	test('`unavailable` when the instances cannot be started', async () => {
 		await assert.rejects(runtime().call('onTimer', ['tick'], null), (err: unknown) => err instanceof PluginNotRun && err.why === 'unavailable' && /changed on disk/.test(err.message));
 	});
+
+	test('`unavailable` after `close`, instead of waiting for an instance that nobody frees', async () => {
+		const closed = runtime();
+		(closed as unknown as { starting: Promise<void> }).starting = Promise.resolve();
+		await closed.close();
+		await assert.rejects(closed.call('onTimer', ['tick'], null), (err: unknown) => err instanceof PluginNotRun && err.why === 'unavailable' && /closing/.test(err.message));
+	}, 2000);
 
 	test('`revoked` when it is stopped meanwhile', async () => {
 		const stopped = runtime();

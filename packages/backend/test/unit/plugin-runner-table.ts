@@ -7,7 +7,7 @@ import * as assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'vitest';
-import { BUDGET, instanceCount, sidecarCompileArguments, sidecarLimitArguments } from '@/core/plugin-host/plugin-budget.js';
+import { BUDGET, instanceCount, pendingLimits, sidecarCompileArguments, sidecarLimitArguments } from '@/core/plugin-host/plugin-budget.js';
 
 /** The limit arguments as `name -> value` */
 function limits(instanceMiB?: number, processMiB?: number): Record<string, number> {
@@ -78,7 +78,7 @@ describe('plugin executor limits: the arguments', () => {
 			'--table-elements': 100_000,
 			'--max-random-bytes': 65_536,
 			'--max-log-lines': 50,
-			'--max-log-text-bytes': 8192,
+			'--max-log-text-bytes': 12_288,
 			'--max-request-sent-kib': 1_048_576,
 			'--max-request-reply-kib': 1_048_576,
 		});
@@ -100,7 +100,8 @@ describe('plugin executor limits: the arguments', () => {
 		'--table-elements': 100_000,
 		'--max-random-bytes': 1_048_576,
 		'--max-log-lines': 100,
-		'--max-log-text-bytes': 8192,
+		// NOTE: not the trial's 8192: an attribute of 4,000 characters of three bytes each has to arrive whole
+		'--max-log-text-bytes': 12_288,
 	};
 
 	test.each(Object.entries(TRIAL))('%s is not above the value of the trial, %i', (name, trial) => {
@@ -109,9 +110,12 @@ describe('plugin executor limits: the arguments', () => {
 
 	test('what the server itself holds calls to', () => {
 		assert.deepStrictEqual(BUDGET.runner.elapsedMs, { create: 60_000, init: 10_000, call: 30_000 });
-		assert.strictEqual(BUDGET.runner.call.waitMs, 0);
+		assert.deepStrictEqual([BUDGET.runner.call.waitMs, BUDGET.runner.call.prepareWaitMs], [0, 5_000]);
 		assert.strictEqual(BUDGET.runner.call.hostCallsPerSecond, 6000);
 		assert.deepStrictEqual([BUDGET.runner.instance.logMessageChars, BUDGET.runner.instance.logAttributeChars], [2000, 4000]);
-		assert.deepStrictEqual(BUDGET.runner.receive, {});
+		assert.deepStrictEqual([BUDGET.runner.receive.jsonValues, BUDGET.runner.receive.frameBurst], [270_000, 20_000]);
+		assert.deepStrictEqual(pendingLimits(3), { hostCalls: 32, writeBytes: 32 * 1024 * 1024 });
+		// Not below a largest frame for each instance, and some more
+		assert.deepStrictEqual(pendingLimits(40), { hostCalls: 40, writeBytes: 164 * 1024 * 1024 });
 	});
 });
