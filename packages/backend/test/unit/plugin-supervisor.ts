@@ -325,6 +325,21 @@ describe('plugin process: a process that breaks a rule is ended', () => {
 		await gone(w);
 	}, 30_000);
 
+	test('more waiting to be taken than the limit: it asks and does not read the answers', async () => {
+		const w = world({ times: { failures: 1, pingEveryMs: 60_000 } });
+		w.answers.set('config.get', async () => 'x'.repeat(3 * 1024 * 1024));
+		assert.strictEqual(trapped(await request(w, 'deaf:20')), true);
+		assert.match(w.failures.at(-1)!, /does not take what is sent to it/);
+		await gone(w);
+	}, 30_000);
+
+	test('a process that goes on after its channel is closed is ended too: it is killed', async () => {
+		const w = world({ scenario: { stubborn: true } });
+		await w.runner.start();
+		await w.runner.close();
+		await gone(w);
+	});
+
 	test('more host calls waiting for an answer than the limit', async () => {
 		const w = world({ times: { failures: 1 } });
 		w.answers.set('config.get', async () => await new Promise(() => {}));

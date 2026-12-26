@@ -21,6 +21,8 @@ export type Scenario = {
 	create?: 'ok' | 'never' | 'failed' | 'stale' | 'refused' | 'memory';
 	/** `create` is answered this often and then not any more */
 	createsAnswered?: number;
+	/** Goes on after its channel is closed and after SIGTERM: only SIGKILL ends it */
+	stubborn?: boolean;
 	/** What `init` gets */
 	init?: 'ok' | 'fail' | 'never' | 'host';
 	/** Whether `ping` is answered */
@@ -47,8 +49,10 @@ const scenario = JSON.parse(fs.readFileSync(path.join(directory, 'scenario.json'
 fs.appendFileSync(path.join(directory, 'starts'), JSON.stringify({ pid: process.pid, env: Object.keys(process.env), argv: process.argv.slice(2) }) + '\n');
 let said = false;
 const channel = new net.Socket({ fd: 3, readable: true, writable: true });
-channel.on('error', () => process.exit(3));
-channel.on('close', () => process.exit(3));
+const closed = () => { if (!scenario.stubborn) process.exit(3); };
+channel.on('error', closed);
+channel.on('close', closed);
+if (scenario.stubborn) { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); }
 const raw = bytes => channel.write(bytes);
 const send = message => {
 	const body = Buffer.from(JSON.stringify(message));
@@ -87,6 +91,8 @@ async function handle(request) {
 			const next = left => left === 0 ? done(request.id, { value: 'done' }) : host(request, 'config.get', [], () => next(left - 1));
 			return next(Number(value));
 		}
+		// Asks the host and reads nothing any more
+		case 'deaf': channel.pause(); for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
 		case 'burst': for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
 		case 'wrong-inst': send({ t: 'host', call: ++calls, inst: request.inst - 1, id: request.id, method: 'config.get', args: [] }); return sleep(100).then(() => done(request.id, { value: 'ok' }));
 		case 'log': send({ t: 'log', id: request.id, level: 'level::warn', message: 'm'.repeat(3000), attributes: 'a'.repeat(4001) }); send({ t: 'log', id: request.id, level: 'info', message: 'n', attributes: '{}' }); return done(request.id, { value: 'ok', info: { droppedLogs: 2 } });
