@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
+import { sidecarLimitArguments } from '@/core/plugin-host/plugin-budget.js';
 import { createMachineCodeCache, type CachePlaces, type ComponentToPrepare, type Preparation, type PreparationPhase } from '@/core/plugin-host/sidecar/machine-code.js';
 import { bundle } from '../resources/sidecar-bundle.js';
 import { PREPARING_PROCESS } from '../resources/sidecar-process.js';
@@ -121,6 +122,38 @@ describe.runIf(REAL !== undefined && COMPONENTS !== undefined)('machine code wit
 		assert.deepStrictEqual([second.result.code.how, second.phases], ['present', []]);
 		assert.deepStrictEqual(compiling(), []);
 		console.log(`real: plain ${code.length} bytes of code`);
+	}, 120_000);
+
+	test('`serve` with instances of 32 MiB and of 128 MiB read the same file of code', async () => {
+		const places = placesIn(newRoot());
+		const cache = createMachineCodeCache(places);
+		const component = small('plain');
+		const made = await cache.prepare(component);
+		assert.ok(made.ok, JSON.stringify(made));
+		for (const instanceMiB of [32, 128]) {
+			const limits = sidecarLimitArguments(instanceMiB);
+			assert.ok(limits.ok);
+			const code = fs.openSync(join(versionOf(places), 'code', `${component.sha256}.cwasm`), 'r');
+			const child = spawn(REAL!, ['serve', '--fd', '3', '--code-fd', '4', '--code-sha256', made.code.sha256, ...limits.args],
+				{ stdio: ['ignore', 'ignore', 'inherit', 'pipe', code], env: {} });
+			fs.closeSync(code);
+			const channel = (child.stdio as unknown as Duplex[])[3];
+			const first = await new Promise<string>(done => {
+				let buffered = Buffer.alloc(0);
+				channel.on('data', (piece: Buffer) => {
+					buffered = Buffer.concat([buffered, piece]);
+					if (buffered.length >= 4 && buffered.length >= 4 + buffered.readUInt32LE(0)) done(buffered.subarray(4, 4 + buffered.readUInt32LE(0)).toString());
+				});
+				child.once('close', () => done('ended'));
+			});
+			child.kill('SIGKILL');
+			assert.strictEqual((JSON.parse(first) as { t: string }).t, 'ready', `${instanceMiB} MiB: ${first}`);
+		}
+		await made.code.file.close();
+		// What was made for one is what the other is given
+		const other = await prepare(cache, { ...component, instanceMiB: 32 });
+		assert.ok(other.result.ok);
+		assert.deepStrictEqual([other.result.code.how, other.result.code.sha256], ['present', made.code.sha256]);
 	}, 120_000);
 
 	test('two server processes that ask for the same component at once compile once, ten times', async () => {
