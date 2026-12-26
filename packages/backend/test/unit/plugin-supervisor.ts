@@ -64,6 +64,8 @@ type Options = {
 	prepare?: () => Preparation | null;
 	serveFailed?: () => Preparation | null;
 	listenerThrows?: boolean;
+	/** The code is given although the request was given up: it was made just before */
+	lateCode?: boolean;
 	context?: () => Promise<string>;
 };
 
@@ -85,7 +87,7 @@ function world(options: Options = {}): World {
 		prepare: async signal => {
 			state.prepared++;
 			if (options.prepareMs !== undefined) await sleep(options.prepareMs);
-			if (signal.aborted) return { ok: false, why: 'cancelled', reason: 'given up' };
+			if (signal.aborted && !options.lateCode) return { ok: false, why: 'cancelled', reason: 'given up' };
 			return options.prepare?.() ?? await code();
 		},
 		serveFailed: async (failed, reason) => {
@@ -554,6 +556,7 @@ describe('plugin process: stop and close', () => {
 
 	test.each<[string, Options, (w: World) => Promise<unknown>]>([
 		['while the code is made', { prepareMs: 200 }, async () => await sleep(50)],
+		['while the code is made and it is made after all', { prepareMs: 200, lateCode: true }, async () => await sleep(50)],
 		['while `ready` is waited for', { scenario: { readyDelayMs: 2000 } }, async w => await vi.waitFor(() => assert.strictEqual(w.fake.starts().length, 1), WAIT)],
 		['while the instances are made', { scenario: { init: 'never' } }, async w => await vi.waitFor(() => assert.ok(sent(w, 'call').length >= 1), WAIT)],
 		['in the pause before it is started again', { scenario: { init: 'fail' }, times: { backoffMs: [300] } }, async w => await vi.waitFor(() => assert.ok(w.troubles.length >= 1), WAIT)],
