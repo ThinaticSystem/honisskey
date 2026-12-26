@@ -24978,13 +24978,13 @@ function ruleOf(rule, where) {
   if (chosen.kind !== kind) throw new Error(`${where}: ${chosen.tag} は ${chosen.kind.name} の部品で、${kind.name} の要件には選べません`);
   return Object.freeze({ type: "rule", kind, condition: when, part: chosen });
 }
-function style({ base = null, choose, css = "" }) {
+function style({ base = null, choose, css = "", keepsCourses = false }) {
   const rules = choose.map((rule, index) => ruleOf(rule, `スタイルの対応の ${index + 1}番目`));
   if (base === null) {
     const uncovered = KINDS.filter((kind) => !rules.some((rule) => rule.kind === kind && rule.condition === always));
     if (uncovered.length > 0) throw new Error(`元にするスタイルの無いスタイルは、どの種類にも、always の対応を持ちます（無いのは ${uncovered.map((kind) => kind.name).join("・")}）`);
   }
-  return Object.freeze({ type: "style", base, rules: Object.freeze(rules), css });
+  return Object.freeze({ type: "style", base, rules: Object.freeze(rules), css, keepsCourses: keepsCourses || (base?.keepsCourses ?? false) });
 }
 function partFor(from, requirement) {
   for (let current2 = (
@@ -25521,6 +25521,7 @@ function createSurfaceElement() {
       this.hasBegun = false;
       this.appName = appName;
       this.parts = createParts(style2);
+      this.keepsCourses = style2?.keepsCourses ?? false;
       this.forms = /* @__PURE__ */ new Map();
       this.zoneOrder = [];
       this.folds = /* @__PURE__ */ new Map();
@@ -25616,10 +25617,10 @@ function createSurfaceElement() {
           const views = this.session.describe();
           if (this.begun === null && this.pointed === null) readUnprompted(this, views);
           const tree = requirementsFor(this, views);
-          forgetLeft(this, tree);
           const element = this.parts.draw(tree);
           if (element.parentNode !== this.shadowRoot) this.shadowRoot?.replaceChildren(element);
           rereadOutdated(this);
+          forgetLeft(this, tree);
         } finally {
           this.isUpdatePending = false;
         }
@@ -25767,7 +25768,7 @@ async function answer(surface3, requirement, confirmed) {
 }
 async function perform(surface3, formElement, requirement, input2, issues, confirmed) {
   const { key, yields } = requirement;
-  if (key.includes(":")) surface3.left.add(key);
+  if (surface3.keepsCourses && key.includes(":")) surface3.left.add(key);
   let edited = false;
   const noteEdit = () => {
     edited = true;
@@ -25822,7 +25823,7 @@ function setForm(surface3, key, next) {
   surface3.requestUpdate();
 }
 function forgetLeft(surface3, tree) {
-  if (surface3.left.size === 0) return;
+  if (surface3.left.size === 0 || surface3.rereading.size > 0) return;
   const kept = new Set(tree.children.flatMap((child) => child.type === "form" && child.place === "apart" ? [child.key] : []));
   for (const key of surface3.left) if (!kept.has(key) && surface3.forms.get(key)?.busy !== true) surface3.left.delete(key);
 }
@@ -28482,6 +28483,8 @@ var rowItem = condition([item], (requirement) => requirement.content.content.for
 var acting = condition([run], (requirement) => requirement.reads === void 0);
 var misskey2 = style({
   base: standard,
+  // 行の操作の成り行きは、窓（course.js）で出す。行が一覧から消えても、窓は残る
+  keepsCourses: true,
   choose: [
     on(surface, persistent, part(surface, misskeyPersistent)),
     on(surface, attached2, part(surface, misskeyAttached)),
