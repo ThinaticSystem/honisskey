@@ -233,6 +233,15 @@ describe('machine code: made and kept', () => {
 });
 
 describe('machine code: things that go wrong around the children', () => {
+	test('code that never fits its record is a reason after two compiles, not a compile without end', async () => {
+		// The same for a disk that gives a file another number after it was renamed
+		const w = world({ times: { recordBytes: 10 } });
+		const result = await createMachineCodeCache(w.places).prepare(w.component, { signal: AbortSignal.timeout(10_000) });
+		assert.ok(!result.ok);
+		assert.deepStrictEqual([result.why, result.reason], ['unusable', 'the machine code that was placed does not fit its record']);
+		assert.strictEqual(w.fake.starts().filter(use => use === 'compile').length, 2);
+	}, 30_000);
+
 	test('a binary that cannot be started for `compile` is a reason, and leaves no listener', async () => {
 		const w = world();
 		w.fake.vanishAfterTwoDescribes();

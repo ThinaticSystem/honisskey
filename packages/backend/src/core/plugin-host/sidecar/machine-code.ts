@@ -660,6 +660,8 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 		const { signal, onProgress } = options;
 		if (!SHA256.test(component.sha256)) return unusable('the sha256 of the component is not one');
 		const key = jobKey(component);
+		/** How often what a preparation placed was not there to be opened */
+		let lost = 0;
 		for (;;) {
 			if (signal?.aborted) return cancelled();
 			const job = jobs.get(key) ?? start(key, component);
@@ -697,8 +699,12 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 			if (!result.ok) return result;
 			// Each requester has a file of its own
 			const there = await openCode(result.directory, component.sha256, times.recordBytes);
-			// Put aside meanwhile: asked again
-			if (there === null) continue;
+			// Put aside meanwhile: asked again. Once: on a disk where a placed file never fits its record this would
+			// compile without end
+			if (there === null) {
+				if (++lost > 1) return unusable('the machine code that was placed does not fit its record');
+				continue;
+			}
 			await touch([result.directory.base, result.directory.record(component.sha256)]);
 			return { ok: true, code: { file: there.file, sha256: there.record.sha256, bytes: there.record.bytes, compatibility: result.compatibility, how: result.how } };
 		}
