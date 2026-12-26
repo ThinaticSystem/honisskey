@@ -6,7 +6,8 @@
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { AchievementService } from '@/core/AchievementService.js';
-import { ACHIEVEMENT_TYPES } from '@/models/UserProfile.js';
+import { packedAchievementNameSchema } from '@/models/json-schema/achievement.js';
+import type { MiUserProfile } from '@/models/UserProfile.js';
 
 export const meta = {
 	requireCredential: true,
@@ -17,7 +18,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		name: { type: 'string', enum: ACHIEVEMENT_TYPES },
+		name: { anyOf: packedAchievementNameSchema.anyOf },
 	},
 	required: ['name'],
 } as const;
@@ -28,7 +29,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private achievementService: AchievementService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			await this.achievementService.create(me.id, ps.name);
+			await this.achievementService.create(me.id, ps.name as MiUserProfile['achievements'][number]['name']);
 		});
 	}
 }

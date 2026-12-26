@@ -33,6 +33,7 @@ export const BUDGET = {
 		timers: 16,
 		requires: 64,
 		moderationLogTypes: 64,
+		achievements: 64,
 	},
 	/** All `params`, `config` and `userSettings` of one manifest together, unless it says otherwise */
 	schema: {

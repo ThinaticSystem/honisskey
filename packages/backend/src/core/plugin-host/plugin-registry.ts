@@ -48,6 +48,16 @@ export const CLIENT_USES = [
 	'microphone', 'webrtc', 'audioPlayback',
 ] as const;
 
+/** An achievement of a plugin. Its words are in the locale files; the server names it `<plugin id>:<name>` */
+export type PluginAchievement = {
+	name: string;
+	/** `/fluent-emoji/<code>.png` of core, or an image below `client/` */
+	image: string;
+	/** Colors of the bottom and the top */
+	background?: [string, string];
+	frame: 'bronze' | 'silver' | 'gold' | 'platinum';
+};
+
 export type PluginClient = {
 	apiVersion: 1;
 	/** A module below `client/` */
@@ -89,6 +99,8 @@ export type PluginManifest = {
 	userEvents?: Record<string, { to: ('caller' | 'reachable')[] }>;
 	policies?: Record<string, { type: 'boolean' | 'integer'; default: boolean | number; aggregate: 'any' | 'all' | 'max' | 'min' }>;
 	moderationLogTypes?: string[];
+	/** In the order they are shown */
+	achievements?: PluginAchievement[];
 	timers?: Record<string, { intervalSec: number }>;
 	subscribes?: CoreEventName[];
 	userSettings?: Record<string, unknown>;
@@ -123,6 +135,8 @@ export type PluginDeclaration = {
 	userEvents: { name: string; to: string[] }[];
 	policies: { name: string; type: string; default: boolean | number; aggregate: string }[];
 	moderationLogTypes: string[];
+	/** Names, in the order declared. Left out for a plugin that declares none */
+	achievements?: string[];
 	timers: { name: string; intervalSec: number }[];
 	subscribes: string[];
 	userSettings: Record<string, unknown> | null;
@@ -246,6 +260,21 @@ const manifestSchema = {
 			properties: { type: { enum: ['boolean', 'integer'] }, default: {}, aggregate: { enum: ['any', 'all', 'max', 'min'] } },
 		}),
 		moderationLogTypes: { type: 'array', maxItems: BUDGET.manifest.moderationLogTypes, items: { type: 'string', pattern: localName } },
+		achievements: {
+			type: 'array',
+			maxItems: BUDGET.manifest.achievements,
+			items: {
+				type: 'object',
+				additionalProperties: false,
+				required: ['name', 'image', 'frame'],
+				properties: {
+					name: { type: 'string', pattern: localName },
+					image: { type: 'string', maxLength: 256 },
+					background: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } },
+					frame: { enum: ['bronze', 'silver', 'gold', 'platinum'] },
+				},
+			},
+		},
 		// NOTE: an interval beyond 2^31 ms would make `setInterval` fire continuously
 		timers: objectOf({ type: 'object', required: ['intervalSec'], properties: { intervalSec: { type: 'integer', minimum: 1, maximum: 86400 } } }, BUDGET.manifest.timers),
 		subscribes: { type: 'array', maxItems: Object.keys(CORE_EVENTS).length, items: { enum: Object.keys(CORE_EVENTS) } },
@@ -346,6 +375,8 @@ export function bootEntryOf(manifest: PluginManifest, client: PluginClient, stat
 		pages: client.pages ?? [],
 		uses: client.uses ?? [],
 		coreApi: client.coreApi ?? [],
+		// Only where declared, so that the meta and documents of other plugins are as before
+		...(manifest.achievements === undefined ? {} : { achievements: manifest.achievements }),
 	};
 }
 
@@ -361,11 +392,24 @@ function takenBy(manifest: PluginManifest): Totals {
 	};
 }
 
+const EMOJI_IMAGE = /^\/fluent-emoji\/([0-9a-f]+(?:-[0-9a-f]+)*\.png)$/;
+
+/** Whether an image of an achievement is there to be sent: an emoji of core, or an image below `client/` */
+function hasImage(image: string, files: PluginFiles): boolean {
+	const emoji = EMOJI_IMAGE.exec(image)?.[1];
+	if (emoji !== undefined) return fs.existsSync(resolve(repositoryDir(), 'packages/backend/node_modules/@misskey-dev/emoji-assets/built/fluent-emoji', emoji));
+	return /\.(png|webp|svg)$/.test(image) && files.client.some(file => file.name === image);
+}
+
 /** Why the parts of a plugin do not fit together, or null */
 function partsProblem(manifest: PluginManifest, files: PluginFiles): string | null {
 	const client = manifest.client;
+	// Its titles and descriptions reach browsers with the screen
+	if (client == null && manifest.achievements !== undefined) return '"achievements" need a "client"';
 	if (client == null) return files.client.length > 0 ? 'there is a client directory but the manifest has no "client"' : null;
 	if (!client.entry.endsWith('.js') || !files.client.some(file => file.name === client.entry)) return `client.entry "${client.entry}" is not a .js file under client/`;
+	const lost = (manifest.achievements ?? []).find(achievement => !hasImage(achievement.image, files));
+	if (lost !== undefined) return `achievements: "${lost.name}": there is no image ${JSON.stringify(lost.image)}`;
 	return null;
 }
 
@@ -406,6 +450,11 @@ function inconsistency(manifest: PluginManifest): string | null {
 		if (path.includes('//')) return `client.pages: ${JSON.stringify(path)} has "//"`;
 		if (paths.has(path)) return `client.pages: ${JSON.stringify(path)} is listed twice`;
 		paths.add(path);
+	}
+	const achievements = new Set<string>();
+	for (const { name } of manifest.achievements ?? []) {
+		if (achievements.has(name)) return `achievements: "${name}" is declared twice`;
+		achievements.add(name);
 	}
 	for (const [name, policy] of Object.entries(manifest.policies ?? {})) {
 		const boolean = policy.type === 'boolean';
@@ -480,6 +529,7 @@ function declarationOf(manifest: PluginManifest, componentSha256: string | undef
 		userEvents: byName(Object.entries(manifest.userEvents ?? {}).map(([name, event]) => ({ name, to: [...event.to].sort() }))),
 		policies: byName(Object.entries(manifest.policies ?? {}).map(([name, policy]) => ({ name, type: policy.type, default: policy.default, aggregate: policy.aggregate }))),
 		moderationLogTypes: [...manifest.moderationLogTypes ?? []].sort(),
+		...(manifest.achievements === undefined ? {} : { achievements: manifest.achievements.map(achievement => achievement.name) }),
 		timers: byName(Object.entries(manifest.timers ?? {}).map(([name, { intervalSec }]) => ({ name, intervalSec }))),
 		subscribes: [...manifest.subscribes ?? []].sort(),
 		userSettings: manifest.userSettings ?? null,
@@ -713,6 +763,16 @@ export async function shownRolePolicies<T>(stored: Record<string, T>, unset: (va
 export async function keepHiddenPolicies<T>(before: Record<string, T>, next: Record<string, T>): Promise<Record<string, T>> {
 	const shown = pluginRolePolicies(await activePluginIds());
 	return { ...Object.fromEntries(Object.entries(before).filter(([key]) => !isShown(key, shown))), ...next };
+}
+
+//#endregion
+
+//#region Achievements
+
+/** Whether `<id>:<name>` is declared by a plugin that is approved and turned on */
+export async function isActivePluginAchievement(name: string): Promise<boolean> {
+	const active = await activePluginIds();
+	return installedPlugins().some(plugin => active.has(plugin.id) && (plugin.manifest?.achievements ?? []).some(achievement => `${plugin.id}:${achievement.name}` === name));
 }
 
 //#endregion
