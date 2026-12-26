@@ -105,6 +105,7 @@ export default defineConfig((args) => {
 			input: [
 				'./src/boot/entry.ts',
 				'./src/boot/cli.ts',
+				'./src/boot/plugin-prepare.ts',
 				'./src/core/plugin-host/plugin-worker.ts',
 				'./src/config.ts',
 				'./src/postgres.ts',

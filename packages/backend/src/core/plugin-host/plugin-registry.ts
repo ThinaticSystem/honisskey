@@ -9,7 +9,7 @@
 
 import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
@@ -538,15 +538,20 @@ export function changedParts(approved: unknown, current: PluginDeclaration): str
 	return changed;
 }
 
-export function pluginsDir(): string {
-	if (process.env.MISSKEY_PLUGINS_DIR) return resolve(process.env.MISSKEY_PLUGINS_DIR);
+/** The directory with `packages` in it, above this file */
+export function repositoryDir(): string {
 	let dir = dirname(fileURLToPath(import.meta.url));
 	while (!fs.existsSync(resolve(dir, 'packages'))) {
 		const parent = dirname(dir);
 		if (parent === dir) break;
 		dir = parent;
 	}
-	return resolve(dir, 'plugins');
+	return dir;
+}
+
+export function pluginsDir(): string {
+	if (process.env.MISSKEY_PLUGINS_DIR) return resolve(process.env.MISSKEY_PLUGINS_DIR);
+	return resolve(repositoryDir(), 'plugins');
 }
 
 /** Ids that would read as part of the server itself */
@@ -614,6 +619,12 @@ function loadOne(dir: string, name: string, used: Totals): InstalledPlugin {
 	} catch (err) {
 		return fail(`invalid manifest: ${withoutServerPaths(err, dir)}`);
 	}
+}
+
+/** One plugin directory as the server would load it, apart from the others: for a tool that is given directories */
+export function loadPluginDirectory(dir: string): InstalledPlugin {
+	const path = resolve(dir);
+	return loadOne(path, basename(path), { heldBytes: 0, listBytes: 0, bootBytes: 0 });
 }
 
 let installed: readonly InstalledPlugin[] | null = null;
