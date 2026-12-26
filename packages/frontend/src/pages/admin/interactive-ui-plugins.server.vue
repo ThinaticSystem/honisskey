@@ -31,7 +31,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInfo>
 
 				<template v-if="row.plugin.declaration != null">
-					<MkFolder :defaultOpen="row.state === 'pending' || row.state === 'changed'">
+					<!-- defaultOpen は作る時にしか効かないので、承認が要る状態に変わったら作り直す -->
+					<MkFolder :key="String(row.needsApproval)" :defaultOpen="row.needsApproval">
 						<template #label>{{ i18n.ts._interactiveUiPlugins.reviewTitle }}</template>
 						<div class="_gaps_s">
 							<MkInfo v-if="row.plugin.client != null" warn>{{ i18n.ts._interactiveUiPlugins.whereItRuns }}</MkInfo>
@@ -159,7 +160,8 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 	if (client != null) {
 		add('pages', labels.pages, client.pages.filter(x => !x.replace).map(x => x.path));
 		add('replaced', labels.replacedPages, client.pages.filter(x => x.replace).map(x => x.path));
-		add('uses', labels.uses, client.uses.length === 0 ? [] : [client.uses.join(', ')]);
+		// 名前はホストが決めた物。知らない名前はそのまま出す
+		add('uses', labels.uses, client.uses.length === 0 ? [] : [client.uses.map(name => named(labels._uses, name.replace(/[:.]/g, '_')) ?? name).join(labels.listSeparator)]);
 		add('coreApi', labels.coreApi, client.coreApi.length === 0 ? [] : [client.coreApi.join(', ')]);
 	}
 	add('outbound', labels.outbound, (outbound ?? []).flatMap(x => [x.sendsTo, ...(x.secretsSentThere.length === 0 ? [] : [i18n.tsx._interactiveUiPlugins.secretsSent({ names: x.secretsSentThere.join(', ') })])]));
@@ -190,12 +192,12 @@ function noticeOf(plugin: AdminPlugin, state: PluginState, missing: readonly str
 		const parts = [...new Set(changed.map(key => named(labels._parts, key) ?? key))];
 		return [
 			labels.changedNotice,
-			...(parts.length === 0 ? [] : [`${labels.changedParts}: ${parts.join('、')}`]),
+			...(parts.length === 0 ? [] : [`${labels.changedParts}: ${parts.join(labels.listSeparator)}`]),
 			...(plugin.changedFiles.length === 0 ? [] : [`${labels.changedFiles}: ${plugin.changedFiles.join(', ')}`]),
 			...(changed.length > 0 && changed.every(key => key === 'version' || key === 'files' || key === 'componentSha256') ? [labels.declarationSame] : []),
 		];
 	}
-	if (missing.length > 0) return [i18n.tsx._interactiveUiPlugins.missingSettings({ names: missing.join('、') })];
+	if (missing.length > 0) return [i18n.tsx._interactiveUiPlugins.missingSettings({ names: missing.join(labels.listSeparator) })];
 	return plugin.error != null && plugin.error !== 'preparing' ? [plugin.error] : [];
 }
 
@@ -214,6 +216,7 @@ const rows = computed(() => (plugins.value ?? []).map(plugin => {
 		state,
 		tone,
 		open: state === 'pending' || tone != null,
+		needsApproval: state === 'pending' || state === 'changed',
 		title: pluginText(plugin.texts, ['title']) ?? plugin.name,
 		description: pluginText(plugin.texts, ['description']) ?? plugin.description,
 		notice: noticeOf(plugin, state, missing),

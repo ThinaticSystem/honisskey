@@ -5863,11 +5863,11 @@ export interface Locale extends ILocale {
          */
         "replacedPages": string;
         /**
-         * 表示する場所と使う機能
+         * 表示する場所と使う機能（プラグインの申告）
          */
         "uses": string;
         /**
-         * 画面側から呼び出す Misskey の API
+         * 画面側から呼び出す Misskey の API（プラグインの申告）
          */
         "coreApi": string;
         /**
@@ -5989,6 +5989,88 @@ export interface Locale extends ILocale {
              * 追加する実績
              */
             "achievements": string;
+        };
+        /**
+         * 、
+         */
+        "listSeparator": string;
+        "_uses": {
+            /**
+             * 専用のページ
+             */
+            "page": string;
+            /**
+             * ナビゲーションバー
+             */
+            "navigation": string;
+            /**
+             * ウィジェット
+             */
+            "widget": string;
+            /**
+             * ページを移動しても残る表示
+             */
+            "persistent": string;
+            /**
+             * ノートのメニュー
+             */
+            "noteMenu": string;
+            /**
+             * ユーザーのアイコン
+             */
+            "place_avatar": string;
+            /**
+             * ユーザーページの上部
+             */
+            "place_user_header": string;
+            /**
+             * ユーザーのポップアップ
+             */
+            "place_user_popup": string;
+            /**
+             * 管理画面のユーザーページ
+             */
+            "place_admin_user": string;
+            /**
+             * API の呼び出し
+             */
+            "api": string;
+            /**
+             * リアルタイムの更新
+             */
+            "stream": string;
+            /**
+             * ロールの許可の確認
+             */
+            "policies": string;
+            /**
+             * 端末への保存
+             */
+            "deviceStore": string;
+            /**
+             * ユーザーごとの設定
+             */
+            "userSettings": string;
+            /**
+             * ページを閉じる時の処理
+             */
+            "onLeave": string;
+            /**
+             * 端末への通知
+             */
+            "notifications": string;
+            /**
+             * マイク
+             */
+            "microphone": string;
+            /**
+             * 音声や映像の通信（WebRTC）
+             */
+            "webrtc": string;
+            /**
+             * 音の再生
+             */
+            "audioPlayback": string;
         };
     };
     "_imageEditing": {
