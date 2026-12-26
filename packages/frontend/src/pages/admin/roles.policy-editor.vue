@@ -397,6 +397,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkSwitch>
 			</template>
 		</XFolder>
+
+		<!-- サーバーに置いたプラグインの許可（`<id>:<名前>`）は、本体の項目の後ろに出す -->
+		<XFolder v-for="policy in pluginPolicies" :key="policy.key" v-model:policyMeta="pluginPolicyMeta[policy.key]" :data-policy="policy.key" :isBaseRole="isBaseRole" :readonly="readonly">
+			<template #label>{{ policy.label }}</template>
+			<template #valueText>{{ typeof pluginValues[policy.key] === 'boolean' ? (pluginValues[policy.key] ? i18n.ts.yes : i18n.ts.no) : pluginValues[policy.key] }}</template>
+			<template #default="{ disabled }">
+				<MkSwitch v-if="typeof pluginValues[policy.key] === 'boolean'" :modelValue="pluginValues[policy.key] as boolean" :disabled="disabled" @update:modelValue="pluginValues[policy.key] = $event">
+					<template #label>{{ i18n.ts.enable }}</template>
+				</MkSwitch>
+				<MkInput v-else :modelValue="pluginValues[policy.key] as number" type="number" :disabled="disabled" @update:modelValue="pluginValues[policy.key] = Number($event)">
+				</MkInput>
+			</template>
+		</XFolder>
 	</div>
 </template>
 
@@ -415,9 +428,10 @@ type PolicyMetaRecord = {
 </script>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { i18n } from '@/i18n.js';
 import XFolder from './roles.policy-editor.folder.vue';
+import { loadPluginWords, pluginText } from '@/interactive-ui-plugin-words.js';
 
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
@@ -438,7 +452,13 @@ const emit = defineEmits<{
 	(event: 'update:policiesMeta', value: PolicyMetaRecord): void;
 }>();
 
+/** サーバーが値に混ぜて返す、プラグインの許可の鍵（値の形は真偽か整数） */
+function pluginPolicyKeys(): string[] {
+	return Object.keys(props.rolePolicies).filter(key => key.includes(':'));
+}
+
 const valuesModel = ref(props.rolePolicies);
+const pluginValues = computed(() => valuesModel.value as unknown as Record<string, boolean | number>);
 watch(valuesModel, (newVal) => {
 	emit('update:rolePolicies', newVal);
 }, { deep: true });
@@ -450,6 +470,12 @@ function setPolicyMeta(incoming: Partial<PolicyMetaRecord> | undefined): PolicyM
 	const meta: PolicyMetaRecord = {} as PolicyMetaRecord;
 	for (const ROLE_POLICY of Misskey.rolePolicies) {
 		meta[ROLE_POLICY] = incoming?.[ROLE_POLICY] ?? {
+			useDefault: true,
+			priority: 0,
+		};
+	}
+	for (const key of pluginPolicyKeys()) {
+		(meta as Record<string, PolicyMeta>)[key] = (incoming as Record<string, PolicyMeta> | undefined)?.[key] ?? {
 			useDefault: true,
 			priority: 0,
 		};
@@ -469,6 +495,17 @@ function matchQuery(keywords: string[]): boolean {
 	if (props.roleQuery == null || props.roleQuery.trim().length === 0) return true;
 	return keywords.some(keyword => keyword.toLowerCase().includes(props.roleQuery!.toLowerCase()));
 }
+
+const pluginPolicyMeta = computed(() => policyMetaModel.value as unknown as Record<string, PolicyMeta>);
+
+/** 名前は訳語の _manifest.policies.<名前>。引けなければ鍵のまま */
+const pluginWords = shallowRef<Awaited<ReturnType<typeof loadPluginWords>>>(new Map());
+if (pluginPolicyKeys().length > 0) loadPluginWords().then(words => { pluginWords.value = words; });
+
+const pluginPolicies = computed(() => pluginPolicyKeys().map(key => {
+	const at = key.indexOf(':');
+	return { key, label: pluginText(pluginWords.value.get(key.slice(0, at))?.texts, ['policies', key.slice(at + 1)]) ?? key };
+}).filter(policy => matchQuery([policy.label, policy.key])));
 
 const avatarDecorationLimit = computed({
 	get: () => Math.min(16, Math.max(0, Number(valuesModel.value.avatarDecorationLimit ?? 0))),

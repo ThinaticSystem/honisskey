@@ -44,7 +44,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					'deleteChatRoom',
 				].includes(log.type)
 			}"
-		>{{ i18n.ts._moderationLogTypes[log.type] }}</b>
+		>{{ plugin != null ? plugin.label : i18n.ts._moderationLogTypes[log.type] }}</b>
 		<span v-if="log.type === 'updateUserNote'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
 		<span v-else-if="log.type === 'suspend'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
 		<span v-else-if="log.type === 'unsuspend'">: @{{ log.info.userUsername }}{{ log.info.userHost ? '@' + log.info.userHost : '' }}</span>
@@ -84,9 +84,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<span v-else-if="log.type === 'deleteFlash'">: @{{ log.info.flashUserUsername }}</span>
 		<span v-else-if="log.type === 'deleteGalleryPost'">: @{{ log.info.postUserUsername }}</span>
 		<span v-else-if="log.type === 'deleteChatRoom'">: @{{ log.info.room.name }}</span>
+		<span v-else-if="plugin != null && pluginUser != null">: @{{ pluginUser }}</span>
 	</template>
 	<template #icon>
-		<i v-if="log.type === 'updateServerSettings'" class="ti ti-settings"></i>
+		<i v-if="plugin != null" :class="plugin.icon ?? 'ti ti-plug'"></i>
+		<i v-else-if="log.type === 'updateServerSettings'" class="ti ti-settings"></i>
 		<i v-else-if="log.type === 'updateUserNote'" class="ti ti-pencil"></i>
 		<i v-else-if="log.type === 'suspend'" class="ti ti-user-x"></i>
 		<i v-else-if="log.type === 'unsuspend'" class="ti ti-user-check"></i>
@@ -222,6 +224,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</template>
 
+		<div v-if="plugin != null && pluginUser != null">{{ i18n.ts.user }}: <MkA :to="`/admin/user/${(log.info as { userId: string }).userId}`" class="_link">@{{ pluginUser }}</MkA></div>
+
 		<details>
 			<summary>raw</summary>
 			<pre>{{ JSON5.stringify(log, null, '\t') }}</pre>
@@ -232,14 +236,34 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import * as Misskey from 'misskey-js';
+import { computed } from 'vue';
 import { CodeDiff } from 'v-code-diff';
 import JSON5 from 'json5';
 import { i18n } from '@/i18n.js';
+import { pluginText } from '@/interactive-ui-plugin-words.js';
+import type { PluginWords } from '@/interactive-ui-plugin-words.js';
 import MkFolder from '@/components/MkFolder.vue';
 
 const props = defineProps<{
 	log: Misskey.entities.ModerationLog;
+	/** サーバーに置いたプラグインの絵と言葉 */
+	pluginWords?: ReadonlyMap<string, PluginWords>;
 }>();
+
+/** プラグインの記録（種類が `<id>:<種類>`）。名前が引けなければ、鍵のまま */
+const plugin = computed(() => {
+	const type: string = props.log.type;
+	const at = type.indexOf(':');
+	if (at < 0) return null;
+	const words = props.pluginWords?.get(type.slice(0, at));
+	return { label: pluginText(words?.texts, ['moderationLogTypes', type.slice(at + 1)]) ?? type, icon: words?.icon ?? null };
+});
+
+const pluginUser = computed(() => {
+	const info = props.log.info as { userId?: unknown; userUsername?: unknown; userHost?: unknown; } | null;
+	if (typeof info?.userId !== 'string' || typeof info.userUsername !== 'string') return null;
+	return info.userUsername + (typeof info.userHost === 'string' ? `@${info.userHost}` : '');
+});
 </script>
 
 <style lang="scss" module>

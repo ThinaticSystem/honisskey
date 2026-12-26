@@ -17,6 +17,8 @@ export type PluginWords = Readonly<{
 	icon: string | null;
 	/** 言語ごとの _manifest */
 	texts: PluginTexts;
+	/** モデログの種類。宣言（管理者だけ読める）か、訳語の _manifest.moderationLogTypes の鍵 */
+	logTypes: readonly string[];
 }>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -35,6 +37,11 @@ export function pluginText(texts: PluginTexts | null | undefined, path: readonly
 	return null;
 }
 
+function logTypesOf(texts: PluginTexts, declared: readonly string[] | undefined): string[] {
+	const named = Object.values(texts).flatMap(x => isRecord(x) && isRecord(x.moderationLogTypes) ? Object.keys(x.moderationLogTypes) : []);
+	return [...new Set([...declared ?? [], ...named])];
+}
+
 /** 管理者は置いてある全部（admin/plugins/list）。ほかの人は、承認されて一覧（pluginClients）に出ている分 */
 export async function loadPluginWords(): Promise<ReadonlyMap<string, PluginWords>> {
 	const words = new Map<string, PluginWords>();
@@ -42,8 +49,8 @@ export async function loadPluginWords(): Promise<ReadonlyMap<string, PluginWords
 
 	try {
 		if (iAmAdmin) {
-			const plugins = await misskeyApi('admin/plugins/list' as 'meta', {}) as unknown as { name: string; icon: string | null; texts: PluginTexts | null; }[];
-			for (const plugin of plugins) words.set(plugin.name, { icon: plugin.icon, texts: plugin.texts ?? {} });
+			const plugins = await misskeyApi('admin/plugins/list' as 'meta', {}) as unknown as { name: string; icon: string | null; texts: PluginTexts | null; declaration: { moderationLogTypes?: string[]; } | null; }[];
+			for (const plugin of plugins) words.set(plugin.name, { icon: plugin.icon, texts: plugin.texts ?? {}, logTypes: logTypesOf(plugin.texts ?? {}, plugin.declaration?.moderationLogTypes) });
 		} else {
 			const meta = await misskeyApi('meta', { detail: true }) as unknown as { pluginClients?: { id: string; digest: string; icon?: string; }[]; };
 			await Promise.all((meta.pluginClients ?? []).map(async client => {
@@ -53,7 +60,7 @@ export async function loadPluginWords(): Promise<ReadonlyMap<string, PluginWords
 					const file: unknown = response.ok ? await response.json() : null;
 					if (isRecord(file) && isRecord(file._manifest)) texts[language] = file._manifest;
 				}));
-				words.set(client.id, { icon: client.icon ?? null, texts });
+				words.set(client.id, { icon: client.icon ?? null, texts, logTypes: logTypesOf(texts, undefined) });
 			}));
 		}
 	} catch (err) {
