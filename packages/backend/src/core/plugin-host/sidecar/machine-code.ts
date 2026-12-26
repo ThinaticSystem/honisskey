@@ -193,7 +193,8 @@ async function approvedCopy(component: ComponentToPrepare, temporaries: string):
 		try {
 			for await (const piece of source.createReadStream({ autoClose: false }) as AsyncIterable<Buffer>) {
 				hash.update(piece);
-				await copy.write(piece);
+				// `writeFile` writes all of the piece, where it is; `write` may write a part
+				await copy.writeFile(piece);
 			}
 		} finally {
 			await copy.close();
