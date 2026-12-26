@@ -13,10 +13,10 @@ var __export = (target2, all) => {
     __defProp(target2, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@lit/reactive-element/css-tag.js
+// ../interactive-ui-standard-schema/node_modules/@lit/reactive-element/css-tag.js
 var t, e, s, o, n, r, S, c;
 var init_css_tag = __esm({
-  "node_modules/@lit/reactive-element/css-tag.js"() {
+  "../interactive-ui-standard-schema/node_modules/@lit/reactive-element/css-tag.js"() {
     t = globalThis;
     e = t.ShadowRoot && (void 0 === t.ShadyCSS || t.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype;
     s = /* @__PURE__ */ Symbol();
@@ -55,10 +55,10 @@ var init_css_tag = __esm({
   }
 });
 
-// node_modules/@lit/reactive-element/reactive-element.js
+// ../interactive-ui-standard-schema/node_modules/@lit/reactive-element/reactive-element.js
 var i2, e2, h, r2, o2, n2, a, c2, l, p, d, u, f, b, y;
 var init_reactive_element = __esm({
-  "node_modules/@lit/reactive-element/reactive-element.js"() {
+  "../interactive-ui-standard-schema/node_modules/@lit/reactive-element/reactive-element.js"() {
     init_css_tag();
     init_css_tag();
     ({ is: i2, defineProperty: e2, getOwnPropertyDescriptor: h, getOwnPropertyNames: r2, getOwnPropertySymbols: o2, getPrototypeOf: n2 } = Object);
@@ -284,7 +284,7 @@ var init_reactive_element = __esm({
   }
 });
 
-// node_modules/lit-html/lit-html.js
+// ../interactive-ui-standard-schema/node_modules/lit-html/lit-html.js
 function V(t5, i7) {
   if (!u2(t5) || !t5.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return void 0 !== e3 ? e3.createHTML(i7) : i7;
@@ -297,7 +297,7 @@ function M(t5, i7, s6 = t5, e5) {
 }
 var t2, i3, s2, e3, h2, o3, n3, r3, l2, c3, a2, u2, d2, f2, v, _, m, p2, g, $, y2, x, b2, w, T, E, A, C, P, N, S2, R, k, H, I, L, z2, Z, j, B, D;
 var init_lit_html = __esm({
-  "node_modules/lit-html/lit-html.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit-html/lit-html.js"() {
     t2 = globalThis;
     i3 = (t5) => t5;
     s2 = t2.trustedTypes;
@@ -544,10 +544,10 @@ var init_lit_html = __esm({
   }
 });
 
-// node_modules/lit-element/lit-element.js
+// ../interactive-ui-standard-schema/node_modules/lit-element/lit-element.js
 var s3, i4, o4;
 var init_lit_element = __esm({
-  "node_modules/lit-element/lit-element.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit-element/lit-element.js"() {
     init_reactive_element();
     init_reactive_element();
     init_lit_html();
@@ -582,15 +582,15 @@ var init_lit_element = __esm({
   }
 });
 
-// node_modules/lit-html/is-server.js
+// ../interactive-ui-standard-schema/node_modules/lit-html/is-server.js
 var init_is_server = __esm({
-  "node_modules/lit-html/is-server.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit-html/is-server.js"() {
   }
 });
 
-// node_modules/lit/index.js
+// ../interactive-ui-standard-schema/node_modules/lit/index.js
 var init_lit = __esm({
-  "node_modules/lit/index.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit/index.js"() {
     init_reactive_element();
     init_lit_html();
     init_lit_element();
@@ -598,10 +598,10 @@ var init_lit = __esm({
   }
 });
 
-// node_modules/lit-html/directive-helpers.js
+// ../interactive-ui-standard-schema/node_modules/lit-html/directive-helpers.js
 var t3, i5, r4, s4, v2, u3, m2, p3, M2, h3;
 var init_directive_helpers = __esm({
-  "node_modules/lit-html/directive-helpers.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit-html/directive-helpers.js"() {
     init_lit_html();
     ({ I: t3 } = j);
     i5 = (o7) => o7;
@@ -638,10 +638,10 @@ var init_directive_helpers = __esm({
   }
 });
 
-// node_modules/lit-html/directive.js
+// ../interactive-ui-standard-schema/node_modules/lit-html/directive.js
 var t4, e4, i6;
 var init_directive = __esm({
-  "node_modules/lit-html/directive.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit-html/directive.js"() {
     t4 = { ATTRIBUTE: 1, CHILD: 2, PROPERTY: 3, BOOLEAN_ATTRIBUTE: 4, EVENT: 5, ELEMENT: 6 };
     e4 = (t5) => (...e5) => ({ _$litDirective$: t5, values: e5 });
     i6 = class {
@@ -663,7 +663,7 @@ var init_directive = __esm({
   }
 });
 
-// node_modules/lit-html/async-directive.js
+// ../interactive-ui-standard-schema/node_modules/lit-html/async-directive.js
 function h4(i7) {
   void 0 !== this._$AN ? (o5(this), this._$AM = i7, r5(this)) : this._$AM = i7;
 }
@@ -675,7 +675,7 @@ function n4(i7, t5 = false, e5 = 0) {
 }
 var s5, o5, r5, c4, f3;
 var init_async_directive = __esm({
-  "node_modules/lit-html/async-directive.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit-html/async-directive.js"() {
     init_directive_helpers();
     init_directive();
     init_directive();
@@ -728,10 +728,10 @@ var init_async_directive = __esm({
   }
 });
 
-// node_modules/lit-html/directives/ref.js
+// ../interactive-ui-standard-schema/node_modules/lit-html/directives/ref.js
 var o6, n5;
 var init_ref = __esm({
-  "node_modules/lit-html/directives/ref.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit-html/directives/ref.js"() {
     init_lit_html();
     init_async_directive();
     init_directive();
@@ -764,17 +764,17 @@ var init_ref = __esm({
   }
 });
 
-// node_modules/lit/directives/ref.js
+// ../interactive-ui-standard-schema/node_modules/lit/directives/ref.js
 var init_ref2 = __esm({
-  "node_modules/lit/directives/ref.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit/directives/ref.js"() {
     init_ref();
   }
 });
 
-// node_modules/lit-html/directives/repeat.js
+// ../interactive-ui-standard-schema/node_modules/lit-html/directives/repeat.js
 var u4, c5;
 var init_repeat = __esm({
-  "node_modules/lit-html/directives/repeat.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit-html/directives/repeat.js"() {
     init_lit_html();
     init_directive();
     init_directive_helpers();
@@ -832,9 +832,9 @@ var init_repeat = __esm({
   }
 });
 
-// node_modules/lit/directives/repeat.js
+// ../interactive-ui-standard-schema/node_modules/lit/directives/repeat.js
 var init_repeat2 = __esm({
-  "node_modules/lit/directives/repeat.js"() {
+  "../interactive-ui-standard-schema/node_modules/lit/directives/repeat.js"() {
     init_repeat();
   }
 });
@@ -4314,7 +4314,7 @@ function frozenClone(value2) {
   );
 }
 
-// node_modules/zod/v4/classic/external.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -4577,7 +4577,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// node_modules/zod/v4/core/index.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -4894,7 +4894,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// node_modules/zod/v4/core/util.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -5750,7 +5750,7 @@ function constantCatch(value2) {
   return fn;
 }
 
-// node_modules/zod/v4/core/core.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -5872,7 +5872,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// node_modules/zod/v4/core/errors.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -6064,7 +6064,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// node_modules/zod/v4/core/parse.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -6224,7 +6224,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value2, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// node_modules/zod/v4/core/regexes.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -6396,7 +6396,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// node_modules/zod/v4/core/checks.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -6872,7 +6872,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// node_modules/zod/v4/core/doc.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -6913,14 +6913,14 @@ ${content.join("\n")}
   }
 };
 
-// node_modules/zod/v4/core/versions.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
   patch: 7
 };
 
-// node_modules/zod/v4/core/schemas.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -9362,7 +9362,7 @@ function handleRefineResult(result2, payload, input2, inst) {
   }
 }
 
-// node_modules/zod/v4/core/memoizer.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -9639,7 +9639,7 @@ function isBackEdge(ctx, value2) {
   return backEdges !== void 0 && isRef(value2) && backEdges.has(value2);
 }
 
-// node_modules/zod/v4/locales/index.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -9707,7 +9707,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// node_modules/zod/v4/locales/ar.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "حرف", verb: "أن يحوي" },
@@ -9819,7 +9819,7 @@ function ar_default() {
   };
 }
 
-// node_modules/zod/v4/locales/az.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmalıdır" },
@@ -9930,7 +9930,7 @@ function az_default() {
   };
 }
 
-// node_modules/zod/v4/locales/be.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -10099,7 +10099,7 @@ function be_default() {
   };
 }
 
-// node_modules/zod/v4/locales/bg.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "символа", verb: "да съдържа" },
@@ -10225,7 +10225,7 @@ function bg_default() {
   };
 }
 
-// node_modules/zod/v4/locales/bn.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "অক্ষর", verb: "থাকতে হবে" },
@@ -10339,7 +10339,7 @@ function bn_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ca.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "caràcters", verb: "contenir" },
@@ -10453,7 +10453,7 @@ function ca_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ckb.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "پیت", verb: "بێت" },
@@ -10586,7 +10586,7 @@ function ckb_default() {
   };
 }
 
-// node_modules/zod/v4/locales/cs.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znaků", verb: "mít" },
@@ -10703,7 +10703,7 @@ function cs_default() {
   };
 }
 
-// node_modules/zod/v4/locales/da.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -10824,7 +10824,7 @@ function da_default() {
   };
 }
 
-// node_modules/zod/v4/locales/de.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -10938,7 +10938,7 @@ function de_default() {
   };
 }
 
-// node_modules/zod/v4/locales/el.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "χαρακτήρες", verb: "να έχει" },
@@ -11051,7 +11051,7 @@ function el_default() {
   };
 }
 
-// node_modules/zod/v4/locales/en.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -11176,7 +11176,7 @@ function en_default() {
   };
 }
 
-// node_modules/zod/v4/locales/eo.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -11291,7 +11291,7 @@ function eo_default() {
   };
 }
 
-// node_modules/zod/v4/locales/es.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -11428,7 +11428,7 @@ function es_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fa.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "کاراکتر", verb: "داشته باشد" },
@@ -11548,7 +11548,7 @@ function fa_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fi.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkkiä", subject: "merkkijonon" },
@@ -11666,7 +11666,7 @@ function fi_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fr.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caractères", verb: "avoir" },
@@ -11796,7 +11796,7 @@ function fr_default() {
   };
 }
 
-// node_modules/zod/v4/locales/fr-CA.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caractères", verb: "avoir" },
@@ -11909,7 +11909,7 @@ function fr_CA_default() {
   };
 }
 
-// node_modules/zod/v4/locales/gu.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "અક્ષર", verb: "હોવા જોઈએ" },
@@ -12023,7 +12023,7 @@ function gu_default() {
   };
 }
 
-// node_modules/zod/v4/locales/he.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "מחרוזת", gender: "f" },
@@ -12225,7 +12225,7 @@ function he_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hi.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "अक्षर", verb: "रखने के लिए" },
@@ -12337,7 +12337,7 @@ function hi_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hr.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -12464,7 +12464,7 @@ function hr_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hu.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -12578,7 +12578,7 @@ function hu_default() {
   };
 }
 
-// node_modules/zod/v4/locales/hy.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count, one, many) {
   return Math.abs(count) === 1 ? one : many;
 }
@@ -12737,7 +12737,7 @@ function hy_default() {
   };
 }
 
-// node_modules/zod/v4/locales/id.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -12849,7 +12849,7 @@ function id_default() {
   };
 }
 
-// node_modules/zod/v4/locales/is.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "að hafa" },
@@ -12964,7 +12964,7 @@ function is_default() {
   };
 }
 
-// node_modules/zod/v4/locales/it.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -13078,7 +13078,7 @@ function it_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ja.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "文字", verb: "である" },
@@ -13191,7 +13191,7 @@ function ja_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ka.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "სიმბოლო", verb: "უნდა შეიცავდეს" },
@@ -13309,7 +13309,7 @@ function ka_default() {
   };
 }
 
-// node_modules/zod/v4/locales/km.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "តួអក្សរ", verb: "គួរមាន" },
@@ -13425,12 +13425,12 @@ function km_default() {
   };
 }
 
-// node_modules/zod/v4/locales/kh.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// node_modules/zod/v4/locales/kn.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "ಅಕ್ಷರಗಳು", verb: "ಹೊಂದಲು" },
@@ -13546,7 +13546,7 @@ function kn_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ko.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "문자", verb: "to have" },
@@ -13663,7 +13663,7 @@ function ko_default() {
   };
 }
 
-// node_modules/zod/v4/locales/lt.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
@@ -13871,7 +13871,7 @@ function lt_default() {
   };
 }
 
-// node_modules/zod/v4/locales/mk.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "знаци", verb: "да имаат" },
@@ -13986,7 +13986,7 @@ function mk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ms.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -14099,7 +14099,7 @@ function ms_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ne.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "अक्षर", verb: "हुनुपर्छ" },
@@ -14211,7 +14211,7 @@ function ne_default() {
   };
 }
 
-// node_modules/zod/v4/locales/nl.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -14327,7 +14327,7 @@ function nl_default() {
   };
 }
 
-// node_modules/zod/v4/locales/nn.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "å ha" },
@@ -14441,7 +14441,7 @@ function nn_default() {
   };
 }
 
-// node_modules/zod/v4/locales/no.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "å ha" },
@@ -14555,7 +14555,7 @@ function no_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ota.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmalıdır" },
@@ -14670,7 +14670,7 @@ function ota_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ps.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "توکي", verb: "ولري" },
@@ -14790,7 +14790,7 @@ function ps_default() {
   };
 }
 
-// node_modules/zod/v4/locales/pl.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znaków", verb: "mieć" },
@@ -14905,7 +14905,7 @@ function pl_default() {
   };
 }
 
-// node_modules/zod/v4/locales/pt.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -15049,7 +15049,7 @@ function pt_default() {
   };
 }
 
-// node_modules/zod/v4/locales/pt-BR.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -15194,7 +15194,7 @@ function pt_BR_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ro.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "să aibă" },
@@ -15317,7 +15317,7 @@ function ro_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ru.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -15486,7 +15486,7 @@ function ru_default() {
   };
 }
 
-// node_modules/zod/v4/locales/sk.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "mať" },
@@ -15603,7 +15603,7 @@ function sk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/sl.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -15718,7 +15718,7 @@ function sl_default() {
   };
 }
 
-// node_modules/zod/v4/locales/sv.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -15834,7 +15834,7 @@ function sv_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ta.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "எழுத்துக்கள்", verb: "கொண்டிருக்க வேண்டும்" },
@@ -15950,7 +15950,7 @@ function ta_default() {
   };
 }
 
-// node_modules/zod/v4/locales/tg.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "аломат", verb: "дошта бошад" },
@@ -16067,7 +16067,7 @@ function tg_default() {
   };
 }
 
-// node_modules/zod/v4/locales/th.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "ตัวอักษร", verb: "ควรมี" },
@@ -16183,7 +16183,7 @@ function th_default() {
   };
 }
 
-// node_modules/zod/v4/locales/tk.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -16291,7 +16291,7 @@ function tk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/tr.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmalı" },
@@ -16402,7 +16402,7 @@ function tr_default() {
   };
 }
 
-// node_modules/zod/v4/locales/uk.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "символів", verb: "матиме" },
@@ -16516,12 +16516,12 @@ function uk_default() {
   };
 }
 
-// node_modules/zod/v4/locales/ua.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// node_modules/zod/v4/locales/ur.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "حروف", verb: "ہونا" },
@@ -16637,7 +16637,7 @@ function ur_default() {
   };
 }
 
-// node_modules/zod/v4/locales/uz.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo‘lishi kerak" },
@@ -16751,7 +16751,7 @@ function uz_default() {
   };
 }
 
-// node_modules/zod/v4/locales/vi.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "ký tự", verb: "có" },
@@ -16865,7 +16865,7 @@ function vi_default() {
   };
 }
 
-// node_modules/zod/v4/locales/zh-CN.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "字符", verb: "包含" },
@@ -16980,7 +16980,7 @@ function zh_CN_default() {
   };
 }
 
-// node_modules/zod/v4/locales/zh-TW.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "字元", verb: "擁有" },
@@ -17093,7 +17093,7 @@ function zh_TW_default() {
   };
 }
 
-// node_modules/zod/v4/locales/yo.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "àmi", verb: "ní" },
@@ -17206,7 +17206,7 @@ function yo_default() {
   };
 }
 
-// node_modules/zod/v4/core/registries.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -17256,7 +17256,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// node_modules/zod/v4/core/compile.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/compile.js
 var INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -18866,7 +18866,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// node_modules/zod/v4/core/api.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -19925,7 +19925,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// node_modules/zod/v4/core/to-json-schema.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target2, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -20455,7 +20455,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// node_modules/zod/v4/core/json-schema-processors.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value2) => {
   if (agg[key] === void 0 || value2 > agg[key])
     agg[key] = value2;
@@ -21203,7 +21203,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// node_modules/zod/v4/core/json-schema-generator.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -21281,10 +21281,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// node_modules/zod/v4/core/json-schema.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// node_modules/zod/v4/classic/schemas.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/schemas.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -21465,7 +21465,7 @@ __export(schemas_exports2, {
   xor: () => xor
 });
 
-// node_modules/zod/v4/classic/checks.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/checks.js
 var checks_exports2 = {};
 __export(checks_exports2, {
   endsWith: () => _endsWith,
@@ -21500,7 +21500,7 @@ __export(checks_exports2, {
   uppercase: () => _uppercase
 });
 
-// node_modules/zod/v4/classic/errors.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -21546,7 +21546,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// node_modules/zod/v4/classic/parse.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/parse.js
 var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -21560,7 +21560,7 @@ var safeDecode2 = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync2 = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// node_modules/zod/v4/classic/schemas.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -23025,7 +23025,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/zod/v4/classic/compat.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -23051,7 +23051,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind2) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// node_modules/zod/v4/classic/iso.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -23076,7 +23076,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// node_modules/zod/v4/classic/from-json-schema.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports2,
   ...checks_exports2,
@@ -23809,7 +23809,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/zod/v4/core/visit.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/core/visit.js
 var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -23964,7 +23964,7 @@ function visit(schema, fnOrHandlers) {
   return run2(schema);
 }
 
-// node_modules/zod/v4/classic/deep-partial.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s6) => s6.partial(),
@@ -23976,7 +23976,7 @@ function deepPartial(schema) {
   });
 }
 
-// node_modules/zod/v4/classic/in-out.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -24006,7 +24006,7 @@ function output(schema) {
   });
 }
 
-// node_modules/zod/v4/classic/coerce.js
+// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -24163,7 +24163,7 @@ function requirementsOf2(facts) {
     return { type: "surface", id: "surface", atom: null, arranged: false, children: begun === void 0 ? [] : [formRequirement(reading, begun, binding, false, "apart")] };
   }
   if (zones !== null) {
-    return { type: "surface", id: "surface", atom: null, arranged: true, ...placed2, children: zones.map((zone2) => zoneRequirement(reading, zone2)) };
+    return { type: "surface", id: "surface", atom: null, arranged: true, ...placed2, children: [...zones.map((zone2) => zoneRequirement(reading, zone2)), ...lingeringCourses(reading)] };
   }
   const thingOperations = [...things.values()].flat().map((found) => found.operation);
   return {
@@ -24177,8 +24177,15 @@ function requirementsOf2(facts) {
       if (view.type === "state") return [...aspects.values()].flat().some((found) => found.view === view) ? none : [stateRequirement(reading, view, index, 2, null)];
       const operation3 = operations.find((candidate) => candidate.view === view);
       return operation3 === void 0 || thingOperations.includes(operation3) ? none : [formRequirement(reading, operation3, null, false, "block")];
-    })
+    }).concat(lingeringCourses(reading))
   };
+}
+function lingeringCourses(reading) {
+  return [...reading.left ?? []].flatMap((key) => {
+    const at = key.indexOf(":");
+    const [name, id2] = [key.slice(0, at), key.slice(at + 1)];
+    return [...reading.things].flatMap(([entity2, found]) => found.flatMap(({ operation: operation3, field: field2 }) => operation3.view.name === name && reading.forms.has(key) && pointedThing(reading, { entity: entity2, id: id2 }) === null ? [formRequirement(reading, operation3, { field: field2, id: id2, describedBy: "apart" }, false, "apart")] : []));
+  });
 }
 function leftCourses(reading, { entity: entity2, id: id2 }) {
   return (reading.things.get(entity2) ?? []).flatMap(({ operation: operation3, field: field2 }) => {
@@ -25488,6 +25495,7 @@ function createSurfaceElement() {
       refusal: surface3.session.refusal,
       candidates: surface3.session.candidates,
       forms: surface3.forms,
+      left: surface3.left,
       isOpen: (key) => open2.get(key) ?? true,
       loaded: (name, input2) => snapshotFor(surface3, name, input2, waitsToBeAsked),
       undetermined: surface3.session.undetermined,
@@ -25519,6 +25527,7 @@ function createSurfaceElement() {
       this.outdated = /* @__PURE__ */ new Map();
       this.rereading = /* @__PURE__ */ new Set();
       this.asked = /* @__PURE__ */ new Map();
+      this.left = /* @__PURE__ */ new Set();
       this.unsubscribe = null;
       this.narrow = false;
       this.unwatch = null;
@@ -25579,6 +25588,7 @@ function createSurfaceElement() {
       this.unsubscribe?.();
       this.unwatch?.();
       this.asked.clear();
+      this.left.clear();
       for (const key of this.forms.keys()) setForm(this, key, IDLE);
     }
     /**
@@ -25602,7 +25612,9 @@ function createSurfaceElement() {
         try {
           const views = this.session.describe();
           if (this.begun === null && this.pointed === null) readUnprompted(this, views);
-          const element = this.parts.draw(requirementsFor(this, views));
+          const tree = requirementsFor(this, views);
+          forgetLeft(this, tree);
+          const element = this.parts.draw(tree);
           if (element.parentNode !== this.shadowRoot) this.shadowRoot?.replaceChildren(element);
           rereadOutdated(this);
         } finally {
@@ -25752,6 +25764,7 @@ async function answer(surface3, requirement, confirmed) {
 }
 async function perform(surface3, formElement, requirement, input2, issues, confirmed) {
   const { key, yields } = requirement;
+  if (key.includes(":")) surface3.left.add(key);
   let edited = false;
   const noteEdit = () => {
     edited = true;
@@ -25804,6 +25817,11 @@ function setForm(surface3, key, next) {
   if (previous !== void 0 && previous.downloadUrl !== null) URL.revokeObjectURL(previous.downloadUrl);
   surface3.forms.set(key, next);
   surface3.requestUpdate();
+}
+function forgetLeft(surface3, tree) {
+  if (surface3.left.size === 0) return;
+  const kept = new Set(tree.children.flatMap((child) => child.type === "form" && child.place === "apart" ? [child.key] : []));
+  for (const key of surface3.left) if (!kept.has(key) && surface3.forms.get(key)?.busy !== true) surface3.left.delete(key);
 }
 function downloadUrlOf(yields, value2) {
   const shape = yields === null ? null : unwrap(yields);
@@ -26709,9 +26727,10 @@ function windowContent(requirement, phase, tools, answered, invalid) {
       /** @type {NonNullable<FormRequirement['failure']>} */
       requirement.failure
     );
-    const lines = [message, ...details, ...refusal?.origin?.id == null ? [] : [refusal.origin.id]];
+    const [first, ...rest] = message.split("\n");
+    const lines = [rest.length === 0 ? first : rest.join("\n"), ...details, ...refusal?.origin?.id == null ? [] : [refusal.origin.id]];
     return html`${mark("error", tools)}
-      <div class="mk-window-text" id="${requirement.id}-window-text">${lines.map((line2) => html`<div>${line2}</div>`)}</div>
+      <div class="mk-window-text" id="${requirement.id}-window-text">${rest.length === 0 ? nothing : html`<div class="mk-window-title">${first}</div>`}${lines.map((line2) => html`<div>${line2}</div>`)}</div>
       <form method="dialog" class="mk-window-buttons" @submit=${answered}><button class="mk-button mk-primary" autofocus>${words.gotIt}</button></form>`;
   }
   if (phase === "asking") {
@@ -26811,6 +26830,8 @@ dialog.mk-window.mk-window-talk { inline-size: fit-content; block-size: fit-cont
 dialog.mk-window.mk-window-talk[open] { display: block; }
 dialog.mk-window .mk-mark { display: block; inline-size: 45px; block-size: 45px; }
 .mk-window-text { margin: 16px 0 0; overflow-wrap: break-word; white-space: pre-line; }
+.mk-window-text:has(> .mk-window-title) { margin-block-start: 8px; }
+.mk-window-title { margin-block-end: 8px; font-size: 1.1em; font-weight: bold; }
 .mk-window-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0 0; }
 .mk-window-buttons button.mk-button { margin-inline: 0; }
 `;
@@ -27272,6 +27293,19 @@ form.mk-read { display: block; margin: 0; }
 .mk-menu-item:hover, .mk-menu-item:focus-visible { outline: none; color: var(--MI_THEME-accent); background: var(--MI_THEME-accentedBg, rgb(0 0 0 / 0.05)); }
 ${MARK_CSS}`;
 
+// kit/misskey/tooltip.js
+var port = null;
+var attached = /* @__PURE__ */ new WeakSet();
+function followTooltip(attach) {
+  port = attach ?? null;
+}
+var hostHasTooltip = () => port !== null;
+function attachTooltip(element, text) {
+  if (port === null || !(element instanceof HTMLElement) || attached.has(element)) return;
+  attached.add(element);
+  port(element, text ?? (() => element.getAttribute("aria-label")));
+}
+
 // kit/misskey/page.js
 var INLINE_CHOICES_MAX = 4;
 var INLINE_LABEL_MAX = 12;
@@ -27549,6 +27583,8 @@ var misskeySetting = {
   }
 };
 var ICON_ONLY = "mk-icon-only";
+var ignore = () => {
+};
 var misskeyRun = {
   tag: "iu-misskey-run",
   render: (requirement, tools) => {
@@ -27563,9 +27599,10 @@ var misskeyRun = {
     const bare = pictured2 !== null && tools.host.closest(`.${ICON_ONLY}`) !== null;
     const renamed = shortName !== void 0 || bare;
     const title = [...renamed ? [name] : [], ...purpose === null ? [] : [purpose], ...reason === null ? [] : [reason]].join("\n");
+    const hosted = renamed && purpose === null && reason === null && hostHasTooltip();
     const classes = bare ? "mk-run mk-run-bare" : weight2 === "danger" ? "mk-button mk-run mk-danger" : weight2 === "primary" ? "mk-button mk-run mk-gradate" : "mk-run";
     return html`<button class=${classes} ?disabled=${!requirement.enabled} aria-disabled=${requirement.busy ? "true" : nothing}
-        aria-label=${renamed ? name : nothing} title=${title || nothing} aria-describedby=${[...described, ...linked ? [refusalId] : []].join(" ") || nothing}>${bare ? icon(pictured2, tools) : html`${drawnIcon(requirement, tools)}${shortName ?? name}`}</button>
+        aria-label=${renamed ? name : nothing} title=${hosted ? nothing : title || nothing} ${tools.ref(hosted ? attachTooltip : ignore)} aria-describedby=${[...described, ...linked ? [refusalId] : []].join(" ") || nothing}>${bare ? icon(pictured2, tools) : html`${drawnIcon(requirement, tools)}${shortName ?? name}`}</button>
       ${purpose === null ? nothing : html`<span id=${purposeId} hidden>${purpose}</span>`}
       ${linked ? html`<span id=${refusalId} hidden>${reason}</span>` : nothing}`;
   }
@@ -27721,7 +27758,8 @@ function placePageLink(container, { site, path, title, icon: picture, hint }) {
     /** @type {keyof typeof LOOKS} */
     site
   ] : A;
-  D(b2`<a class=${look} href=${path} title=${hint}>${picture === void 0 ? A : b2`${icon(picture, { html: b2 })} `}${title}</a>`, root);
+  D(b2`<a class=${look} href=${path} title=${hostHasTooltip() ? A : hint}>${picture === void 0 ? A : b2`${icon(picture, { html: b2 })} `}${title}</a>`, root);
+  attachTooltip(root.querySelector("a") ?? void 0, () => hint);
   container.prepend(box);
   return () => {
     box.remove();
@@ -28428,7 +28466,7 @@ var ranged = condition([form], (requirement) => {
   return requirement.reads === void 0 && requirement.fields.length === 1 && only.control.form === "line" && only.control.current === true && only.control.min !== null && only.control.max !== null && requirement.confirm === void 0 && requirement.weight === void 0;
 });
 var persistent = condition([surface], (requirement) => requirement.place === "persistent");
-var attached = condition([surface], (requirement) => requirement.place === "attached");
+var attached2 = condition([surface], (requirement) => requirement.place === "attached");
 var widget = condition([surface], (requirement) => requirement.site === "widget");
 var settingsPanel = condition([surface], (requirement) => requirement.site === "settings");
 var settingsInput = (control) => condition([form], (requirement) => {
@@ -28443,7 +28481,7 @@ var misskey2 = style({
   base: standard,
   choose: [
     on(surface, persistent, part(surface, misskeyPersistent)),
-    on(surface, attached, part(surface, misskeyAttached)),
+    on(surface, attached2, part(surface, misskeyAttached)),
     on(surface, widget, part(surface, misskeyWidget)),
     on(surface, settingsPanel, part(surface, misskeySettingsPanel)),
     on(surface, severalStates, part(surface, misskeySections)),
@@ -28468,6 +28506,7 @@ var misskey2 = style({
 function install(host, ports = {}) {
   let pointed = null;
   followMotion(host.animation);
+  followTooltip(host.tooltip);
   const entry = Object.freeze({
     ...createHost([misskeyPlugin({
       ...host,
