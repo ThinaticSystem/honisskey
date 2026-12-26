@@ -204,9 +204,10 @@ export const BUDGET = {
 			callUs: 150,
 			/**
 			 * A call that asks the database or sends an event (`events.*`, `users.*`, `userSettings.*`,
-			 * `moderation.*`): 250 to 1,100. A request to the outside (`httpOut.send`) is two of these
+			 * `moderation.*`): 250 to 1,100, and 2,500 for an event of 60 KiB (the server takes its own event in again).
+			 * A request to the outside (`httpOut.send`) is two of these
 			 */
-			heavyCallUs: 800,
+			heavyCallUs: 1200,
 			/** Of each item of a list that is an argument or the answer: 1 (keys, members) to 10 (users) */
 			itemUs: 2,
 			/** Of each KiB received and each KiB answered: 3 (one long string) to 13 (many short ones) */

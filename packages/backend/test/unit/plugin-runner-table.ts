@@ -114,7 +114,7 @@ describe('plugin executor limits: the arguments', () => {
 		assert.deepStrictEqual([BUDGET.runner.instance.logLines, BUDGET.runner.instance.logMessageChars, BUDGET.runner.instance.logAttributeChars], [50, 2000, 4000]);
 		assert.deepStrictEqual(BUDGET.runner.receive.jsonValues, 270_000);
 		// 15% of the thread for one process, and what each thing costs of it, as measured
-		assert.deepStrictEqual(BUDGET.runner.wallet, { threadUsPerSecond: 150_000, frameUs: 2, lightCallUs: 50, callUs: 150, heavyCallUs: 800, itemUs: 2, kiBUs: 13 });
+		assert.deepStrictEqual(BUDGET.runner.wallet, { threadUsPerSecond: 150_000, frameUs: 2, lightCallUs: 50, callUs: 150, heavyCallUs: 1200, itemUs: 2, kiBUs: 13 });
 		const { receive } = BUDGET.runner;
 		assert.deepStrictEqual([receive.staleFramesPerSecond, receive.stderrBytesPerSecond, receive.fragmentsPerSecond], [1_000, 2 * 1024 * 1024, 4_000]);
 		assert.deepStrictEqual(pendingLimits(3), { hostCalls: 32, writeBytes: 32 * 1024 * 1024 });
