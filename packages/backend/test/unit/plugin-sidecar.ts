@@ -14,6 +14,7 @@ import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
 import { checkSidecar, NOT_CHECKED, type SidecarStatus } from '@/core/plugin-host/sidecar/binary.js';
+import { meta as executorMeta } from '@/server/api/endpoints/admin/plugins/executor.js';
 import { meta as listMeta } from '@/server/api/endpoints/admin/plugins/list.js';
 import { install, withComponent } from '../resources/plugin-package.js';
 
@@ -205,19 +206,25 @@ describe('plugin executor: where the binary is looked for', () => {
 	});
 });
 
-describe('plugin executor: the admin list', () => {
+describe('plugin executor: the admin endpoint', () => {
 	const pluginsBefore = process.env.MISSKEY_PLUGINS_DIR;
 
 	afterAll(() => {
 		process.env.MISSKEY_PLUGINS_DIR = pluginsBefore;
 	});
 
-	/** A server with a plugin that is only a screen and, with `component`, one with a component. Nothing is approved */
-	async function server(component: boolean, body: string | null) {
+	/**
+	 * A server with a plugin that is only a screen and, with `component`, one with a component; with `plugins`
+	 * false, with none. Nothing is approved
+	 */
+	async function server(component: boolean, body: string | null, plugins = true) {
 		const root = newRoot();
-		install(join(root, 'plugins'), 'screen', undefined, join(root, 'outside'));
-		if (component) install(join(root, 'plugins'), 'code', withComponent, join(root, 'outside'));
-		install(join(root, 'plugins'), 'broken', (_, manifest) => { manifest.apiVersion = 9; }, join(root, 'outside'));
+		fs.mkdirSync(join(root, 'plugins'));
+		if (plugins) {
+			install(join(root, 'plugins'), 'screen', undefined, join(root, 'outside'));
+			if (component) install(join(root, 'plugins'), 'code', withComponent, join(root, 'outside'));
+			install(join(root, 'plugins'), 'broken', (_, manifest) => { manifest.apiVersion = 9; }, join(root, 'outside'));
+		}
 		process.env.MISSKEY_PLUGINS_DIR = join(root, 'plugins');
 		const binary = join(root, 'fake');
 		if (body !== null) script(binary, body);
@@ -229,58 +236,67 @@ describe('plugin executor: the admin list', () => {
 		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
 			{ rootDir: root } as never, none, none, none, none, states as never, none, none, none, none, none, none, { getLogger: () => logger } as never);
 		await service.onModuleInit();
-		const listed = async () => (await service.list()).map(plugin => ({ name: plugin.name, sidecar: plugin.sidecar }));
-		return { service, listed, binary };
+		const executor = async () => service.executor();
+		return { service, executor, binary };
 	}
 
-	const everyEntry = (entries: { name: string; sidecar: unknown }[], sidecar: unknown) => {
-		assert.deepStrictEqual(entries, entries.map(({ name }) => ({ name, sidecar })));
-		assert.ok(entries.length >= 2);
+	const settled = async (executor: () => Promise<SidecarStatus>) => {
+		await vi.waitFor(async () => assert.notStrictEqual((await executor()).state, 'notChecked'), { timeout: 10_000 });
+		return await executor();
 	};
 
-	const settled = async <TEntry extends { sidecar: SidecarStatus }>(listed: () => Promise<TEntry[]>) => {
-		await vi.waitFor(async () => assert.notStrictEqual((await listed())[0].sidecar.state, 'notChecked'), { timeout: 10_000 });
-		return await listed();
+	/** The list says nothing of the executor any more */
+	const listHasNoStatus = async (service: PluginHostService) => {
+		const entries = await service.list();
+		assert.ok(entries.length >= 2);
+		assert.ok(entries.every(entry => !('sidecar' in entry)), JSON.stringify(entries));
 	};
 
 	test('a server with no component plugin does not look, and starts nothing', async () => {
-		const { service, listed, binary } = await server(false, says(GOOD));
-		await service.warmUp();
-		await new Promise(done => setTimeout(done, 500));
+		for (const plugins of [true, false]) {
+			const { service, executor, binary } = await server(false, says(GOOD), plugins);
+			await service.warmUp();
+			await new Promise(done => setTimeout(done, 500));
+			assert.strictEqual(ran(binary), false);
+			assert.deepStrictEqual(await executor(), NOT_CHECKED);
+			if (plugins) await listHasNoStatus(service);
+			else assert.deepStrictEqual(await service.list(), []);
+			await service.onApplicationShutdown();
+		}
+	});
+
+	test('with a component plugin it says `present`, after startup only', async () => {
+		const { service, executor, binary } = await server(true, says(GOOD));
+		assert.deepStrictEqual(await executor(), NOT_CHECKED);
 		assert.strictEqual(ran(binary), false);
-		everyEntry(await listed(), NOT_CHECKED);
+		await service.warmUp();
+		assert.deepStrictEqual(await settled(executor), { state: 'present', path: binary, reason: null, wasmtime: '52.0.1', target: 'x86_64-unknown-linux-gnu' });
+		await listHasNoStatus(service);
 		await service.onApplicationShutdown();
 	});
 
-	test('with a component plugin every entry says `present`, after startup only', async () => {
-		const { service, listed, binary } = await server(true, says(GOOD));
-		everyEntry(await listed(), NOT_CHECKED);
-		assert.strictEqual(ran(binary), false);
+	test('with no binary it says `missing` and where it looked', async () => {
+		const { service, executor, binary } = await server(true, null);
 		await service.warmUp();
-		everyEntry(await settled(listed), { state: 'present', path: binary, reason: null, wasmtime: '52.0.1', target: 'x86_64-unknown-linux-gnu' });
-		await service.onApplicationShutdown();
-	});
-
-	test('with no binary every entry says `missing` and where it looked', async () => {
-		const { service, listed, binary } = await server(true, null);
-		await service.warmUp();
-		everyEntry(await settled(listed), { state: 'missing', path: binary, reason: 'there is no file there', wasmtime: null, target: null });
+		assert.deepStrictEqual(await settled(executor), { state: 'missing', path: binary, reason: 'there is no file there', wasmtime: null, target: null });
 		await service.onApplicationShutdown();
 	});
 
 	test('startup does not wait for the binary', async () => {
-		const { service, listed } = await server(true, `exec ${SLEEP} 20`);
+		const { service, executor } = await server(true, `exec ${SLEEP} 20`);
 		const began = performance.now();
 		await service.warmUp();
 		assert.ok(performance.now() - began < 2000, `${performance.now() - began}`);
-		everyEntry(await listed(), NOT_CHECKED);
-		assert.strictEqual((await settled(listed))[0].sidecar.state, 'cannotStart');
+		assert.deepStrictEqual(await executor(), NOT_CHECKED);
+		assert.strictEqual((await settled(executor)).state, 'cannotStart');
 		await service.onApplicationShutdown();
 	}, 30_000);
 
-	test('the response schema of the list names these fields and states', () => {
-		const schema = listMeta.res.items.properties.sidecar;
+	test('the response schema of the endpoint names these fields and states, and only an admin may ask', () => {
+		const schema = executorMeta.res;
 		assert.deepStrictEqual(Object.keys(schema.properties), Object.keys(NOT_CHECKED));
 		assert.deepStrictEqual(schema.properties.state.enum, ['notChecked', 'present', 'missing', 'versionMismatch', 'cannotStart']);
+		assert.deepStrictEqual([executorMeta.requireCredential, executorMeta.requireAdmin, executorMeta.kind], [listMeta.requireCredential, listMeta.requireAdmin, listMeta.kind]);
+		assert.ok(executorMeta.requireAdmin);
 	});
 });

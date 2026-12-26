@@ -496,7 +496,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		const taken = new Map((await this.pluginStateService.listedScreens(statusOf)).map(screen => [screen.manifest.id, screen.taken]));
 		return Promise.all(installedPlugins().map(async installed => {
 			if (installed.manifest == null) {
-				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], sidecar: this.sidecar, texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
+				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null };
 			}
 			const manifest = installed.manifest;
 			const status = statusOf(manifest);
@@ -523,8 +523,6 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 					...(manifest.client != null && !clientCodeAllowed() ? [{ kind: 'clientCodeNotAllowed' }] : []),
 					...(taken.get(manifest.id) ?? []).map(page => ({ kind: 'pagePathTaken', ...page })),
 				] as Problem[],
-				// Of the server, the same in every entry
-				sidecar: this.sidecar,
 				texts: pluginFiles(manifest).texts,
 				changedFiles: status.changedFiles,
 				error: problem,
@@ -543,6 +541,12 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				config: status.adminConfig,
 			};
 		}));
+	}
+
+	/** Of the server, not of a plugin: also there with no plugin, and then not looked for */
+	@bindThis
+	public executor(): SidecarStatus {
+		return this.sidecar;
 	}
 
 	@bindThis
