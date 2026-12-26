@@ -7,6 +7,7 @@
 // (test/resources/sidecar-serve-fake.ts). What it has to hold is in section 8 of `plugin-sidecar/frames.md`.
 
 import * as assert from 'node:assert';
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -606,6 +607,24 @@ describe('plugin process: failures and starting again', () => {
 		assert.strictEqual((await request(w, 'ok')).ok, true);
 		assert.ok(w.warned.some(message => message === 'a listener of the plugin process failed: a listener fails'));
 	});
+});
+
+describe('plugin process: the stand-in of these tests', () => {
+	test('ends itself when whoever started it is gone, even if it never notices that its channel is closed', async () => {
+		const root = fs.mkdtempSync(join(tmpdir(), 'plugin-supervisor-'));
+		roots.push(root);
+		const fake = fakeServe(root, { stubborn: true });
+		// A parent that starts it and ends at once
+		const parent = spawn(process.execPath, ['-e', `require('node:child_process').spawn(${JSON.stringify(fake.path)}, [], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }).unref(); setTimeout(() => process.exit(0), 500);`], { stdio: 'ignore' });
+		await new Promise(done => parent.once('exit', done));
+		const started = fake.starts().map(start => start.pid);
+		try {
+			assert.strictEqual(started.length, 1);
+			await vi.waitFor(() => assert.strictEqual(alive(started[0]), false), { timeout: 5_000, interval: 100 });
+		} finally {
+			for (const pid of started) if (alive(pid)) process.kill(pid, 'SIGKILL');
+		}
+	}, 30_000);
 });
 
 describe('plugin process: stop and close', () => {

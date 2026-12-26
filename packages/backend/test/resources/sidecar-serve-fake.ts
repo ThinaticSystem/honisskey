@@ -48,6 +48,12 @@ export type FakeServe = {
 
 const SCRIPT = String.raw`
 const fs = require('node:fs');
+// A test that failed or was stopped must not leave this behind (some scenarios never notice that the channel is
+// closed): it ends when its parent is gone, and in any case after two minutes
+const parentOf = () => fs.readFileSync('/proc/self/stat', 'utf8').split(') ').at(-1).split(' ')[1];
+const parent = parentOf();
+setInterval(() => { if (parentOf() !== parent) process.exit(4); }, 500).unref();
+setTimeout(() => process.exit(4), 120_000).unref();
 const net = require('node:net');
 const path = require('node:path');
 const directory = __dirname;
