@@ -48,8 +48,11 @@ export type SidecarCode = {
 	compatibilities: readonly string[];
 };
 
-/** `code` is there only for a `present` binary whose values may name a directory */
-export type SidecarFound = { status: SidecarStatus; code: SidecarCode | null };
+/**
+ * `code` is there only for a `present` binary whose values may name a directory. `binary` is the file that was
+ * asked, as it is named (`status.path` is made fit to show); null when none was looked for
+ */
+export type SidecarFound = { status: SidecarStatus; code: SidecarCode | null; binary: string | null };
 
 /** Children that must not outlive this process */
 const running = new Set<ChildProcess>();
@@ -101,12 +104,12 @@ export const shownText = (text: string): string => oneLine(text).replace(DIRECTI
 const shown = (text: string | null): string | null => text === null ? null : shownText(text);
 
 const notPresent = (state: SidecarStatus['state'], path: string | null, reason: string): SidecarFound =>
-	({ status: { ...NOT_CHECKED, state, path, reason: shown(reason) }, code: null });
+	({ status: { ...NOT_CHECKED, state, path: shown(path), reason: shown(reason) }, code: null, binary: path });
 
 /** What the answer of `describe` says about this server. Entries and fields it does not know are not read */
 function judge(path: string, output: string): SidecarFound {
-	const found: SidecarStatus = { ...NOT_CHECKED, state: 'versionMismatch', path };
-	const no = (reason: string): SidecarFound => ({ status: { ...found, reason: shown(reason) }, code: null });
+	const found: SidecarStatus = { ...NOT_CHECKED, state: 'versionMismatch', path: shown(path) };
+	const no = (reason: string): SidecarFound => ({ status: { ...found, reason: shown(reason) }, code: null, binary: path });
 	let answer: unknown;
 	try {
 		answer = JSON.parse(output);
@@ -134,7 +137,7 @@ function judge(path: string, output: string): SidecarFound {
 	const code = typeof version === 'string'
 		? { wasmtime: version, compatibility: own.compatibility, compatibilities: [...new Set(compatibilities.filter(isCompatibility))] }
 		: null;
-	return { status: { ...found, state: 'present' }, code };
+	return { status: { ...found, state: 'present' }, code, binary: path };
 }
 
 type Answered = { error: ExecFileException | null; stdout: string; stderr: string };

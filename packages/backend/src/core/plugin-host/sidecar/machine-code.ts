@@ -20,10 +20,10 @@
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, constants, openSync, readFileSync } from 'node:fs';
+import { closeSync, constants, openSync, readFileSync, realpathSync, type Stats } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { availableParallelism, setPriority } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Duplex, Readable } from 'node:stream';
 import { BUDGET, sidecarCompileArguments, sidecarLimitArguments } from '../plugin-budget.js';
 import { endWithServer, inspectSidecar, shownText, type SidecarCode, type SidecarFound } from './binary.js';
@@ -43,13 +43,21 @@ export type MachineCode = {
 	compatibility: string;
 	/** `present`: it was there; `compiled`: it was made now */
 	how: 'present' | 'compiled';
+	/** Keeps what holds this code from being swept as unused. For who runs it, once a day while it runs */
+	markUsed: () => Promise<void>;
 };
 
 /**
  * `unusable`: trying again at once gives the same or is for the admin to look at; `waitingForMemory`: worth
  * trying later; `cancelled`: the requester gave it up
  */
-export type NotPrepared = { ok: false; why: 'unusable' | 'waitingForMemory' | 'cancelled'; reason: string };
+export type NotPrepared = {
+	ok: false;
+	why: 'unusable' | 'waitingForMemory' | 'cancelled';
+	reason: string;
+	/** Of `unusable`: it stays so until the server starts again (or the executor, the plugin or the config is changed) */
+	final?: boolean;
+};
 
 export type Preparation = { ok: true; code: MachineCode } | NotPrepared;
 
@@ -102,10 +110,38 @@ export type MachineCodeCache = {
 
 /** The directory of the cache: the one `MISSKEY_PLUGIN_CACHE_DIR` names, else one beside the plugins */
 export function pluginCacheRoot(pluginsDir: string): string {
-	return resolve(process.env.MISSKEY_PLUGIN_CACHE_DIR ?? `${dirname(pluginsDir)}/.plugin-cache`);
+	const named = process.env.MISSKEY_PLUGIN_CACHE_DIR;
+	// An empty value names nothing
+	return resolve(named != null && named !== '' ? named : `${dirname(pluginsDir)}/.plugin-cache`);
 }
 
-const unusable = (reason: string): NotPrepared => ({ ok: false, why: 'unusable', reason: shownText(reason) });
+/** Where `path` is when its links are followed. What does not exist yet is below its nearest existing parent */
+function realPath(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch (err) {
+		const parent = dirname(path);
+		if ((err as NodeJS.ErrnoException).code !== 'ENOENT' || parent === path) throw err;
+		return join(realPath(parent), basename(path));
+	}
+}
+
+/** Whether `path` is `directory` or below it, as the file system sees both */
+export function isWithin(path: string, directory: string): boolean {
+	const from = relative(realPath(resolve(directory)), realPath(resolve(path)));
+	// NOTE: a name can begin with two dots, such as `..cache`
+	return from === '' || (from !== '..' && !from.startsWith(`..${sep}`) && !isAbsolute(from));
+}
+
+/** Why a directory of the cache cannot be used: machine code found in it is run with the server's rights */
+function ownershipProblem(path: string, found: Stats): string | null {
+	if (!found.isDirectory()) return `${path} is not a directory`;
+	if (process.getuid !== undefined && found.uid !== process.getuid()) return `${path} belongs to another user`;
+	if ((found.mode & 0o022) !== 0) return `others can write into ${path}`;
+	return null;
+}
+
+const unusable = (reason: string, final = false): NotPrepared => ({ ok: false, why: 'unusable', reason: shownText(reason), ...(final ? { final } : {}) });
 const cancelled = (): NotPrepared => ({ ok: false, why: 'cancelled', reason: 'the request was given up' });
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
 
@@ -124,8 +160,11 @@ function directoryOf(cacheRoot: string, name: string): Directory {
 	};
 }
 
-/** `inode` and `modified` tell the file that was placed from one that was written or replaced since */
-type CodeRecord = { sha256: string; bytes: number; inode: string; modified: string; createdAt: string; checked: string[] };
+/**
+ * `inode` and `modified` tell the file that was placed from one that was written or replaced since. `component` and
+ * `version` name what it was made of and by: a code and its record that were renamed together do not fit
+ */
+type CodeRecord = { component: string; version: string; sha256: string; bytes: number; inode: string; modified: string; createdAt: string; checked: string[] };
 
 async function readRecord(path: string, maxBytes: number): Promise<CodeRecord | null> {
 	try {
@@ -155,7 +194,8 @@ async function openCode(directory: Directory, component: string, recordBytes: nu
 		return null;
 	}
 	const found = await file.stat({ bigint: true });
-	if (found.isFile() && found.size === BigInt(record.bytes) && String(found.ino) === record.inode && String(found.mtimeNs) === record.modified) {
+	if (record.component === component && record.version === basename(directory.base)
+		&& found.isFile() && found.size === BigInt(record.bytes) && String(found.ino) === record.inode && String(found.mtimeNs) === record.modified) {
 		return { file, record };
 	}
 	await file.close();
@@ -336,6 +376,8 @@ type Checked =
 	| { kind: 'ready' }
 	/** `serve` ended before `ready`: the code cannot be used with these limits, or it is damaged */
 	| { kind: 'refused'; reason: string }
+	/** `serve` was killed, and not by this server: the OS was short of memory, or somebody ended it */
+	| { kind: 'killed'; reason: string }
 	| { kind: 'cancelled' }
 	| { kind: 'failed'; reason: string };
 
@@ -404,7 +446,7 @@ async function check(
 	const how = await end;
 	clearTimeout(deadline);
 	signal.removeEventListener('abort', abort);
-	return verdict ?? { kind: 'refused', reason: `serve ended ${howItEnded(how)} before \`ready\`: ${reason()}` };
+	return verdict ?? { kind: how.signal === 'SIGKILL' ? 'killed' : 'refused', reason: `serve ended ${howItEnded(how)} before \`ready\`: ${reason()}` };
 }
 
 /** MiB of memory the machine has free for new work */
@@ -424,37 +466,54 @@ async function versionDirectories(cacheRoot: string): Promise<string[]> {
 }
 
 async function namesIn(path: string): Promise<string[]> {
-	return await fs.readdir(path).catch(() => []);
+	// A link may lead to what is not ours
+	const found = await fs.lstat(path).catch(() => null);
+	return found?.isDirectory() ? await fs.readdir(path).catch(() => []) : [];
+}
+
+/** Does one removal or touch of a sweep. One that fails (another process was first, no permission) stops nothing */
+async function alone(work: () => Promise<void>, warn: (message: string) => void): Promise<void> {
+	try {
+		await work();
+	} catch (err) {
+		warn(`The plugin cache could not be swept: ${messageOf(err)}`);
+	}
 }
 
 /** Only while the queue is held: what a compile is writing would be among the temporaries */
-async function sweepCache(cacheRoot: string, current: ReadonlySet<string>, installed: ReadonlySet<string> | null, times: CacheTimes): Promise<void> {
+async function sweepCache(cacheRoot: string, current: ReadonlySet<string>, installed: ReadonlySet<string> | null, times: CacheTimes, warn: (message: string) => void): Promise<void> {
 	for (const name of await versionDirectories(cacheRoot)) {
 		const directory = directoryOf(cacheRoot, name);
-		if (!current.has(name) && await olderThan(directory.base, times.unusedMs)) {
-			await fs.rm(directory.base, { recursive: true, force: true });
-			continue;
-		}
-		for (const file of await namesIn(directory.temporaries)) {
-			const path = join(directory.temporaries, file);
-			if (await olderThan(path, times.temporaryMs)) await fs.rm(path, { force: true, recursive: true });
-		}
-		if (installed === null || !current.has(name)) continue;
-		const now = new Date();
-		for (const kind of ['record', 'code']) {
-			for (const file of await namesIn(join(directory.base, kind))) {
-				const component = file.slice(0, 64);
-				const path = join(directory.base, kind, file);
-				if (!SHA256.test(component)) continue;
-				// A record says when its component was last installed or used: code without one has its own date. The
-				// date of code is part of what its record says, and is left alone
-				if (installed.has(component)) {
-					if (kind === 'record') await fs.utimes(path, now, now);
-				} else if (await olderThan(await fs.lstat(directory.record(component)).then(() => directory.record(component), () => path), times.unusedMs)) {
-					await fs.rm(path, { force: true });
+		await alone(async () => {
+			if (!current.has(name) && await olderThan(directory.base, times.unusedMs)) {
+				await fs.rm(directory.base, { recursive: true, force: true });
+				return;
+			}
+			for (const file of await namesIn(directory.temporaries)) {
+				const path = join(directory.temporaries, file);
+				await alone(async () => {
+					if (await olderThan(path, times.temporaryMs)) await fs.rm(path, { force: true, recursive: true });
+				}, warn);
+			}
+			if (installed === null || !current.has(name)) return;
+			const now = new Date();
+			for (const kind of ['record', 'code']) {
+				for (const file of await namesIn(join(directory.base, kind))) {
+					const component = file.slice(0, 64);
+					const path = join(directory.base, kind, file);
+					if (!SHA256.test(component)) continue;
+					// A record says when its component was last installed or used: code without one has its own date. The
+					// date of code is part of what its record says, and is left alone
+					await alone(async () => {
+						if (installed.has(component)) {
+							if (kind === 'record') await fs.utimes(path, now, now);
+						} else if (await olderThan(await fs.lstat(directory.record(component)).then(() => directory.record(component), () => path), times.unusedMs)) {
+							await fs.rm(path, { force: true });
+						}
+					}, warn);
 				}
 			}
-		}
+		}, warn);
 	}
 }
 
@@ -479,16 +538,25 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 	/** Settles when what a report found is put aside; with what to answer when it is not to be made again */
 	const rebuilding = new Map<string, Promise<NotPrepared | null>>();
 
-	const inside = (): boolean => {
-		const from = relative(places.pluginsDir, places.cacheRoot);
-		return from === '' || (!from.startsWith('..') && !isAbsolute(from));
-	};
+	/** Why nothing is read from or written into the cache root, or null. A root that is not there yet is made later */
+	async function placeProblem(): Promise<string | null> {
+		try {
+			if (isWithin(places.cacheRoot, places.pluginsDir)) return 'the plugin cache directory must be outside the plugins directory';
+			const found = await fs.stat(places.cacheRoot).catch((err: NodeJS.ErrnoException) => {
+				if (err.code === 'ENOENT') return null;
+				throw err;
+			});
+			return found === null ? null : ownershipProblem(places.cacheRoot, found);
+		} catch (err) {
+			return `the plugin cache directory cannot be looked at: ${messageOf(err)}`;
+		}
+	}
 
 	const inspect = async (): Promise<SidecarFound> => await inspectSidecar(places.rootDir);
 
 	const executorProblem = ({ status }: SidecarFound): NotPrepared => unusable(status.state === 'present'
 		? 'the executor names no version that code could be kept under'
-		: `the executor is ${status.state}: ${status.reason}`);
+		: `the executor is ${status.state}: ${status.reason}`, status.state !== 'cannotStart');
 
 	const jobKey = (component: ComponentToPrepare): string => `${component.sha256}/${component.instanceMiB ?? BUDGET.runner.instance.memoryMiB}`;
 
@@ -500,10 +568,16 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 		return count >= 2;
 	}
 
-	async function prepareDirectory(directory: Directory): Promise<void> {
+	/** The problem of a directory of the version that is there and not to be trusted, or null after all are made */
+	async function prepareDirectory(directory: Directory): Promise<string | null> {
 		for (const path of [places.cacheRoot, directory.base, join(directory.base, 'code'), join(directory.base, 'record'), directory.temporaries]) {
 			await fs.mkdir(path, { recursive: true, mode: 0o700 });
+			const problem = ownershipProblem(path, await fs.stat(path));
+			if (problem !== null) return problem;
 		}
+		// Used now: a sweep of a server of another version does not take it while this one waits for the queue
+		await touch([directory.base]);
+		return null;
 	}
 
 	const currentNames = (code: SidecarCode): Set<string> => new Set(code.compatibilities.map(compatibility => versionName(code.wasmtime, compatibility)));
@@ -517,7 +591,7 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 
 	async function sweepSafely(code: SidecarCode): Promise<void> {
 		try {
-			await sweepCache(places.cacheRoot, currentNames(code), installedNow(), times);
+			await sweepCache(places.cacheRoot, currentNames(code), installedNow(), times, warn);
 		} catch (err) {
 			warn(`The plugin cache could not be swept: ${messageOf(err)}`);
 		}
@@ -544,11 +618,12 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 		// Asked again right before: the file may have been replaced since
 		const found = await inspect();
 		if (found.code === null) return executorProblem(found);
-		const binary = found.status.path!;
+		const binary = found.binary!;
 		const code = found.code;
 		const name = versionName(code.wasmtime, code.compatibility);
 		const directory = directoryOf(places.cacheRoot, name);
-		await prepareDirectory(directory);
+		const problem = await prepareDirectory(directory);
+		if (problem !== null) return unusable(problem, true);
 		const output = join(directory.temporaries, `${randomUUID()}.cwasm`);
 		let lock: number | null = null;
 		try {
@@ -603,10 +678,11 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 			}
 			if (checked.kind === 'cancelled' || signal.aborted) return cancelled();
 			if (checked.kind === 'refused') return { ok: false, why: 'refused', reason: checked.reason };
+			if (checked.kind === 'killed') return { ok: false, why: 'waitingForMemory', reason: checked.reason };
 			if (checked.kind === 'failed') return unusable(checked.reason);
 			const file = await fs.stat(output, { bigint: true });
 			await place(directory, component.sha256, output, {
-				...written, inode: String(file.ino), modified: String(file.mtimeNs), createdAt: new Date().toISOString(), checked: limits,
+				...written, component: component.sha256, version: name, inode: String(file.ino), modified: String(file.mtimeNs), createdAt: new Date().toISOString(), checked: limits,
 			});
 			return { ok: true, how: 'compiled', directory, compatibility: code.compatibility };
 		} finally {
@@ -617,27 +693,31 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 	}
 
 	async function run(job: Job, component: ComponentToPrepare, report: (phase: PreparationPhase) => void): Promise<JobResult> {
-		if (inside()) return unusable('the plugin cache directory must be outside the plugins directory');
+		const place = await placeProblem();
+		if (place !== null) return unusable(place, true);
 		const limits = sidecarLimitArguments(component.instanceMiB);
-		if (!limits.ok) return unusable(limits.problem);
+		if (!limits.ok) return unusable(limits.problem, true);
 		for (;;) {
 			const found = await inspect();
 			if (found.code === null) return executorProblem(found);
 			const name = versionName(found.code.wasmtime, found.code.compatibility);
 			const verdictKey = `${name}/${jobKey(component)}`;
 			const verdict = broken.get(verdictKey);
-			if (verdict !== undefined) return unusable(verdict);
+			if (verdict !== undefined) return unusable(verdict, true);
 			if (job.controller.signal.aborted) return cancelled();
 			const directory = directoryOf(places.cacheRoot, name);
 			const there = await openCode(directory, component.sha256, times.recordBytes);
 			if (there !== null) {
 				await there.file.close();
+				// What is found is run: the directories that hold it have to be this user's alone
+				const problem = await prepareDirectory(directory);
+				if (problem !== null) return unusable(problem, true);
 				return { ok: true, how: 'present', directory, compatibility: found.code.compatibility };
 			}
 			const made = await make(job, component, limits.args, report);
 			if (made.ok || made.why !== 'refused') return made;
 			// Once more, then it stays unusable
-			if (refusal(verdictKey, made.reason)) return unusable(made.reason);
+			if (refusal(verdictKey, made.reason)) return unusable(made.reason, true);
 		}
 	}
 
@@ -705,8 +785,9 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 				if (++lost > 1) return unusable('the machine code that was placed does not fit its record');
 				continue;
 			}
-			await touch([result.directory.base, result.directory.record(component.sha256)]);
-			return { ok: true, code: { file: there.file, sha256: there.record.sha256, bytes: there.record.bytes, compatibility: result.compatibility, how: result.how } };
+			const markUsed = () => touch([result.directory.base, result.directory.record(component.sha256)]);
+			await markUsed();
+			return { ok: true, code: { file: there.file, sha256: there.record.sha256, bytes: there.record.bytes, compatibility: result.compatibility, how: result.how, markUsed } };
 		}
 	}
 
@@ -726,7 +807,7 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 		const found = await inspect();
 		if (found.code === null) return executorProblem(found);
 		const name = versionName(found.code.wasmtime, found.code.compatibility);
-		if (refusal(`${name}/${jobKey(component)}`, shownText(reason))) return unusable(reason);
+		if (refusal(`${name}/${jobKey(component)}`, shownText(reason))) return unusable(reason, true);
 		await putAside(directoryOf(places.cacheRoot, name), component.sha256, failed);
 		return null;
 	}
@@ -746,20 +827,24 @@ export function createMachineCodeCache(places: CachePlaces): MachineCodeCache {
 	}
 
 	async function sweep(signal: AbortSignal = new AbortController().signal): Promise<{ swept: boolean; reason: string | null }> {
-		if (inside()) return { swept: false, reason: 'the plugin cache directory must be outside the plugins directory' };
+		const place = await placeProblem();
+		if (place !== null) return { swept: false, reason: place };
 		const found = await inspect();
 		if (found.code === null) return { swept: false, reason: executorProblem(found).reason };
 		const code = found.code;
-		await fs.mkdir(places.cacheRoot, { recursive: true, mode: 0o700 });
-		// `compile` has to be given a component and an output; it reads neither before `go`
-		const placeholder = join(places.cacheRoot, `${randomUUID()}.sweep`);
+		const directory = directoryOf(places.cacheRoot, versionName(code.wasmtime, code.compatibility));
+		const problem = await prepareDirectory(directory);
+		if (problem !== null) return { swept: false, reason: problem };
+		// `compile` has to be given a component and an output; it reads neither before `go`. Among the temporaries, so
+		// that one that is left behind goes with them
+		const placeholder = join(directory.temporaries, `${randomUUID()}.sweep`);
 		const lock = openSync(join(places.cacheRoot, 'compile.lock'), 'a', 0o600);
 		try {
 			const output = openSync(placeholder, 'wx', 0o600);
 			const component = openSync(placeholder, 'r');
 			await fs.rm(placeholder, { force: true });
 			let swept = false;
-			const compiled = await compile(found.status.path!, { component, output, lock }, times, signal, async () => {
+			const compiled = await compile(found.binary!, { component, output, lock }, times, signal, async () => {
 				await sweepSafely(code);
 				swept = true;
 				return 'close';

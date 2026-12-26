@@ -193,3 +193,17 @@ describe('plugin executor: what names a directory', () => {
 		assert.deepStrictEqual([status.state, status.wasmtime, code], ['present', null, null]);
 	});
 });
+
+describe('plugin executor: the path that is shown', () => {
+	test('control characters of the name do not reach the list of admins', async () => {
+		const before = process.env.MISSKEY_PLUGIN_SIDECAR;
+		process.env.MISSKEY_PLUGIN_SIDECAR = '/nonexistent/a\n\u202eb';
+		try {
+			const { status } = await inspectSidecar('/nonexistent');
+			assert.deepStrictEqual([status.state, status.path], ['missing', '/nonexistent/a  b']);
+		} finally {
+			if (before === undefined) delete process.env.MISSKEY_PLUGIN_SIDECAR;
+			else process.env.MISSKEY_PLUGIN_SIDECAR = before;
+		}
+	});
+});

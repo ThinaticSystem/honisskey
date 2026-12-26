@@ -12,9 +12,9 @@
 // directory). One line per plugin: `made`, `already there`, `skipped: …` or `unusable: …`. The exit status is 0
 // when nothing is unusable, 1 when something is, 2 for a wrong call and 130 when it was interrupted.
 
-import { basename, isAbsolute, relative, resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { componentHash, loadPluginDirectory, pluginsDir, repositoryDir } from '@/core/plugin-host/plugin-registry.js';
-import { createMachineCodeCache, pluginCacheRoot, type MachineCodeCache } from '@/core/plugin-host/sidecar/machine-code.js';
+import { createMachineCodeCache, isWithin, pluginCacheRoot, type MachineCodeCache } from '@/core/plugin-host/sidecar/machine-code.js';
 import { shownText } from '@/core/plugin-host/sidecar/binary.js';
 
 const USAGE = 'usage: plugin:prepare [--cache <directory>] <plugin directory>...';
@@ -37,11 +37,6 @@ function parse(argv: readonly string[]): Call | null {
 	}
 	return call.directories.length === 0 ? null : call;
 }
-
-const within = (path: string, directory: string): boolean => {
-	const from = relative(directory, path);
-	return from === '' || (!from.startsWith('..') && !isAbsolute(from));
-};
 
 async function prepareOne(cache: MachineCodeCache, directory: string, signal: AbortSignal): Promise<{ line: string; unusable: boolean }> {
 	const name = shownText(basename(directory));
@@ -70,7 +65,7 @@ async function main(argv: readonly string[]): Promise<number> {
 	const plugins = pluginsDir();
 	const cacheRoot = call.cache === null ? pluginCacheRoot(plugins) : resolve(from, call.cache);
 	// Whoever puts files into a plugin must not be able to write there
-	if ([plugins, ...directories].some(directory => within(cacheRoot, directory))) {
+	if ([plugins, ...directories].some(directory => isWithin(cacheRoot, directory))) {
 		process.stderr.write('the cache directory must be outside the plugins\n');
 		return 2;
 	}

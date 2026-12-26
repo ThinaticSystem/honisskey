@@ -14,7 +14,7 @@ export const SLEEP = ['/run/current-system/sw/bin/sleep', '/bin/sleep', '/usr/bi
 export const COMPATIBILITY = 'c'.repeat(64);
 
 export type CompileMode = 'ok' | 'slow' | 'exit1' | 'exit101' | 'signal' | 'exit3' | 'exit0-early' | 'empty' | 'not-locked' | 'silent';
-export type ServeMode = 'ready' | 'refused' | 'silent' | 'other-compatibility' | 'not-ready';
+export type ServeMode = 'ready' | 'refused' | 'silent' | 'other-compatibility' | 'not-ready' | 'killed';
 
 export type Fake = {
 	path: string;
@@ -78,6 +78,7 @@ serve)
 	read -r mode < "$d/serve-mode"
 	case "$mode" in
 	refused) echo 'the table has 200000 elements, the limit is 100000' >&2; exit 1 ;;
+	killed) kill -KILL $$ ;;
 	silent) exec ${SLEEP} 30 ;;
 	other-compatibility) ${say(frame('d'.repeat(64)))} ;;
 	not-ready) ${say(frame(COMPATIBILITY, 'pong'))} ;;

@@ -16,7 +16,6 @@
 // it off leaves only what the manifest declares for that state (`whenDisabled`, timers, core events).
 // Revoking the approval leaves nothing.
 
-import { dirname, resolve } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import { In } from 'typeorm';
@@ -50,6 +49,7 @@ import { PluginRuntime } from './plugin-runtime.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
 import { checkSidecar, NOT_CHECKED, type SidecarStatus } from './sidecar/binary.js';
+import { pluginCacheRoot } from './sidecar/machine-code.js';
 import { CORE_EVENTS, onCoreEvent, type CoreEventName, type CoreEvents } from './core-events.js';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
@@ -169,7 +169,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	public async onModuleInit(): Promise<void> {
 		const root = pluginsDir();
 		// Only the host writes here. It must not be writable by whoever puts files into the plugins directory
-		const cacheRoot = resolve(process.env.MISSKEY_PLUGIN_CACHE_DIR ?? `${dirname(root)}/.plugin-cache`);
+		const cacheRoot = pluginCacheRoot(root);
 		const limits = {
 			prepareTimeoutMs: positiveNumber(process.env.MISSKEY_PLUGIN_PREPARE_TIMEOUT_MS, 60_000),
 			initTimeoutMs: positiveNumber(process.env.MISSKEY_PLUGIN_INIT_TIMEOUT_MS, 10_000),

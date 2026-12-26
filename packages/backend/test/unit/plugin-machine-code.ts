@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, test } from 'vitest';
 import { sidecarCompileArguments, sidecarLimitArguments } from '@/core/plugin-host/plugin-budget.js';
-import { createMachineCodeCache, type CachePlaces, type ComponentToPrepare, type MachineCode, type Preparation, type PreparationPhase } from '@/core/plugin-host/sidecar/machine-code.js';
+import { createMachineCodeCache, pluginCacheRoot, type CachePlaces, type ComponentToPrepare, type MachineCode, type Preparation, type PreparationPhase } from '@/core/plugin-host/sidecar/machine-code.js';
 import { availableParallelism } from 'node:os';
 import { COMPATIBILITY, fakeExecutor, type CompileMode, type Fake } from '../resources/sidecar-fake.js';
 
@@ -484,5 +484,168 @@ describe('machine code: the sweep', () => {
 		file(join(w.version, `code/${'f'.repeat(64)}.cwasm`), 30);
 		assert.deepStrictEqual(await createMachineCodeCache(w.places).sweep(), { swept: true, reason: null });
 		assert.strictEqual(placed(w).length, 1);
+	});
+});
+
+
+describe('machine code: what the directories must be, and what is left alone', () => {
+	const old = (path: string, days = 30) => { const when = new Date(Date.now() - days * DAY); fs.lutimesSync(path, when, when); };
+	const put = (path: string, days = 30) => { fs.mkdirSync(join(path, '..'), { recursive: true }); fs.writeFileSync(path, 'x'); old(path, days); };
+	const reasonOfPrepare = async (places: CachePlaces, what: ComponentToPrepare) => {
+		const result = await createMachineCodeCache(places).prepare(what);
+		assert.ok(!result.ok);
+		return result.reason;
+	};
+
+	test.each(['tmp', 'code', 'record'])('a `%s` that is a link is not looked into, by `sweep` and by `prepare`', async kind => {
+		const w = world({ installed: () => [] });
+		const outside = join(w.root, 'outside');
+		const names = [`${'a'.repeat(64)}.cwasm`, 'old-file', 'old-directory/inside'];
+		for (const name of names) put(join(outside, name));
+		old(join(outside, 'old-directory'));
+		fs.mkdirSync(w.version, { recursive: true });
+		fs.symlinkSync(outside, join(w.version, kind));
+		const cache = createMachineCodeCache(w.places);
+		await cache.sweep();
+		const result = await cache.prepare(w.component);
+		if (result.ok) await result.code.file.close();
+		assert.deepStrictEqual(names.map(name => fs.existsSync(join(outside, name))), [true, true, true]);
+	});
+
+	test('a cache root that leads into the plugins by a link is refused', async () => {
+		const w = world();
+		fs.mkdirSync(join(w.places.pluginsDir, 'inner'), { recursive: true });
+		fs.symlinkSync(join(w.places.pluginsDir, 'inner'), join(w.root, 'link'));
+		assert.strictEqual(await reasonOfPrepare({ ...w.places, cacheRoot: join(w.root, 'link/cache') }, w.component), 'the plugin cache directory must be outside the plugins directory');
+		assert.deepStrictEqual(w.fake.starts(), []);
+	});
+
+	test('a name that begins with two dots inside the plugins is inside them', async () => {
+		const w = world();
+		assert.strictEqual(await reasonOfPrepare({ ...w.places, cacheRoot: join(w.places.pluginsDir, '..cache') }, w.component), 'the plugin cache directory must be outside the plugins directory');
+	});
+
+	test('a cache root that others can write into is refused, and a version directory too, whatever it holds', async () => {
+		const w = world();
+		fs.mkdirSync(w.cacheRoot);
+		fs.chmodSync(w.cacheRoot, 0o777);
+		assert.match(await reasonOfPrepare(w.places, w.component), /^others can write into /);
+		assert.deepStrictEqual(w.fake.starts(), []);
+		fs.chmodSync(w.cacheRoot, 0o700);
+		await closed(await createMachineCodeCache(w.places).prepare(w.component));
+		for (const path of [w.version, join(w.version, 'code'), join(w.version, 'record')]) {
+			fs.chmodSync(path, 0o770);
+			assert.match(await reasonOfPrepare(w.places, w.component), /^others can write into /, path);
+			fs.chmodSync(path, 0o700);
+		}
+		await closed(await createMachineCodeCache(w.places).prepare(w.component));
+	});
+
+	test('code and record renamed to another component together are made again', async () => {
+		const w = world();
+		const cache = createMachineCodeCache(w.places);
+		await closed(await cache.prepare(w.component));
+		const other = component(w.root, 'another component');
+		for (const [kind, extension] of [['code', 'cwasm'], ['record', 'json']]) {
+			fs.renameSync(join(w.version, kind, `${w.component.sha256}.${extension}`), join(w.version, kind, `${other.sha256}.${extension}`));
+		}
+		assert.strictEqual((await closed(await cache.prepare(other))).how, 'compiled');
+		assert.strictEqual(compiles(w.fake), 2);
+	});
+
+	test('a record without the name of its component or version is not used', async () => {
+		const w = world();
+		const cache = createMachineCodeCache(w.places);
+		await closed(await cache.prepare(w.component));
+		const path = join(w.version, 'record', `${w.component.sha256}.json`);
+		const kept = JSON.parse(fs.readFileSync(path, 'utf8')) as Record<string, unknown>;
+		for (const left of ['component', 'version']) {
+			const record = { ...kept };
+			delete record[left];
+			fs.writeFileSync(path, JSON.stringify(record));
+			assert.strictEqual((await closed(await cache.prepare(w.component))).how, 'compiled', left);
+		}
+	});
+
+	test('what is used is marked so: before the queue is waited for, when found, and by who runs the code', async () => {
+		const w = world();
+		const cache = createMachineCodeCache(w.places);
+		const record = join(w.version, 'record', `${w.component.sha256}.json`);
+		const age = (path: string) => Date.now() - fs.statSync(path).mtimeMs;
+		const code = await closed(await cache.prepare(w.component));
+		old(w.version, 8);
+		old(record, 8);
+		await closed(await cache.prepare(w.component));
+		assert.ok(age(w.version) < DAY && age(record) < DAY);
+		old(w.version, 8);
+		old(record, 8);
+		await code.markUsed();
+		assert.ok(age(w.version) < DAY && age(record) < DAY);
+		// A directory of this version is new again before `compile` waits for the queue
+		old(w.version, 8);
+		fs.rmSync(record);
+		w.fake.compile('silent');
+		const controller = new AbortController();
+		await cache.prepare(w.component, { signal: controller.signal, onProgress: phase => { if (phase === 'queued') controller.abort(); } });
+		assert.ok(age(w.version) < DAY);
+	}, 30_000);
+
+	test('a checking `serve` that was killed by another is not counted, and worth trying later', async () => {
+		const w = world();
+		w.fake.serve('killed');
+		const cache = createMachineCodeCache(w.places);
+		for (let i = 0; i < 3; i++) {
+			const result = await cache.prepare(w.component);
+			assert.ok(!result.ok);
+			assert.strictEqual(result.why, 'waitingForMemory');
+			assert.match(result.reason, /^serve ended by SIGKILL before `ready`/);
+		}
+		w.fake.serve('ready');
+		await closed(await cache.prepare(w.component));
+	}, 30_000);
+
+	test('one removal that fails does not stop the rest of a sweep', async () => {
+		const warned: string[] = [];
+		const w = world({ warn: message => warned.push(message), installed: () => [] });
+		const first = join(w.cacheRoot, `wasmtime-1.0.0-${'a'.repeat(64)}`);
+		const second = join(w.cacheRoot, `wasmtime-2.0.0-${'a'.repeat(64)}`);
+		put(join(first, 'locked/inside'));
+		put(join(second, 'file'));
+		fs.chmodSync(join(first, 'locked'), 0o500);
+		old(first);
+		old(second);
+		try {
+			await createMachineCodeCache(w.places).sweep();
+			assert.deepStrictEqual([fs.existsSync(join(first, 'locked/inside')), fs.existsSync(second)], [true, false]);
+			assert.ok(warned.some(message => message.startsWith('The plugin cache could not be swept:')), warned.join('\n'));
+		} finally {
+			fs.chmodSync(join(first, 'locked'), 0o700);
+		}
+	});
+
+	test('the file a sweep opens is among the temporaries, not at the root', async () => {
+		const w = world();
+		fs.mkdirSync(w.cacheRoot, { mode: 0o700 });
+		const seen: string[] = [];
+		const watcher = fs.watch(w.cacheRoot, (_, name) => { seen.push(String(name)); });
+		try {
+			await createMachineCodeCache(w.places).sweep();
+			await sleep(100);
+		} finally {
+			watcher.close();
+		}
+		assert.ok(seen.includes('compile.lock'), seen.join());
+		assert.deepStrictEqual(seen.filter(name => name.endsWith('.sweep')), []);
+	});
+
+	test('an empty `MISSKEY_PLUGIN_CACHE_DIR` names nothing', () => {
+		const before = process.env.MISSKEY_PLUGIN_CACHE_DIR;
+		process.env.MISSKEY_PLUGIN_CACHE_DIR = '';
+		try {
+			assert.strictEqual(pluginCacheRoot('/a/plugins'), '/a/.plugin-cache');
+		} finally {
+			if (before === undefined) delete process.env.MISSKEY_PLUGIN_CACHE_DIR;
+			else process.env.MISSKEY_PLUGIN_CACHE_DIR = before;
+		}
 	});
 });
