@@ -89,7 +89,7 @@ async function handle(request) {
 		}
 		case 'burst': for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
 		case 'wrong-inst': send({ t: 'host', call: ++calls, inst: request.inst - 1, id: request.id, method: 'config.get', args: [] }); return sleep(100).then(() => done(request.id, { value: 'ok' }));
-		case 'log': send({ t: 'log', id: request.id, level: 'warn', message: 'm'.repeat(3000), attributes: 'a'.repeat(4001) }); send({ t: 'log', id: request.id, level: 'info', message: 'n', attributes: '{}' }); return done(request.id, { value: 'ok', info: { droppedLogs: 2 } });
+		case 'log': send({ t: 'log', id: request.id, level: 'level::warn', message: 'm'.repeat(3000), attributes: 'a'.repeat(4001) }); send({ t: 'log', id: request.id, level: 'info', message: 'n', attributes: '{}' }); return done(request.id, { value: 'ok', info: { droppedLogs: 2 } });
 		case 'frame': return raw(frameOf(value, request));
 		case 'late': send({ t: 'done', id: request.id, ok: true, trap: false, why: 'answer', value: 'first', info: null }); for (let i = 0; i < Number(value); i++) done(request.id, { value: 'again' }); return;
 		default: return failed(request.id, 'refused', 'unknown scenario');

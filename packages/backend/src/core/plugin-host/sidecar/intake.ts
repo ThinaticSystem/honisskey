@@ -154,7 +154,9 @@ export function check(frame: unknown, issued: number, limits: CheckLimits): Chec
 			return good({ t: 'host', call, inst, id, method, args: decoded.map(found => (found as { value: unknown }).value) });
 		}
 		case 'log': {
-			const { id, level, message, attributes } = frame;
+			const { id, message, attributes } = frame;
+			// NOTE: the executor writes the level as `level::info`, not as `frames.md` has it: both are read
+			const level = typeof frame.level === 'string' ? frame.level.replace(/^level::/, '') : frame.level;
 			if (!ours(id)) return bad('a log line with a number that was not handed out');
 			if (!isOneOf(level, ['debug', 'info', 'warn', 'error'] as const)) return bad('a log line of an unknown level');
 			if (typeof message !== 'string' || (attributes !== null && typeof attributes !== 'string')) return bad('a log line of the wrong form');
