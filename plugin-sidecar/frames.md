@@ -93,7 +93,7 @@
 | `created` | `inst`、`instantiateUs` | 実体ができた時 |
 | `createFailed` | `inst`、`why`（`"failed"`・`"stale"`・`"refused"`）、`error`（文字列、4KiB まで） | `failed`: 作れなかった（プラグインの code の異常終了など。作る間に動く時間の上限に達した時も `limit` ではなく `failed` で、文に `running time limit` が入る）。`stale`: 期限が過ぎていて作らなかった。`refused`: 実体が多すぎて受け付けなかった |
 | `host` | `call`（そのプロセスで 1 度だけの番号）、`inst`、`id`（要求の番号）、`method`、`args` | プラグインがホストを呼んだ時。要求の中でだけ送る |
-| `log` | `id`（要求の番号）、`level`（`debug`・`info`・`warn`・`error`）、`message`、`attributes`（文字列か null） | プラグインが log を書いた時。要求の中でだけ送る |
+| `log` | `id`（要求の番号）、`level`（`level::debug`・`level::info`・`level::warn`・`level::error`）、`message`、`attributes`（文字列か null） | プラグインが log を書いた時。要求の中でだけ送る |
 | `done` | `id`、`ok`、`trap`、`why`、`value` か `error`、`info` | `call` 1 件に 1 通（返らない時は 3 節） |
 | `pong` | `n` | `ping` の返事 |
 

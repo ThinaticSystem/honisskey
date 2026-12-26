@@ -421,6 +421,11 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		} else {
 			this.tell(() => this.plugin.onTrouble(shown));
 		}
+		this.startAgain(pause);
+	}
+
+	/** After a pause, unless this generation is over */
+	private startAgain(pause: number): void {
 		this.state = 'pausing';
 		const generation = this.generation;
 		clearTimeout(this.restart);
@@ -797,11 +802,10 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				return;
 			}
 			const id = ++this.nextId;
-			let timer: NodeJS.Timeout | undefined;
 			const over = (): boolean => {
 				if (!session.requests.delete(id)) return false;
 				clearTimeout(timer);
-				session.timers.delete(timer!);
+				session.timers.delete(timer);
 				return true;
 			};
 			session.requests.set(id, {
@@ -813,7 +817,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 					if (over()) reject(new PluginNotRun(why, message));
 				},
 			});
-			timer = setTimeout(() => session.requests.get(id)?.settle({ ok: false, trap: true, error: `call timed out after ${ms}ms` }), ms);
+			const timer: NodeJS.Timeout = setTimeout(() => session.requests.get(id)?.settle({ ok: false, trap: true, error: `call timed out after ${ms}ms` }), ms);
 			session.timers.add(timer);
 			// Not tied to the permit of a revocation yet: that is a later cut
 			if (!this.send(session, { t: 'call', id, inst, fn, args, deadline: deadlineIn(ms) })) {
@@ -853,8 +857,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				if (counted && this.tooMany(messageOf(err))) return this.giveUp(messageOf(err));
 				if (session.instances.size === 0) {
 					this.end(session, messageOf(err));
-					this.failed(counted ? 'counted' : 'environment', messageOf(err));
-					return;
+					// NOTE: a counted failure was counted just above: `failed` would count it a second time
+					if (!counted) return this.failed('environment', messageOf(err));
+					return this.startAgain(this.backoff());
 				}
 				const timer = setTimeout(() => {
 					if (session.alive && generation === this.generation) this.replace(session);

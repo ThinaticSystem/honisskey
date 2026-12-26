@@ -487,7 +487,6 @@ describe('machine code: the sweep', () => {
 	});
 });
 
-
 describe('machine code: what the directories must be, and what is left alone', () => {
 	const old = (path: string, days = 30) => { const when = new Date(Date.now() - days * DAY); fs.lutimesSync(path, when, when); };
 	const put = (path: string, days = 30) => { fs.mkdirSync(join(path, '..'), { recursive: true }); fs.writeFileSync(path, 'x'); old(path, days); };

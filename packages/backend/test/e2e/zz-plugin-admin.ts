@@ -249,4 +249,17 @@ describe('plugin host: settings and records of the admin', () => {
 		const rows = await added(() => update({ enabled: true, declarationDigest: plugin.declarationDigest }));
 		assert.deepStrictEqual(rows, [{ pluginName: 'probe', version: '0.2.0', changes: ['approve'] }]);
 	}, 1000 * 60 * 2);
+
+	test('a setting of a user that the database cannot store is refused with the reason, not a server error', async () => {
+		assert.strictEqual((await update({ config: { service: { appId: 'a' } }, enabled: true, declarationDigest: await review() })).status, 204);
+		// The test before dropped the database: the earlier accounts are gone
+		const saver = await signup({ username: 'settings_user' });
+		const save = (value: unknown) => call('i/plugin-settings/update', { name: 'probe', value }, saver);
+		assert.strictEqual((await save({ color: 'green' })).status, 204);
+		for (const color of ['x\u0000y', 'a\ud800']) {
+			const res = await save({ color });
+			assert.deepStrictEqual([res.status, res.body?.error?.code], [400, 'INVALID_SETTINGS'], JSON.stringify(color));
+			assert.match(res.body.error.info.reason, /NUL or half of a surrogate pair/);
+		}
+	}, 1000 * 60);
 });

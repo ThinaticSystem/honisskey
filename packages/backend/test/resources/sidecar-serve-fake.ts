@@ -21,6 +21,8 @@ export type Scenario = {
 	create?: 'ok' | 'never' | 'failed' | 'stale' | 'refused' | 'memory';
 	/** `create` is answered this often and then not any more */
 	createsAnswered?: number;
+	/** One process makes this many instances, and every `create` after that fails */
+	createsMade?: number;
 	/** The text of a `createFailed` that is `failed` */
 	createError?: string;
 	/** What `ready` says the process takes of data */
@@ -67,6 +69,7 @@ const send = message => {
 const done = (id, more) => send({ t: 'done', id, ok: true, trap: false, why: 'answer', info: { droppedLogs: 0 }, ...more });
 const failed = (id, why, error) => done(id, { ok: false, trap: why === 'trap' || why === 'limit', why, error });
 const waiting = new Map();
+let held = [];
 let calls = 0;
 let creates = 0;
 const host = (request, method, args, then) => {
@@ -84,6 +87,11 @@ async function handle(request) {
 		case 'slow': await sleep(Number(value)); return done(request.id, { value: 'slow' });
 		case 'hang': return;
 		case 'trap': return failed(request.id, 'trap', 'trapped');
+		// Held until as many are there, then all trap in one write
+		case 'trap-together':
+			held.push(request.id);
+			if (held.length === Number(value)) raw(Buffer.concat(held.splice(0).map(id => framed(JSON.stringify({ t: 'done', id, ok: false, trap: true, why: 'trap', error: 'trapped', info: null })))));
+			return;
 		case 'declared': return failed(request.id, 'answer', { tag: 'declared', val: 'GONE' });
 		case 'stale': return failed(request.id, 'stale', 'too late');
 		case 'refused': return failed(request.id, 'refused', 'no such instance');
@@ -106,8 +114,14 @@ async function handle(request) {
 	}
 }
 
+function framed(text) {
+	const body = Buffer.from(text);
+	const header = Buffer.alloc(4);
+	header.writeUInt32LE(body.length, 0);
+	return Buffer.concat([header, body]);
+}
+
 function frameOf(what, request) {
-	const framed = text => { const body = Buffer.from(text); const header = Buffer.alloc(4); header.writeUInt32LE(body.length, 0); return Buffer.concat([header, body]); };
 	const frames = {
 		large: () => { const header = Buffer.alloc(4); header.writeUInt32LE(5 * 1024 * 1024, 0); return header; },
 		json: () => framed('{'),
@@ -136,7 +150,7 @@ channel.on('data', piece => {
 			case 'ping': if (scenario.ping !== 'never') send({ t: 'pong', n: message.n }); break;
 			case 'create':
 				if (scenario.create === 'never' || ++creates > (scenario.createsAnswered ?? Infinity)) break;
-				if (scenario.create === 'failed') send({ t: 'createFailed', inst: message.inst, why: 'failed', error: scenario.createError ?? 'the component trapped' });
+				if (scenario.create === 'failed' || creates > (scenario.createsMade ?? Infinity)) send({ t: 'createFailed', inst: message.inst, why: 'failed', error: scenario.createError ?? 'the component trapped' });
 				else if (scenario.create === 'memory') send({ t: 'createFailed', inst: message.inst, why: 'failed', error: 'Cannot allocate memory (os error 12)' });
 				else if (scenario.create === 'stale' || scenario.create === 'refused') send({ t: 'createFailed', inst: message.inst, why: scenario.create, error: 'not now' });
 				else send({ t: 'created', inst: message.inst, instantiateUs: 1 });

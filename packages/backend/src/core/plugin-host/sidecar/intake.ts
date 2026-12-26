@@ -155,7 +155,7 @@ export function check(frame: unknown, issued: number, limits: CheckLimits): Chec
 		}
 		case 'log': {
 			const { id, message, attributes } = frame;
-			// NOTE: the executor writes the level as `level::info`, not as `frames.md` has it: both are read
+			// NOTE: the executor writes the level as `level::info` (`frames.md` section 4); the short form is read too
 			const level = typeof frame.level === 'string' ? frame.level.replace(/^level::/, '') : frame.level;
 			if (!ours(id)) return bad('a log line with a number that was not handed out');
 			if (!isOneOf(level, ['debug', 'info', 'warn', 'error'] as const)) return bad('a log line of an unknown level');

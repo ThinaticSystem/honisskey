@@ -365,6 +365,17 @@ describe('plugin process: a process that breaks a rule is ended', () => {
 });
 
 describe('plugin process: failures and starting again', () => {
+	test('a replacement that fails when no instance is left is one failure, not two', async () => {
+		const w = world({ scenario: { createsMade: 3 }, times: { failures: 2, failuresWithoutSuccess: 100 } });
+		await w.runner.start();
+		const together = [1, 2, 3].map(() => request(w, 'trap-together:3'));
+		assert.deepStrictEqual((await Promise.all(together)).map(trapped), [true, true, true]);
+		// One failure of two: it is started again, and answers
+		await vi.waitFor(() => assert.strictEqual(w.fake.starts().length, 2), WAIT);
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.deepStrictEqual(w.failures, []);
+	}, 30_000);
+
 	test('after 100, 400 and 1,600ms of pause, and the third failure within a minute gives up', async () => {
 		const w = world({ scenario: { init: 'fail' }, times: { backoffMs: [100, 400, 1600] } });
 		const began = performance.now();

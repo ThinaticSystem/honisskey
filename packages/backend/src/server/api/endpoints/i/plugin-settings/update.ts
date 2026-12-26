@@ -9,7 +9,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
-import { BUDGET, inputProblem } from '@/core/plugin-host/plugin-budget.js';
+import { BUDGET, inputProblem, unstorableProblem } from '@/core/plugin-host/plugin-budget.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { hasUndeclared, type ValueSchema } from '@/core/plugin-host/plugin-schema.js';
@@ -73,7 +73,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			}
 			if (!(await this.pluginStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
 			const value = ps.value as Record<string, unknown>;
-			const problem = inputProblem(value);
+			const problem = inputProblem(value) ?? unstorableProblem(value);
 			if (problem != null) throw new ApiError(meta.errors.invalidSettings, { reason: problem });
 			const built = validatorsOf(manifest);
 			// Unknown keys are refused at every depth, so a user cannot grow the stored value at will
