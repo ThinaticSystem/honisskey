@@ -49,7 +49,8 @@ import { PluginRuntime } from './plugin-runtime.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
 import { checkSidecar, NOT_CHECKED, type SidecarStatus } from './sidecar/binary.js';
-import { pluginCacheRoot } from './sidecar/machine-code.js';
+import { createMachineCodeCache, pluginCacheRoot } from './sidecar/machine-code.js';
+import { SidecarRunner, type SidecarPlugin } from './sidecar/supervisor.js';
 import { CORE_EVENTS, onCoreEvent, type CoreEventName, type CoreEvents } from './core-events.js';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
@@ -179,6 +180,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		const root = pluginsDir();
 		// Only the host writes here. It must not be writable by whoever puts files into the plugins directory
 		const cacheRoot = pluginCacheRoot(root);
+		// The one place that chooses what runs components. Anything else than the two stops the server: a plugin must
+		// not run in this process when a process of its own was asked for
+		const runner = process.env.MISSKEY_PLUGIN_RUNNER ?? '';
+		if (runner !== '' && runner !== 'sidecar') throw new Error(`MISSKEY_PLUGIN_RUNNER is "${oneLine(runner, 64)}": it takes "sidecar" or nothing`);
 		const limits = {
 			prepareTimeoutMs: positiveNumber(process.env.MISSKEY_PLUGIN_PREPARE_TIMEOUT_MS, 60_000),
 			initTimeoutMs: positiveNumber(process.env.MISSKEY_PLUGIN_INIT_TIMEOUT_MS, 10_000),
@@ -186,6 +191,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		};
 		const found = reloadInstalledPlugins();
 		if (found.length > 0) prepareValidators();
+		const sidecar = runner === 'sidecar' ? this.sidecarRunners(found, root, cacheRoot, limits.initTimeoutMs) : null;
 		for (const installed of found) {
 			if (installed.manifest == null) {
 				this.logger.error(`Plugin "${installed.id}" is disabled: ${installed.error}`);
@@ -197,19 +203,22 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				this.plugins.set(manifest.id, { manifest, runtime: null });
 				continue;
 			}
-			const runtime = new PluginRuntime<Invocation>(
-				{ componentPath: `${installed.dir}/${manifest.component}`, componentSha256: componentHash(manifest), cacheRoot, pluginsDir: root },
-				limits,
-				async () => this.systemInvocation(manifest),
-				this.hostCall,
-				(_, level, message, attributes) => this.writeLog(manifest.id, level, message, attributes),
-				reason => {
+			const componentPath = `${installed.dir}/${manifest.component}`;
+			const host = {
+				systemContext: async () => this.systemInvocation(manifest),
+				guestLog: (_: Invocation | null, level: string, message: string, attributes: string | undefined) => this.writeLog(manifest.id, level, message, attributes),
+				onFailure: (reason: string | null) => {
 					this.pluginStateService.setFailure(manifest.id, reason);
 					if (reason != null) this.pluginLog(manifest.id, 'error', `Plugin "${manifest.id}" is unavailable: ${reason}`);
 				},
-				preparing => this.pluginStateService.setPreparing(manifest.id, preparing),
-				(method, error) => this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${method} failed: ${error instanceof Error ? error.message : String(error)}`),
-			);
+				onPreparing: (preparing: boolean) => this.pluginStateService.setPreparing(manifest.id, preparing),
+				onHostFailure: (method: string, error: unknown) => this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${method} failed: ${error instanceof Error ? error.message : String(error)}`),
+			};
+			const runtime = sidecar === null
+				? new PluginRuntime<Invocation>(
+					{ componentPath, componentSha256: componentHash(manifest), cacheRoot, pluginsDir: root },
+					limits, host.systemContext, this.hostCall, host.guestLog, host.onFailure, host.onPreparing, host.onHostFailure)
+				: sidecar(manifest, componentPath, host);
 			this.plugins.set(manifest.id, { manifest, runtime });
 		}
 		for (const name of ['userSuspended', 'userDeleted'] as const) {
@@ -217,6 +226,42 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				void this.deliverEvent(name, userId);
 			}));
 		}
+	}
+
+	/**
+	 * Runners that each run a plugin in a process of its own, over one cache of machine code. Nothing is prepared or
+	 * started here: that happens when a runner starts
+	 */
+	private sidecarRunners(found: ReturnType<typeof reloadInstalledPlugins>, pluginsDir: string, cacheRoot: string, initTimeoutMs: number) {
+		// A sweep keeps the code of what is installed: with one plugin that could not be read it is not known what is
+		const manifests = found.map(installed => installed.manifest);
+		const installed = manifests.some(manifest => manifest == null) ? undefined
+			: manifests.filter(manifest => manifest?.component != null).map(manifest => componentHash(manifest!));
+		const cache = createMachineCodeCache({
+			rootDir: this.config.rootDir,
+			cacheRoot,
+			pluginsDir,
+			...(installed === undefined ? {} : { installed: () => installed }),
+			warn: message => this.logger.warn(message),
+		});
+		// Not set for this runner, what a plugin may have is the largest of the table; a larger one set is refused
+		const instanceMiB = positiveNumber(process.env.MISSKEY_PLUGIN_MAX_MEMORY_MB, BUDGET.runner.instance.memoryMiB);
+		return (manifest: PluginManifest, componentPath: string, host: Pick<SidecarPlugin<Invocation>, 'systemContext' | 'guestLog' | 'onFailure' | 'onPreparing' | 'onHostFailure'>): PluginRunner<Invocation> => {
+			const component = { path: componentPath, sha256: componentHash(manifest), instanceMiB };
+			return new SidecarRunner<Invocation>({
+				...host,
+				prepare: signal => cache.prepare(component, { signal }),
+				serveFailed: (failed, reason, signal) => cache.serveFailed(component, failed, reason, { signal }),
+				instanceMiB,
+				hostCall: this.hostCall,
+				onTrouble: reason => {
+					this.pluginStateService.setTrouble(manifest.id, reason);
+					if (reason != null) this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}" did not start and is tried again: ${reason}`);
+				},
+				warn: message => this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${message}`),
+				times: { elapsedMs: { ...BUDGET.runner.elapsedMs, init: initTimeoutMs } },
+			});
+		};
 	}
 
 	// NOTE: apart from `onModuleInit` on purpose, which only what runs plugins may change
@@ -514,6 +559,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 			const afterTurnOff = afterTurnOffOf(manifest);
 			const hasCleanup = afterTurnOff.endpoints.length + afterTurnOff.timers.length + afterTurnOff.events.length > 0;
 			const problem = status.failure
+				?? status.trouble
 				?? (status.approval === 'changed' ? `review required: what was approved changed (${status.changed.join(', ')}). Nothing runs, clean-up included, and events that happen meanwhile are not delivered later` : null)
 				?? (status.preparing ? 'preparing' : null)
 				?? (!status.approved ? null : status.config.ok ? (status.config.missing.length > 0 ? `not set: ${status.config.missing.join(', ')}` : null) : status.config.error);

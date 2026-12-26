@@ -50,6 +50,8 @@ export type PluginStatus = {
 	revocations: number;
 	/** Why this process could not run the plugin, or null */
 	failure: string | null;
+	/** Why the last start of this process failed while it is still tried again, or null. Nothing is refused for it */
+	trouble: string | null;
 	/** This process is starting the plugin: not yet known whether it can run */
 	preparing: boolean;
 	/** Active, configured and not known to fail: requests are accepted (and wait while it is preparing) */
@@ -60,6 +62,7 @@ export type PluginStatus = {
 export class PluginStateService {
 	private failures = new Map<string, string>();
 	private preparing = new Set<string>();
+	private troubles = new Map<string, string>();
 	private activeCache: { at: number; ids: Promise<ReadonlySet<string>> } | null = null;
 
 	constructor(
@@ -90,6 +93,7 @@ export class PluginStateService {
 		return {
 			enabled, approval, approved, active, config, configured, failure,
 			revocations: state?.revocations ?? 0,
+			trouble: this.troubles.get(manifest.id) ?? null,
 			preparing: this.preparing.has(manifest.id),
 			changed: approval === 'changed' ? changedParts(state!.approvedDeclaration, subject.declaration) : [],
 			changedFiles: approval === 'changed' ? changedFiles(state!.approvedDeclaration, subject.declaration) : [],
@@ -156,6 +160,12 @@ export class PluginStateService {
 	public setFailure(name: string, reason: string | null): void {
 		if (reason == null) this.failures.delete(name);
 		else this.failures.set(name, reason);
+	}
+
+	@bindThis
+	public setTrouble(name: string, reason: string | null): void {
+		if (reason == null) this.troubles.delete(name);
+		else this.troubles.set(name, reason);
 	}
 
 	/** Approved and turned on */
