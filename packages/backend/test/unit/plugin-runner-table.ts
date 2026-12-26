@@ -111,16 +111,12 @@ describe('plugin executor limits: the arguments', () => {
 	test('what the server itself holds calls to', () => {
 		assert.deepStrictEqual(BUDGET.runner.elapsedMs, { create: 60_000, init: 10_000, call: 30_000 });
 		assert.deepStrictEqual([BUDGET.runner.call.waitMs, BUDGET.runner.call.prepareWaitMs], [0, 5_000]);
-		assert.strictEqual(BUDGET.runner.call.hostCallsPerSecond, 6000);
-		assert.deepStrictEqual([BUDGET.runner.instance.logMessageChars, BUDGET.runner.instance.logAttributeChars], [2000, 4000]);
-		assert.deepStrictEqual([BUDGET.runner.receive.jsonValues, BUDGET.runner.receive.frameBurst], [270_000, 20_000]);
-		const { receive, call, process: { frameKiB } } = BUDGET.runner;
-		// What ends one request comes before what ends the process
-		assert.ok(call.sentKiB * 1024 < receive.bytesBurst && call.replyKiB * 1024 < receive.replyBurstBytes);
-		// A largest frame for each of the three instances at once is within the second
-		assert.ok([receive.bytesBurst, receive.replyBurstBytes].every(burst => burst >= 3 * frameKiB * 1024));
-		assert.deepStrictEqual([receive.bytesPerSecond, receive.replyBytesPerSecond, receive.stderrBytesPerSecond, receive.fragmentsPerSecond],
-			[8 * 1024 * 1024, 12 * 1024 * 1024, 2 * 1024 * 1024, 4_000]);
+		assert.deepStrictEqual([BUDGET.runner.instance.logLines, BUDGET.runner.instance.logMessageChars, BUDGET.runner.instance.logAttributeChars], [50, 2000, 4000]);
+		assert.deepStrictEqual(BUDGET.runner.receive.jsonValues, 270_000);
+		// 15% of the thread for one process, and what each thing costs of it, as measured
+		assert.deepStrictEqual(BUDGET.runner.wallet, { threadUsPerSecond: 150_000, frameUs: 2, lightCallUs: 50, callUs: 150, heavyCallUs: 800, itemUs: 2, kiBUs: 13 });
+		const { receive } = BUDGET.runner;
+		assert.deepStrictEqual([receive.staleFramesPerSecond, receive.stderrBytesPerSecond, receive.fragmentsPerSecond], [1_000, 2 * 1024 * 1024, 4_000]);
 		assert.deepStrictEqual(pendingLimits(3), { hostCalls: 32, writeBytes: 32 * 1024 * 1024 });
 		// Not below a largest frame for each instance, and some more
 		assert.deepStrictEqual(pendingLimits(40), { hostCalls: 40, writeBytes: 164 * 1024 * 1024 });

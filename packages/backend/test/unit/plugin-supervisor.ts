@@ -15,6 +15,7 @@ import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { PluginHostError } from '@/core/plugin-host/plugin-error.js';
 import { PluginNotRun, type PluginReply } from '@/core/plugin-host/plugin-runner.js';
 import type { Preparation } from '@/core/plugin-host/sidecar/machine-code.js';
+import { wallet } from '@/core/plugin-host/sidecar/intake.js';
 import { SidecarRunner, type SidecarPlugin, type SupervisorTimes } from '@/core/plugin-host/sidecar/supervisor.js';
 import { fakeServe, FAKE_COMPATIBILITY, type FakeServe, type Scenario } from '../resources/sidecar-serve-fake.js';
 
@@ -319,10 +320,8 @@ describe('plugin process: a process that breaks a rule is ended', () => {
 		['a frame nested too deep', 'deep', /nested deeper than 32/],
 		['too many values', 'many', /more than 270000 values/],
 		['a second `ready`', 'ready', /a second `ready`/],
-		['more frames at once than allowed', 'flood', /more frames in a second/],
 	])('%s', async (_, frame, reason) => {
-		const limits = frame === 'flood' ? { frameBurst: 100, framesPerSecond: 100 } : {};
-		const w = world({ times: { failures: 1, pingEveryMs: 60_000, ...limits } });
+		const w = world({ times: { failures: 1, pingEveryMs: 60_000 } });
 		await w.runner.start();
 		assert.strictEqual(trapped(await request(w, `frame:${frame}`)), true);
 		assert.match(w.failures.at(-1)!, reason);
@@ -330,7 +329,7 @@ describe('plugin process: a process that breaks a rule is ended', () => {
 	}, 30_000);
 
 	test('more waiting to be taken than the limit: it asks and does not read the answers', async () => {
-		const w = world({ times: { failures: 1, pingEveryMs: 60_000, replyBytesPerSecond: 1e12, replyBurstBytes: 1e12 } });
+		const w = world({ times: { failures: 1, pingEveryMs: 60_000, threadUsPerSecond: 1e12 } });
 		w.answers.set('config.get', async () => 'x'.repeat(3 * 1024 * 1024));
 		assert.strictEqual(trapped(await request(w, 'deaf:20')), true);
 		assert.match(w.failures.at(-1)!, /does not take what is sent to it/);
@@ -371,41 +370,6 @@ describe('plugin process: how much of the server a process may take in a second'
 		await gone(w);
 	};
 
-	test('more calls to the host than allowed end the process, and count; fewer do not', async () => {
-		const w = world({ times: { failures: 1, hostCallsPerSecond: 20 } });
-		await w.runner.start();
-		assert.strictEqual((await request(w, 'calls:10')).ok, true);
-		assert.strictEqual(trapped(await request(w, 'calls:40')), true);
-		await gaveUp(w, /more calls to the host in a second/);
-		assert.ok(w.hostCalls.length < 30, `${w.hostCalls.length}`);
-	}, 30_000);
-
-	test('more bytes of answers than allowed end the process', async () => {
-		const w = world({ times: { failures: 1, replyBytesPerSecond: 100_000, replyBurstBytes: 100_000 } });
-		w.answers.set('config.get', async () => 'x'.repeat(60_000));
-		await w.runner.start();
-		assert.strictEqual((await request(w, 'calls:1')).ok, true);
-		assert.strictEqual(trapped(await request(w, 'calls:3')), true);
-		await gaveUp(w, /more bytes of answers in a second/);
-	}, 30_000);
-
-	test('more bytes of frames than may come at once end the process; what fits does not', async () => {
-		const w = world({ times: { failures: 1, bytesPerSecond: 1_000, bytesBurst: 200_000 } });
-		await w.runner.start();
-		const large = 'x'.repeat(50_000);
-		for (let i = 0; i < 3; i++) assert.strictEqual((await request(w, 'ok', large)).ok, true);
-		assert.strictEqual(trapped(await request(w, 'ok', large)), true);
-		await gaveUp(w, /more bytes in a second/);
-	}, 30_000);
-
-	test('an answer that is too large to be sent is counted as a largest frame', async () => {
-		const w = world({ times: { failures: 1, replyBytesPerSecond: 6 * 1024 * 1024, replyBurstBytes: 6 * 1024 * 1024 } });
-		w.answers.set('config.get', async () => 'x'.repeat(5 * 1024 * 1024));
-		await w.runner.start();
-		assert.strictEqual(trapped(await request(w, 'calls:3')), true);
-		await gaveUp(w, /more bytes of answers in a second/);
-	}, 30_000);
-
 	test('more standard error than allowed ends the process; a little does not', async () => {
 		const w = world({ times: { failures: 1, stderrBytesPerSecond: 10_000 } });
 		await w.runner.start();
@@ -422,6 +386,93 @@ describe('plugin process: how much of the server a process may take in a second'
 		assert.strictEqual(trapped(await request(w, 'drip')), true);
 		await gaveUp(w, /more pieces of unfinished frames/);
 	}, 30_000);
+});
+
+describe('plugin process: one that takes more of the server than its share is made to wait, not ended', () => {
+	/** A tenth of a second of the thread in a second, and nothing has a price but what a test gives one */
+	const FREE: Partial<SupervisorTimes> = { threadUsPerSecond: 100_000, frameUs: 0, lightCallUs: 0, callUs: 0, heavyCallUs: 0, itemUs: 0, kiBUs: 0 };
+	const rests = (w: World) => w.warned.filter(message => /read more slowly/.test(message)).length;
+	const timers = () => process.getActiveResourcesInfo().filter(name => name === 'Timeout').length;
+
+	test('calls over the share are answered later, all of them, in the order they came; nothing is counted and it is said once', async () => {
+		const w = world({ times: { ...FREE, lightCallUs: 10_000, failures: 1 } });
+		await w.runner.start();
+		const began = performance.now();
+		assert.strictEqual((await request(w, 'ordered:16')).ok, true);
+		// Ten calls are in the tenth of a second that was saved; six more take a tenth of a second each
+		assert.ok(performance.now() - began >= 500, `${performance.now() - began}`);
+		assert.deepStrictEqual(w.hostCalls.map(([, , args]) => args[0]), Array.from({ length: 16 }, (_, i) => i));
+		assert.deepStrictEqual([w.failures, w.fake.starts().length, rests(w)], [[], 1, 1]);
+	}, 30_000);
+
+	const list = (length: number) => Array.from({ length }, (_, i) => `m${i}`);
+	test.each<[string, Partial<SupervisorTimes>, (w: World) => Promise<PluginReply>]>([
+		['a frame', { frameUs: 40_000 }, w => request(w, 'calls:3')],
+		['a call that reads the settings', { lightCallUs: 40_000 }, w => request(w, 'calls:4')],
+		['any other call', { callUs: 200_000 }, w => request(w, 'echo:kv.get', '["k"]')],
+		['a call that asks the database or sends an event', { heavyCallUs: 200_000 }, w => request(w, 'echo:events.publish', '["c","e","{}",null]')],
+		['a request to the outside, as two of those', { heavyCallUs: 100_000 }, w => request(w, 'echo:httpOut.send', '["GET","u",[],null]')],
+		['each item of a list that is asked about', { itemUs: 200 }, w => request(w, 'echo:kv.delete', JSON.stringify([list(1_000)]))],
+		['each item of a list that is answered', { itemUs: 100 }, w => { w.answers.set('index.range', async () => list(2_000)); return request(w, 'echo:index.range', '[]'); }],
+		['what was received, by its length', { kiBUs: 1_000 }, w => request(w, 'ok', 'x'.repeat(300_000))],
+		['what is answered, by its length', { kiBUs: 1_000 }, w => { w.answers.set('config.get', async () => 'x'.repeat(300_000)); return request(w, 'calls:2'); }],
+		['an answer too large to be sent, as the largest frame', { kiBUs: 100 }, w => { w.answers.set('config.get', async () => 'x'.repeat(5 * 1024 * 1024)); return request(w, 'calls:2'); }],
+	])('%s is paid for', async (_, price, use) => {
+		const w = world({ times: { ...FREE, ...price, failures: 1 } });
+		await w.runner.start();
+		assert.strictEqual((await use(w)).ok, true);
+		assert.deepStrictEqual([w.failures, rests(w)], [[], 1]);
+	}, 30_000);
+
+	test('a flood of well-formed frames does not end the process: it is read slowly, and the request ends at its time', async () => {
+		const w = world({ times: { ...FREE, frameUs: 1_000, failures: 1, elapsedMs: { create: 60_000, init: 10_000, call: 1_000 } } });
+		await w.runner.start();
+		const reply = await request(w, 'frame:flood');
+		assert.match((reply as { error: string }).error, /timed out/);
+		assert.deepStrictEqual([w.failures, w.fake.starts().length, rests(w)], [[], 1, 1]);
+	}, 30_000);
+
+	test('a rest longer than the time a ping may take is not taken as silence', async () => {
+		const w = world({ times: { ...FREE, lightCallUs: 100_000, failures: 1, pingEveryMs: 50, pingTimeoutMs: 200 } });
+		await w.runner.start();
+		const began = performance.now();
+		assert.strictEqual((await request(w, 'calls:3')).ok, true);
+		assert.ok(performance.now() - began >= 1_500, `${performance.now() - began}`);
+		await sleep(400);
+		assert.deepStrictEqual([w.failures, w.troubles.filter(reason => reason !== null)], [[], []]);
+	}, 30_000);
+
+	test.each(['stop', 'close'] as const)('`%s` in a rest ends at once and leaves no timer', async how => {
+		const before = timers();
+		const w = world({ times: { ...FREE, lightCallUs: 1_000_000_000 } });
+		await w.runner.start();
+		const reply = request(w, 'calls:2');
+		await vi.waitFor(() => assert.strictEqual(rests(w), 1), WAIT);
+		const began = performance.now();
+		if (how === 'stop') w.runner.stop();
+		else await w.runner.close();
+		assert.strictEqual(trapped(await reply), true);
+		await gone(w);
+		assert.ok(performance.now() - began < 2_000, `${performance.now() - began}`);
+		await vi.waitFor(() => assert.ok(timers() <= before, `${timers()} timers, ${before} before`), { timeout: 2_000, interval: 50 });
+	}, 30_000);
+
+	test('a request over its time while the process is made to wait fails alone', async () => {
+		const w = world({ times: { ...FREE, lightCallUs: 150_000, failures: 1, elapsedMs: { create: 60_000, init: 10_000, call: 800 } } });
+		await w.runner.start();
+		const reply = await request(w, 'calls:4');
+		assert.match((reply as { error: string }).error, /timed out/);
+		// What it owes is paid off; then the same process answers
+		await sleep(3_000);
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.deepStrictEqual([w.failures, w.fake.starts().length], [[], 1]);
+	}, 30_000);
+
+	test('no more than one second of its share is saved while it asks nothing', () => {
+		const owned = wallet(1_000, 0);
+		owned.spend(1_500, 100_000);
+		assert.deepStrictEqual([100_000, 100_250, 100_500, 100_600].map(now => owned.owedMs(now)), [500, 250, 0, 0]);
+	});
 });
 
 describe('plugin process: failures and starting again', () => {

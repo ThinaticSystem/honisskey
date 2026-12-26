@@ -19,7 +19,7 @@ import { BUDGET, pendingLimits, sidecarLimitArguments } from '../plugin-budget.j
 import { PluginHostError } from '../plugin-error.js';
 import { PluginNotRun, type CallKind, type CallOptions, type PluginFunction, type PluginReply, type PluginRunner } from '../plugin-runner.js';
 import { shownText } from './binary.js';
-import { budget, check, encode, shapeProblem, type Budget, type ExecutorMessage } from './intake.js';
+import { budget, callPrice, check, encode, shapeProblem, wallet, type Budget, type ExecutorMessage, type Wallet } from './intake.js';
 import { killExecutor, startExecutor } from './launcher.js';
 import type { MachineCode, Preparation } from './machine-code.js';
 
@@ -28,11 +28,12 @@ export type SupervisorTimes = {
 } & {
 	-readonly [TName in keyof typeof BUDGET.runner.receive]: number;
 } & {
+	-readonly [TName in keyof typeof BUDGET.runner.wallet]: number;
+} & {
 	elapsedMs: { create: number; init: number; call: number };
 	prepareWaitMs: number;
 	recycleAfterCalls: number;
 	hostCallsPerRequest: number;
-	hostCallsPerSecond: number;
 };
 
 export type SidecarPlugin<TContext> = {
@@ -101,7 +102,14 @@ type Session<TContext> = {
 	requests: Map<number, Request<TContext>>;
 	/** Call numbers of the process whose answer is still being worked out */
 	answering: Set<number>;
-	allowance: Record<'frames' | 'bytes' | 'stale' | 'hostCalls' | 'replyBytes' | 'stderrBytes' | 'fragments', Budget>;
+	/** How often what ends the process when done too much has been done */
+	allowance: Record<'stale' | 'stderrBytes' | 'fragments', Budget>;
+	/** The server's thread this process may still take */
+	wallet: Wallet;
+	/** Since when it is not read from because it owes, or null */
+	restingSince: number | null;
+	/** Takes the whole frames that are held, in order, until there is none or it has to rest; returns how many */
+	drain: () => number;
 	ping: { n: number; sentAt: number } | null;
 	pings: number;
 	timers: Set<NodeJS.Timeout>;
@@ -132,16 +140,18 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	private sinceSuccess = 0;
 	private reason = '';
 	private nextId = 0;
+	/** When a rest was last written to the log */
+	private restSaidAt = -Infinity;
 
 	constructor(private readonly plugin: SidecarPlugin<TContext>) {
 		this.times = {
 			...BUDGET.runner.supervision,
 			...BUDGET.runner.receive,
+			...BUDGET.runner.wallet,
 			elapsedMs: BUDGET.runner.elapsedMs,
 			prepareWaitMs: BUDGET.runner.call.prepareWaitMs,
 			recycleAfterCalls: BUDGET.runner.instance.recycleAfterCalls,
 			hostCallsPerRequest: BUDGET.runner.call.hostCalls,
-			hostCallsPerSecond: BUDGET.runner.call.hostCallsPerSecond,
 			...plugin.times,
 		};
 	}
@@ -484,14 +494,13 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			requests: new Map(),
 			answering: new Set(),
 			allowance: {
-				frames: budget(this.times.framesPerSecond, now, this.times.frameBurst),
-				bytes: budget(this.times.bytesPerSecond, now, this.times.bytesBurst),
 				stale: budget(this.times.staleFramesPerSecond, now),
-				hostCalls: budget(this.times.hostCallsPerSecond, now),
-				replyBytes: budget(this.times.replyBytesPerSecond, now, this.times.replyBurstBytes),
 				stderrBytes: budget(this.times.stderrBytesPerSecond, now),
 				fragments: budget(this.times.fragmentsPerSecond, now),
 			},
+			wallet: wallet(this.times.threadUsPerSecond, now),
+			restingSince: null,
+			drain: () => 0,
 			ping: null,
 			pings: 0,
 			timers: new Set(),
@@ -583,9 +592,10 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 
 	/** Pings it, so that one that no longer answers is noticed */
 	private watch(session: Session<TContext>): void {
-		const overdue = () => session.ping !== null && performance.now() - session.ping.sentAt > this.times.pingTimeoutMs;
+		// While it is not read from, it is this server that keeps the answer waiting
+		const overdue = () => session.restingSince === null && session.ping !== null && performance.now() - session.ping.sentAt > this.times.pingTimeoutMs;
 		const timer = setInterval(() => {
-			if (!session.alive) return;
+			if (!session.alive || session.restingSince !== null) return;
 			if (overdue()) {
 				// Answers that arrived while this event loop was busy are read first
 				setImmediate(() => setImmediate(() => {
@@ -610,9 +620,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		const maxBytes = BUDGET.runner.process.frameKiB * 1024;
 		const frame = encode(message, maxBytes);
 		// NOTE: an answer of the host takes the server's thread by its size, also one that is too large to be sent
-		if (message.t === 'hostReply' && session.alive && !session.allowance.replyBytes.take(frame?.length ?? maxBytes, performance.now())) {
-			this.violation(session, 'more bytes of answers in a second than allowed');
-			return true;
+		if (message.t === 'hostReply' && session.alive) {
+			const items = Array.isArray(message.value) ? message.value.length : 0;
+			this.spend(session, this.times.kiBUs * (frame?.length ?? maxBytes) / 1024 + this.times.itemUs * items);
 		}
 		if (frame === null) return false;
 		if (!session.alive) return true;
@@ -621,34 +631,64 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		return true;
 	}
 
+	/** Takes the estimated time from the process's share; one that owes is not read from until it does not */
+	private spend(session: Session<TContext>, us: number): void {
+		session.wallet.spend(us, performance.now());
+		if (session.restingSince === null) this.rest(session);
+	}
+
+	/** Stops reading for as long as the process owes. What it writes meanwhile waits in the channel, and then it does */
+	private rest(session: Session<TContext>): void {
+		const now = performance.now();
+		const ms = session.wallet.owedMs(now);
+		if (ms === 0 || !session.alive) return;
+		if (session.restingSince === null) {
+			session.restingSince = now;
+			session.channel.pause();
+			if (now - this.restSaidAt >= 60_000) {
+				this.restSaidAt = now;
+				this.tell(() => this.plugin.warn('the plugin takes more of the server than its share: its process is read more slowly'));
+			}
+		}
+		const timer = setTimeout(() => {
+			session.timers.delete(timer);
+			this.wake(session);
+		}, ms);
+		session.timers.add(timer);
+	}
+
+	private wake(session: Session<TContext>): void {
+		const now = performance.now();
+		// More was taken meanwhile, such as by an answer that was still being worked out
+		if (session.wallet.owedMs(now) > 0) return this.rest(session);
+		// The time it was not read from is not time in which it did not answer
+		if (session.ping !== null) session.ping.sentAt += now - Math.max(session.restingSince ?? now, session.ping.sentAt);
+		session.restingSince = null;
+		session.drain();
+		if (session.alive && session.restingSince === null) session.channel.resume();
+	}
+
 	private read(session: Session<TContext>): void {
 		// Pieces are joined only when a whole frame is there, so the work is proportional to the bytes
 		let pieces: Buffer[] = [];
 		let held = 0;
 		let wanted = 4;
 		session.channel.on('error', () => {});
-		// A read that ends no frame costs a turn of the event loop for nothing
-		const fragment = () => {
-			if (!session.allowance.fragments.take(1, performance.now())) this.violation(session, 'more pieces of unfinished frames in a second than allowed');
-		};
-		session.channel.on('data', (piece: Buffer) => {
-			if (!session.alive) return;
-			pieces.push(piece);
-			held += piece.length;
-			if (held < wanted) return fragment();
+		session.drain = () => {
+			let taken = 0;
 			// SAFETY: nothing a process sends may throw its way out of here and end Node
 			try {
+				if (held < wanted) return taken;
 				const all = pieces.length === 1 ? pieces[0] : Buffer.concat(pieces, held);
 				let at = 0;
 				for (;;) {
-					if (all.length - at < 4) {
-						wanted = 4;
-						break;
-					}
+					wanted = 4;
+					// What is left is taken when the process has rested
+					if (session.restingSince !== null || all.length - at < 4) break;
 					const length = all.readUInt32LE(at);
 					if (length > BUDGET.runner.process.frameKiB * 1024) {
 						this.violation(session, `a frame of ${length} bytes, over the limit`);
-						return;
+						return taken;
 					}
 					if (all.length - at - 4 < length) {
 						wanted = 4 + length;
@@ -656,23 +696,31 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 					}
 					this.accept(session, all.subarray(at + 4, at + 4 + length));
 					at += 4 + length;
-					if (!session.alive) return;
+					taken++;
+					if (!session.alive) return taken;
 				}
 				const rest = all.subarray(at);
 				pieces = rest.length === 0 ? [] : [rest];
 				held = rest.length;
-				if (at === 0) fragment();
 			} catch (err) {
 				this.violation(session, `a frame that cannot be read: ${messageOf(err).slice(0, 200)}`);
+			}
+			return taken;
+		};
+		session.channel.on('data', (piece: Buffer) => {
+			if (!session.alive) return;
+			pieces.push(piece);
+			held += piece.length;
+			// A read that ends no frame costs a turn of the event loop for nothing
+			if (session.drain() === 0 && session.alive && session.restingSince === null && !session.allowance.fragments.take(1, performance.now())) {
+				this.violation(session, 'more pieces of unfinished frames in a second than allowed');
 			}
 		});
 	}
 
-	/** One whole frame: counted, looked at, parsed and checked before anything of it is used */
+	/** One whole frame: paid for, looked at, parsed and checked before anything of it is used */
 	private accept(session: Session<TContext>, body: Buffer): void {
-		const now = performance.now();
-		if (!session.allowance.frames.take(1, now)) return this.violation(session, 'more frames in a second than allowed');
-		if (!session.allowance.bytes.take(4 + body.length, now)) return this.violation(session, 'more bytes in a second than allowed');
+		this.spend(session, this.times.frameUs + this.times.kiBUs * (4 + body.length) / 1024);
 		const shape = shapeProblem(body, this.times.jsonDepth, this.times.jsonValues);
 		if (shape !== null) return this.violation(session, `a frame ${shape}`);
 		const checked = check(JSON.parse(body.toString('utf8')), this.nextId, this.times);
@@ -700,12 +748,15 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				const answered = session.creating.get(message.inst);
 				return answered === undefined ? this.stale(session) : answered(message);
 			}
-			case 'host':
-				// Every one counts, also one of a call that is over: each takes the server's thread
-				if (!session.allowance.hostCalls.take(1, performance.now())) return this.violation(session, 'more calls to the host in a second than allowed');
+			case 'host': {
+				// Every one is paid for, also one of a call that is over: each takes the server's thread
+				const items = message.args.reduce<number>((sum, arg) => sum + (Array.isArray(arg) ? Math.min(arg.length, BUDGET.output.listItems) : 0), 0);
+				this.spend(session, callPrice(message.method, this.times) + this.times.itemUs * items);
 				void this.answer(session, message).catch((err: unknown) => this.violation(session, `its call could not be answered: ${messageOf(err).slice(0, 200)}`));
 				return;
+			}
 			case 'log': {
+				this.spend(session, this.times.callUs);
 				const request = session.requests.get(message.id);
 				if (request === undefined) return this.stale(session);
 				const { logMessageChars, logAttributeChars } = BUDGET.runner.instance;

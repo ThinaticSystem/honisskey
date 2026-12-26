@@ -3,25 +3,64 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// What goes over the channel of the executor, as pure checks: how fast frames may come, the shape of their JSON
-// before it is parsed, the types of every field that is used afterwards, and the one way a frame is written
+// What goes over the channel of the executor, as pure checks: what a process may take of the server's thread and
+// what each thing costs of it, how often what has no price may happen, the shape of its JSON before it is parsed, the types of every field that is used afterwards, and the one way a frame is written
 // (`plugin-sidecar/frames.md`). The executor is not trusted. Nothing here does I/O or reads a clock.
 
-/** A bucket that refills continuously at `perSecond` and holds at most `burst` (one second's worth unless said) */
+/** A bucket that refills continuously at `perSecond` and holds at most one second's worth */
 export type Budget = { take: (amount: number, nowMs: number) => boolean };
 
-export function budget(perSecond: number, nowMs: number, burst = perSecond): Budget {
-	let left = burst;
+export function budget(perSecond: number, nowMs: number): Budget {
+	let left = perSecond;
 	let at = nowMs;
 	return {
 		take(amount, now) {
-			left = Math.min(burst, left + Math.max(0, now - at) * perSecond / 1_000);
+			left = Math.min(perSecond, left + Math.max(0, now - at) * perSecond / 1_000);
 			at = now;
 			if (amount > left) return false;
 			left -= amount;
 			return true;
 		},
 	};
+}
+
+/**
+ * The time of the server's thread that one process may take, in microseconds: it comes back continuously, at most
+ * one second's worth is saved, and what was done is taken even below zero. `owedMs` is how long until nothing is
+ * owed.
+ */
+export type Wallet = { spend: (us: number, nowMs: number) => void; owedMs: (nowMs: number) => number };
+
+export function wallet(usPerSecond: number, nowMs: number): Wallet {
+	let left = usPerSecond;
+	let at = nowMs;
+	const refill = (now: number): void => {
+		left = Math.min(usPerSecond, left + Math.max(0, now - at) * usPerSecond / 1_000);
+		at = now;
+	};
+	return {
+		spend(us, now) {
+			refill(now);
+			left -= us;
+		},
+		owedMs(now) {
+			refill(now);
+			return left < 0 ? Math.ceil(-left * 1_000 / usPerSecond) : 0;
+		},
+	};
+}
+
+/** Estimates of the thread time of a call to the host, by the few kinds that differ by much (see `BUDGET.runner.wallet`) */
+export type CallPrices = { lightCallUs: number; callUs: number; heavyCallUs: number };
+
+/** Asks the database, or sends an event: several times what a call that asks Valkey takes */
+const HEAVY_CALL = /^(events|users|userSettings|moderation)\./;
+
+export function callPrice(method: string, prices: CallPrices): number {
+	// NOTE: a request to the outside takes about two of the others, mostly in the client of HTTP
+	if (method === 'httpOut.send') return 2 * prices.heavyCallUs;
+	if (HEAVY_CALL.test(method)) return prices.heavyCallUs;
+	return method.startsWith('config.') ? prices.lightCallUs : prices.callUs;
 }
 
 /** Bytes of a string looked at one by one before `indexOf` is used: a native call costs more than that for short ones */

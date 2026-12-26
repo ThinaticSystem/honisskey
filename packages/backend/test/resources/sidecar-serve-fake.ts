@@ -120,6 +120,8 @@ async function handle(request) {
 		}
 		// Asks the host and reads nothing any more
 		case 'deaf': channel.pause(); setInterval(() => {}, 1000); for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
+		// N calls in one write, each saying which it is; done when all are answered
+		case 'ordered': { let left = Number(value); for (let i = 0; i < Number(value); i++) host(request, 'config.get', [i], () => { if (--left === 0) done(request.id, { value: 'done' }); }); return; }
 		case 'burst': for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
 		case 'wrong-inst': send({ t: 'host', call: ++calls, inst: request.inst - 1, id: request.id, method: 'config.get', args: [] }); return sleep(100).then(() => done(request.id, { value: 'ok' }));
 		case 'log': send({ t: 'log', id: request.id, level: 'level::warn', message: 'm'.repeat(3000), attributes: 'a'.repeat(4001) }); send({ t: 'log', id: request.id, level: 'info', message: 'n', attributes: '{}' }); return done(request.id, { value: 'ok', info: { droppedLogs: 2 } });

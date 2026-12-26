@@ -161,14 +161,8 @@ export const BUDGET = {
 			prepareWaitMs: 5_000,
 			hostCalls: 100_000,
 			/**
-			 * NOTE: still provisional. A call takes 50us (config) to 135us (kv, index) of the server's thread, and
-			 * ordinary use reaches 526 calls in a second: no number gives a plugin 15% of the thread at most and
-			 * three times that room. TODO(c4b): decide, or count calls by their cost
-			 */
-			hostCallsPerSecond: 6000,
-			/**
-			 * All frames of one request, and all replies to it: what goes over ends that request only. Below what
-			 * `receive` takes at once, so that one request never ends the process for it
+			 * All frames of one request, and all replies to it: what goes over ends that request only. The runner that
+			 * runs a plugin in the server's own process has no such limit, so ordinary use must not come near it
 			 */
 			sentKiB: 5 * KIB,
 			replyKiB: 5 * KIB,
@@ -194,22 +188,34 @@ export const BUDGET = {
 			/** Of a record */
 			recordBytes: 8 * KIB,
 		},
+		/**
+		 * The server's thread that one process may take: how much comes back in a second, and what each thing it
+		 * does costs, in microseconds, measured with the real PostgreSQL and Valkey. One that owes is not read from
+		 * until it does not, and is not ended; an estimate that is off only moves the share it gets
+		 */
+		wallet: {
+			/** 15% of the thread; at most one second's worth is saved */
+			threadUsPerSecond: 150_000,
+			/** Of reading one frame */
+			frameUs: 2,
+			/** A call that reads the settings (`config.*`): about 40 to 50 */
+			lightCallUs: 50,
+			/** Any other call, and a line of log: kv, index and policies take 65 to 165 */
+			callUs: 150,
+			/**
+			 * A call that asks the database or sends an event (`events.*`, `users.*`, `userSettings.*`,
+			 * `moderation.*`): 250 to 1,100. A request to the outside (`httpOut.send`) is two of these
+			 */
+			heavyCallUs: 800,
+			/** Of each item of a list that is an argument or the answer: 1 (keys, members) to 10 (users) */
+			itemUs: 2,
+			/** Of each KiB received and each KiB answered: 3 (one long string) to 13 (many short ones) */
+			kiBUs: 13,
+		},
 		/** What the server takes from the executor, which it does not trust. Over any of these the process is ended */
 		receive: {
-			framesPerSecond: 100_000,
-			/** Frames that may come at once: all of them are read before anything else of the server runs */
-			frameBurst: 20_000,
-			/** A list of short strings takes about 13ms of the server's thread for a MiB; `bytesBurst` may come at once */
-			bytesPerSecond: 8 * KIB * KIB,
-			bytesBurst: 16 * KIB * KIB,
 			/** Frames about calls that are over (late answers of a call that was given up) */
 			staleFramesPerSecond: 1_000,
-			/**
-			 * Of the answers of the host, also of one too large to be sent (about 11ms of the thread for a MiB of a
-			 * long index range). `replyBurstBytes` may come at once: a largest answer for each of three instances
-			 */
-			replyBytesPerSecond: 12 * KIB * KIB,
-			replyBurstBytes: 16 * KIB * KIB,
 			/** Of the standard error: the executor says nothing there while it works */
 			stderrBytesPerSecond: 2 * KIB * KIB,
 			/** Reads of the channel that end no frame */
