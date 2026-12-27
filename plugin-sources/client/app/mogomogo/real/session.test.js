@@ -366,7 +366,7 @@ describe('API の誤りの対応（元の api.ts の API_ERRORS）', () => {
   for (const [code, reason] of [
     ['NOT_MOGOMOGOING', 'notMogomogoing'], ['MOGOMOGO_UNAVAILABLE', 'unavailable'], ['MOGOMOGO_REPLACED', 'replaced'], ['MOGOMOGO_DISABLED', 'disabled'],
     ['MOGOMOGO_NOT_ALLOWED', 'notAllowed'], ['MOGOMOGO_LISTEN_NOT_ALLOWED', 'listenNotAllowed'], ['RATE_LIMIT_EXCEEDED', 'rateLimited'], ['INTERNAL_ERROR', 'internal'],
-    ['NO_SUCH_USER', 'internal'], ['toString', 'internal'],
+    ['NO_SUCH_USER', 'internal'], ['toString', 'internal'], ['PLUGIN_BUSY', 'busy'],
   ]) {
     test(`${code} → ${reason}`, async () => {
       const { session } = await opened({ routes: { 'admin/mogomogo/stop': () => { throw { status: 400, error: { code, id: 'x' } } } } })
@@ -450,6 +450,55 @@ describe('この画面の管理で切られた（ホストの watchDisabled。�
     await session.start()
     host.disable()
     await settle()
+    await session.start()
+    assert.equal(session.own().live, true)
+  })
+})
+
+describe('ホストが混んでいて断られた（PLUGIN_BUSY）', () => {
+  const busy = () => { throw { status: 503, error: { code: 'PLUGIN_BUSY', id: 'x' } } }
+  const routes = {
+    'mogomogo/config': () => ({ iceServers: [], maxBitrate: 128_000, keepAliveIntervalSec: 20 }),
+    'mogomogo/speak/start': () => ({ sessionId: 'mine', sessionDescription: { type: 'answer', sdp: 'answer' } }),
+    'mogomogo/listen/start': ({ userId }) => ({ sessionId: `ear-${userId}`, tracks: [], requiresImmediateRenegotiation: false }),
+    'mogomogo/speak/keep-alive': busy,
+    'mogomogo/listen/keep-alive': busy,
+    'mogomogo/speak/stop': busy,
+    'mogomogo/listen/stop': busy,
+  }
+
+  test('キープアライブは、終わったと答えず、届かなかった失敗のまま（通話のライブラリが、続けて失敗した長さで終える）', async () => {
+    const client = fakeClient()
+    const { session } = await opened({ users: [lite('a')], routes, client })
+    await session.start()
+    await session.listen('a')
+    for (const made of client.sessions) {
+      await assert.rejects(made.transport.keepAlive({ mogomogoSessionId: made.mogomogoSessionId }), (error) => Reflect.get(Object(error), 'code') === 'PLUGIN_BUSY')
+    }
+    assert.equal(session.own().live, true)
+    assert.equal(session.listening().length, 1)
+  })
+
+  test('止める要求が断られても、手元は止まる', async () => {
+    const client = fakeClient()
+    const { session, server } = await opened({ users: [lite('a')], routes, client })
+    await session.start()
+    await session.listen('a')
+    await session.stop()
+    await session.unlisten('a')
+    assert.deepEqual(client.sessions.map((made) => made.ended), [true, true])
+    assert.equal(session.own().live, false)
+    assert.deepEqual(session.listening(), [])
+    assert.deepEqual([server.count('mogomogo/speak/stop'), server.count('mogomogo/listen/stop')], [1, 1])
+  })
+
+  test('始められなければ busy。押し直せば、通る', async (t) => {
+    t.mock.method(console, 'error', () => {})
+    const client = fakeClient()
+    let refused = false
+    const { session } = await opened({ routes: { ...routes, 'mogomogo/speak/start': (params) => (refused ? routes['mogomogo/speak/start'](params) : (refused = true, busy())) }, client })
+    await rejectsWith(session.start(), 'busy')
+    assert.equal(session.own().live, false)
     await session.start()
     assert.equal(session.own().live, true)
   })

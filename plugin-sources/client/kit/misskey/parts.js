@@ -9,7 +9,8 @@
  *
  * - 状態: 見出しを出さない（ページの題は、ホストの枠が持つ）。外から読む状態は、本家の一覧と同じ並びにする
  *   - 読む前と、読んでいる途中で、まだ値が無いあいだは、回る印
- *   - 読めなかったら、サーバーの設定の絵（無ければ、誤りの印）と、文と、やり直す口。コアの文言（通信できない、など）は、文の title に持つ
+ *   - 読めなかったら、サーバーの設定の絵（無ければ、誤りの印）と、文と、やり直す口。コアの文言（通信できない、など）は、文の title に持つ。
+ *     待てば通る断り（rate_limited に、待つ秒数を添えたもの）は、決まった文の代わりに、作者の文言を、見える文にする（course.js の waitsOut）
  *   - 作者が「いまは通らない」と断った読み（断りの種類が unavailable）は、お知らせの箱（本家の MkInfo の、注意の色）に、作者の文言を出す。やり直す口は、出さない
  *   - 作者が「許されていない」と断った読み（断りの種類が not_permitted）は、お知らせの箱（お知らせの色）に、作者の文言を出す。やり直す口は、出さない
  *   - 先の続きを読む口は、一覧のあと。画面に入ったら、押されなくても、読む（本家の、スクロールで続きを読む動き）。読んでいるあいだは、回る印に替わる
@@ -35,6 +36,7 @@
  */
 import { SUBMITTED, refusalLines } from 'msie/adapter/dom.contract.js'
 import { avatarMarksOf, drawAvatarMarks } from './avatar-mark.js'
+import { waitsOut } from './course.js'
 import { attachUserPreview } from './user-preview.js'
 import { MARK_CSS, mark, notice, spinner } from './mark.js'
 import { elapsed, wordsFor } from './words.js'
@@ -228,6 +230,8 @@ export const misskeyState = {
       : body.type === 'failure' && body.refusal?.code === 'unavailable' ? notice('warn', body.message, tools)
       // 作者が「この利用者には許されていない」と断った読み（ロールの決まり、など）も、誤りではなく、お知らせ（注意の色では、ない）。やり直す口は、出さない
       : body.type === 'failure' && body.refusal?.code === 'not_permitted' ? notice('info', body.message, tools)
+      // 待てば通る断り: 作者の文言が見えているので、読む口の下には、同じ文を繰り返さない
+      : body.type === 'failure' && waitsOut(body.refusal) ? resultBox('error', html`<div class="mk-result-text" role="alert">${body.message}</div>${reader({ ...reading.form, failure: null }, words.retry, tools)}`, tools)
       : body.type === 'failure' ? resultBox('error', html`<div class="mk-result-text" role="alert" title=${[body.message, ...body.details].join('\n')}>${words.failed}</div>${reader(reading.form, words.retry, tools)}`, tools)
         : html`<div class="mk-gaps">
           ${reading.phase === 'idle' ? reader(reading.form, words.reload, tools, { primary: true }) : nothing}

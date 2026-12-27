@@ -18,6 +18,8 @@ const API = Object.freeze({
   MOGOMOGO_NOT_ALLOWED: 'notAllowed',
   MOGOMOGO_LISTEN_NOT_ALLOWED: 'listenNotAllowed',
   RATE_LIMIT_EXCEEDED: 'rateLimited',
+  // 元に無い。ホストがプラグインを動かせないほど混んでいる（ホストの口が、送り直した後の断り）
+  PLUGIN_BUSY: 'busy',
   INTERNAL_ERROR: 'internal',
 })
 /** @type {Readonly<Record<string, FailureReason>>} */

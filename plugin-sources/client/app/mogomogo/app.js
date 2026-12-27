@@ -56,6 +56,7 @@ const FAILURES = Object.freeze({
   notAllowed: [refusalKind.notPermitted, (t) => t._errors.notAllowed, 'MOGOMOGO_NOT_ALLOWED'],
   listenNotAllowed: [refusalKind.notPermitted, (t) => t._errors.listenNotAllowed, 'MOGOMOGO_LISTEN_NOT_ALLOWED'],
   rateLimited: [refusalKind.rateLimited, (t) => t.$cannotPerformTemporaryDescription, 'RATE_LIMIT_EXCEEDED'],
+  busy: [refusalKind.rateLimited, (t) => t.own.busy, 'PLUGIN_BUSY'],
   internal: [null, (t) => t.$internalServerErrorDescription, null],
   network: [null, (t) => t._errors.network, null],
   micNotAllowed: [refusalKind.unavailable, (t) => t._errors.micNotAllowed, null],
@@ -69,6 +70,9 @@ const FAILURES = Object.freeze({
   trackNotReceived: [refusalKind.unavailable, (t) => t._errors.trackNotReceived, null],
   negotiationFailed: [refusalKind.unavailable, (t) => t._errors.negotiationFailed, null],
 })
+
+/** 混んでいる断りに添える、待つ秒数。添えた断りには、画面が、やり直す口を出す（回数の制限は、添えない） */
+const BUSY_RETRY_AFTER_IN_SEC = 2
 
 /**
  * つながりが乱れているあいだに見せるもの: 人数の代わりに、わけを 1 つだけ（元の MkMogomogoPlayer.vue の v-if の順: つなぎ直し → 届かない → 人数）
@@ -129,7 +133,7 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
       const [kind, text, code] = FAILURES[reason]
       const t = texts()
       const message = heading === null ? text(t) : `${heading(t)}\n${text(t)}`
-      throw kind === null ? new Error(message) : refuse(kind, { message, code })
+      throw kind === null ? new Error(message) : refuse(kind, { message, code, retryAfter: reason === 'busy' ? BUSY_RETRY_AFTER_IN_SEC : null })
     }
   }
 
