@@ -25854,7 +25854,7 @@ function misskeyPlugin(host, assembly = {}) {
       const unseen = [userActions?.seen, adminUserActions?.seen].flatMap((seen) => seen === void 0 ? [] : [seen.operation, seen.state]);
       const answers = asked === void 0 ? [] : [asked.accept, asked.decline].filter((name) => views.some((view) => view.type === "operation" && view.name === name && subjectOf(view) === null));
       const notified = [...[notification?.alert?.state, notification?.status?.state, notification?.toast?.state, asked?.state].flatMap((name) => name === void 0 ? [] : [name]), ...buttons, ...answers, ...unseen];
-      const apart = [...persistent2?.states ?? [], ...persistent2?.only ?? [], ...notified, ...settings === void 0 ? [] : settingsOf(definition, views, settings, person, assembly, host)];
+      const apart = [...persistent2?.states ?? [], ...persistent2?.only ?? [], ...adminUserActions?.only ?? [], ...notified, ...settings === void 0 ? [] : settingsOf(definition, views, settings, person, assembly, host)];
       const shown = page === void 0 ? null : pageOf(definition, views, page, () => person().identity, assembly, host.navigate, apart, surfaced);
       if (persistent2 !== void 0) persistentOf(definition, views, persistent2, person, assembly, host, surfaced);
       const notifier = assembly.notifier;
@@ -26159,7 +26159,7 @@ function watchQuestion(definition, views, { state: stateName, accept, decline },
     const button = agreed ? agree : refuse2;
     for (const name of holders) if (session.loaded(name).stale) await session.load(name);
     const refs = pointedBy2(session, button);
-    if (refs === null) return;
+    if (refs === null) return notifier.fail(`「${button.title}」は、いま実行できません`);
     const failed = await performed(session, button.name, refs);
     if (failed !== null) notifier.fail(failed);
   };
@@ -27924,7 +27924,7 @@ var TOAST_LEAVE_IN_MS = 300;
 var TYPE = "interactive-ui:notification";
 var SETTLE_IN_MS2 = 800;
 var ROLL_CALL_IN_MS = 1500;
-var WORKER = new URL("./notification-sw.js?no-inline", import.meta.url);
+var workerUrl = () => new URL("./notification-sw.js?no-inline", import.meta.url);
 var TAB = Math.random().toString(36).slice(2, 12);
 var CSS2 = `
 .mk-toast {
@@ -28038,7 +28038,7 @@ function libraryWorker() {
   if (container === null) return Promise.resolve(null);
   registering ??= (async () => {
     try {
-      const registered2 = await container.register(WORKER);
+      const registered2 = await container.register(workerUrl());
       if (registered2 === void 0) return null;
       await active(registered2);
       return registered2;
@@ -28063,7 +28063,7 @@ function active(registered2) {
 }
 async function registered() {
   const container = workers();
-  const scope = new URL("./", WORKER).href;
+  const scope = new URL("./", workerUrl()).href;
   const found = await container?.getRegistration(scope);
   return found?.scope === scope ? found : null;
 }
