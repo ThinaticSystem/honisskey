@@ -4,6 +4,8 @@
  * The call logic itself is the library (ThinaticSystem/mogomogo), unchanged.
  */
 import * as config from 'honiplug:host/config@0.2.0';
+import { delete as remove, expire, set } from 'honiplug:host/kv@0.2.0';
+import * as scoredIndex from 'honiplug:host/scored-index@0.2.0';
 import { publish, publishTo, sendToUser } from 'honiplug:host/events@0.2.0';
 import { exists, getLite, visibleToCaller } from 'honiplug:host/users@0.2.0';
 import { getOfCaller } from 'honiplug:host/policies@0.2.0';
@@ -17,10 +19,25 @@ import { createHostRedisClient } from './redis-over-kv.ts';
 
 const CHANNEL = 'mogomogoingUsers';
 
+/** A browser says every so often that it still speaks or listens: after this many times in a row without a word it is gone */
+const KEEP_ALIVE_INTERVAL_SEC = 20;
+const KEEP_ALIVE_TRIES = 3;
+
+/** What one clean-up does at most: the rest waits for the next one */
+const MAX_CLOSED_MOGOMOGOS = 50;
+const MAX_SFU_CLOSES = 20;
+/** No further close is begun after this long: each may take the 10s of the upstream, and the call has 30s */
+const SFU_CLOSES_BEGIN_WITHIN_MS = 10_000;
+/** What the clean-up has still to close on the call server, oldest first */
+const CLOSING = 'mogomogo:closing';
+const CLEANING = 'mogomogo:cleaning';
+const DAY_MS = 86_400_000n;
+
 type Config = {
 	cloudflareRealtime: { appId: string; baseUrl: string };
 	iceServers: { urls: string | string[]; username?: string; credential?: string }[];
-	sessionTimeoutSec: number;
+	/** Not declared by the manifest: only a test gives it, to not wait for minutes */
+	keepAliveIntervalSec?: number;
 	audio: { maxBitrate: number };
 };
 
@@ -57,6 +74,32 @@ const hostFetch = (async (input: URL | string, init: { method?: string; headers?
 	};
 }) as unknown as typeof fetch;
 
+const keepAliveIntervalSec = (current: Config): number => current.keepAliveIntervalSec ?? KEEP_ALIVE_INTERVAL_SEC;
+
+const sfuOptions = (current: Config) => ({
+	appId: current.cloudflareRealtime.appId,
+	// NOTE: the real token never enters the component. The host sets the Authorization header.
+	apiToken: 'set-by-host',
+	baseUrl: current.cloudflareRealtime.baseUrl,
+	fetch: hostFetch,
+});
+
+const storageOptions = () => ({ redis: createHostRedisClient(), keyPrefix: 'mogomogo' });
+
+const createCore = (
+	current: Config,
+	webRtcServerProvider: CfRealtimeWebRtcServerProvider = new CfRealtimeWebRtcServerProvider(sfuOptions(current)),
+	storageProvider: RedisStorageProvider = new RedisStorageProvider(storageOptions()),
+) => new Mogomogo({
+	webRtcServerProvider,
+	storageProvider,
+	config: {
+		// Half an interval more than the tries, so that the last of them can still arrive
+		sessionTimeout: keepAliveIntervalSec(current) * 1000 * (KEEP_ALIVE_TRIES + 0.5),
+		reportError: error => warn('Recovered from a mogomogo error', error),
+	},
+});
+
 let cached: { key: string; core: Mogomogo } | null = null;
 
 /** Also usable while the plugin is turned off: stopping and cleaning up must still work */
@@ -64,23 +107,8 @@ const core = (): Mogomogo => {
 	if (!isConfigured()) throw new Declared('MOGOMOGO_DISABLED');
 	const key = config.get();
 	if (cached?.key === key) return cached.core;
-	const current = JSON.parse(key) as Config;
-	const created = new Mogomogo({
-		webRtcServerProvider: new CfRealtimeWebRtcServerProvider({
-			appId: current.cloudflareRealtime.appId,
-			// NOTE: the real token never enters the component. The host sets the Authorization header.
-			apiToken: 'set-by-host',
-			baseUrl: current.cloudflareRealtime.baseUrl,
-			fetch: hostFetch,
-		}),
-		storageProvider: new RedisStorageProvider({ redis: createHostRedisClient(), keyPrefix: 'mogomogo' }),
-		config: {
-			sessionTimeout: current.sessionTimeoutSec * 1000,
-			reportError: error => warn('Recovered from a mogomogo error', error),
-		},
-	});
-	cached = { key, core: created };
-	return created;
+	cached = { key, core: createCore(JSON.parse(key) as Config) };
+	return cached.core;
 };
 
 const sfuUnavailable = (action: string, error: { operation: string | undefined; details: unknown }) => {
@@ -98,6 +126,77 @@ const allowed = (policy: 'canMogomogo' | 'canListenMogomogo'): boolean => JSON.p
 const isHiddenFromCaller = (userId: string): boolean => visibleToCaller([userId], false).length === 0;
 
 const publishStopped = (hostId: string) => publish(CHANNEL, 'stopped', JSON.stringify({ userId: hostId }), undefined);
+
+/**
+ * Closes the mogomogo of a user and says so, also when its time was already up: once its record is gone, the
+ * clean-up would not say it any more.
+ */
+const closeAndTell = async (userId: string): Promise<{ wasOpen: boolean }> => {
+	const mogomogo = core();
+	const existed = await new RedisStorageProvider(storageOptions()).loadMogomogo(userId) !== null;
+	const closed = await mogomogo.closeMogomogo({ mogomogoKey: userId });
+	if (existed) publishStopped(userId);
+	return closed;
+};
+
+type Close = Parameters<CfRealtimeWebRtcServerProvider['closeTrack']>[0];
+
+/** For the clean-up: what the library would close is only written down, so that nobody waits for the call server */
+class ClosingLater extends CfRealtimeWebRtcServerProvider {
+	override async closeTrack(close: Close): Promise<void> {
+		scoredIndex.add(CLOSING, Date.now(), JSON.stringify(close));
+		expire(CLOSING, DAY_MS);
+	}
+}
+
+/** For the clean-up: tells of each mogomogo as soon as it is found gone, before anything else can fail */
+class CleaningStorage extends RedisStorageProvider {
+	override async listOutdatedMogomogos(olderThan: Date) {
+		return (await super.listOutdatedMogomogos(olderThan)).slice(0, MAX_CLOSED_MOGOMOGOS);
+	}
+
+	override async deleteMogomogo(mogomogoKey: string): Promise<void> {
+		await super.deleteMogomogo(mogomogoKey);
+		try {
+			publishStopped(mogomogoKey);
+		} catch (error) {
+			warn('Failed to tell that a mogomogo is gone', error);
+		}
+	}
+
+	/** `cleanUp` holds a lock of its own only while it runs: the library's would outlast the time between two timers */
+	override async tryLock(): Promise<boolean> {
+		return true;
+	}
+}
+
+const closeWaiting = async (current: Config, began: number): Promise<void> => {
+	const sfu = new CfRealtimeWebRtcServerProvider(sfuOptions(current));
+	for (const written of scoredIndex.range(CLOSING, { tag: 'unbounded' }, { tag: 'unbounded' }, false, 0, MAX_SFU_CLOSES)) {
+		if (Date.now() - began >= SFU_CLOSES_BEGIN_WITHIN_MS) return;
+		// Forgotten first: a close that does not come back is not tried again, as in the library
+		scoredIndex.remove(CLOSING, [written]);
+		try {
+			await sfu.closeTrack(JSON.parse(written) as Close);
+		} catch (error) {
+			warn('Recovered from a mogomogo error', error);
+		}
+	}
+};
+
+const cleanUp = async (): Promise<void> => {
+	if (!isConfigured()) return;
+	const began = Date.now();
+	const current = readConfig();
+	// One at a time, so that nothing is said twice. Should this call be cut off, the lock ends by itself
+	if (!set(CLEANING, '1', 30_000n, true)) return;
+	try {
+		await createCore(current, new ClosingLater(sfuOptions(current)), new CleaningStorage(storageOptions())).cleanUpOutdatedSessions();
+		await closeWaiting(current, began);
+	} finally {
+		remove([CLEANING]);
+	}
+};
 
 const publishListenersCount = async (userId: string, count?: number) => {
 	try {
@@ -124,7 +223,7 @@ const clientConfig: Endpoint = async () => {
 	return {
 		iceServers: configured ? current.iceServers.map(server => ({ ...server, urls: Array.isArray(server.urls) ? server.urls : [server.urls] })) : [],
 		maxBitrate: configured ? Math.min(Math.max(current.audio.maxBitrate, 32_000), 510_000) : 0,
-		keepAliveIntervalSec: Math.max(Math.floor((configured ? current.sessionTimeoutSec : 60) / 3), 3),
+		keepAliveIntervalSec: keepAliveIntervalSec(current),
 	};
 };
 
@@ -164,8 +263,7 @@ const start: Endpoint = async (params, me) => {
 const stop: Endpoint = async (params, me) => {
 	const mogomogo = core();
 	if (params.sessionId === undefined) {
-		const { wasOpen } = await mogomogo.closeMogomogo({ mogomogoKey: me });
-		if (wasOpen) publishStopped(me);
+		await closeAndTell(me);
 		return null;
 	}
 	try {
@@ -263,9 +361,8 @@ const keepListeningAlive: Endpoint = async (params, me) => {
 const stopByModerator: Endpoint = async params => {
 	const userId = params.userId ?? '';
 	if (!exists(userId)) throw new Declared('NO_SUCH_USER');
-	const { wasOpen } = await core().closeMogomogo({ mogomogoKey: userId });
+	const { wasOpen } = await closeAndTell(userId);
 	if (!wasOpen) return { wasMogomogoing: false };
-	publishStopped(userId);
 	sendToUser(userId, 'mogomogoStoppedByModerator', '{}');
 	moderationLog('stopMogomogo', userId, '{}');
 	return { wasMogomogoing: true };
@@ -337,16 +434,13 @@ export const handler = {
 		if (name !== 'userSuspended' && name !== 'userDeleted') return;
 		const { userId } = JSON.parse(payload) as { userId: string };
 		try {
-			const { wasOpen } = await core().closeMogomogo({ mogomogoKey: userId });
-			if (wasOpen) publishStopped(userId);
+			await closeAndTell(userId);
 		} catch (error) {
 			warn('Failed to stop the mogomogo of a suspended or deleted user', error);
 		}
 	},
 	async onTimer(name: string): Promise<void> {
-		if (name !== 'cleanup') return;
-		const { closedMogomogoKeys } = await core().cleanUpOutdatedSessions();
-		for (const hostId of closedMogomogoKeys) publishStopped(hostId);
+		if (name === 'cleanup') await cleanUp();
 	},
 	shutdown(): void {
 		cached = null;

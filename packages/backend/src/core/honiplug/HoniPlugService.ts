@@ -299,6 +299,8 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	public onApplicationBootstrap(): void {
 		this.unsubscribes.push(onCoreEvent('blockingDeleted', payload => this.notify('blockingDeleted', payload)));
 		this.watchRevocations();
+		// A test server starts no daemons: a test of what the timers do asks for them
+		if (process.env.NODE_ENV === 'test' && process.env.HONIPLUG_TEST_TIMERS === '1') this.startTimers();
 	}
 
 	/**
