@@ -407,9 +407,14 @@ export type ModerationLogPayloads = {
 		pluginName: string;
 		/** Null for a plugin that no longer loads */
 		version: string | null;
-		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'retry')[];
+		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'placement' | 'retry')[];
 		/** The names of the settings that changed. Never their values */
 		configPaths?: string[];
+		/** What was chosen before and after, when that changed */
+		placement?: {
+			before: { pages?: Record<string, string>; titles?: Record<string, string> };
+			after: { pages?: Record<string, string>; titles?: Record<string, string> };
+		};
 	};
 };
 

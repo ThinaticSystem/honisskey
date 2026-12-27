@@ -1,0 +1,98 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// Which of what a manifest offers an admin picked, where two plugins would otherwise take the same place: the path
+// a page is opened at and the word a page or widget is called by. A plugin always knows a page by its `path`, and
+// its stored keys never depend on these choices. Only what the installed manifest offers counts: anything else that
+// is stored is treated as not chosen.
+
+import { canonicalJson, isObject } from './plugin-schema.js';
+import { configDigestOf } from './plugin-config.js';
+import type { PluginClient, PluginManifest } from './plugin-registry.js';
+
+export type PluginPlacement = {
+	/** By the `path` of a page, the path it is opened at: one of `path` and its `alternatives` */
+	pages?: Record<string, string>;
+	/** By `page:<path>` or `widget:<name>`, one of the `titles` of it */
+	titles?: Record<string, string>;
+};
+
+type Page = NonNullable<PluginClient['pages']>[number];
+type Widget = NonNullable<PluginClient['widgets']>[number];
+
+/** Where a page can be opened, the default first */
+export const pathsOf = (page: Page): string[] => [page.path, ...page.alternatives ?? []];
+
+/** By key of each group of a placement, what can be chosen */
+function choicesOf(manifest: PluginManifest): Record<keyof PluginPlacement, Map<string, readonly string[]>> {
+	const pages = manifest.client?.pages ?? [];
+	return {
+		pages: new Map(pages.map(page => [page.path, pathsOf(page)])),
+		titles: new Map([
+			...pages.flatMap(page => page.titles === undefined ? [] : [[`page:${page.path}`, page.titles] as const]),
+			...(manifest.client?.widgets ?? []).flatMap(widget => widget.titles === undefined ? [] : [[`widget:${widget.name}`, widget.titles] as const]),
+		]),
+	};
+}
+
+/** Why an admin cannot choose this for the plugin, or null */
+export function placementProblem(manifest: PluginManifest, placement: PluginPlacement): string | null {
+	const choices = choicesOf(manifest);
+	for (const group of ['pages', 'titles'] as const) {
+		for (const [key, value] of Object.entries(placement[group] ?? {})) {
+			const offered = choices[group].get(key);
+			if (offered === undefined) return `the plugin has nothing to choose for ${JSON.stringify(key)} in "${group}"`;
+			if (!offered.includes(value)) return `${JSON.stringify(value)} is not one of the choices of ${JSON.stringify(key)}`;
+		}
+	}
+	return null;
+}
+
+/** The part of a stored placement that the manifest offers. Empty groups are left out */
+export function effectivePlacement(manifest: PluginManifest, stored: unknown): PluginPlacement {
+	const choices = choicesOf(manifest);
+	const kept = (group: keyof PluginPlacement) => {
+		const values = isObject(stored) && isObject(stored[group]) ? stored[group] : {};
+		const entries = Object.entries(values).filter((entry): entry is [string, string] =>
+			typeof entry[1] === 'string' && (choices[group].get(entry[0])?.includes(entry[1]) ?? false));
+		return entries.length === 0 ? {} : { [group]: Object.fromEntries(entries) };
+	};
+	return { ...kept('pages'), ...kept('titles') };
+}
+
+/** Of the stored placement, so that a save does not undo another admin's */
+export const placementDigestOf = configDigestOf;
+
+export const samePlacement = (a: unknown, b: unknown): boolean => canonicalJson(a ?? {}) === canonicalJson(b ?? {});
+
+const chosenTitle = (key: string, titles: readonly string[] | undefined, placement: PluginPlacement) =>
+	titles === undefined ? {} : { title: placement.titles?.[key] ?? titles[0] };
+
+/** The path a page is opened at */
+export const openedAt = (page: Page, placement: PluginPlacement): string => placement.pages?.[page.path] ?? page.path;
+
+/**
+ * What a client is told about a page. `as` only where it has alternatives, `title` (a key of `_manifest.names`)
+ * only where it has titles, so that other pages are told as before.
+ */
+export const bootPageOf = (page: Page, placement: PluginPlacement) => ({
+	path: page.path,
+	...(page.replace === undefined ? {} : { replace: page.replace }),
+	...(page.alternatives === undefined ? {} : { as: openedAt(page, placement) }),
+	...chosenTitle(`page:${page.path}`, page.titles, placement),
+});
+
+export const bootWidgetOf = (widget: Widget, placement: PluginPlacement) => ({
+	name: widget.name,
+	...chosenTitle(`widget:${widget.name}`, widget.titles, placement),
+});
+
+/** The placement that makes what a client is told the longest: for the budget of what every document carries */
+export function longestPlacement(manifest: PluginManifest): PluginPlacement {
+	const longest = (values: readonly string[]) => values.reduce((a, b) => JSON.stringify(b).length > JSON.stringify(a).length ? b : a);
+	const choices = choicesOf(manifest);
+	const group = (offered: Map<string, readonly string[]>) => Object.fromEntries([...offered].map(([key, values]) => [key, longest(values)]));
+	return { pages: group(choices.pages), titles: group(choices.titles) };
+}

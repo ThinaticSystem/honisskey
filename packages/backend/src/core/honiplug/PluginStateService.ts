@@ -14,6 +14,7 @@ import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/mod
 import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
 import { approvalSubject, bootEntryOf, changedFiles, changedParts, clientCodeAllowed, componentHash, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginBootEntry, type PluginClient, type PluginManifest } from './plugin-registry.js';
+import { effectivePlacement, openedAt, pathsOf, placementDigestOf, type PluginPlacement } from './plugin-placement.js';
 import { configDigestOf, resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { inputProblem } from './plugin-budget.js';
@@ -32,10 +33,13 @@ export const reviewDigest = (declarationDigest: string, revocations: number): st
 const ACTIVE_CACHE_MS = 2000;
 
 /** What a write replaced, read under the same lock as the write: each change is seen by one request only */
-export type ReplacedState = { enabled: boolean; approvedDigest: string | null; config: Record<string, unknown> };
+export type ReplacedState = { enabled: boolean; approvedDigest: string | null; config: Record<string, unknown>; placement: Record<string, unknown> };
 
-/** Not written: `revoked` since the review, or the stored config is not the one the request was made over */
-export type StateWritten = { ok: true; before: ReplacedState } | { ok: false; why: 'revoked' | 'config' };
+/**
+ * Not written: `revoked` since the review, the stored config or placement is not the one the request was made
+ * over, or a placement was sent for a plugin that is not approved
+ */
+export type StateWritten = { ok: true; before: ReplacedState } | { ok: false; why: 'revoked' | 'config' | 'placement' | 'unapproved' };
 
 /** A plugin that is not run because it kept failing */
 export type Halt = { at: Date; reason: string };
@@ -54,6 +58,8 @@ export type PluginStatus = {
 	/** Approved and turned on: its settings and policies are shown */
 	active: boolean;
 	adminConfig: Record<string, unknown>;
+	/** As stored: `effectivePlacement` says what of it counts */
+	storedPlacement: Record<string, unknown>;
 	config: ResolvedConfig;
 	/** The config is valid and everything the manifest requires is set */
 	configured: boolean;
@@ -144,6 +150,7 @@ export class PluginStateService {
 			changed: approval === 'changed' ? changedParts(state!.approvedDeclaration, subject.declaration) : [],
 			changedFiles: approval === 'changed' ? changedFiles(state!.approvedDeclaration, subject.declaration) : [],
 			adminConfig: state?.config ?? {},
+			storedPlacement: state?.placement ?? {},
 			usable: active && configured && failure == null,
 		};
 	}
@@ -159,21 +166,37 @@ export class PluginStateService {
 		return configDigestOf((await this.pluginStatesRepository.findOneBy({ name }))?.config);
 	}
 
+	/** Of what is stored as chosen, also before anything was */
+	@bindThis
+	public async placementDigest(name: string): Promise<string> {
+		return placementDigestOf((await this.pluginStatesRepository.findOneBy({ name }))?.placement);
+	}
+
 	/**
 	 * Writes the changed columns only, in one statement: a write never puts back what another one changed
 	 * meanwhile. An approval is written only while the number of revocations is still `approve.revocations`
 	 * (the one its review was checked against), and anything is written only while the stored config still has
-	 * the mark `configDigest`, when one is given.
+	 * the mark `configDigest`, when one is given. A `placement` is written only for a plugin that is approved
+	 * as `declared` (or is approved by this write), and while the stored one has the mark `placementDigest`.
 	 */
 	@bindThis
-	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown>; approve?: ApprovalSubject & { revocations: number }; configDigest?: string }): Promise<StateWritten> {
-		const { enabled, config, approve, configDigest } = changes;
+	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown>; approve?: ApprovalSubject & { revocations: number }; configDigest?: string; placement?: { value: PluginPlacement; declared: string; placementDigest?: string } }): Promise<StateWritten> {
+		const { enabled, config, approve, configDigest, placement } = changes;
 		await this.ensureRow(name);
-		let expected: Record<string, unknown> | null = null;
-		if (configDigest !== undefined) {
-			expected = (await this.pluginStatesRepository.findOneByOrFail({ name })).config;
-			if (configDigestOf(expected) !== configDigest) return { ok: false, why: 'config' };
+		let expectedConfig: Record<string, unknown> | null = null;
+		let expectedPlacement: Record<string, unknown> | null = null;
+		if (configDigest !== undefined || placement?.placementDigest !== undefined) {
+			const stored = await this.pluginStatesRepository.findOneByOrFail({ name });
+			if (configDigest !== undefined) {
+				if (configDigestOf(stored.config) !== configDigest) return { ok: false, why: 'config' };
+				expectedConfig = stored.config;
+			}
+			if (placement?.placementDigest !== undefined) {
+				if (placementDigestOf(stored.placement) !== placement.placementDigest) return { ok: false, why: 'placement' };
+				expectedPlacement = stored.placement;
+			}
 		}
+		const approvedAs = placement !== undefined && approve === undefined ? placement.declared : null;
 		const json = (value: unknown) => value === undefined || value === null ? null : JSON.stringify(value);
 		// NOTE: raw SQL, as the values replaced have to come from the statement that replaces them
 		const [before]: ReplacedState[] = await this.pluginStatesRepository.query(`
@@ -183,18 +206,26 @@ export class PluginStateService {
 					"enabled" = COALESCE($2::boolean, "state"."enabled"),
 					"config" = COALESCE($3::jsonb, "state"."config"),
 					"approvedDigest" = COALESCE($4, "state"."approvedDigest"),
-					"approvedDeclaration" = COALESCE($5::jsonb, "state"."approvedDeclaration")
+					"approvedDeclaration" = COALESCE($5::jsonb, "state"."approvedDeclaration"),
+					"placement" = COALESCE($8::jsonb, "state"."placement")
 				FROM "before"
 				WHERE "state"."name" = "before"."name"
 					AND ($6::integer IS NULL OR "before"."revocations" = $6::integer)
 					AND ($7::jsonb IS NULL OR "before"."config" = $7::jsonb)
-				RETURNING "before"."enabled", "before"."approvedDigest", "before"."config"
+					AND ($9::jsonb IS NULL OR "before"."placement" = $9::jsonb)
+					AND ($10::varchar IS NULL OR "before"."approvedDigest" = $10::varchar)
+				RETURNING "before"."enabled", "before"."approvedDigest", "before"."config", "before"."placement"
 			)
 			SELECT * FROM "written"
-		`, [name, enabled ?? null, json(config), approve?.digest ?? null, json(approve?.declaration), approve?.revocations ?? null, json(expected)]);
+		`, [name, enabled ?? null, json(config), approve?.digest ?? null, json(approve?.declaration), approve?.revocations ?? null, json(expectedConfig), json(placement?.value), json(expectedPlacement), approvedAs]);
 		this.activeCache = null;
 		if (before !== undefined) return { ok: true, before };
-		return { ok: false, why: approve !== undefined && await this.revocations(name) !== approve.revocations ? 'revoked' : 'config' };
+		if (approve !== undefined && await this.revocations(name) !== approve.revocations) return { ok: false, why: 'revoked' };
+		if (placement === undefined) return { ok: false, why: 'config' };
+		const now = await this.readState(name);
+		if (approvedAs !== null && now?.approvedDigest !== approvedAs) return { ok: false, why: 'unapproved' };
+		if (expectedPlacement !== null && placementDigestOf(now?.placement) !== placement.placementDigest) return { ok: false, why: 'placement' };
+		return { ok: false, why: 'config' };
 	}
 
 	/** Turns the plugin off and forgets the approval: nothing of it runs until an admin approves it again */
@@ -351,9 +382,10 @@ export class PluginStateService {
 
 	/**
 	 * The plugins that `pluginClients` lists (approved ones with a screen), in its order, which is that of the
-	 * directory names. A page path that an earlier one has is in `taken` instead of `pages` (compared as text:
-	 * a path with an empty part is not loaded). A plugin that is turned off keeps its pages, so that the answer depends only
-	 * on the names and the approvals: every process gives the same one, also one that could not run a plugin.
+	 * directory names. Each page is opened at the path the admin chose, or else at its own. A path that an earlier
+	 * plugin has is in `taken` instead of `pages` (compared as text: a path with an empty part is not loaded).
+	 * A plugin that is turned off keeps its pages, so that the answer depends only on the names, the approvals and
+	 * the choices: every process gives the same one, also one that could not run a plugin.
 	 * `statusOf`: an answer that also says other things of a state passes the one it has read, so that they fit.
 	 */
 	@bindThis
@@ -361,24 +393,35 @@ export class PluginStateService {
 		if (!clientCodeAllowed()) return [];
 		const found = await Promise.all(installedPlugins().map(async ({ manifest }) => {
 			if (manifest?.client == null) return null;
-			const { approved, usable } = await statusOf(manifest);
-			return approved ? { manifest, client: manifest.client, usable } : null;
+			const { approved, usable, storedPlacement } = await statusOf(manifest);
+			return approved ? { manifest, client: manifest.client, usable, placement: effectivePlacement(manifest, storedPlacement) } : null;
 		}));
 		const holders = new Map<string, string>();
-		return found.filter(screen => screen != null).map(screen => {
+		const screens = found.filter(screen => screen != null).map(screen => {
 			const pages: NonNullable<PluginClient['pages']> = [];
-			const taken: { path: string; by: string }[] = [];
+			const lost: { page: NonNullable<PluginClient['pages']>[number]; at: string; by: string }[] = [];
 			for (const page of screen.client.pages ?? []) {
-				const by = holders.get(page.path);
+				const at = openedAt(page, screen.placement);
+				const by = holders.get(at);
 				if (by === undefined) {
-					holders.set(page.path, screen.manifest.id);
+					holders.set(at, screen.manifest.id);
 					pages.push(page);
 				} else {
-					taken.push({ path: page.path, by });
+					lost.push({ page, at, by });
 				}
 			}
-			return { ...screen, pages, taken };
+			return { ...screen, pages, lost };
 		});
+		// Only now is every path that is held known
+		return screens.map(({ lost, ...screen }) => ({
+			...screen,
+			taken: lost.map(({ page, at, by }) => ({
+				path: page.path,
+				by,
+				// Only where there is something to choose, so that other plugins are listed as before
+				...(page.alternatives === undefined ? {} : { as: at, free: pathsOf(page).filter(path => !holders.has(path)) }),
+			})),
+		}));
 	}
 
 	/**
@@ -388,7 +431,7 @@ export class PluginStateService {
 	 */
 	@bindThis
 	public async pluginClientsMeta(): Promise<{ pluginClients?: PluginBootEntry[] }> {
-		const entries = (await this.listedScreens()).map(({ manifest, client, usable, pages }) => ({ ...bootEntryOf(manifest, client, usable ? 'on' : 'off'), pages }));
+		const entries = (await this.listedScreens()).map(({ manifest, client, usable, pages, placement }) => bootEntryOf(manifest, client, usable ? 'on' : 'off', placement, pages));
 		return entries.length > 0 ? { pluginClients: entries } : {};
 	}
 

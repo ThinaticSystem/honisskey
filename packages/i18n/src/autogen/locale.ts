@@ -6012,6 +6012,10 @@ export interface Locale extends ILocale {
              */
             "config": string;
             /**
+             * プラグインの経路と名前の選び直し
+             */
+            "placement": string;
+            /**
              * プラグインを試し直し
              */
             "retry": string;

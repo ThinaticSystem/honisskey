@@ -1,0 +1,35 @@
+{
+	"apiVersion": 1,
+	"id": "twin-a",
+	"version": "1.0.0",
+	"icon": "ti ti-clock",
+	"client": {
+		"apiVersion": 1,
+		"entry": "client/index.js",
+		"pages": [
+			{
+				"path": "/twin",
+				"alternatives": [
+					"/twin-a"
+				],
+				"titles": [
+					"page.twin",
+					"page.twinLong"
+				]
+			}
+		],
+		"widgets": [
+			{
+				"name": "clock",
+				"titles": [
+					"widget.clock",
+					"widget.clockLong"
+				]
+			}
+		],
+		"uses": [
+			"page",
+			"widget"
+		]
+	}
+}

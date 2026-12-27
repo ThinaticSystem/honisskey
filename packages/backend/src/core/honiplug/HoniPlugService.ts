@@ -42,6 +42,7 @@ import { ApiError } from '@/server/api/error.js';
 import type { IEndpoint } from '@/server/api/endpoints.js';
 import { afterTurnOffOf, approvalSubject, clientCodeAllowed, clientSummaryOf, componentHash, installedPlugins, outboundOf, pluginCacheRoot, pluginFiles, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
 import { configDigestOf, effectiveConfig, requirementsOf } from './plugin-config.js';
+import { effectivePlacement, placementDigestOf } from './plugin-placement.js';
 import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
 import { rangeWithin } from './plugin-index.js';
@@ -90,8 +91,11 @@ const reachMark = (revocations: number) => `r${revocations}`;
 /** Something about this server that keeps a part of a plugin from working. More kinds may be added */
 type Problem =
 	| { kind: 'clientCodeNotAllowed' }
-	/** An earlier plugin has this page path, so this one is not listed with it */
-	| { kind: 'pagePathTaken'; path: string; by: string };
+	/**
+	 * An earlier plugin has this page path, so this one is not listed with it. Where the page has alternatives:
+	 * `as` is the path it would be opened at now, `free` the choices that no plugin holds
+	 */
+	| { kind: 'pagePathTaken'; path: string; by: string; as?: string; free?: string[] };
 
 type Bound = { tag: 'unbounded' } | { tag: 'inclusive' | 'exclusive'; val: number };
 
@@ -833,7 +837,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		const taken = new Map((await this.pluginStateService.listedScreens(statusOf)).map(screen => [screen.manifest.id, screen.taken]));
 		return Promise.all(installedPlugins().map(async installed => {
 			if (installed.manifest == null) {
-				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null, requirements: null, configDigest: null, runtime: notRunning };
+				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null, requirements: null, configDigest: null, placement: null, placementDigest: null, runtime: notRunning };
 			}
 			const manifest = installed.manifest;
 			const status = statusOf(manifest);
@@ -879,6 +883,8 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				config: status.adminConfig,
 				requirements: requirementsOf(manifest, status.adminConfig),
 				configDigest: configDigestOf(status.adminConfig),
+				placement: effectivePlacement(manifest, status.storedPlacement),
+				placementDigest: placementDigestOf(status.storedPlacement),
 				runtime: runtimeStateOf(status, runs, manifest.component != null),
 			};
 		}));

@@ -93,6 +93,11 @@ export const BUDGET = {
 		/** Of the lists of `client` in the manifest */
 		pages: 32,
 		coreApi: 64,
+		widgets: 16,
+		/** Of one page */
+		alternatives: 4,
+		/** Of one page or widget */
+		titles: 4,
 	},
 	/** `locale.<language>.json` */
 	locale: {

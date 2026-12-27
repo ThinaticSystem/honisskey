@@ -38,6 +38,19 @@ export const meta = {
 								properties: {
 									path: { type: 'string', optional: false, nullable: false },
 									replace: { type: 'boolean', optional: true, nullable: false },
+									alternatives: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Other paths the page can be opened at' },
+									titles: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Keys of `_manifest.names` in `texts`, the default first' },
+								},
+							},
+						},
+						widgets: {
+							type: 'array', optional: true, nullable: false,
+							description: 'Left out for a plugin that declares none',
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									titles: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 								},
 							},
 						},
@@ -67,6 +80,8 @@ export const meta = {
 							kind: { type: 'string', optional: false, nullable: false, enum: ['clientCodeNotAllowed', 'pagePathTaken'] },
 							path: { type: 'string', optional: true, nullable: false },
 							by: { type: 'string', optional: true, nullable: false },
+							as: { type: 'string', optional: true, nullable: false },
+							free: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 						},
 					},
 				},
@@ -272,6 +287,15 @@ export const meta = {
 					},
 				},
 				configDigest: { type: 'string', optional: false, nullable: true },
+			placement: {
+				type: 'object', optional: false, nullable: true,
+				description: 'What an admin chose among what the manifest offers. Everything else is the default',
+				properties: {
+					pages: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
+					titles: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
+				},
+			},
+			placementDigest: { type: 'string', optional: false, nullable: true },
 				runtime: {
 					type: 'object',
 					optional: false, nullable: false,

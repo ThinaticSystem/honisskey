@@ -12,6 +12,7 @@ import { changedConfigPaths, resolvePluginConfig, undeclaredConfig } from '@/cor
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { ModerationLogPayloads } from '@/types.js';
 import { inputProblem, unstorableProblem } from '@/core/honiplug/plugin-budget.js';
+import { effectivePlacement, placementProblem, samePlacement, type PluginPlacement } from '@/core/honiplug/plugin-placement.js';
 import { validatorsOf } from '@/core/honiplug/plugin-validators.js';
 import { approvalSubject } from '@/core/honiplug/plugin-registry.js';
 
@@ -58,6 +59,21 @@ export const meta = {
 			code: 'CONFIG_CHANGED',
 			id: '9b4d1e76-0c2a-4f83-a5e9-7d31c8f60b2a',
 		},
+		invalidPlacement: {
+			message: 'The plugin does not offer this choice.',
+			code: 'INVALID_PLACEMENT',
+			id: 'e2f7b0a9-4c16-4d83-8a5f-1b9c63d70e24',
+		},
+		placementChanged: {
+			message: 'The choices were changed since you read them.',
+			code: 'PLACEMENT_CHANGED',
+			id: '3a8c1f5d-9e27-40b6-b1d4-72f0a6c5e918',
+		},
+		notApproved: {
+			message: 'Choices can only be made for an approved plugin.',
+			code: 'PLUGIN_NOT_APPROVED',
+			id: 'b6d04e83-27a1-4c5f-9f68-0e3a1d8b94c7',
+		},
 	},
 } as const;
 
@@ -74,6 +90,19 @@ export const paramDef = {
 		revoke: { type: 'boolean' },
 		/** `configDigest` of the list. Nothing is written when the stored config is another one now */
 		configDigest: { type: 'string' },
+		/** Replaces what was chosen; what is left out is the default again. Needs an approved plugin */
+		placement: {
+			type: 'object',
+			additionalProperties: false,
+			properties: {
+				/** By the `path` of a page, the path to open it at */
+				pages: { type: 'object', additionalProperties: { type: 'string' } },
+				/** By `page:<path>` or `widget:<name>`, the key of the word to call it by */
+				titles: { type: 'object', additionalProperties: { type: 'string' } },
+			},
+		},
+		/** `placementDigest` of the list. Nothing is written when other choices are stored now */
+		placementDigest: { type: 'string' },
 		/** Tries a plugin again that was halted or could not be run. Changes neither its approval nor its settings */
 		retry: { type: 'boolean' },
 	},
@@ -94,18 +123,22 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			/** What this request actually changed: recorded also when a later part of it is refused */
 			const changes: Changes = [];
 			const configPaths: string[] = [];
+			let placed: { before: PluginPlacement; after: PluginPlacement } | null = null;
 			try {
 				const config = ps.config as Record<string, unknown> | undefined;
+				const placement = ps.placement as PluginPlacement | undefined;
 				if (ps.revoke === true && (ps.enabled === true || ps.declarationDigest !== undefined)) throw new ApiError(meta.errors.revokeAndEnable);
 				// A revocation is also for a plugin that no longer loads: identical files put back would otherwise run again
 				if (manifest == null && !(ps.revoke === true && await this.pluginStateService.hasState(ps.name))) throw new ApiError(meta.errors.noSuchPlugin);
 				// Before anything is written; the write below compares again, in its own statement
 				if (ps.configDigest !== undefined && ps.configDigest !== await this.pluginStateService.configDigest(ps.name)) throw new ApiError(meta.errors.configChanged);
+				// Only with a `placement`: a stale mark never stands in the way of turning a plugin off or revoking it
+				if (placement !== undefined && ps.placementDigest !== undefined && ps.placementDigest !== await this.pluginStateService.placementDigest(ps.name)) throw new ApiError(meta.errors.placementChanged);
 				if (ps.revoke === true) {
 					const before = await this.pluginStateService.revoke(ps.name);
 					if (before.enabled || before.approvedDigest != null) changes.push('revoke');
 					await this.honiplugService.revoke(ps.name, before.revocations);
-					if (manifest == null || config === undefined) return;
+					if (manifest == null || (config === undefined && placement === undefined)) return;
 				}
 				if (manifest == null) throw new ApiError(meta.errors.noSuchPlugin);
 				if (config !== undefined) {
@@ -115,6 +148,12 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					const resolved = resolvePluginConfig(manifest, config);
 					if (!resolved.ok) throw new ApiError(meta.errors.invalidConfig, { reason: resolved.error });
 				}
+				if (placement !== undefined) {
+					const problem = inputProblem(placement) ?? placementProblem(manifest, placement);
+					if (problem != null) throw new ApiError(meta.errors.invalidPlacement, { reason: problem });
+				}
+				// As it is stored: every value of it is offered, so this only leaves out empty groups
+				const chosen = placement === undefined ? undefined : effectivePlacement(manifest, placement);
 				const subject = approvalSubject(manifest);
 				const revocations = await this.pluginStateService.revocations(ps.name);
 				if (ps.declarationDigest !== undefined && ps.declarationDigest !== reviewDigest(subject.digest, revocations)) throw new ApiError(meta.errors.declarationChanged);
@@ -126,9 +165,19 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (!built.ok) throw new ApiError(meta.errors.invalidPlugin, { reason: built.error });
 				}
 				const approve = ps.enabled === true ? { ...subject, revocations } : undefined;
-				const written = await this.pluginStateService.update(ps.name, { enabled: ps.enabled, config, approve, configDigest: ps.configDigest });
+				const written = await this.pluginStateService.update(ps.name, {
+					enabled: ps.enabled, config, approve, configDigest: ps.configDigest,
+					...(chosen === undefined ? {} : { placement: { value: chosen, declared: subject.digest, placementDigest: ps.placementDigest } }),
+				});
 				// `revoked` while this request was on its way: the review it carries is void
-				if (!written.ok) throw new ApiError(written.why === 'revoked' ? meta.errors.declarationChanged : meta.errors.configChanged);
+				if (!written.ok) {
+					throw new ApiError({
+						revoked: meta.errors.declarationChanged,
+						config: meta.errors.configChanged,
+						placement: meta.errors.placementChanged,
+						unapproved: meta.errors.notApproved,
+					}[written.why]);
+				}
 				const { before } = written;
 				if (approve !== undefined && before.approvedDigest !== approve.digest) changes.push('approve');
 				if (ps.enabled !== undefined && ps.enabled !== before.enabled) changes.push(ps.enabled ? 'enable' : 'disable');
@@ -136,8 +185,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					configPaths.push(...changedConfigPaths(manifest, before.config, config));
 					if (configPaths.length > 0) changes.push('config');
 				}
+				if (chosen !== undefined && !samePlacement(before.placement, chosen)) {
+					changes.push('placement');
+					placed = { before: before.placement as PluginPlacement, after: chosen };
+				}
 				if (ps.retry === true) changes.push('retry');
-				await this.honiplugService.applyChanges(ps.name);
+				// Choosing where a plugin appears changes nothing of how it runs: it does not try a halted one again
+				const onlyPlaced = placement !== undefined && ps.enabled === undefined && config === undefined && ps.retry !== true;
+				if (!onlyPlaced) await this.honiplugService.applyChanges(ps.name);
 			} finally {
 				if (changes.length > 0) {
 					await this.moderationLogService.log(me, 'updatePlugin', {
@@ -145,6 +200,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 						version: manifest?.version ?? null,
 						changes,
 						...(configPaths.length > 0 ? { configPaths } : {}),
+						...(placed === null ? {} : { placement: placed }),
 					});
 				}
 			}

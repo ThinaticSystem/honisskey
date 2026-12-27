@@ -5623,6 +5623,16 @@ export type components = {
                 pages: {
                     path: string;
                     replace?: boolean;
+                    /** @description The path to open the page at. Only for a page with alternatives: without it, `path` */
+                    as?: string;
+                    /** @description A key of `_manifest.names`. Only for a page with titles */
+                    title?: string;
+                }[];
+                /** @description Left out for a plugin that declares none */
+                widgets?: {
+                    name: string;
+                    /** @description A key of `_manifest.names`. Only for a widget with titles */
+                    title?: string;
                 }[];
                 uses: string[];
                 coreApi: string[];
@@ -9717,6 +9727,15 @@ export interface operations {
                             pages: {
                                 path: string;
                                 replace?: boolean;
+                                /** @description Other paths the page can be opened at */
+                                alternatives?: string[];
+                                /** @description Keys of `_manifest.names` in `texts`, the default first */
+                                titles?: string[];
+                            }[];
+                            /** @description Left out for a plugin that declares none */
+                            widgets?: {
+                                name: string;
+                                titles?: string[];
                             }[];
                             uses: string[];
                             coreApi: string[];
@@ -9734,6 +9753,8 @@ export interface operations {
                             kind: 'clientCodeNotAllowed' | 'pagePathTaken';
                             path?: string;
                             by?: string;
+                            as?: string;
+                            free?: string[];
                         }[];
                         /** @description By language, the `_manifest` group of each locale file */
                         texts: {
@@ -9856,6 +9877,16 @@ export interface operations {
                             env: string | null;
                         }[] | null;
                         configDigest: string | null;
+                        /** @description What an admin chose among what the manifest offers. Everything else is the default */
+                        placement: {
+                            pages?: {
+                                [key: string]: string;
+                            };
+                            titles?: {
+                                [key: string]: string;
+                            };
+                        } | null;
+                        placementDigest: string | null;
                         /** @description How the running of the plugin stands, as the process that answers sees it */
                         runtime: {
                             /** @description `off`, `starting`, `running`, `retrying`, `unavailable`, `halted`, or another one added later */
@@ -9926,6 +9957,15 @@ export interface operations {
                     declarationDigest?: string;
                     revoke?: boolean;
                     configDigest?: string;
+                    placement?: {
+                        pages?: {
+                            [key: string]: string;
+                        };
+                        titles?: {
+                            [key: string]: string;
+                        };
+                    };
+                    placementDigest?: string;
                     retry?: boolean;
                 };
             };

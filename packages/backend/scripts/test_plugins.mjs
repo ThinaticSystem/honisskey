@@ -42,6 +42,7 @@ const servers = (root) => {
 		{ dir: 'client', files: ['zz-plugin-client'], env: { K1_WASM_PLUGIN: probe, HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
 		{ dir: 'package', files: ['zz-plugin-package'], env: { K1_WASM_PLUGIN: probe } },
 		{ dir: 'achievements', files: ['zz-plugin-achievements'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
+		{ dir: 'twins', files: ['zz-plugin-twins'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
 	];
 };
 
@@ -73,6 +74,9 @@ async function makePlugins(root) {
 	// zz-plugin-halt: two of those, and `probe`
 	for (const name of ['initfail', 'rprobe']) cpSync(join(root, 'fixes', name), join(root, 'halt', name), { recursive: true });
 	cpSync(join(built, 'probe'), join(root, 'halt/probe'), { recursive: true });
+
+	// zz-plugin-twins: two plugins with only a screen, which need no build
+	for (const name of ['twin-a', 'twin-b']) cpSync(join(fixtures, name), join(root, 'twins', name), { recursive: true });
 }
 
 const wanted = (file) => (positionals.length === 0 || positionals.includes(file)) && !values.except.includes(file);

@@ -542,7 +542,12 @@ export type ModerationLogPayloads = {
 	updatePlugin: {
 		pluginName: string;
 		version: string | null;
-		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'retry')[];
+		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'placement' | 'retry')[];
 		configPaths?: string[];
+		/** What was chosen before and after, when that changed */
+		placement?: {
+			before: { pages?: Record<string, string>; titles?: Record<string, string> };
+			after: { pages?: Record<string, string>; titles?: Record<string, string> };
+		};
 	}
 };

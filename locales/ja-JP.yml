@@ -1500,6 +1500,7 @@ _honiplug:
     disable: "プラグインを無効化"
     revoke: "プラグインの承認を取り消し"
     config: "プラグインの設定を変更"
+    placement: "プラグインの経路と名前の選び直し"
     retry: "プラグインを試し直し"
   _coreEvents:
     userSuspended: "ユーザーの凍結（凍結されたユーザーの ID）"

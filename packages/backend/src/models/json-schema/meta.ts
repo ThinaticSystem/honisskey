@@ -344,6 +344,19 @@ export const packedMetaDetailedOnlySchema = {
 							properties: {
 								path: { type: 'string', optional: false, nullable: false },
 								replace: { type: 'boolean', optional: true, nullable: false },
+								as: { type: 'string', optional: true, nullable: false, description: 'The path to open the page at. Only for a page with alternatives: without it, `path`' },
+								title: { type: 'string', optional: true, nullable: false, description: 'A key of `_manifest.names`. Only for a page with titles' },
+							},
+						},
+					},
+					widgets: {
+						type: 'array', optional: true, nullable: false,
+						description: 'Left out for a plugin that declares none',
+						items: {
+							type: 'object', optional: false, nullable: false,
+							properties: {
+								name: { type: 'string', optional: false, nullable: false },
+								title: { type: 'string', optional: true, nullable: false, description: 'A key of `_manifest.names`. Only for a widget with titles' },
 							},
 						},
 					},

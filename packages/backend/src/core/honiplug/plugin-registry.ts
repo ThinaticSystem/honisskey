@@ -17,6 +17,7 @@ import { BUDGET, declarationProblem, totalsProblem, type Totals } from './plugin
 import { canonicalJson, isObject, schemaProblem, type ValueSchema } from './plugin-schema.js';
 import { readPluginFiles, type PluginFiles } from './plugin-files.js';
 import { CORE_EVENTS, type CoreEventName } from './core-events.js';
+import { bootPageOf, bootWidgetOf, longestPlacement, pathsOf, type PluginPlacement } from './plugin-placement.js';
 
 const Ajv = _Ajv.default;
 
@@ -62,8 +63,13 @@ export type PluginClient = {
 	apiVersion: 1;
 	/** A module below `client/` */
 	entry: string;
-	/** `replace`: takes the place of a page of the client */
-	pages?: { path: string; replace?: boolean }[];
+	/**
+	 * `replace`: takes the place of a page of the client. `alternatives`: other paths an admin can open it at.
+	 * `titles`: keys of `_manifest.names` an admin can call it by, the default first.
+	 */
+	pages?: { path: string; replace?: boolean; alternatives?: string[]; titles?: string[] }[];
+	/** Widgets the screen adds, so that an admin can choose what they are called before any code runs */
+	widgets?: { name: string; titles?: string[] }[];
 	uses?: (typeof CLIENT_USES)[number][];
 	/** Endpoints of core the screen calls besides the plugin's own */
 	coreApi?: string[];
@@ -151,6 +157,9 @@ const CONTROL_CHARACTER = /\p{Cc}/u;
 /** Longest time one request can keep its caller reachable */
 const MAX_REACHABLE_SEC = 60 * 60;
 const objectOf = (additionalProperties: unknown, maxProperties: number = BUDGET.manifest.named) => ({ type: 'object', maxProperties, propertyNames: { pattern: localName }, additionalProperties });
+const pagePath = { type: 'string', maxLength: 128, pattern: '^/' };
+/** Keys of `_manifest.names` */
+const titleKeys = { type: 'array', minItems: 1, maxItems: BUDGET.client.titles, uniqueItems: true, items: { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9._-]{0,63}$' } };
 
 const manifestSchema = {
 	type: 'object',
@@ -178,7 +187,18 @@ const manifestSchema = {
 						type: 'object',
 						additionalProperties: false,
 						required: ['path'],
-						properties: { path: { type: 'string', maxLength: 128, pattern: '^/' }, replace: { type: 'boolean' } },
+						properties: { path: pagePath, replace: { type: 'boolean' }, alternatives: { type: 'array', maxItems: BUDGET.client.alternatives, items: pagePath }, titles: titleKeys },
+					},
+				},
+				widgets: {
+					type: 'array',
+					maxItems: BUDGET.client.widgets,
+					items: {
+						type: 'object',
+						additionalProperties: false,
+						required: ['name'],
+						// What the client takes as the name of a widget
+						properties: { name: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,64}$' }, titles: titleKeys },
 					},
 				},
 				uses: { type: 'array', maxItems: CLIENT_USES.length, uniqueItems: true, items: { enum: CLIENT_USES } },
@@ -349,6 +369,8 @@ export function clientSummaryOf(manifest: PluginManifest) {
 	return {
 		entry: manifest.client.entry,
 		pages: manifest.client.pages ?? [],
+		// Only where declared, so that the list of other plugins is as before
+		...(manifest.client.widgets === undefined ? {} : { widgets: manifest.client.widgets }),
 		uses: manifest.client.uses ?? [],
 		coreApi: manifest.client.coreApi ?? [],
 		files: [...files],
@@ -363,7 +385,7 @@ export type PluginBootEntry = ReturnType<typeof bootEntryOf>;
  * What every visitor is told about an approved plugin that has a screen (`pluginClients` of `meta`): what a
  * client needs to start it. No words of `_manifest` and no list of files, whose size is up to the plugin.
  */
-export function bootEntryOf(manifest: PluginManifest, client: PluginClient, state: 'on' | 'off') {
+export function bootEntryOf(manifest: PluginManifest, client: PluginClient, state: 'on' | 'off', placement: PluginPlacement, pages = client.pages ?? []) {
 	return {
 		id: manifest.id,
 		version: manifest.version,
@@ -372,10 +394,11 @@ export function bootEntryOf(manifest: PluginManifest, client: PluginClient, stat
 		icon: manifest.icon ?? null,
 		apiVersion: client.apiVersion,
 		entry: client.entry,
-		pages: client.pages ?? [],
+		pages: pages.map(page => bootPageOf(page, placement)),
 		uses: client.uses ?? [],
 		coreApi: client.coreApi ?? [],
 		// Only where declared, so that the meta and documents of other plugins are as before
+		...(client.widgets === undefined ? {} : { widgets: client.widgets.map(widget => bootWidgetOf(widget, placement)) }),
 		...(manifest.achievements === undefined ? {} : { achievements: manifest.achievements }),
 	};
 }
@@ -388,7 +411,7 @@ function takenBy(manifest: PluginManifest): Totals {
 		heldBytes: held.reduce((total, content) => total + content.length, 0),
 		listBytes: Buffer.byteLength(JSON.stringify([approvalSubject(manifest).declaration, manifest.config ?? null, clientSummaryOf(manifest), files.texts])),
 		// Also while the server does not serve screens, so that what loads does not depend on that
-		bootBytes: manifest.client == null ? 0 : Buffer.byteLength(htmlSafeJsonStringify(bootEntryOf(manifest, manifest.client, 'off'))),
+		bootBytes: manifest.client == null ? 0 : Buffer.byteLength(htmlSafeJsonStringify(bootEntryOf(manifest, manifest.client, 'off', longestPlacement(manifest)))),
 	};
 }
 
@@ -408,6 +431,12 @@ function partsProblem(manifest: PluginManifest, files: PluginFiles): string | nu
 	if (client == null && manifest.achievements !== undefined) return '"achievements" need a "client"';
 	if (client == null) return files.client.length > 0 ? 'there is a client directory but the manifest has no "client"' : null;
 	if (!client.entry.endsWith('.js') || !files.client.some(file => file.name === client.entry)) return `client.entry "${client.entry}" is not a .js file under client/`;
+	// In the language that every other one falls back to (see `languageChain`), so that each client has a word
+	const base = files.sha256['locale.ja-JP.json'] === undefined ? 'en-US' : 'ja-JP';
+	const names = files.texts[base]?.names;
+	const unnamed = [...client.pages ?? [], ...client.widgets ?? []].flatMap(part => part.titles ?? [])
+		.find(key => !(isObject(names) && Object.hasOwn(names, key) && typeof names[key] === 'string' && names[key] !== ''));
+	if (unnamed !== undefined) return `titles: ${JSON.stringify(unnamed)} is not in _manifest.names of locale.${base}.json`;
 	const lost = (manifest.achievements ?? []).find(achievement => !hasImage(achievement.image, files));
 	if (lost !== undefined) return `achievements: "${lost.name}": there is no image ${JSON.stringify(lost.image)}`;
 	return null;
@@ -438,7 +467,8 @@ function inconsistency(manifest: PluginManifest): string | null {
 		}
 	}
 	const paths = new Set<string>();
-	for (const { path } of manifest.client?.pages ?? []) {
+	// Alternatives are paths like any other, and none may be offered twice, or a plugin could collide with itself
+	for (const path of (manifest.client?.pages ?? []).flatMap(pathsOf)) {
 		// A client would read it as another site
 		if (path.startsWith('//')) return `client.pages: ${JSON.stringify(path)} starts with "//"`;
 		// A browser reads `\` as `/`, so `/\example.com` is another site too
@@ -450,6 +480,11 @@ function inconsistency(manifest: PluginManifest): string | null {
 		if (path.includes('//')) return `client.pages: ${JSON.stringify(path)} has "//"`;
 		if (paths.has(path)) return `client.pages: ${JSON.stringify(path)} is listed twice`;
 		paths.add(path);
+	}
+	const widgets = new Set<string>();
+	for (const { name } of manifest.client?.widgets ?? []) {
+		if (widgets.has(name)) return `client.widgets: "${name}" is declared twice`;
+		widgets.add(name);
 	}
 	const achievements = new Set<string>();
 	for (const { name } of manifest.achievements ?? []) {

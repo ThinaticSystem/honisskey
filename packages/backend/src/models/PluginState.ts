@@ -60,4 +60,10 @@ export class MiPluginState {
 		nullable: true,
 	})
 	public haltedKey: string | null;
+
+	/** What the admin chose among what the manifest offers (`PluginPlacement`) */
+	@Column('jsonb', {
+		default: {},
+	})
+	public placement: Record<string, unknown>;
 }
