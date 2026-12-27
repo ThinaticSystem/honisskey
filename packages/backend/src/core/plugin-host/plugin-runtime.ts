@@ -91,6 +91,10 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	/** Calls that rest before they are tried again, woken when this generation ends */
 	private sleepers = new Set<() => void>();
 	private starting: Promise<void> | null = null;
+	/** Instances of this generation that are being made */
+	private making = 0;
+	/** The generation whose missing instances `refill` is making */
+	private refilling: number | null = null;
 	private failed = false;
 	private closed = false;
 	/** How often the approval had been revoked when code was first started in this generation; null before that */
@@ -241,14 +245,19 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 			const generation = this.generation;
 			this.starting = (async () => {
 				try {
-					for (let i = this.slots.length; i < POOL_SIZE && generation === this.generation; i++) await this.add();
+					while (generation === this.generation && this.slots.length + this.making < POOL_SIZE) await this.add();
 				} catch (err) {
 					if (generation === this.generation) {
 						if (!(err instanceof NoPermit)) this.fail(err as Error);
 						// Revoked in the database and not told of it here: nothing has failed
 						else if (err.why === 'revoked') this.stop();
-						// The approval could not be read: the next call tries again
-						else this.starting = null;
+						else {
+							// This server's side kept it from starting: it goes on with what was made, and the rest is made later
+							this.refill(err);
+							if (this.slots.length > 0) return;
+							// The next call tries again
+							this.starting = null;
+						}
 					}
 					throw err;
 				} finally {
@@ -283,11 +292,14 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		if (revocations !== undefined) {
 			if (revocations <= this.level) return;
 			this.level = revocations;
+			// The number the next approval has is not this one's
+			this.bound = null;
 			// Nothing was started
 			if (this.starting == null && this.workers.size === 0) return;
 		}
 		this.generation++;
 		this.starting = null;
+		this.making = 0;
 		// Also what was being prepared: its end, a failure too, is not the next approval's
 		this.compiled = null;
 		this.bound = null;
@@ -368,10 +380,29 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 
 	private async add(): Promise<void> {
 		const generation = this.generation;
+		this.making++;
+		try {
+			await this.make(generation);
+		} finally {
+			// `stop` has started the count over
+			if (generation === this.generation) this.making--;
+		}
+	}
+
+	/** What `init` is given. That it cannot be read is this server's doing, as with the approval */
+	private async contextOfInit(): Promise<TContext> {
+		try {
+			return await within(this.systemContext(), BUDGET.runner.supervision.contextMs, 'reading it');
+		} catch (err) {
+			throw new NoPermit('host', `what \`init\` is given could not be read: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	private async make(generation: number): Promise<void> {
 		const slot = await this.spawn();
 		try {
 			await this.begin(generation, permit => this.instantiate(slot, permit));
-			const context = await this.systemContext();
+			const context = await this.contextOfInit();
 			const reply = await this.begin(generation, permit => this.run(slot, 'init', [], context, this.limits.initTimeoutMs, permit));
 			if (!reply.ok) throw new Error(`init failed: ${typeof reply.error === 'string' ? reply.error : JSON.stringify(reply.error)}`);
 		} catch (err) {
@@ -444,6 +475,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 			if (urgent) throw new PluginNotRun('host', 'the call could not be started before its permit ended');
 			await this.rest(round);
 			if (generation !== this.generation) throw new PluginNotRun('revoked', 'the plugin was stopped');
+			if (options.until !== undefined && performance.now() >= options.until) throw new PluginNotRun('host', 'the call could not be started before its permit ended');
 		}
 	}
 
@@ -475,22 +507,58 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		if (index >= 0) this.slots.splice(index, 1);
 		void slot.worker.terminate();
 		const generation = this.generation;
-		void this.add().catch((err: Error) => {
-			if (generation !== this.generation || this.closed) return;
-			if (err instanceof NoPermit && err.why === 'revoked') return this.stop();
-			// With instances left, go on with fewer
-			if (this.slots.length > 0) return;
-			if (err instanceof NoPermit) {
-				// Nobody would free an instance for who waits
+		void this.add().catch((err: Error) => this.notReplaced(generation, err));
+	}
+
+	/** An instance that was to be made in place of another one was not */
+	private notReplaced(generation: number, err: Error): void {
+		if (generation !== this.generation || this.closed) return;
+		if (err instanceof NoPermit) {
+			if (err.why === 'revoked') return this.stop();
+			// With none, and none being made, nobody would free an instance for who waits
+			if (this.slots.length === 0 && this.making === 0) {
 				this.starting = null;
 				for (const waiter of this.waiting.splice(0)) waiter.reject(err);
-				return;
 			}
-			// With none, the plugin is unusable
-			this.fail(err);
-			this.starting = Promise.reject(err);
-			this.starting.catch(() => {});
-		});
+			return this.refill(err);
+		}
+		// With instances left, go on with fewer
+		if (this.slots.length > 0) return;
+		// With none, the plugin is unusable
+		this.fail(err);
+		this.starting = Promise.reject(err);
+		this.starting.catch(() => {});
+	}
+
+	/**
+	 * Makes the instances that are missing as this server's side kept them from being made (`why`), resting longer
+	 * after each try, until there are as many as there should be or this generation ends
+	 */
+	private refill(why: Error): void {
+		const generation = this.generation;
+		if (this.refilling === generation) return;
+		this.refilling = generation;
+		this.onHostFailure('making an instance (it is tried again)', why);
+		const over = () => generation !== this.generation || this.closed || this.failed;
+		void (async () => {
+			for (let round = 1; ; round++) {
+				await this.rest(round);
+				if (over() || (this.slots.length >= POOL_SIZE)) break;
+				if (this.slots.length + this.making >= POOL_SIZE) continue;
+				// With no instance it is a start, which calls that come meanwhile share
+				if (this.slots.length === 0) await this.start().catch(() => {});
+				else {
+					let plugins = false;
+					await this.add().catch((err: Error) => {
+						plugins = !(err instanceof NoPermit);
+						this.notReplaced(generation, err);
+					});
+					// Its own fault: what is there is what there is
+					if (plugins) break;
+				}
+			}
+			if (this.refilling === generation) this.refilling = null;
+		})();
 	}
 
 	public async close(): Promise<void> {

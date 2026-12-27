@@ -32,6 +32,8 @@ export type CallOptions = {
 	waitMs?: number;
 	prepareWaitMs?: number;
 	runMs?: number;
+	/** For an `event` and a `timer`: `performance.now()` after which a call that could not start is given up */
+	until?: number;
 	/** What was read of the approval with the context. A call is not run under another number of revocations */
 	permit?: Permit;
 };

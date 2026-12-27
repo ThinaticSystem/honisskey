@@ -1,0 +1,222 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// The runtime of worker threads with workers that really run. A worker is a file that node loads by itself, so
+// `plugin-worker.ts` is turned into JavaScript in a directory of the test and the worker is started from there. The
+// "component" is a module put where the transpiled one would be: it writes down each start of its code.
+
+import * as assert from 'node:assert';
+import * as fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, describe, test, vi } from 'vitest';
+import { transformSync } from 'rolldown/utils';
+import { permitOf, type Permit } from '@/core/plugin-host/plugin-permit.js';
+import { PluginNotRun } from '@/core/plugin-host/plugin-runner.js';
+import { PluginRuntime } from '@/core/plugin-host/plugin-runtime.js';
+
+const workerHolder = vi.hoisted(() => ({ url: null as URL | null }));
+
+vi.mock('node:worker_threads', async importOriginal => {
+	const original = await importOriginal<typeof import('node:worker_threads')>();
+	class Redirected extends original.Worker {
+		constructor(url: ConstructorParameters<typeof original.Worker>[0], options?: ConstructorParameters<typeof original.Worker>[1]) {
+			super(workerHolder.url !== null && String(url).endsWith('/plugin-worker.js') ? workerHolder.url : url, options);
+		}
+	}
+	return { ...original, Worker: Redirected };
+});
+
+const root = fs.mkdtempSync(join(tmpdir(), 'plugin-worker-threads-'));
+const LOG = join(root, 'starts.log');
+const runtimes: PluginRuntime<string>[] = [];
+const sleep = (ms: number) => new Promise(done => setTimeout(done, ms));
+const WAIT = { timeout: 20_000, interval: 20 };
+
+/** The worker as node loads it, beside the packages it imports */
+function buildWorker(): URL {
+	const source = new URL('../../src/core/plugin-host/plugin-worker.ts', import.meta.url);
+	const file = join(root, 'plugin-worker.js');
+	fs.writeFileSync(file, transformSync('plugin-worker.ts', fs.readFileSync(source, 'utf8')).code);
+	fs.writeFileSync(join(root, 'package.json'), '{"type":"module"}');
+	fs.symlinkSync(new URL('../../node_modules', import.meta.url).pathname, join(root, 'node_modules'));
+	return new URL(`file://${file}`);
+}
+
+workerHolder.url = buildWorker();
+
+const bytes = Buffer.from('a component');
+const sha = createHash('sha256').update(bytes).digest('hex');
+const componentPath = join(root, 'plugins', 'p', 'component.wasm');
+fs.mkdirSync(join(root, 'plugins', 'p'), { recursive: true });
+fs.writeFileSync(componentPath, bytes);
+const transpiled = join(root, 'cache', 'jco-transpile-0.25.0', sha);
+fs.mkdirSync(transpiled, { recursive: true });
+fs.writeFileSync(join(transpiled, 'package.json'), '{"type":"module"}');
+fs.writeFileSync(join(transpiled, 'component.js'), `
+import fs from 'node:fs';
+const say = what => fs.appendFileSync(${JSON.stringify(LOG)}, what + '\\n');
+const spin = ms => { const end = performance.now() + ms; while (performance.now() < end); };
+export async function instantiate() {
+	say('create');
+	return { handler: {
+		init() { say('init'); },
+		onEvent(name) { say('event ' + name); },
+		onTimer(name) { say('timer ' + name); },
+		handleRequest(what) {
+			say('request ' + what);
+			if (what === 'trap') throw new Error('trap');
+			if (what.startsWith('spin:')) spin(Number(what.slice(5)));
+			return 'ok';
+		},
+	} };
+}`);
+
+const starts = (): string[] => fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean) : [];
+const now = (revocations = 0): Permit => permitOf(revocations, process.hrtime.bigint());
+const ended = (revocations = 0): Permit => ({ revocations, endsAt: process.hrtime.bigint() - 1n });
+
+type Slot = { worker: unknown };
+type Hidden = {
+	slots: Slot[];
+	spawn: () => Promise<Slot>;
+	instantiate: (slot: Slot, permit: Permit) => Promise<string>;
+	run: (slot: Slot, fn: string, args: unknown[], context: string, timeoutMs: number, permit: Permit) => Promise<unknown>;
+};
+
+function make(options: { read?: () => Promise<Permit | null>; context?: () => Promise<string> } = {}) {
+	fs.rmSync(LOG, { force: true });
+	const failures: (string | null)[] = [];
+	const hostFailures: string[] = [];
+	const runtime = new PluginRuntime<string>(
+		{ componentPath, componentSha256: sha, cacheRoot: join(root, 'cache'), pluginsDir: join(root, 'plugins') },
+		{ prepareTimeoutMs: 30_000, initTimeoutMs: 10_000, memoryBytes: 1 << 28 },
+		options.context ?? (async () => 'system'),
+		async () => undefined,
+		() => {},
+		reason => { failures.push(reason); },
+		() => {},
+		method => { hostFailures.push(method); },
+		options.read ?? (async () => now()),
+	);
+	runtimes.push(runtime);
+	const hidden = runtime as unknown as Hidden;
+	return { runtime, hidden, failures, hostFailures };
+}
+
+const request = (runtime: PluginRuntime<string>, what: string, permit?: Permit) =>
+	runtime.call('handleRequest', [what, undefined, '{}'], 'caller', { kind: 'user', ...(permit === undefined ? {} : { permit }) });
+
+afterEach(async () => {
+	await Promise.all(runtimes.splice(0).map(runtime => runtime.close()));
+});
+
+afterAll(() => {
+	fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('plugin runtime with real workers: what may start code', () => {
+	test('a permit that has ended starts no instance and no call in the worker', async () => {
+		const { hidden } = make();
+		const slot = await hidden.spawn();
+		assert.strictEqual(await hidden.instantiate(slot, ended()), 'outdated');
+		assert.deepStrictEqual(starts(), []);
+		assert.strictEqual(await hidden.instantiate(slot, now()), 'ready');
+		assert.strictEqual(await hidden.run(slot, 'handleRequest', ['x', undefined, '{}'], 'caller', 10_000, ended()), 'outdated');
+		assert.deepStrictEqual(starts(), ['create']);
+	});
+
+	test('a permit that was read of an older number of revocations than was told starts nothing', async () => {
+		const { runtime } = make({ read: async () => now(0) });
+		await runtime.start(0);
+		fs.rmSync(LOG);
+		runtime.stop(1);
+		await assert.rejects(request(runtime, 'x'), (err: unknown) => err instanceof PluginNotRun && err.why === 'revoked');
+		assert.deepStrictEqual(starts(), []);
+	});
+
+	test('instances of an approval that was revoked and given again without word of it answer nothing', async () => {
+		let revocations = 0;
+		const { runtime } = make({ read: async () => now(revocations) });
+		await runtime.start(0);
+		fs.rmSync(LOG);
+		revocations = 1;
+		await assert.rejects(request(runtime, 'x'), (err: unknown) => err instanceof PluginNotRun && err.why === 'revoked');
+		assert.deepStrictEqual(starts(), []);
+		assert.strictEqual((await request(runtime, 'y')).ok, true);
+	});
+
+	test('a call that waited for an instance reads the approval again, whatever came with it', async () => {
+		let approved = true;
+		const { runtime } = make({ read: async () => approved ? now() : null });
+		await runtime.start(0);
+		fs.rmSync(LOG);
+		const busy = [request(runtime, 'spin:300', now()), request(runtime, 'spin:300', now())];
+		const refused = assert.rejects(request(runtime, 'waited', now()), (err: unknown) => err instanceof PluginNotRun && err.why === 'revoked');
+		approved = false;
+		await Promise.all(busy);
+		await refused;
+		assert.deepStrictEqual(starts(), ['request spin:300', 'request spin:300']);
+	});
+
+	test('a revocation that finds nothing running does not keep the number of the old approval', async () => {
+		let revocations = 0;
+		let bad = false;
+		let reads = 0;
+		const { runtime } = make({ read: async () => {
+			if (bad && ++reads > 1) throw new Error('db');
+			return now(revocations);
+		} });
+		bad = true;
+		await assert.rejects(runtime.start(0));
+		// Nothing of the first start runs any more
+		await sleep(300);
+		bad = false;
+		revocations = 1;
+		runtime.stop(1);
+		await runtime.start(1);
+		assert.strictEqual((await request(runtime, 'x', now(1))).ok, true);
+	});
+});
+
+describe('plugin runtime with real workers: instances that could not be made again', () => {
+	test.each(['approval', 'context'] as const)('while the %s cannot be read the pool is short, and it is filled again, said once', async broken => {
+		let failing = false;
+		const { runtime, hidden, failures, hostFailures } = make({
+			read: async () => {
+				if (failing && broken === 'approval') throw new Error('timeout');
+				return now();
+			},
+			context: async () => {
+				if (failing && broken === 'context') throw new Error('Connection terminated');
+				return 'system';
+			},
+		});
+		await runtime.start(0);
+		assert.strictEqual(hidden.slots.length, 2);
+		failing = true;
+		const reply = await request(runtime, 'trap', now());
+		assert.strictEqual(reply.ok, false);
+		await sleep(500);
+		assert.strictEqual(hidden.slots.length, 1);
+		failing = false;
+		await vi.waitFor(() => assert.strictEqual(hidden.slots.length, 2), WAIT);
+		assert.deepStrictEqual([failures.filter(Boolean), hostFailures.length], [[], 1]);
+	}, 40_000);
+
+	test('a first start that cannot read what `init` is given leaves the plugin usable, and fills the pool by itself', async () => {
+		let failing = true;
+		const { runtime, hidden, failures } = make({ context: async () => {
+			if (failing) throw new Error('Connection terminated');
+			return 'system';
+		} });
+		await assert.rejects(runtime.start(0), /could not be read/);
+		failing = false;
+		await vi.waitFor(() => assert.strictEqual(hidden.slots.length, 2), WAIT);
+		assert.deepStrictEqual(failures.filter(Boolean), []);
+		assert.strictEqual((await request(runtime, 'x', now())).ok, true);
+	}, 40_000);
+});
