@@ -27866,6 +27866,7 @@ var TOAST_LEAVE_IN_MS = 300;
 var TYPE = "interactive-ui:notification";
 var SETTLE_IN_MS2 = 800;
 var ROLL_CALL_IN_MS = 1500;
+var WORKER = new URL("./notification-sw.js?no-inline", import.meta.url);
 var TAB = Math.random().toString(36).slice(2, 12);
 var CSS2 = `
 .mk-toast {
@@ -27937,7 +27938,7 @@ function libraryWorker() {
   if (container === null) return Promise.resolve(null);
   registering ??= (async () => {
     try {
-      const registered2 = await container.register(new URL("./notification-sw.js", import.meta.url));
+      const registered2 = await container.register(WORKER);
       if (registered2 === void 0) return null;
       await active(registered2);
       return registered2;
@@ -27962,7 +27963,7 @@ function active(registered2) {
 }
 async function registered() {
   const container = workers();
-  const scope = new URL("./", import.meta.url).href;
+  const scope = new URL("./", WORKER).href;
   const found = await container?.getRegistration(scope);
   return found?.scope === scope ? found : null;
 }
