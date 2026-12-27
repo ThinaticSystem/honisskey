@@ -27,6 +27,8 @@ export function fakePorts({
   let current = token === null ? null : account
   /** @type {Set<() => void>} */
   const watchers = new Set()
+  /** @type {Set<() => void>} */
+  const disabled = new Set()
   /** @type {Map<string, { channel: string, handlers: any }>} */
   const joined = new Map()
   let lastId = 0
@@ -87,7 +89,14 @@ export function fakePorts({
         watchers.add(changed)
         return () => { watchers.delete(changed) }
       },
+      /** @param {() => void} turnedOff */
+      watchDisabled: (turnedOff) => {
+        disabled.add(turnedOff)
+        return () => { disabled.delete(turnedOff) }
+      },
     },
+    /** この画面の管理で、無効にする・取り消すを、サーバーが受け付けた */
+    disable: () => { for (const turnedOff of [...disabled]) turnedOff() },
     /** 本家の $i が変わった（meUpdated など） @param {Partial<{ policies: Record<string, unknown>, settings: unknown }>} next */
     update: (next) => {
       if (current === null) return

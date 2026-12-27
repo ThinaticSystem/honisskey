@@ -43,7 +43,7 @@ import { INLINE_WAIT, courseWindow, expectCourse } from './course.js'
 import { icon, notice, spinner } from './mark.js'
 import { avatar, faceOf, handle, hideMenu, moveInMenu, showMenu, stillWaiting } from './parts.js'
 import { attachTooltip, hostHasTooltip } from './tooltip.js'
-import { avatarMarkOf, iconOf, iconsOf, waitOf } from './vocabulary.js'
+import { avatarMarkOf, iconOf, iconsOf, userPreviewOf, waitOf } from './vocabulary.js'
 import { wordsFor } from './words.js'
 
 /**
@@ -355,7 +355,7 @@ export const misskeyRow = {
     const { name, content } = requirement
     const { drawn, stacked } = actionsOf(requirement, tools)
     return html`<div class=${stacked ? 'mk-row mk-row-stacked' : 'mk-row'} @close=${handOver}>
-      ${avatar(faceOf(content), name, tools)}
+      ${avatar(faceOf(content), name, tools, content.form === 'pairs' && content.pairs.some(userPreviewOf) ? requirement.key : null)}
       <div class="mk-row-body">
         <div id=${requirement.id} class="mk-row-facts">
           ${name === undefined ? nothing : html`<div class="mk-row-name" title=${requirement.kind ?? nothing}><span>${name}</span></div>`}

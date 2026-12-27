@@ -396,3 +396,78 @@ describe('サーバーで設定されているか', () => {
     await rejectsWith(infra.configured(), 'internal')
   })
 })
+
+describe('この画面の管理で切られた（ホストの watchDisabled。元の init.ts の watch(mogomogoEnabled)）', () => {
+  /** サーバーは、切った後の止める要求を断る */
+  const refused = () => { throw { status: 400, error: { code: 'MOGOMOGO_DISABLED', id: 'x' } } }
+  const speakStart = () => ({ sessionId: 'mine', sessionDescription: { type: 'answer', sdp: 'answer' } })
+  const listenStart = ({ userId }) => ({ sessionId: `ear-${userId}`, tracks: [], requiresImmediateRenegotiation: false })
+  const routes = { 'mogomogo/config': () => ({ iceServers: [], maxBitrate: 128_000, keepAliveIntervalSec: 20 }), 'mogomogo/speak/start': speakStart, 'mogomogo/listen/start': listenStart, 'mogomogo/speak/stop': refused, 'mogomogo/listen/stop': refused }
+
+  test('話すのも、聞いている全部も、その場で止める。止める要求が断られても、手元は止まる', async () => {
+    const client = fakeClient()
+    const { session, host, server } = await opened({ users: [lite('a'), lite('b')], routes, client })
+    await session.start()
+    await session.listen('a')
+    await session.listen('b')
+    host.disable()
+    await settle()
+    assert.deepEqual(client.sessions.map((made) => made.ended), [true, true, true])
+    assert.equal(session.own().live, false)
+    assert.deepEqual(session.listening(), [])
+    assert.deepEqual([server.count('mogomogo/speak/stop'), server.count('mogomogo/listen/stop')], [1, 2])
+  })
+
+  test('始めている途中に切られたら、始まった分を残さず、「無効」で断る', async () => {
+    const client = fakeClient()
+    const gate = Promise.withResolvers()
+    const { session, host } = await opened({ routes: { ...routes, 'mogomogo/speak/start': async () => { await gate.promise; return speakStart() } }, client })
+    const starting = session.start()
+    await settle()
+    host.disable()
+    gate.resolve()
+    await rejectsWith(starting, 'disabled')
+    assert.deepEqual(client.sessions.map((made) => made.ended), [true])
+    assert.equal(session.own().live, false)
+  })
+
+  test('聞き始めている途中に切られたら、聞かない', async () => {
+    const client = fakeClient()
+    const gate = Promise.withResolvers()
+    const { session, host } = await opened({ users: [lite('a')], routes: { ...routes, 'mogomogo/listen/start': async (params) => { await gate.promise; return listenStart(params) } }, client })
+    const listening = session.listen('a')
+    await settle()
+    host.disable()
+    gate.resolve()
+    await listening
+    await settle()
+    assert.deepEqual(client.sessions.map((made) => made.ended), [true])
+    assert.deepEqual(session.listening(), [])
+  })
+
+  test('機器を切り替えている途中に切られても、配信は残らない', async () => {
+    const client = fakeClient()
+    const gate = Promise.withResolvers()
+    const { session, host } = await opened({ routes, client })
+    await session.start()
+    client.sessions[0].switchInputDevice = () => gate.promise
+    const switching = session.selectInputDevice('mic-b')
+    await settle()
+    host.disable()
+    assert.equal(client.sessions[0].ended, true)
+    gate.resolve()
+    await switching
+    await settle()
+    assert.equal(session.own().live, false)
+  })
+
+  test('切った後にまた有効にしたら、同じ画面で始められる', async () => {
+    const client = fakeClient()
+    const { session, host } = await opened({ routes, client })
+    await session.start()
+    host.disable()
+    await settle()
+    await session.start()
+    assert.equal(session.own().live, true)
+  })
+})

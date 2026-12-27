@@ -35,6 +35,7 @@
  */
 import { SUBMITTED, refusalLines } from '../../adapter/dom.contract.js'
 import { avatarMarksOf, drawAvatarMarks } from './avatar-mark.js'
+import { attachUserPreview } from './user-preview.js'
 import { MARK_CSS, mark, notice, spinner } from './mark.js'
 import { elapsed, wordsFor } from './words.js'
 
@@ -359,16 +360,18 @@ export function faceOf(content) {
  * @param {Face} face
  * @param {string | undefined} name ものの呼び名
  * @param {Pick<Tools, 'html' | 'nothing' | 'ref'>} tools
+ * @param {string | null} [userId] 乗せると紹介の窓を出す利用者の id（本家の MkAvatar の preview。ホストに口があるときだけ）
  * @returns {unknown} 絵の無いものは、何も
  */
-export function avatar({ picture, page, identifier, marks }, name, { html, nothing, ref }) {
+export function avatar({ picture, page, identifier, marks }, name, { html, nothing, ref }, userId = null) {
   if (picture === null) return nothing
   // 印の箱の中は、avatar-mark.js が描く（Lit には、描かせない。動いている印を、描き直しのたびに、作り直さないため）
   const inside = html`<img class="mk-avatar" src=${picture} alt="" draggable="false" referrerpolicy="no-referrer">${marks.length === 0 ? nothing
     : html`<div aria-hidden="true" ${ref((box) => { if (box instanceof HTMLElement) drawAvatarMarks(box, marks) })}></div>`}`
-  if (page === null) return html`<span class="mk-avatar-box">${inside}</span>`
+  const preview = ref((box) => { attachUserPreview(box, userId) })
+  if (page === null) return html`<span class="mk-avatar-box" ${preview}>${inside}</span>`
   const label = identifier?.replace(/^@/, '') ?? name ?? page
-  return html`<a class="mk-avatar-link" href=${page} title=${label} aria-label=${label}>${inside}</a>`
+  return html`<a class="mk-avatar-link" ${preview} href=${page} title=${label} aria-label=${label}>${inside}</a>`
 }
 
 /**

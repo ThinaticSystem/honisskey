@@ -32,6 +32,11 @@ export const misskey = vocabulary('misskey', {
      * どのページにも残る面の行では、入力の無い操作の口（つまみは、待ちにしない）。行では、事実そのものを、文にしない（口が言う）
      */
     wait: keyword(['boolean'], z.literal(true)),
+    /**
+     * 利用者の絵。絵の項目に付ける。そのもの（見分ける項目が、利用者の id）の行の顔に、乗せると利用者の紹介の窓が出る（本家の MkAvatar の preview）。
+     * 出すのはホストの口（userPreview）。どのページにも残る面では出さない（本家のプレイヤーの顔と同じ）
+     */
+    userPreview: keyword(['text'], z.literal(true)),
   },
 })
 
@@ -72,4 +77,13 @@ export function avatarMarkOf(marked) {
  */
 export function waitOf(marked) {
   return marked.extensions?.misskey?.wait === true
+}
+
+/**
+ * 表示名と値の組（絵の項目）に付いた、利用者の絵の印を読む。
+ * @param {{ readonly extensions?: Readonly<Record<string, Readonly<Record<string, unknown>>>> }} marked
+ * @returns {boolean} 付いているか
+ */
+export function userPreviewOf(marked) {
+  return marked.extensions?.misskey?.userPreview === true
 }

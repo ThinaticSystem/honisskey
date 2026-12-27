@@ -140,9 +140,13 @@
  * @property {() => number} [pollingIntervalInMs] 取り直す間隔（本家の「ポーリング間隔」の設定の値）
  * @property {() => HostAccount | null} [account] ログインしていなければ null。通信しない（呼び出すたびに、写しを返す）
  * @property {(changed: () => void) => () => void} [watchAccount] account の中身が変わったら呼ぶ（`meUpdated` など）。返るのは、止める関数
+ * @property {(turnedOff: () => void) => () => void} [watchDisabled] このプラグインが、この画面で切られた時に呼ぶ（管理 → プラグインの「無効にする」「取り消す」を、サーバーが受け付けた後に、受け付けるたびに 1 回。断られた時は呼ばない）。
+ *   サーバーは、この後の要求を断るので、手元の後片付け（マイクを放すなど）は、要求の返事に頼らない。呼んだ先の例外で、管理の画面は止まらない。ほかの画面・ほかの人は、知らせない。返るのは、止める関数
  * @property {() => boolean} animation 動きの設定（本家の「アニメーション」。偽なら、利用者が、動きを減らしている）。Misskey の部品が、動く飾りを、止まった形に替える
  * @property {(element: HTMLElement, text: () => string | null) => void} [tooltip] 要素に、本家の吹き出し（v-tooltip と同じ箱・同じ間・同じ触り方）を付ける。text は出すたびに読み、null なら出さない。
  *   要素が文書から外れたら、出ている吹き出しは消す。この口の無いホストでは、部品は title 属性を使う
+ * @property {(element: HTMLElement, userId: string) => () => void} [userPreview] 要素に、本家の利用者の紹介の窓（v-user-preview と同じ MkUserPopup・同じ間・同じ触り方。タッチの端末では出さない）を付ける。返るのは、外す関数。
+ *   要素が文書から外れたら、出ている窓は消す（1 秒以内）。この口の無いホストでは、窓は出ない
  * @property {(name: string) => void} claimAchievement 実績を付ける。もう付いているかは、ホストが見る
  * @property {(path: string) => void} navigate
  *   クライアントの中の経路（`/@alice` の形。問い合わせと、# より後も、付いていてよい）へ、ページを読み込み直さずに移る。

@@ -24,7 +24,7 @@ import { apiCodeOf, failureOf } from './errors.js'
  * @typedef {import('./transport.js').Transport} Transport
  * @typedef {import('./ears.js').UserLite} UserLite
  * @typedef {import('../../../adapter/misskey.contract.js').MisskeyHost} MisskeyHost
- * @typedef {Required<Pick<MisskeyHost, 'api' | 'stream' | 'pollingIntervalInMs' | 'account' | 'watchAccount'>>} Ports
+ * @typedef {Required<Pick<MisskeyHost, 'api' | 'stream' | 'pollingIntervalInMs' | 'account' | 'watchAccount'>> & Pick<MisskeyHost, 'watchDisabled'>} Ports
  * @typedef {object} Clock
  * @property {(run: () => void, intervalInMs: number) => unknown} setInterval
  * @property {(handle: any) => void} clearInterval
@@ -263,6 +263,12 @@ export function createSession({
     load().catch(() => {})
   }
 
+  /** この画面の管理で切られた（元の init.ts の watch(mogomogoEnabled)）。止める要求は断られるが、手元は止まる */
+  const turnedOff = () => {
+    muttering.turnOff()
+    ears.unlistenAll()
+  }
+
   const begin = () => {
     if (polling !== null || me === null || closed) return
     leaving = [
@@ -315,6 +321,8 @@ export function createSession({
         if (!spoke && availability.speak) muttering.loadDevices()
         tell()
       }),
+      // 口の無いホストでは、次の合図で止まる
+      ports.watchDisabled?.(turnedOff) ?? (() => {}),
       transport.onDeviceChange(() => { muttering.loadDevices() }),
       transport.onLeave(() => {
         // タブを閉じる時の後片付け（失敗しても、サーバーの時間切れで閉じる）
@@ -440,7 +448,7 @@ const CLIENT_NAMES = Object.freeze(['MutteringSession', 'TappingSession', 'listA
  * @throws ホストに通信の口が無い（古いホスト）。通話のライブラリを渡したのに、読む名前が欠けている
  */
 export async function createRealInfra(host, { language, client, io, visible, clock }) {
-  const { api, stream, pollingIntervalInMs, account: readAccount, watchAccount } = host
+  const { api, stream, pollingIntervalInMs, account: readAccount, watchAccount, watchDisabled } = host
   if (api === undefined || stream === undefined || pollingIntervalInMs === undefined || readAccount === undefined || watchAccount === undefined) throw new Error('mogomogo: このホストには、通信の口（api・stream・account）がありません')
   const missing = client === undefined || client === null ? [] : CLIENT_NAMES.filter((name) => client[name] === undefined)
   if (missing.length > 0) throw new Error(`mogomogo: 通話のライブラリに、要る物が渡されていません: ${missing.join(', ')}`)
@@ -449,7 +457,7 @@ export async function createRealInfra(host, { language, client, io, visible, clo
   const account = readAccount()
   const { session, close } = createSession({
     transport,
-    ports: { api, stream, pollingIntervalInMs, account: readAccount, watchAccount },
+    ports: { api, stream, pollingIntervalInMs, account: readAccount, watchAccount, watchDisabled },
     origin: host.origin,
     me: user === null || account === null ? null : { id: user.id, avatarUrl: user.avatarUrl ?? null },
     availability: availabilityOf(account?.policies),

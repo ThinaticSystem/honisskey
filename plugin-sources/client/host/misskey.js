@@ -7,6 +7,7 @@
  * ページと、操作の成り行き（待ち・済んだ印・誤りの窓）を描くスタイルは、Misskey の見た目の部品（kit/misskey）。組み立てるのは、ここ（アダプターは、見た目の部品を知らない）。
  * ホストが描くアバターの上の置き場所に、印を描くのも、Misskey の部品（kit/misskey/avatar-mark.js）。部品は、ホストの、動きの設定に従う（ここで、読む関数を渡す）。
  * 短い名前や絵だけの口の吹き出しは、ホストの口（tooltip）が在れば、ホストに出させる（kit/misskey/tooltip.js）。
+ * 利用者の顔に乗せたときの紹介の窓も、ホストの口（userPreview）が在れば、ホストに出させる（kit/misskey/user-preview.js）。
  * ホストが描く、利用者のページの頭の置き場所に、ページへのリンクを描くのも、Misskey の部品（kit/misskey/attached.js）。
  * 端末の知らせと、通知の許可の求めも、Misskey の部品（kit/misskey/notification.js）。
  */
@@ -18,6 +19,7 @@ import { followMotion } from '../kit/misskey/motion.js'
 import { misskeyNotifications } from '../kit/misskey/notification.js'
 import { misskey } from '../kit/misskey/style.js'
 import { followTooltip } from '../kit/misskey/tooltip.js'
+import { followUserPreview } from '../kit/misskey/user-preview.js'
 
 /**
  * @typedef {import('../core/host.js').Host} Host
@@ -37,6 +39,7 @@ export function install(host, ports = {}) {
   let pointed = null
   followMotion(host.animation)
   followTooltip(host.tooltip)
+  followUserPreview(host.userPreview)
   const entry = Object.freeze({
     ...createHost([misskeyPlugin({
       ...host,

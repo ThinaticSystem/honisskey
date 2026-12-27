@@ -69,7 +69,9 @@ export const onAir = (t) => entity(broadcast(t), fields({
 /** @param {Texts} t 利用者の項目（モゴモゴ中の人の、だれにでも同じ分）。live は、モゴモゴ中か（一覧に居るあいだ、真） */
 const person = (t) => ({
   id: id(t.own.userId),
-  avatarUrl: picture(t.own.avatar),
+  // 乗せると利用者の紹介の窓（元の MkMogomogoUserRow.vue の MkAvatar の preview。見分ける項目が利用者の id）
+  // COMPAT: この印の無い古いホストのライブラリでも起こせるようにする（窓が出ないだけ）
+  avatarUrl: z.url().meta({ title: t.own.avatar, ...itemprop.image, ...misskey.userPreview?.(true) }).nullable(),
   name: z.string().meta({ title: t.own.name }),
   acct: z.string().meta({ title: t.own.acct, ...itemprop.identifier }),
   url: z.url().meta({ title: t.own.page, ...itemprop.url }),

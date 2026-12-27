@@ -89,6 +89,7 @@ export const avatarMarkOf = /* @__PURE__ */ pick('avatarMarkOf')
 export const iconOf = /* @__PURE__ */ pick('iconOf')
 export const iconsOf = /* @__PURE__ */ pick('iconsOf')
 export const misskey = /* @__PURE__ */ pick('misskey')
+export const userPreviewOf = /* @__PURE__ */ pick('userPreviewOf')
 export const waitOf = /* @__PURE__ */ pick('waitOf')
 // zod
 export const z = /* @__PURE__ */ pick('z')

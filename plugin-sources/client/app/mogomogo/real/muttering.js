@@ -52,6 +52,8 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
   /** @type {{ id: string } | null} 既定の機器に切り替えるかの問い。切り替え終わるまで残る（そのあいだに、また使えなくなっても、問いは 1 つ） */
   let lost = null
   let losses = 0
+  /** この画面の管理で切られた回数（始めている途中に切られたら、始まった分を残さない） */
+  let cuts = 0
   /** @type {Promise<unknown> | null} 始める・止める途中 */
   let transition = null
   /** @type {Promise<unknown>} */
@@ -138,6 +140,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
   const run = async () => {
     let mine = null
     let chosen = deviceId
+    const cutsBefore = cuts
     try {
       if (client === null) throw failed('micNotSupported')
       const { maxBitrate, ...options } = await loadOptions()
@@ -155,6 +158,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
         chosen = null
         await mine.setChannelMode(channelModeOf(null))
       }
+      if (cuts !== cutsBefore) throw failed('disabled')
     } catch (error) {
       await mine?.stop().catch(() => {})
       idle()
@@ -228,6 +232,11 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
   return Object.freeze({
     start,
     stop,
+    /** この画面の管理で切られた。配信中なら止め、始めている途中なら、始まった所で止める */
+    turnOff: () => {
+      cuts += 1
+      return stop()
+    },
     inputLost: () => lost,
     switchToDefaultInput: async () => {
       const asked = lost
@@ -259,10 +268,11 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
     /** @param {string | null} chosen */
     selectInputDevice: (chosen) => changeInput(async () => {
       const mode = channelModeOf(chosen)
-      if (status === 'live' && session !== null) {
-        await session.switchInputDevice(chosen ?? undefined)
-        await session.setChannelMode(mode)
-        inputChannelCount = session.inputChannelCount
+      const mine = session
+      if (status === 'live' && mine !== null) {
+        await mine.switchInputDevice(chosen ?? undefined)
+        await mine.setChannelMode(mode)
+        inputChannelCount = mine.inputChannelCount
       }
       saved = chosen === null ? null : { id: chosen, label: devices.find((device) => device.id === chosen)?.label ?? (saved?.id === chosen ? saved.label : '') }
       deviceId = chosen
