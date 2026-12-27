@@ -1,4 +1,9 @@
 /*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+/*
  * Checks of the plugin host's own limits. Needs MISSKEY_PLUGINS_DIR holding the `probe` and `herald` plugins of
  * plugin-sources/plugins and two deliberately broken plugin directories (`broken`, `badadmin`): scripts/test_plugins.mjs
  * makes it.
