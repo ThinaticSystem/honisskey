@@ -490,7 +490,7 @@ export type paths = {
          * admin/plugins/list
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *read:admin:meta*
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:plugins*
          */
         post: operations['admin___plugins___list'];
     };
@@ -499,7 +499,7 @@ export type paths = {
          * admin/plugins/update
          * @description No description provided.
          *
-         *     **Credential required**: *Yes* / **Permission**: *write:admin:meta*
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:plugins*
          */
         post: operations['admin___plugins___update'];
     };

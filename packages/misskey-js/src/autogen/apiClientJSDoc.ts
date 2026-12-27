@@ -595,7 +595,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      * 
-     * **Credential required**: *Yes* / **Permission**: *read:admin:meta*
+     * **Credential required**: *Yes* / **Permission**: *read:admin:plugins*
      */
     request<E extends 'admin/plugins/list', P extends Endpoints[E]['req']>(
       endpoint: E,
@@ -606,7 +606,7 @@ declare module '../api.js' {
     /**
      * No description provided.
      * 
-     * **Credential required**: *Yes* / **Permission**: *write:admin:meta*
+     * **Credential required**: *Yes* / **Permission**: *write:admin:plugins*
      */
     request<E extends 'admin/plugins/update', P extends Endpoints[E]['req']>(
       endpoint: E,

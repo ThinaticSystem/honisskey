@@ -126,6 +126,8 @@ export const permissions = [
 	'read:admin:drive',
 	'write:admin:ad',
 	'read:admin:ad',
+	'read:admin:plugins',
+	'write:admin:plugins',
 	'write:invite-codes',
 	'read:invite-codes',
 	'write:clip-favorite',

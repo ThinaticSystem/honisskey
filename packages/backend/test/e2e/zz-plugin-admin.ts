@@ -262,4 +262,21 @@ describe('HoniPlug: settings and records of the admin', () => {
 			assert.match(res.body.error.info.reason, /NUL or half of a surrogate pair/);
 		}
 	}, 1000 * 60);
+
+	test('a token needs the permissions of its own for plugins: those for the settings of the server are not enough', async () => {
+		const tokenFor = async (...permission: string[]) => {
+			const res = await call('miauth/gen-token', { session: null, permission }, admin);
+			assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+			return { token: res.body.token as string };
+		};
+		const asked = async (me: { token: string }) => {
+			const listed = await call('admin/plugins/list', {}, me);
+			const updated = await call('admin/plugins/update', { name: 'probe' }, me);
+			return [listed, updated].map(res => res.body?.error?.code ?? res.status);
+		};
+		assert.deepStrictEqual(await asked(await tokenFor('read:admin:meta', 'write:admin:meta')), ['PERMISSION_DENIED', 'PERMISSION_DENIED']);
+		assert.deepStrictEqual(await asked(await tokenFor('read:admin:plugins')), [200, 'PERMISSION_DENIED']);
+		assert.deepStrictEqual(await asked(await tokenFor('write:admin:plugins')), ['PERMISSION_DENIED', 204]);
+		assert.deepStrictEqual(await asked(admin), [200, 204]);
+	}, 1000 * 60);
 });

@@ -12,7 +12,7 @@ export const meta = {
 
 	requireCredential: true,
 	requireAdmin: true,
-	kind: 'read:admin:meta',
+	kind: 'read:admin:plugins',
 
 	res: {
 		type: 'array',

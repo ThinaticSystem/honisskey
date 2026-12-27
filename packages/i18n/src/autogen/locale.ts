@@ -10285,6 +10285,14 @@ export interface Locale extends ILocale {
          */
         "read:admin:ad": string;
         /**
+         * サーバーのプラグインを見る
+         */
+        "read:admin:plugins": string;
+        /**
+         * サーバーのプラグインを操作する
+         */
+        "write:admin:plugins": string;
+        /**
          * 招待コードを作成する
          */
         "write:invite-codes": string;

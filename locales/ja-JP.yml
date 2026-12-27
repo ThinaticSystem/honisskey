@@ -2697,6 +2697,8 @@ _permissions:
   "read:admin:stream": "管理者用のWebsocket APIを使う"
   "write:admin:ad": "広告を操作する"
   "read:admin:ad": "広告を見る"
+  "read:admin:plugins": "サーバーのプラグインを見る"
+  "write:admin:plugins": "サーバーのプラグインを操作する"
   "write:invite-codes": "招待コードを作成する"
   "read:invite-codes": "招待コードを取得する"
   "write:clip-favorite": "クリップのいいねを操作する"

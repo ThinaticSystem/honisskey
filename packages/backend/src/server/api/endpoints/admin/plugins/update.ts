@@ -21,7 +21,7 @@ export const meta = {
 
 	requireCredential: true,
 	requireAdmin: true,
-	kind: 'write:admin:meta',
+	kind: 'write:admin:plugins',
 
 	errors: {
 		noSuchPlugin: {
