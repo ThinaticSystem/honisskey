@@ -50,7 +50,7 @@ export const paramDef = {
 	type: 'object',
 	properties: {
 		name: { type: 'string' },
-		value: { type: 'object' },
+		value: { type: 'object', additionalProperties: true },
 	},
 	required: ['name', 'value'],
 } as const;

@@ -490,7 +490,7 @@ export const ACHIEVEMENT_BADGES = {
 /** 本体の名前か、プラグインの「<id>:<名前>」 */
 type AchievementName = typeof ACHIEVEMENT_TYPES[number] | `${string}:${string}`;
 
-export const claimedAchievements: AchievementName[] = ($i && $i.achievements) ? $i.achievements.map(x => x.name) : [];
+export const claimedAchievements: string[] = ($i && $i.achievements) ? $i.achievements.map(x => x.name) : [];
 
 const claimingQueue = new Set<string>();
 

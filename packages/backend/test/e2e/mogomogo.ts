@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { describe, beforeAll, afterAll, afterEach, test, vi } from 'vitest';
-import { api, castAsError, connectStream, role, signup, waitFire } from '../utils.js';
+import { api as coreApi, castAsError, connectStream, role, signup, waitFire } from '../utils.js';
 import { startFakeSfu } from '../resources/mogomogo-fake-sfu.mjs';
 import type * as misskey from 'misskey-js';
 import type { WebSocket } from 'ws';
@@ -16,6 +16,24 @@ import type { WebSocket } from 'ws';
 // 音の中身や接続のしかたは mogomogo ライブラリのテストで確かめているので、ここでは誰が何をできるかだけを見る
 
 const OFFER = { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] };
+
+// プラグインが足す口は misskey-js に型が無いので、送る物と読む物をここに書く
+type Session = { sessionId: string };
+type MogomogoEndpoints = {
+	'mogomogo/config': { req: Record<string, never>; res: Record<string, unknown> };
+	'mogomogo/users': { req: Record<string, never>; res: { id: string }[] };
+	'mogomogo/show': { req: { userId: string }; res: { isMogomogoing: boolean } };
+	'mogomogo/speak/start': { req: typeof OFFER; res: Session };
+	'mogomogo/speak/keep-alive': { req: Session; res: Record<string, unknown> };
+	'mogomogo/speak/stop': { req: Partial<Session>; res: null };
+	'mogomogo/listen/start': { req: { userId: string }; res: Session };
+	'mogomogo/listen/keep-alive': { req: Session; res: { isMogomogoing: boolean } };
+	'admin/mogomogo/stop': { req: { userId: string }; res: { wasMogomogoing: boolean } };
+};
+type Endpoints = misskey.Endpoints & MogomogoEndpoints;
+const api = <E extends keyof Endpoints>(path: E, params: Endpoints[E]['req'], me?: misskey.entities.SignupResponse) =>
+	coreApi(path as keyof misskey.Endpoints, params as never, me) as Promise<{ status: number; body: Endpoints[E]['res'] }>;
+const MOGOMOGOING = 'mogomogo:mogomogoingUsers' as keyof misskey.Channels;
 
 /** モゴモゴを始めて、セッションIDを返す */
 async function startMogomogo(user: misskey.entities.SignupResponse): Promise<string> {
@@ -133,7 +151,7 @@ describe('Mogomogo', () => {
 		test('ブロックした直後に始めても、ブロックした相手のストリームには流れない', async () => {
 			// 先につないでから（接続が持っているブロックの一覧は、ブロックする前のまま）、ブロックして始める
 			const fired = await waitFire(
-				bob, 'mogomogo:mogomogoingUsers',
+				bob, MOGOMOGOING,
 				async () => {
 					await api('blocking/create', { userId: bob.id }, alice);
 					await startMogomogo(alice);
@@ -150,7 +168,7 @@ describe('Mogomogo', () => {
 			await startMogomogo(alice);
 
 			const fired = await waitFire(
-				bob, 'mogomogo:mogomogoingUsers',
+				bob, MOGOMOGOING,
 				() => api('blocking/delete', { userId: bob.id }, alice),
 				msg => msg.type === 'started' && JSON.stringify(msg.body).includes(alice.id),
 			);
@@ -164,7 +182,7 @@ describe('Mogomogo', () => {
 			await startMogomogo(alice);
 
 			const fired = await waitFire(
-				carol, 'mogomogo:mogomogoingUsers',
+				carol, MOGOMOGOING,
 				() => api('blocking/delete', { userId: bob.id }, alice),
 				msg => JSON.stringify(msg).includes(alice.id),
 			);
@@ -240,7 +258,7 @@ describe('Mogomogo', () => {
 			const installed = await api('admin/plugins/list', {}, root);
 			assert.strictEqual(installed.body.find(plugin => plugin.name === 'mogomogo')?.configured, true);
 			const res = await api('meta', { detail: true });
-			assert.strictEqual(res.body.plugins?.includes('mogomogo'), true);
+			assert.strictEqual((res.body as misskey.entities.MetaDetailed).plugins?.includes('mogomogo'), true);
 		});
 
 		test('コントロールパネルで切ると、meta に使えないと出て、始められない', async () => {
@@ -248,7 +266,7 @@ describe('Mogomogo', () => {
 			await api('admin/plugins/update', { name: 'mogomogo', enabled: false }, root);
 
 			const res = await api('meta', { detail: true });
-			assert.strictEqual(res.body.plugins?.includes('mogomogo'), false);
+			assert.strictEqual((res.body as misskey.entities.MetaDetailed).plugins?.includes('mogomogo'), false);
 			const started = await api('mogomogo/speak/start', OFFER, alice);
 			assert.strictEqual(started.status, 400);
 			assert.strictEqual(castAsError(started.body).error.code, 'MOGOMOGO_DISABLED');

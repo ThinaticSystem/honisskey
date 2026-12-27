@@ -20,6 +20,259 @@ export const meta = {
 		items: {
 			type: 'object',
 			optional: false, nullable: false,
+			properties: {
+				name: { type: 'string', optional: false, nullable: false },
+				version: { type: 'string', optional: false, nullable: true },
+				description: { type: 'string', optional: false, nullable: true },
+				icon: { type: 'string', optional: false, nullable: true },
+				client: {
+					type: 'object',
+					optional: false, nullable: true,
+					description: 'The screen side, as it is approved',
+					properties: {
+						entry: { type: 'string', optional: false, nullable: false },
+						pages: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									path: { type: 'string', optional: false, nullable: false },
+									replace: { type: 'boolean', optional: true, nullable: false },
+								},
+							},
+						},
+						uses: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+						coreApi: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+						files: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									size: { type: 'integer', optional: false, nullable: false },
+									sha256: { type: 'string', optional: false, nullable: false },
+								},
+							},
+						},
+						fileCount: { type: 'integer', optional: false, nullable: false },
+						totalBytes: { type: 'integer', optional: false, nullable: false },
+					},
+				},
+				problems: {
+					type: 'array', optional: false, nullable: false,
+					description: 'Something about this server that keeps a part of the plugin from working',
+					items: {
+						type: 'object', optional: false, nullable: false,
+						properties: {
+							kind: { type: 'string', optional: false, nullable: false, enum: ['clientCodeNotAllowed', 'pagePathTaken'] },
+							path: { type: 'string', optional: true, nullable: false },
+							by: { type: 'string', optional: true, nullable: false },
+						},
+					},
+				},
+				texts: {
+					type: 'object',
+					optional: false, nullable: true,
+					description: 'By language, the `_manifest` group of each locale file',
+					additionalProperties: { type: 'object', additionalProperties: true },
+				},
+				changedFiles: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+				error: { type: 'string', optional: false, nullable: true },
+				enabled: { type: 'boolean', optional: false, nullable: false },
+				configured: { type: 'boolean', optional: false, nullable: false },
+				usable: { type: 'boolean', optional: false, nullable: false },
+				approval: {
+					type: 'object',
+					optional: false, nullable: true,
+					properties: {
+						status: { type: 'string', optional: false, nullable: false, enum: ['none', 'approved', 'changed'] },
+						changed: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+					},
+				},
+				declaration: {
+					type: 'object',
+					optional: false, nullable: true,
+					description: 'What an admin approves. The other fields are a summary of `manifest` for reading',
+					properties: {
+						manifest: { type: 'object', optional: false, nullable: false, additionalProperties: true },
+						componentSha256: { type: 'string', optional: true, nullable: false },
+						files: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
+						upstreams: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									baseUrl: { type: 'string', optional: false, nullable: false },
+									defaultBaseUrl: { type: 'string', optional: false, nullable: false },
+									baseUrlConfig: { type: 'string', optional: false, nullable: true },
+									secretHeader: {
+										type: 'object', optional: false, nullable: true,
+										properties: {
+											name: { type: 'string', optional: false, nullable: false },
+											value: { type: 'string', optional: false, nullable: false },
+										},
+									},
+									timeoutMs: { type: 'number', optional: false, nullable: false },
+								},
+							},
+						},
+						secrets: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									path: { type: 'string', optional: false, nullable: false },
+									// As the manifest has it: of any type
+									default: { optional: true, nullable: true },
+								},
+							},
+						},
+						permissions: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+						endpoints: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									requireCredential: { type: 'boolean', optional: false, nullable: false },
+									requireModerator: { type: 'boolean', optional: false, nullable: false },
+									requireAdmin: { type: 'boolean', optional: false, nullable: false },
+									permission: { type: 'string', optional: false, nullable: true },
+									whenDisabled: { type: 'string', optional: false, nullable: false },
+									reachableForSec: { type: 'number', optional: false, nullable: true },
+								},
+							},
+						},
+						channels: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									requireCredential: { type: 'boolean', optional: false, nullable: false },
+									events: {
+										type: 'array', optional: false, nullable: false,
+										items: {
+											type: 'object', optional: false, nullable: false,
+											properties: {
+												name: { type: 'string', optional: false, nullable: false },
+												filter: { type: 'string', optional: false, nullable: false },
+												toOne: { type: 'boolean', optional: true, nullable: false },
+											},
+										},
+									},
+								},
+							},
+						},
+						userEvents: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									to: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+								},
+							},
+						},
+						policies: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									type: { type: 'string', optional: false, nullable: false },
+									default: { optional: false, nullable: false, oneOf: [{ type: 'boolean' }, { type: 'number' }] },
+									aggregate: { type: 'string', optional: false, nullable: false },
+								},
+							},
+						},
+						moderationLogTypes: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+						achievements: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+						timers: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									intervalSec: { type: 'number', optional: false, nullable: false },
+								},
+							},
+						},
+						subscribes: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+						userSettings: { type: 'object', optional: false, nullable: true, additionalProperties: true },
+					},
+				},
+				declarationDigest: { type: 'string', optional: false, nullable: true },
+				coreEvents: {
+					type: 'array', optional: false, nullable: true,
+					items: {
+						type: 'object', optional: false, nullable: false,
+						properties: {
+							name: { type: 'string', optional: false, nullable: false },
+							receives: { type: 'string', optional: false, nullable: false },
+							whileTurnedOff: { type: 'boolean', optional: false, nullable: false },
+						},
+					},
+				},
+				outbound: {
+					type: 'array', optional: false, nullable: true,
+					items: {
+						type: 'object', optional: false, nullable: false,
+						properties: {
+							upstream: { type: 'string', optional: false, nullable: false },
+							sendsTo: { type: 'string', optional: false, nullable: false },
+							setting: { type: 'string', optional: false, nullable: true },
+							whenSettingIsEmpty: { type: 'string', optional: false, nullable: false },
+							secretHeader: { type: 'string', optional: false, nullable: true },
+							secretsSentThere: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+						},
+					},
+				},
+				runs: { type: 'string', optional: false, nullable: false, enum: ['all', 'cleanup', 'nothing'] },
+				afterTurnOff: {
+					type: 'object',
+					optional: false, nullable: true,
+					properties: {
+						endpoints: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									whenDisabled: { type: 'string', optional: false, nullable: false },
+								},
+							},
+						},
+						timers: {
+							type: 'array', optional: false, nullable: false,
+							items: {
+								type: 'object', optional: false, nullable: false,
+								properties: {
+									name: { type: 'string', optional: false, nullable: false },
+									intervalSec: { type: 'number', optional: false, nullable: false },
+								},
+							},
+						},
+						events: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+					},
+				},
+				configSchema: { type: 'object', optional: false, nullable: true, additionalProperties: true },
+				config: { type: 'object', optional: false, nullable: true, additionalProperties: true, description: 'Only the values an admin changed' },
+				requirements: {
+					type: 'array', optional: false, nullable: true,
+					items: {
+						type: 'object', optional: false, nullable: false,
+						properties: {
+							path: { type: 'string', optional: false, nullable: false },
+							required: { type: 'boolean', optional: false, nullable: false },
+							isSet: { type: 'boolean', optional: false, nullable: false },
+							env: { type: 'string', optional: false, nullable: true },
+						},
+					},
+				},
+				configDigest: { type: 'string', optional: false, nullable: true },
+			},
 		},
 	},
 } as const;
@@ -35,6 +288,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private pluginHostService: PluginHostService,
 	) {
-		super(meta, paramDef, async () => await this.pluginHostService.list() as never);
+		super(meta, paramDef, async () => await this.pluginHostService.list());
 	}
 }

@@ -200,7 +200,7 @@ export function createClientPorts(id: string): ClientPorts {
 	const account = (): PluginAccount | null => {
 		if ($i == null) return null;
 
-		const { policies, pluginSettings } = $i as unknown as { policies?: Record<string, unknown>; pluginSettings?: Record<string, unknown>; };
+		const { policies, pluginSettings } = $i;
 		const own = Object.entries(policies ?? {}).filter(([name]) => name.startsWith(prefix)).map(([name, value]) => [name.slice(prefix.length), value]);
 		const settings = pluginSettings != null && Object.hasOwn(pluginSettings, id) ? pluginSettings[id] : null;
 		// $i の中身（reactive）は渡さず、写しを返す

@@ -18,6 +18,8 @@ export const meta = {
 	res: {
 		type: 'object',
 		optional: false, nullable: false,
+		description: 'The values of the settings the plugin declares for a user',
+		additionalProperties: true,
 	},
 
 	errors: {

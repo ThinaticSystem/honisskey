@@ -83,11 +83,11 @@ export async function loadPluginWords(): Promise<ReadonlyMap<string, PluginWords
 
 	try {
 		if (iAmAdmin) {
-			const plugins = await misskeyApi('admin/plugins/list' as 'meta', {}) as unknown as { name: string; icon: string | null; texts: PluginTexts | null; declaration: { moderationLogTypes?: string[]; } | null; }[];
+			const plugins = await misskeyApi('admin/plugins/list', {});
 			for (const plugin of plugins) words.set(plugin.name, { icon: plugin.icon, texts: plugin.texts ?? {}, logTypes: logTypesOf(plugin.texts ?? {}, plugin.declaration?.moderationLogTypes) });
 		} else {
-			const meta = await misskeyApi('meta', { detail: true }) as unknown as { pluginClients?: { id: string; digest: string; icon?: string; }[]; };
-			await Promise.all((meta.pluginClients ?? []).map(async client => {
+			const meta = await misskeyApi('meta', { detail: true });
+			await Promise.all((('pluginClients' in meta ? meta.pluginClients : null) ?? []).map(async client => {
 				const texts = await fetchPluginTexts(client.id, client.digest);
 				words.set(client.id, { icon: client.icon ?? null, texts, logTypes: logTypesOf(texts, undefined) });
 			}));

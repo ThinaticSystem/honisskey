@@ -316,6 +316,54 @@ export const packedMetaDetailedOnlySchema = {
 	type: 'object',
 	optional: false, nullable: false,
 	properties: {
+		plugins: {
+			type: 'array',
+			optional: true, nullable: false,
+			description: 'The ids of the plugins that can be used now. Left out when no plugin is installed',
+			items: { type: 'string', optional: false, nullable: false },
+		},
+		pluginClients: {
+			type: 'array',
+			optional: true, nullable: false,
+			description: 'The approved plugins that have a screen. Left out when there is none',
+			items: {
+				type: 'object',
+				optional: false, nullable: false,
+				properties: {
+					id: { type: 'string', optional: false, nullable: false },
+					version: { type: 'string', optional: false, nullable: false },
+					digest: { type: 'string', optional: false, nullable: false },
+					state: { type: 'string', optional: false, nullable: false, enum: ['on', 'off'] },
+					icon: { type: 'string', optional: false, nullable: true },
+					apiVersion: { type: 'integer', optional: false, nullable: false },
+					entry: { type: 'string', optional: false, nullable: false },
+					pages: {
+						type: 'array', optional: false, nullable: false,
+						items: {
+							type: 'object', optional: false, nullable: false,
+							properties: {
+								path: { type: 'string', optional: false, nullable: false },
+								replace: { type: 'boolean', optional: true, nullable: false },
+							},
+						},
+					},
+					uses: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+					coreApi: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+					achievements: {
+						type: 'array', optional: true, nullable: false,
+						items: {
+							type: 'object', optional: false, nullable: false,
+							properties: {
+								name: { type: 'string', optional: false, nullable: false },
+								image: { type: 'string', optional: false, nullable: false },
+								background: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+								frame: { type: 'string', optional: false, nullable: false, enum: ['bronze', 'silver', 'gold', 'platinum'] },
+							},
+						},
+					},
+				},
+			},
+		},
 		features: {
 			type: 'object',
 			optional: true, nullable: false,

@@ -351,7 +351,7 @@ export function clientSummaryOf(manifest: PluginManifest) {
 		pages: manifest.client.pages ?? [],
 		uses: manifest.client.uses ?? [],
 		coreApi: manifest.client.coreApi ?? [],
-		files,
+		files: [...files],
 		fileCount: files.length,
 		totalBytes: files.reduce((total, file) => total + file.size, 0),
 	};

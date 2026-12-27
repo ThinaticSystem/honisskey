@@ -67,7 +67,7 @@ export const paramDef = {
 		name: { type: 'string' },
 		enabled: { type: 'boolean' },
 		/** Replaces the admin's values; the manifest's defaults stay underneath */
-		config: { type: 'object' },
+		config: { type: 'object', additionalProperties: true },
 		/** `declarationDigest` of the list: what the admin reviewed. Required to turn a plugin on */
 		declarationDigest: { type: 'string' },
 		/** Turns the plugin off and forgets the approval. Unlike `enabled: false`, no clean-up goes on */

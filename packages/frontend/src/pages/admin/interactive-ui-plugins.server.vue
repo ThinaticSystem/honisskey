@@ -77,6 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, shallowRef } from 'vue';
+import type * as Misskey from 'misskey-js';
 import { configFieldsOf } from './interactive-ui-plugins.config.js';
 import XSettings from './interactive-ui-plugins.settings.vue';
 import { asPlainMfm, missingConfigOf, stateOf } from './interactive-ui-plugins.state.js';
@@ -104,14 +105,12 @@ let gone = false;
 /** 後から送った読み直しより遅れて返った答えは、捨てる */
 let latest = 0;
 
-const call = <T>(endpoint: string, params: object = {}): Promise<T> => misskeyApi(endpoint as 'meta', params as never) as unknown as Promise<T>;
-
 async function load(): Promise<void> {
 	if (poll != null) window.clearTimeout(poll);
 	poll = null;
 	const mine = ++latest;
 	try {
-		const listed = await call<readonly AdminPlugin[]>('admin/plugins/list');
+		const listed: readonly AdminPlugin[] = await misskeyApi('admin/plugins/list');
 		if (mine !== latest) return;
 		plugins.value = listed;
 		failed.value = false;
@@ -141,9 +140,9 @@ const staleNotices: Partial<Record<string, string>> = {
 };
 
 /** turnedOff は、この要求で切るプラグインの名前。受け付けられたら、この画面で動いている分に知らせる */
-const send = (params: object, turnedOff: string | null = null) => operate(async () => {
+const send = (params: Misskey.entities.AdminPluginsUpdateRequest, turnedOff: string | null = null) => operate(async () => {
 	try {
-		await call('admin/plugins/update', params);
+		await misskeyApi('admin/plugins/update', params);
 		if (turnedOff != null) tellPluginDisabled(turnedOff);
 		// ロールの項目などは、meta に混ざって届く
 		fetchInstance(true);
@@ -159,12 +158,12 @@ const send = (params: object, turnedOff: string | null = null) => operate(async 
 });
 
 async function saveConfig(name: string, config: Record<string, unknown>, configDigest: string | null): Promise<void> {
-	await call('admin/plugins/update', { name, config, ...(configDigest == null ? {} : { configDigest }) });
+	await misskeyApi('admin/plugins/update', { name, config, ...(configDigest == null ? {} : { configDigest }) });
 	fetchInstance(true);
 }
 
 // 有効にする時は、見ていた設定の版も添える（外部への通信の宛先は、設定で変わる）。止める操作には添えない（断られないように）
-const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true, declarationDigest: plugin.declarationDigest, ...(plugin.configDigest == null ? {} : { configDigest: plugin.configDigest }) });
+const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true, ...(plugin.declarationDigest == null ? {} : { declarationDigest: plugin.declarationDigest }), ...(plugin.configDigest == null ? {} : { configDigest: plugin.configDigest }) });
 const turnOff = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: false }, plugin.name);
 
 async function revoke(plugin: AdminPlugin, title: string): Promise<void> {
