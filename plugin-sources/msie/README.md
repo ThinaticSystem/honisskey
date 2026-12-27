@@ -4,11 +4,25 @@
 
 ## 入れ方
 
+npm にはまだ登録していません。Git から、`msie` という別名で入れます。
+
 ```sh
-npm install multi-surface-interface-exposer zod
+# npm 12
+npm install --allow-git=all "msie@git+https://github.com/ThinaticSystem/multi-surface-interface-exposer.git" zod
 ```
 
-`zod`・`valibot`・`arktype` は、使う検証ライブラリだけを入れます。別名で読むなら、依存に `"msie": "npm:multi-surface-interface-exposer"` と書き、`msie` から読みます。
+pnpm は 12.30.1 以上が要ります（このリポジトリは SHA-256 形式です）。入れるときに型を作るので、`pnpm-workspace.yaml` の `allowBuilds` で許可します。
+
+```yaml
+allowBuilds:
+  "multi-surface-interface-exposer@git+https://github.com/ThinaticSystem/multi-surface-interface-exposer.git#<コミットの全桁>": true
+```
+
+```sh
+pnpm add "msie@git+https://github.com/ThinaticSystem/multi-surface-interface-exposer.git#<コミットの全桁>" zod
+```
+
+`zod`・`valibot`・`arktype` は、使う検証ライブラリだけを入れます。
 入口は `msie`・`msie/core/…`・`msie/schema/…`・`msie/adapter/…` の4つです。
 
 ## 使い方
