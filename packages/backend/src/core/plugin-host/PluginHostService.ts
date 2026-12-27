@@ -152,6 +152,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	private unsubscribes: (() => void)[] = [];
 	private revocationChecks: NodeJS.Timeout | undefined;
 	private eventLists = new Map<Plugin, EventList>();
+	/** The most revocations of each plugin that this process has read or been told of */
+	private seenRevocations = new Map<string, number>();
 	private eventChecks: NodeJS.Timeout | undefined;
 	/** This process runs plugins: it takes the events that others have written */
 	private takesEvents = false;
@@ -240,6 +242,15 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				: sidecar(manifest, componentPath, host);
 			this.plugins.set(manifest.id, { manifest, runtime });
 		}
+		// The numbers of revocations before any event can happen: see `approvalAt`. One that cannot be read is not
+		// waited for again
+		await Promise.all([...this.plugins.values()].filter(plugin => plugin.runtime != null && plugin.manifest.subscribes?.length).map(async plugin => {
+			try {
+				this.saw(plugin.manifest.id, await this.pluginStateService.revocations(plugin.manifest.id));
+			} catch (err) {
+				this.logger.warn(`The revocations of plugin "${plugin.manifest.id}" could not be read: ${err instanceof Error ? err.message : String(err)}`);
+			}
+		}));
 		for (const name of ['userSuspended', 'userDeleted'] as const) {
 			this.unsubscribes.push(onCoreEvent(name, payload => this.notify(name, payload)));
 		}
@@ -309,6 +320,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 			if (obj.channel !== 'internal') return;
 			if (obj.message?.type === 'pluginChanged') {
 				const { name, revocations } = obj.message.body!;
+				this.saw(name, revocations);
 				this.plugins.get(name)?.runtime?.stop(revocations);
 			} else if (obj.message?.type === 'pluginEventsForwarded' && this.takesEvents) {
 				const plugin = this.plugins.get(obj.message.body!.name);
@@ -324,7 +336,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				if (plugin.runtime == null || reading.has(plugin)) continue;
 				reading.add(plugin);
 				void this.pluginStateService.revocations(plugin.manifest.id)
-					.then(revocations => plugin.runtime!.stop(revocations))
+					.then(revocations => {
+						this.saw(plugin.manifest.id, revocations);
+						plugin.runtime!.stop(revocations);
+					})
 					.catch((err: unknown) => this.logger.warn(`The revocations of plugin "${plugin.manifest.id}" could not be read: ${err instanceof Error ? err.message : String(err)}`))
 					.finally(() => reading.delete(plugin));
 			}
@@ -376,7 +391,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		for (const plugin of this.plugins.values()) {
 			const { id } = plugin.manifest;
 			try {
-				const status = await this.pluginStateService.status(plugin.manifest);
+				const { status } = await this.systemInvocation(plugin.manifest);
 				if (!status.approved) {
 					this.logger.info(`Plugin "${id}" is not run: ${status.approval === 'changed' ? `what was approved changed (${status.changed.join(', ')}), an admin has to approve it again` : 'an admin has not turned it on'}`);
 					continue;
@@ -481,15 +496,23 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 
 	/** Read when the event happens, however long it then waits: see `PluginEvent.revocations` */
 	private async approvalAt(manifest: PluginManifest, at: number): Promise<number | null> {
+		// From before the event: it stands for the number when the database cannot be read now. A later reading
+		// could be of an approval that was given after a revocation which came after the event
+		const seen = this.seenRevocations.get(manifest.id);
 		for (let round = 1; !this.closed && Date.now() - at <= BUDGET.events.maxAgeMs; round++) {
 			try {
-				const status = await this.pluginStateService.status(manifest);
+				const { status } = await this.systemInvocation(manifest);
 				return status.approved ? status.revocations : null;
 			} catch {
+				if (seen !== undefined) return seen;
 				await sleep(pauseMs(round));
 			}
 		}
 		return null;
+	}
+
+	private saw(pluginId: string, revocations: number): void {
+		this.seenRevocations.set(pluginId, Math.max(revocations, this.seenRevocations.get(pluginId) ?? 0));
 	}
 
 	private eventsOf(plugin: Plugin): EventList {
@@ -575,7 +598,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	}
 
 	private async systemInvocation(manifest: PluginManifest): Promise<Invocation> {
-		return { manifest, status: await this.pluginStateService.status(manifest), caller: null, subjects: new Set(), event: null, asModerator: false };
+		const status = await this.pluginStateService.status(manifest);
+		this.saw(manifest.id, status.revocations);
+		return { manifest, status, caller: null, subjects: new Set(), event: null, asModerator: false };
 	}
 
 	private expectOk(pluginId: string, what: string, reply: PluginReply): void {

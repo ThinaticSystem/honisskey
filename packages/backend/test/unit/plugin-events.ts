@@ -215,6 +215,19 @@ describe('plugin events: a list for each plugin', () => {
 		assert.ok(logged.some(line => line.includes('revoked after it happened')), logged.join('\n'));
 	});
 
+	test('also one that the database could not say anything of when it happened', async () => {
+		const { given, database, logged } = await host();
+		suspended('u1');
+		await vi.waitFor(() => assert.deepStrictEqual(users(given), ['u1']), WAIT);
+		database.broken = true;
+		suspended('u2');
+		await sleep(100);
+		database.revocations = 1;
+		database.broken = false;
+		await vi.waitFor(() => assert.ok(logged.some(line => line.includes('revoked after it happened')), logged.join('\n')), WAIT);
+		assert.deepStrictEqual(users(given), ['u1']);
+	}, 20_000);
+
 	test('what happens while the plugin is not approved is not given later', async () => {
 		const { given, database } = await host();
 		database.approved = false;
