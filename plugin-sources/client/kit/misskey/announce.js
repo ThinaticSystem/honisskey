@@ -33,4 +33,4 @@ export function announce(text) {
 }
 
 // 束の違う画面側のコード（プラグイン）からの依頼も、同じ区画で読む（後から頼んだ文が勝つ）。このモジュールは束の外から読み込めないので、文書の出来事で受ける
-globalThis.document?.addEventListener('honicube:announce', (event) => { announce(String(/** @type {CustomEvent} */ (event).detail)) })
+globalThis.document?.addEventListener?.('honicube:announce', (event) => { announce(String(/** @type {CustomEvent} */ (event).detail)) })
