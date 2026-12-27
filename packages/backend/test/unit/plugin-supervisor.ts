@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { PluginHostError } from '@/core/plugin-host/plugin-error.js';
+import type { Permit } from '@/core/plugin-host/plugin-permit.js';
 import { PluginNotRun, type PluginReply } from '@/core/plugin-host/plugin-runner.js';
 import type { Preparation } from '@/core/plugin-host/sidecar/machine-code.js';
 import { check, wallet, type Wallet } from '@/core/plugin-host/sidecar/intake.js';
@@ -71,6 +72,8 @@ type Options = {
 	/** The code is given although the request was given up: it was made just before */
 	lateCode?: boolean;
 	context?: () => Promise<string>;
+	/** What the database says of the approval */
+	readPermit?: () => Promise<Permit | null>;
 	/** The code file is not closed before the process has said `ready` */
 	closeAfterReady?: boolean;
 };
@@ -109,6 +112,7 @@ function world(options: Options = {}): World {
 		},
 		instanceMiB: options.instanceMiB ?? 128,
 		systemContext: options.context ?? (async () => 'system'),
+		readPermit: options.readPermit ?? (async () => permitFor(1_000)),
 		hostCall: async (context, method, args) => {
 			made.hostCalls.push([context, method, args]);
 			return await (made.answers.get(method) ?? (async () => 'answer'))();
@@ -125,6 +129,9 @@ function world(options: Options = {}): World {
 	runners.push(runner);
 	return { runner, fake, prepared: () => state.prepared, ...made };
 }
+
+/** A permit of `revocations` that starts code for `ms` more */
+const permitFor = (ms: number, revocations = 0): Permit => ({ revocations, endsAt: process.hrtime.bigint() + BigInt(ms) * 1_000_000n });
 
 const request = (w: World, name: string, params = '{}', kind: 'user' | 'moderator' = 'user') => w.runner.call('handleRequest', [name, 'alice', params], 'alice', { kind });
 const notRun = (why: PluginNotRun['why'], message?: RegExp) => (err: unknown) => err instanceof PluginNotRun && err.why === why && (message === undefined || message.test(err.message));
@@ -144,9 +151,9 @@ describe('plugin process: calls', () => {
 		assert.strictEqual(new Set(numbers).size, numbers.length);
 		const call = sent(w, 'call').at(-1)!;
 		assert.deepStrictEqual(call.args, ['ok', 'alice', '{"a":1}']);
-		// A deadline of now on the clock and the limit of the call
+		// Until when the code may start: the end of the permit (1s here), not the limit of the call
 		const left = BigInt((call.deadline as { $u64: string }).$u64) - process.hrtime.bigint();
-		assert.ok(left > 20_000_000_000n && left <= 30_000_000_000n, `${left}`);
+		assert.ok(left > 0n && left <= 1_000_000_000n, `${left}`);
 		assert.deepStrictEqual(w.fake.starts().map(start => start.env.filter(name => name !== 'NODE_V8_COVERAGE')), [[]]);
 		assert.deepStrictEqual(w.files.map(file => file.fd), [-1]);
 	});
@@ -253,10 +260,11 @@ describe('plugin process: calls', () => {
 	test('`stale` and `refused` mean the code did not start: the instance stays, nothing is counted or sent again', async () => {
 		const w = world({ times: { failures: 1 } });
 		await w.runner.start();
-		await assert.rejects(request(w, 'stale'), notRun('host', /not started in time/));
+		await assert.rejects(request(w, 'stale'), notRun('host', /before its permit ended/));
 		await assert.rejects(request(w, 'refused'), notRun('host', /refused the call: no such instance/));
 		assert.ok(w.warned.includes('the plugin process refused a call: no such instance'), w.warned.join('\n'));
-		assert.deepStrictEqual([sent(w, 'drop'), sent(w, 'call').filter(frame => frame.fn === 'handleRequest').length, w.failures], [[], 2, []]);
+		// A `stale` one is sent three times, each under a permit of its own
+		assert.deepStrictEqual([sent(w, 'drop'), sent(w, 'call').filter(frame => frame.fn === 'handleRequest').length, w.failures], [[], 4, []]);
 		assert.strictEqual((await request(w, 'ok')).ok, true);
 	});
 
@@ -664,7 +672,6 @@ describe('plugin process: failures and starting again', () => {
 
 	test.each<[string, Scenario]>([
 		['killed by another before `ready`', { ready: 'sigkill' }],
-		['refused an instance as stale', { create: 'stale' }],
 		['refused an instance', { create: 'refused' }],
 		['short of memory for an instance', { create: 'memory' }],
 		['of another compatibility than the code', { ready: 'other-compatibility' }],
@@ -975,4 +982,155 @@ describe('plugin process: a refusal that came after the work', () => {
 		await request(w, 'echo:index.range', JSON.stringify(['k', { tag: 'unbounded' }, { tag: 'unbounded' }, false, 0, null]));
 		assert.ok(w.warned.includes('the plugin takes more of the server than its share: its process is read more slowly'), w.warned.join('; '));
 	}, 30_000);
+});
+
+describe('plugin process: a permit for every start of code', () => {
+	const under = (w: World, permit: Permit, name = 'ok', kind: 'user' | 'event' = 'user') => kind === 'user'
+		? w.runner.call('handleRequest', [name, 'alice', '{}'], 'alice', { kind, permit })
+		: w.runner.call('onEvent', ['userDeleted', '{}'], 'system', { kind, permit });
+	const deadlines = (w: World, t: string) => sent(w, t).map(frame => BigInt((frame.deadline as { $u64: string }).$u64));
+
+	test('no `create` and no `call` can start code after its permit ends', async () => {
+		let ends = 0n;
+		const w = world({ readPermit: async () => { const permit = permitFor(1_000); ends = permit.endsAt > ends ? permit.endsAt : ends; return permit; } });
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		const sentDeadlines = [...deadlines(w, 'create'), ...deadlines(w, 'call')];
+		assert.ok(sentDeadlines.length >= 7);
+		assert.ok(sentDeadlines.every(deadline => deadline <= ends), `${sentDeadlines} ${ends}`);
+	});
+
+	test('without an approval nothing is created, and nothing is counted', async () => {
+		let approved = false;
+		const w = world({ readPermit: async () => approved ? permitFor(1_000) : null });
+		await assert.rejects(request(w, 'ok'), notRun('revoked'));
+		await gone(w);
+		assert.deepStrictEqual([sent(w, 'create').length, w.failures.filter(Boolean), w.troubles.filter(Boolean)], [0, [], []]);
+		approved = true;
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+	});
+
+	test('a `create` that finds the permit ended is sent again at once: usable within a second, in the same process', async () => {
+		const w = world({ scenario: { staleCreates: 2 } });
+		const began = performance.now();
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.ok(performance.now() - began < 1_000, `${performance.now() - began}`);
+		assert.deepStrictEqual([w.fake.starts().length, w.failures, w.troubles.filter(Boolean)], [1, [], []]);
+	});
+
+	test('a permit that keeps ending neither ends the process nor counts, and it is usable once one lasts', async () => {
+		const w = world({ scenario: { staleCreates: 7 }, times: { failures: 1, environmentFirstPauseMs: 20 } });
+		assert.strictEqual((await w.runner.call('onTimer', ['tick'], 'system', { kind: 'timer' })).ok, true);
+		assert.deepStrictEqual([w.fake.starts().length, w.failures], [1, []]);
+	});
+
+	test('an `init` that finds the permit ended is sent again to the same instance', async () => {
+		const w = world({ scenario: { staleInits: 1 } });
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		assert.strictEqual(sent(w, 'create').length, 3);
+		assert.strictEqual(sent(w, 'call').filter(frame => frame.fn === 'init').length, 4);
+		assert.strictEqual(w.fake.starts().length, 1);
+	});
+
+	test('a request is answered by the host side after three permits that ended, an event is tried again until it runs', async () => {
+		const w = world({ scenario: { staleCalls: 5 }, times: { environmentFirstPauseMs: 20 } });
+		await w.runner.start();
+		await assert.rejects(request(w, 'ok'), notRun('host'));
+		assert.strictEqual(sent(w, 'call').filter(frame => frame.fn === 'handleRequest').length, 3);
+		assert.strictEqual((await under(w, permitFor(1_000), 'ok', 'event')).ok, true);
+		assert.deepStrictEqual(w.failures, []);
+	});
+
+	test('a call that waited reads the approval again, and one that is refused gives its place back uncounted', async () => {
+		let approved = true;
+		const w = world({ readPermit: async () => approved ? permitFor(1_000) : null, instanceMiB: 128, times: { recycleAfterCalls: 500 } });
+		await w.runner.start();
+		const running = [1, 2, 3].map(() => under(w, permitFor(1_000), 'slow:100'));
+		const waiting = under(w, permitFor(1_000), 'ok', 'event');
+		approved = false;
+		await assert.rejects(waiting, notRun('revoked'));
+		await Promise.allSettled(running);
+		assert.strictEqual(sent(w, 'call').filter(frame => frame.fn === 'onEvent').length, 0);
+		const instances = (w.runner as unknown as { session: null | { instances: Set<{ active: number; calls: number }> } }).session?.instances ?? new Set();
+		assert.deepStrictEqual([...instances].map(found => [found.active, found.calls <= 1]), [...instances].map(() => [0, true]));
+	});
+
+	test('a permit that was read too long ago is not used: it is read again', async () => {
+		let reads = 0;
+		let slow = false;
+		const w = world({
+			readPermit: async () => {
+				reads++;
+				if (!slow) return permitFor(1_000);
+				slow = false;
+				const permit = permitFor(1_000);
+				await sleep(2_000);
+				return permit;
+			},
+		});
+		await w.runner.start();
+		slow = true;
+		const before = reads;
+		assert.strictEqual((await under(w, permitFor(-1))).ok, true);
+		assert.strictEqual(reads - before, 2);
+		assert.ok(deadlines(w, 'call').at(-1)! > process.hrtime.bigint() - 5_000_000_000n);
+	}, 30_000);
+
+	test('what was started before a revocation ends; a call of an older approval is not run', async () => {
+		let revocations = 0;
+		const w = world({ readPermit: async () => permitFor(1_000, revocations) });
+		const old = permitFor(1_000);
+		assert.strictEqual((await under(w, old)).ok, true);
+		// Approved again, and this process was not told
+		revocations = 1;
+		assert.strictEqual((await under(w, permitFor(1_000, 1))).ok, true);
+		assert.strictEqual(w.fake.starts().length, 2);
+		await assert.rejects(under(w, old), notRun('revoked'));
+		w.runner.stop(1);
+		assert.strictEqual((await under(w, permitFor(1_000, 1))).ok, true);
+		assert.strictEqual(w.fake.starts().length, 2);
+		assert.strictEqual(sent(w, 'call').filter(frame => frame.fn === 'handleRequest').length, 3);
+	});
+
+	test('revoked while instances are being replaced, nothing of the new one runs', async () => {
+		let approved = true;
+		let held = false;
+		let give!: () => void;
+		const context = new Promise<void>(done => give = done);
+		let asked = 0;
+		const w = world({
+			readPermit: async () => approved ? permitFor(1_000) : null,
+			context: async () => { if (held) { asked++; await context; } return 'system'; },
+		});
+		await w.runner.start();
+		held = true;
+		assert.ok(trapped(await request(w, 'trap')));
+		await vi.waitFor(() => assert.strictEqual(asked, 1), WAIT);
+		approved = false;
+		give();
+		await gone(w);
+		assert.deepStrictEqual([sent(w, 'create').length, sent(w, 'call').filter(frame => frame.fn === 'init').length, w.failures.filter(Boolean)], [4, 3, []]);
+	});
+
+	test('revoked while the process is made to rest, what it wrote and was not read yet runs nothing', async () => {
+		const w = world({ times: { threadUsPerSecond: 1_000 } });
+		await w.runner.start();
+		const running = request(w, 'calls:2000');
+		await vi.waitFor(() => assert.ok(w.warned.some(line => line.includes('read more slowly'))), WAIT);
+		w.runner.stop(1);
+		const asked = w.hostCalls.length;
+		assert.ok(trapped(await running));
+		await gone(w);
+		await sleep(300);
+		assert.deepStrictEqual([w.hostCalls.length, w.fake.starts().length], [asked, 1]);
+	}, 30_000);
+
+	test('a permit read that does not come is the machine\'s failure, not the plugin\'s', async () => {
+		let held = true;
+		const w = world({ readPermit: async () => { if (held) await new Promise(() => {}); return permitFor(1_000); }, times: { contextMs: 100, environmentFirstPauseMs: 20, failures: 1 } });
+		const call = w.runner.call('onTimer', ['tick'], 'system', { kind: 'timer' });
+		await vi.waitFor(() => assert.ok(w.troubles.some(Boolean)), WAIT);
+		assert.deepStrictEqual([sent(w, 'create').length, w.failures], [0, []]);
+		held = false;
+		assert.strictEqual((await call).ok, true);
+	});
 });

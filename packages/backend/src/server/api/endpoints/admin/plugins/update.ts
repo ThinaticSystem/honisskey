@@ -102,7 +102,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (ps.revoke === true) {
 					const before = await this.pluginStateService.revoke(ps.name);
 					if (before.enabled || before.approvedDigest != null) changes.push('revoke');
-					await this.pluginHostService.revoke(ps.name);
+					await this.pluginHostService.revoke(ps.name, before.revocations);
 					if (manifest == null || config === undefined) return;
 				}
 				if (manifest == null) throw new ApiError(meta.errors.noSuchPlugin);

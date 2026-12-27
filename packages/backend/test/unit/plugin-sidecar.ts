@@ -230,7 +230,7 @@ describe('plugin executor: the admin endpoint', () => {
 		if (body !== null) script(binary, body);
 		process.env.MISSKEY_PLUGIN_SIDECAR = binary;
 		const logger = { error: () => {}, warn: () => {}, info: () => {}, write: () => {} };
-		const states = new PluginStateService({ findOneBy: async () => null } as never, {} as never);
+		const states = new PluginStateService({ findOneBy: async () => null, manager: { connection: { createQueryRunner: () => ({ manager: { findOneBy: async () => null }, release: async () => {} }) } } } as never, {} as never);
 		const none = {} as never;
 		// In the order of the constructor: only what these calls use is there
 		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(

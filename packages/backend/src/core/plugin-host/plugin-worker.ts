@@ -189,6 +189,7 @@ async function run(main: MessagePort, data: WorkerInput) {
 		},
 	};
 
+	// The generated code only: the component is not instantiated before the server says until when it may be
 	const { instantiate } = await import(pathToFileURL(data.componentJs).href);
 	const memoriesOf = new WeakMap<WebAssembly.Module, number>();
 	for (const [name, module] of Object.entries(data.modules)) memoriesOf.set(module, data.memories[name]);
@@ -199,11 +200,18 @@ async function run(main: MessagePort, data: WorkerInput) {
 		if (memories > MAX_MEMORIES) throw new Error(`the component has more than ${MAX_MEMORIES} memory`);
 		return wasm.instantiate(module, importObject);
 	};
-	const instance = await instantiate((name: string) => data.modules[basename(name)], imports, instantiateCore).catch((err: unknown) => {
-		// Typically an import the host does not give, such as a socket
-		throw new Error(`the component cannot be instantiated with what the host provides: ${err instanceof Error ? err.message : String(err)}`);
-	});
-	const handler = instance.handler ?? instance;
+	let handler: Record<string, (...args: unknown[]) => unknown>;
+	/** NOTE: looked at where the code is about to start, with the clock every thread of the machine shares */
+	const ended = (deadline: bigint) => process.hrtime.bigint() >= deadline;
+	const create = async (deadline: bigint) => {
+		if (ended(deadline)) return main.postMessage({ type: 'outdated' });
+		const instance = await instantiate((name: string) => data.modules[basename(name)], imports, instantiateCore).catch((err: unknown) => {
+			// Typically an import the host does not give, such as a socket
+			throw new Error(`the component cannot be instantiated with what the host provides: ${err instanceof Error ? err.message : String(err)}`);
+		});
+		handler = instance.handler ?? instance;
+		main.postMessage({ type: 'ready' });
+	};
 
 	/** A failure as the component gave it (a variant), with its strings cut */
 	const truncated = (failure: unknown): unknown => {
@@ -217,7 +225,10 @@ async function run(main: MessagePort, data: WorkerInput) {
 		if (logs > MAX_LOGS_PER_CALL) main.postMessage({ type: 'log', level: 'warn', message: `${logs - MAX_LOGS_PER_CALL} more lines of this call were not logged`, attributes: undefined });
 	};
 
-	main.on('message', (message: { fn: string; args: unknown[] }) => {
+	main.on('message', (message: { instantiate: true; deadline: bigint } | { fn: string; args: unknown[]; deadline: bigint }) => {
+		// What it throws ends the worker, and the server is told of that
+		if ('instantiate' in message) return void create(message.deadline);
+		if (ended(message.deadline)) return main.postMessage({ type: 'done', outdated: true });
 		logs = 0;
 		try {
 			const value = handler[message.fn](...message.args);
@@ -239,5 +250,5 @@ async function run(main: MessagePort, data: WorkerInput) {
 			});
 		}
 	});
-	main.postMessage({ type: 'ready' });
+	main.postMessage({ type: 'loaded' });
 }

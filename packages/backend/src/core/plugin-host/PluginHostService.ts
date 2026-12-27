@@ -46,6 +46,7 @@ import { LogBudget, oneLine } from './plugin-log.js';
 import { PluginHostError } from './plugin-error.js';
 import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
 import { PluginRuntime } from './plugin-runtime.js';
+import { permitOf, revocationWaitMs, type PermitRead } from './plugin-permit.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
 import { checkSidecar, NOT_CHECKED, type SidecarStatus } from './sidecar/binary.js';
@@ -65,6 +66,9 @@ type Invocation = {
 	/** True only inside an endpoint that requires a moderator */
 	asModerator: boolean;
 };
+
+/** The permit of the status that was read with a request or an event */
+const permitFrom = (status: PluginStatus) => permitOf(status.revocations, status.readAt);
 
 type Plugin = {
 	manifest: PluginManifest;
@@ -143,6 +147,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	private plugins = new Map<string, Plugin>();
 	private timers: NodeJS.Timeout[] = [];
 	private unsubscribes: (() => void)[] = [];
+	private revocationChecks: NodeJS.Timeout | undefined;
 	private logBudget = new LogBudget();
 	/** What the executor binary said of itself, shown to admins. Whether a plugin runs is not decided by it */
 	private sidecar: SidecarStatus = NOT_CHECKED;
@@ -171,6 +176,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		private roleService: RoleService,
 		private moderationLogService: ModerationLogService,
 		private loggerService: LoggerService,
+
+		@Inject(DI.redisForSub)
+		private redisForSub: Redis.Redis,
 	) {
 		this.logger = this.loggerService.getLogger('plugin');
 	}
@@ -212,12 +220,13 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 					if (reason != null) this.pluginLog(manifest.id, 'error', `Plugin "${manifest.id}" is unavailable: ${reason}`);
 				},
 				onPreparing: (preparing: boolean) => this.pluginStateService.setPreparing(manifest.id, preparing),
+				readPermit: this.permitReader(manifest),
 				onHostFailure: (method: string, error: unknown) => this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${method} failed: ${error instanceof Error ? error.message : String(error)}`),
 			};
 			const runtime = sidecar === null
 				? new PluginRuntime<Invocation>(
 					{ componentPath, componentSha256: componentHash(manifest), cacheRoot, pluginsDir: root },
-					limits, host.systemContext, this.hostCall, host.guestLog, host.onFailure, host.onPreparing, host.onHostFailure)
+					limits, host.systemContext, this.hostCall, host.guestLog, host.onFailure, host.onPreparing, host.onHostFailure, host.readPermit)
 				: sidecar(manifest, componentPath, host);
 			this.plugins.set(manifest.id, { manifest, runtime });
 		}
@@ -246,7 +255,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		});
 		// Not set for this runner, what a plugin may have is the largest of the table; a larger one set is refused
 		const instanceMiB = positiveNumber(process.env.MISSKEY_PLUGIN_MAX_MEMORY_MB, BUDGET.runner.instance.memoryMiB);
-		return (manifest: PluginManifest, componentPath: string, host: Pick<SidecarPlugin<Invocation>, 'systemContext' | 'guestLog' | 'onFailure' | 'onPreparing' | 'onHostFailure'>): PluginRunner<Invocation> => {
+		return (manifest: PluginManifest, componentPath: string, host: Pick<SidecarPlugin<Invocation>, 'systemContext' | 'guestLog' | 'onFailure' | 'onPreparing' | 'onHostFailure' | 'readPermit'>): PluginRunner<Invocation> => {
 			const component = { path: componentPath, sha256: componentHash(manifest), instanceMiB };
 			return new SidecarRunner<Invocation>({
 				...host,
@@ -271,11 +280,44 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		this.unsubscribes.push(onCoreEvent('blockingDeleted', payload => {
 			void this.notify('blockingDeleted', payload, [payload.blockerId, payload.blockeeId]);
 		}));
+		this.watchRevocations();
+	}
+
+	/**
+	 * Ends what a revocation in another process leaves running: told of it, and looked for in the database in case
+	 * the word was lost. Nothing of it starts anyway, as the permits end by themselves (plugin-permit.ts)
+	 */
+	private watchRevocations(): void {
+		const onMessage = (_: string, data: string): void => {
+			const obj = JSON.parse(data) as { channel?: string; message?: { type?: string; body?: { name: string; revocations: number } } };
+			if (obj.channel !== 'internal' || obj.message?.type !== 'pluginChanged') return;
+			const { name, revocations } = obj.message.body!;
+			this.plugins.get(name)?.runtime?.stop(revocations);
+		};
+		this.redisForSub.on('message', onMessage);
+		this.unsubscribes.push(() => this.redisForSub.off('message', onMessage));
+		this.revocationChecks = setInterval(() => {
+			for (const plugin of this.plugins.values()) {
+				if (plugin.runtime == null) continue;
+				void this.pluginStateService.revocations(plugin.manifest.id)
+					.then(revocations => plugin.runtime!.stop(revocations))
+					.catch((err: unknown) => this.logger.warn(`The revocations of plugin "${plugin.manifest.id}" could not be read: ${err instanceof Error ? err.message : String(err)}`));
+			}
+		}, BUDGET.revocationCheckMs);
+		this.revocationChecks.unref();
+	}
+
+	private permitReader(manifest: PluginManifest): PermitRead {
+		return async () => {
+			const status = await this.pluginStateService.status(manifest);
+			return status.approved ? permitFrom(status) : null;
+		};
 	}
 
 	@bindThis
 	public async onApplicationShutdown(): Promise<void> {
 		for (const timer of this.timers) clearInterval(timer);
+		clearInterval(this.revocationChecks);
 		for (const unsubscribe of this.unsubscribes) unsubscribe();
 		await Promise.all([...this.plugins.values()].map(plugin => plugin.runtime?.close()));
 		this.plugins.clear();
@@ -307,7 +349,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				// A plugin with a bad or incomplete config stays off; Misskey keeps running
 				if (!status.config.ok) this.logger.error(`Plugin "${id}" is unavailable: ${status.config.error}`);
 				else if (status.config.missing.length > 0) this.logger.warn(`Plugin "${id}" is not configured yet: ${status.config.missing.join(', ')}`);
-				await this.start(plugin);
+				await this.start(plugin, status.revocations);
 			} catch (err) {
 				// The message can quote the plugin
 				this.pluginLog(id, 'error', `Plugin "${id}" cannot be started: ${err instanceof Error ? err.message : String(err)}`);
@@ -315,10 +357,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		}
 	}
 
-	private async start(plugin: Plugin): Promise<void> {
+	private async start(plugin: Plugin, revocations: number): Promise<void> {
 		if (plugin.runtime == null) return;
 		const started = performance.now();
-		await plugin.runtime.start();
+		await plugin.runtime.start(revocations);
 		this.logger.info(`Plugin "${plugin.manifest.id}" ${plugin.manifest.version} started in ${Math.round(performance.now() - started)}ms`);
 	}
 
@@ -330,15 +372,22 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		plugin.runtime?.reset();
 		const status = await this.pluginStateService.status(plugin.manifest);
 		// Not awaited: the reason of a failure is shown in the list
-		if (status.active) void this.start(plugin).catch(() => {});
+		if (status.active) void this.start(plugin, status.revocations).catch(() => {});
 	}
 
-	/** After the approval was revoked: ends the instances and whatever the revocation should not leave behind */
+	/**
+	 * After the approval was revoked (`revocations` of the database now): ends the instances and whatever the
+	 * revocation should not leave behind. Resolves when nothing of the plugin can start any more
+	 */
 	@bindThis
-	public async revoke(pluginId: string): Promise<void> {
+	public async revoke(pluginId: string, revocations: number): Promise<void> {
+		// Before anything that waits for another server
+		this.plugins.get(pluginId)?.runtime?.stop(revocations);
+		this.globalEventService.publishInternalEvent('pluginChanged', { name: pluginId, revocations });
+		// Every permit that was read before the database had the revocation ends within this
+		const ended = new Promise<void>(resolve => setTimeout(resolve, revocationWaitMs()));
 		// Who used the plugin before is not reachable by it after a new approval
-		await this.redisClient.incr(this.reachEpochKey(pluginId));
-		this.plugins.get(pluginId)?.runtime?.stop();
+		await Promise.all([ended, this.redisClient.incr(this.reachEpochKey(pluginId))]);
 	}
 
 	/** Runs the manifests' timers. Called under the same conditions as the core daemons. */
@@ -365,7 +414,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		// One process per interval, however many processes run timers
 		const intervalMs = (plugin.manifest.timers?.[name]?.intervalSec ?? 1) * 1000;
 		if (await this.redisClient.set(`plugin:${pluginId}:timer:${name}`, '1', 'PX', Math.max(intervalMs - 500, 500), 'NX') == null) return;
-		this.expectOk(pluginId, `timer ${name}`, await plugin.runtime.call('onTimer', [name], invocation, { kind: 'timer' }));
+		this.expectOk(pluginId, `timer ${name}`, await plugin.runtime.call('onTimer', [name], invocation, { kind: 'timer', permit: permitFrom(invocation.status) }));
 	}
 
 	private async deliverEvent(name: 'userSuspended' | 'userDeleted', userId: string): Promise<void> {
@@ -383,7 +432,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				if (CORE_EVENTS[name].whileOff ? !approved || !configured || failure != null : !usable) continue;
 				const problem = inputProblem(payload, BUDGET.coreEvent);
 				if (problem != null) throw new PluginHostError(problem);
-				this.expectOk(plugin.manifest.id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation, { kind: 'event' }));
+				this.expectOk(plugin.manifest.id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation, { kind: 'event', permit: permitFrom(invocation.status) }));
 			} catch (err) {
 				this.pluginLog(plugin.manifest.id, 'error', `Plugin "${plugin.manifest.id}" failed to handle ${name}: ${err instanceof Error ? err.message : String(err)}`);
 			}
@@ -492,7 +541,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				subjects: subjectsOf(declared.params, params),
 				event: null,
 				asModerator,
-			}, { kind: asModerator ? 'moderator' : 'user' });
+			}, { kind: asModerator ? 'moderator' : 'user', permit: permitFrom(status) });
 		} catch (err) {
 			// `PluginNotRun`: the code did not start. Anything else is a fault of the runner, and whether it started is
 			// not known. Every reason but `busy`, and a fault, is answered alike

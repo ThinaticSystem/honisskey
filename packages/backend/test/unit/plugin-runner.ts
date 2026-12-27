@@ -5,6 +5,7 @@
 
 import * as assert from 'node:assert';
 import * as fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,13 +54,15 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 	const logged: string[] = [];
 	const log = (message: string) => { logged.push(message); };
 	const logger = { error: log, warn: log, info: log, write: ({ message }: { message: string }) => log(message) };
-	const status = { approved: true, active: true, enabled: true, configured: true, usable: true, failure: null, config: { ok: true, missing: [] } };
+	const status = { approved: true, active: true, enabled: true, configured: true, usable: true, failure: null, config: { ok: true, missing: [] }, revocations: 0, readAt: process.hrtime.bigint() };
 	const state = { status: async () => status, setFailure: () => {}, setPreparing: () => {} };
 	const redis = { set: async () => 'OK', incr: async () => 1 };
+	const told_: unknown[][] = [];
+	const events = { publishInternalEvent: (type: string, body: unknown) => { told_.push([type, body]); } };
 	const none = {} as never;
 	// In the order of the constructor: only what these calls use is there
 	const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
-		none, redis as never, none, none, none, state as never, none, none, none, none, none, none, { getLogger: () => logger } as never);
+		none, redis as never, none, none, none, state as never, none, none, events as never, none, none, none, { getLogger: () => logger } as never);
 	await service.onModuleInit();
 	hosts.push(service);
 
@@ -79,7 +82,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 
 	const endpoints = service.endpoints([]);
 	const request = (name: string) => endpoints.find(endpoint => endpoint.name === name)!.exec({}, null as never, null) as Promise<unknown>;
-	return { service, request, done, logged };
+	return { service, request, done, logged, redis, events: told_ };
 }
 
 const NOT_RUN = ['busy', 'preparing', 'unavailable', 'revoked', 'host'] as const;
@@ -92,7 +95,7 @@ describe('plugin runner: the host knows only the interface', () => {
 		emitCoreEvent('userSuspended', { userId: 'u1' });
 		await vi.waitFor(() => assert.ok(done.some(([fn]) => fn === 'onEvent')));
 		await service.applyChanges('p');
-		await service.revoke('p');
+		await service.revoke('p', 1);
 		await service.warmUp();
 		await service.onApplicationShutdown();
 		assert.deepStrictEqual(done, [
@@ -120,6 +123,24 @@ describe('plugin runner: the host knows only the interface', () => {
 			await assert.rejects(request(name), { code: 'PLUGIN_BUSY', kind: 'server', httpStatusCode: 503 });
 		}
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
+	});
+
+	test('a revocation stops before it waits for Valkey, tells the other processes, and answers once every permit has ended', async () => {
+		const { service, done, events, redis } = await host();
+		let stoppedFirst = false;
+		redis.incr = async () => { stoppedFirst = done.some(([what]) => what === 'stop'); return 1; };
+		const began = performance.now();
+		await service.revoke('p', 4);
+		assert.ok(performance.now() - began >= 1_490, `${performance.now() - began}`);
+		assert.deepStrictEqual([stoppedFirst, events], [true, [['pluginChanged', { name: 'p', revocations: 4 }]]]);
+	});
+
+	test('a revocation does not answer before Valkey has forgotten who used the plugin', async () => {
+		const { service, redis } = await host();
+		let forgotten = false;
+		redis.incr = async () => { await new Promise(done => setTimeout(done, 1_800)); forgotten = true; return 1; };
+		await service.revoke('p', 1);
+		assert.strictEqual(forgotten, true);
 	});
 
 	test('the runner is told who waits: a user, a moderator, a timer and a core event', async () => {
@@ -159,8 +180,23 @@ describe('plugin runner: what the runtime of worker threads rejects with', () =>
 	/** A runtime that cannot be prepared: the component is not the one the manifest was loaded with */
 	function runtime(): PluginRuntime<unknown> {
 		const places = { componentPath: fileURLToPath(import.meta.url), componentSha256: 'other', cacheRoot: '/nonexistent/cache', pluginsDir: '/nonexistent/plugins' };
-		return new PluginRuntime<unknown>(places, { prepareTimeoutMs: 5000, initTimeoutMs: 5000, memoryBytes: 1 }, async () => null, async () => null, () => {}, () => {}, () => {}, () => {});
+		return new PluginRuntime<unknown>(places, { prepareTimeoutMs: 5000, initTimeoutMs: 5000, memoryBytes: 1 }, async () => null, async () => null, () => {}, () => {}, () => {}, () => {}, async () => null);
 	}
+
+	test('a preparation that was stopped is not handed to the next approval', async () => {
+		const root = fs.mkdtempSync(join(tmpdir(), 'plugin-permit-'));
+		roots.push(root);
+		const componentPath = join(root, 'component.wasm');
+		fs.writeFileSync(componentPath, 'one');
+		const places = { componentPath, componentSha256: createHash('sha256').update('two').digest('hex'), cacheRoot: join(root, 'cache'), pluginsDir: join(root, 'plugins') };
+		const made = new PluginRuntime<unknown>(places, { prepareTimeoutMs: 5000, initTimeoutMs: 5000, memoryBytes: 1 }, async () => null, async () => null, () => {}, () => {}, () => {}, () => {}, async () => null);
+		await assert.rejects(made.call('onTimer', ['tick'], null), /changed on disk/);
+		made.stop();
+		fs.writeFileSync(componentPath, 'two');
+		// Prepared anew: these bytes are no component, which the transpiler says
+		await assert.rejects(made.call('onTimer', ['tick'], null), (err: unknown) => err instanceof PluginNotRun && !/changed on disk/.test(err.message));
+		await made.close();
+	}, 30_000);
 
 	test('`unavailable` when the instances cannot be started', async () => {
 		await assert.rejects(runtime().call('onTimer', ['tick'], null), (err: unknown) => err instanceof PluginNotRun && err.why === 'unavailable' && /changed on disk/.test(err.message));

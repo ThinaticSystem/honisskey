@@ -236,6 +236,8 @@ type UndefinedAsNullAll<T> = {
 };
 
 export interface InternalEventTypes {
+	/** The approval of a plugin was revoked: the other processes end what they run of it */
+	pluginChanged: { name: string; revocations: number; };
 	userChangeSuspendedState: { id: MiUser['id']; isSuspended: MiUser['isSuspended']; };
 	userChangeDeletedState: { id: MiUser['id']; isDeleted: MiUser['isDeleted']; };
 	userTokenRegenerated: { id: MiUser['id']; oldToken: string; newToken: string; };

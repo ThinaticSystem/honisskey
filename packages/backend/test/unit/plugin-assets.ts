@@ -75,10 +75,10 @@ async function host(root: string, options: { closed?: boolean } = {}) {
 	const plugins = Object.fromEntries(reloadInstalledPlugins().map(plugin => [plugin.id, plugin])) as Record<string, InstalledPlugin>;
 	const rows = new Map<string, Row>();
 	const database = { broken: false };
-	const states = new PluginStateService({ findOneBy: async ({ name }: { name: string }) => {
+	const states = new PluginStateService(repository(async ({ name }) => {
 		if (database.broken) throw new Error('the database says no');
 		return rows.get(name) ?? null;
-	} } as never, {} as never);
+	}) as never, {} as never);
 	const logger = { getLogger: () => ({ error: () => {} }) };
 	const app = Fastify();
 	apps.push(app);
@@ -130,6 +130,12 @@ async function sample(options: { closed?: boolean } = {}) {
 	write(join(root, 'sample'), 'secret.js', '// not below client/');
 	return { root, ...await host(root, options) };
 }
+
+/** The states of plugins as a repository that reads through the database written to, as the service asks */
+const repository = (findOneBy: (where: { name: string }) => Promise<unknown>) => ({
+	findOneBy,
+	manager: { connection: { createQueryRunner: () => ({ manager: { findOneBy: (_: unknown, where: { name: string }) => findOneBy(where) }, release: async () => {} }) } },
+});
 
 describe('plugin assets: when a file is sent', () => {
 	test('not approved: nothing', async () => {
@@ -689,7 +695,7 @@ describe('plugin boot list (pluginClients)', () => {
 			process.env.MISSKEY_PLUGINS_DIR = root;
 			process.env.MISSKEY_PLUGIN_ALLOW_CLIENT_CODE = value;
 			const manifest = reloadInstalledPlugins()[0].manifest!;
-			const states = new PluginStateService({ findOneBy: async () => ({ enabled: true, approvedDigest: approvalSubject(manifest).digest, config: {}, revocations: 0 }) } as never, {} as never);
+			const states = new PluginStateService(repository(async () => ({ enabled: true, approvedDigest: approvalSubject(manifest).digest, config: {}, revocations: 0 })) as never, {} as never);
 			assert.strictEqual((await states.pluginClientsMeta()).pluginClients?.length === 1, open, value);
 		}
 	});

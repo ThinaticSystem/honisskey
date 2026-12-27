@@ -17,6 +17,7 @@ import { configDigestOf, resolvePluginConfig, type ResolvedConfig } from './plug
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { inputProblem } from './plugin-budget.js';
 import { validatorsOf } from './plugin-validators.js';
+import { MiPluginState } from '@/models/PluginState.js';
 
 /**
  * What an admin sends back to approve a plugin: the digest of what is declared, bound to the number of
@@ -54,6 +55,8 @@ export type PluginStatus = {
 	configured: boolean;
 	/** How often the approval was revoked (see `reviewDigest`) */
 	revocations: number;
+	/** `process.hrtime.bigint()` when the reading of this began: what the permit of it is counted from */
+	readAt: bigint;
 	/** Why this process could not run the plugin, or null */
 	failure: string | null;
 	/** Why the last start of this process failed while it is still tried again, or null. Nothing is refused for it */
@@ -81,9 +84,23 @@ export class PluginStateService {
 		setActivePluginProvider(this.activePluginIds);
 	}
 
+	/**
+	 * From the database that is written to: a copy of it can still say what was revoked.
+	 * A caller that finds no row has an empty state
+	 */
+	private async readState(name: string): Promise<MiPluginState | null> {
+		const runner = this.pluginStatesRepository.manager.connection.createQueryRunner('master');
+		try {
+			return await runner.manager.findOneBy(MiPluginState, { name });
+		} finally {
+			await runner.release();
+		}
+	}
+
 	@bindThis
 	public async status(manifest: PluginManifest): Promise<PluginStatus> {
-		const state = await this.pluginStatesRepository.findOneBy({ name: manifest.id });
+		const readAt = process.hrtime.bigint();
+		const state = await this.readState(manifest.id);
 		const enabled = state?.enabled ?? false;
 		const subject = approvalSubject(manifest);
 		const approval = state?.approvedDigest == null ? 'none' : state.approvedDigest === subject.digest ? 'approved' : 'changed';
@@ -99,6 +116,7 @@ export class PluginStateService {
 		return {
 			enabled, approval, approved, active, config, configured, failure,
 			revocations: state?.revocations ?? 0,
+			readAt,
 			trouble: this.troubles.get(manifest.id) ?? null,
 			preparing: this.preparing.has(manifest.id),
 			changed: approval === 'changed' ? changedParts(state!.approvedDeclaration, subject.declaration) : [],
@@ -159,16 +177,16 @@ export class PluginStateService {
 
 	/** Turns the plugin off and forgets the approval: nothing of it runs until an admin approves it again */
 	@bindThis
-	public async revoke(name: string): Promise<Pick<ReplacedState, 'enabled' | 'approvedDigest'>> {
+	public async revoke(name: string): Promise<Pick<ReplacedState, 'enabled' | 'approvedDigest'> & { revocations: number }> {
 		// Also without a stored state, so that an approval on its way is refused
 		await this.ensureRow(name);
-		const [before]: ReplacedState[] = await this.pluginStatesRepository.query(`
+		const [before]: (ReplacedState & { revocations: number })[] = await this.pluginStatesRepository.query(`
 			WITH "before" AS (SELECT * FROM "plugin_state" WHERE "name" = $1 FOR UPDATE),
 			"written" AS (
 				UPDATE "plugin_state" AS "state" SET "enabled" = false, "approvedDigest" = NULL, "approvedDeclaration" = NULL, "revocations" = "state"."revocations" + 1
 				FROM "before"
 				WHERE "state"."name" = "before"."name"
-				RETURNING "before"."enabled", "before"."approvedDigest"
+				RETURNING "before"."enabled", "before"."approvedDigest", "state"."revocations"
 			)
 			SELECT * FROM "written"
 		`, [name]);
@@ -178,7 +196,7 @@ export class PluginStateService {
 
 	@bindThis
 	public async revocations(name: string): Promise<number> {
-		return (await this.pluginStatesRepository.findOneBy({ name }))?.revocations ?? 0;
+		return (await this.readState(name))?.revocations ?? 0;
 	}
 
 	/** Whether the admin's switch or approval of any process is stored for this name */

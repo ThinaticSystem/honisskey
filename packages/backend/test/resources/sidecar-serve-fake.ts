@@ -23,6 +23,10 @@ export type Scenario = {
 	createsAnswered?: number;
 	/** One process makes this many instances, and every `create` after that fails */
 	createsMade?: number;
+	/** So many `create`, `init` and other calls of one process are answered that their permit had ended */
+	staleCreates?: number;
+	staleInits?: number;
+	staleCalls?: number;
 	/** The text of a `createFailed` that is `failed` */
 	createError?: string;
 	/** What `ready` says the process takes of data */
@@ -82,6 +86,8 @@ const waiting = new Map();
 let held = [];
 let calls = 0;
 let creates = 0;
+let inits = 0;
+let others = 0;
 const host = (request, method, args, then) => {
 	const call = ++calls;
 	waiting.set(call, then);
@@ -185,13 +191,18 @@ channel.on('data', piece => {
 			case 'ping': if (scenario.ping !== 'never') setTimeout(() => send({ t: 'pong', n: message.n }), scenario.pingDelayMs ?? 0); break;
 			case 'create':
 				if (scenario.create === 'never' || ++creates > (scenario.createsAnswered ?? Infinity)) break;
+				if (creates <= (scenario.staleCreates ?? 0)) { send({ t: 'createFailed', inst: message.inst, why: 'stale', error: 'the permit had ended' }); break; }
 				if (scenario.create === 'failed' || creates > (scenario.createsMade ?? Infinity)) send({ t: 'createFailed', inst: message.inst, why: 'failed', error: scenario.createError ?? 'the component trapped' });
 				else if (scenario.create === 'memory') send({ t: 'createFailed', inst: message.inst, why: 'failed', error: 'Cannot allocate memory (os error 12)' });
 				else if (scenario.create === 'stale' || scenario.create === 'refused') send({ t: 'createFailed', inst: message.inst, why: scenario.create, error: 'not now' });
 				else send({ t: 'created', inst: message.inst, instantiateUs: 1 });
 				break;
 			case 'call':
-				if (message.fn === 'init') {
+				if (message.fn === 'init' && ++inits <= (scenario.staleInits ?? 0)) {
+					failed(message.id, 'stale', 'the permit had ended');
+				} else if (message.fn !== 'init' && ++others <= (scenario.staleCalls ?? 0)) {
+					failed(message.id, 'stale', 'the permit had ended');
+				} else if (message.fn === 'init') {
 					if (scenario.init === 'fail') failed(message.id, 'answer', 'no config');
 					else if (scenario.init === 'host') host(message, 'config.get', [], () => done(message.id, {}));
 					else if (scenario.init !== 'never') done(message.id, {});

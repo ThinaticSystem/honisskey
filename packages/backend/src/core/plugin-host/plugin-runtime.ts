@@ -17,7 +17,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
 import { capModule } from './wasm-limits.js';
 import { PluginHostError } from './plugin-error.js';
-import { PluginNotRun, type PluginFunction, type PluginReply, type PluginRunner } from './plugin-runner.js';
+import { PluginNotRun, type CallOptions, type PluginFunction, type PluginReply, type PluginRunner } from './plugin-runner.js';
+import { NoPermit, PERMIT_TRIES, validPermit, type Permit, type PermitRead } from './plugin-permit.js';
+import { BUDGET } from './plugin-budget.js';
 
 // NOTE: the backend's type libraries declare `WebAssembly` as types only
 const wasm = (globalThis as unknown as { WebAssembly: { compile(bytes: Uint8Array): Promise<WebAssembly.Module> } }).WebAssembly;
@@ -60,7 +62,9 @@ function isolatedWorker(options: ConstructorParameters<typeof Worker>[1]): Worke
 type Slot<TContext> = {
 	worker: Worker;
 	context: TContext | null;
-	finish: ((reply: PluginReply) => void) | null;
+	finish: ((reply: PluginReply | 'outdated') => void) | null;
+	/** Told that the component was instantiated, or that its permit had ended */
+	instantiated: ((answer: 'ready' | 'outdated') => void) | null;
 	calls: number;
 };
 
@@ -82,9 +86,15 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	private idle: Slot<TContext>[] = [];
 	private workers = new Set<Worker>();
 	private waiting: { resolve: (slot: Slot<TContext>) => void; reject: (error: Error) => void }[] = [];
+	/** A permit of fewer revocations than this starts nothing: what `stop` was last told */
+	private level = 0;
+	/** Calls that rest before they are tried again, woken when this generation ends */
+	private sleepers = new Set<() => void>();
 	private starting: Promise<void> | null = null;
 	private failed = false;
 	private closed = false;
+	/** How often the approval had been revoked when code was first started in this generation; null before that */
+	private bound: number | null = null;
 
 	constructor(
 		private readonly places: PluginPlaces,
@@ -97,6 +107,8 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		/** Told when the first start of the instances begins and ends */
 		private readonly onPreparing: (preparing: boolean) => void,
 		private readonly onHostFailure: HostFailure,
+		/** Read before code is started, when the permit that came with a call has ended or there is none */
+		private readonly readPermit: PermitRead,
 	) {}
 
 	private track(worker: Worker): Worker {
@@ -119,7 +131,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		}
 	}
 
-	private async compile() {
+	private async compile(generation: number) {
 		const component = await fs.readFile(this.places.componentPath);
 		const hash = createHash('sha256').update(component).digest('hex');
 		if (hash !== this.places.componentSha256) throw new Error('the component changed on disk since the server loaded it: restart to review it');
@@ -138,6 +150,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 				throw new Error(`the plugin cache directory cannot be written: ${err instanceof Error ? err.message : String(err)}`);
 			}
 			try {
+				if (generation !== this.generation) throw new Error('the plugin was stopped');
 				await this.transpile(component, temporary);
 				// Another process may have written the same directory meanwhile
 				await fs.rename(temporary, dir).catch(async err => {
@@ -158,10 +171,13 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		return { componentJs, modules, memories };
 	}
 
+	/** A worker that has loaded everything but has not run any code of the plugin yet */
 	private async spawn(): Promise<Slot<TContext>> {
-		this.compiled ??= within(this.compile(), this.limits.prepareTimeoutMs, 'preparation');
+		const generation = this.generation;
+		this.compiled ??= within(this.compile(generation), this.limits.prepareTimeoutMs, 'preparation');
 		const { componentJs, modules, memories } = await this.compiled;
 		if (this.closed) throw new Error('the plugin host is closing');
+		if (generation !== this.generation) throw new Error('the plugin was stopped');
 		const { port1, port2 } = new MessageChannel();
 		const signal = new Int32Array(new SharedArrayBuffer(4));
 		const worker = this.track(isolatedWorker({
@@ -171,7 +187,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		}));
 		let ready!: () => void;
 		let failed!: (error: Error) => void;
-		const slot: Slot<TContext> = { worker, context: null, finish: null, calls: 0 };
+		const slot: Slot<TContext> = { worker, context: null, finish: null, instantiated: null, calls: 0 };
 		const started = new Promise<void>((resolve, reject) => {
 			ready = resolve;
 			failed = reject;
@@ -191,10 +207,12 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 				Atomics.notify(signal, 0);
 			} else if (message.type === 'log') {
 				this.guestLog(slot.context, message.level, message.message, message.attributes);
-			} else if (message.type === 'ready') {
+			} else if (message.type === 'loaded') {
 				ready();
+			} else if (message.type === 'ready' || message.type === 'outdated') {
+				slot.instantiated?.(message.type);
 			} else if (message.type === 'done') {
-				slot.finish?.(message);
+				slot.finish?.(message.outdated === true ? 'outdated' : message);
 			}
 		});
 		worker.on('error', (error: Error) => {
@@ -216,15 +234,22 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	}
 
 	/** Creates the instances. Rejects when the component cannot be run, and keeps rejecting until `reset`. */
-	public start(): Promise<void> {
+	public start(revocations?: number): Promise<void> {
+		if (revocations !== undefined) this.stop(revocations);
 		if (this.starting == null) {
 			this.onPreparing(true);
 			const generation = this.generation;
 			this.starting = (async () => {
 				try {
-					for (let i = 0; i < POOL_SIZE && generation === this.generation; i++) await this.add();
+					for (let i = this.slots.length; i < POOL_SIZE && generation === this.generation; i++) await this.add();
 				} catch (err) {
-					if (generation === this.generation) this.fail(err as Error);
+					if (generation === this.generation) {
+						if (!(err instanceof NoPermit)) this.fail(err as Error);
+						// Revoked in the database and not told of it here: nothing has failed
+						else if (err.why === 'revoked') this.stop();
+						// The approval could not be read: the next call tries again
+						else this.starting = null;
+					}
 					throw err;
 				} finally {
 					this.onPreparing(false);
@@ -254,23 +279,100 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	}
 
 	/** Ends every instance, also in the middle of a call. The next call starts over */
-	public stop(): void {
+	public stop(revocations?: number): void {
+		if (revocations !== undefined) {
+			if (revocations <= this.level) return;
+			this.level = revocations;
+			// Nothing was started
+			if (this.starting == null && this.workers.size === 0) return;
+		}
 		this.generation++;
 		this.starting = null;
+		// Also what was being prepared: its end, a failure too, is not the next approval's
+		this.compiled = null;
+		this.bound = null;
 		this.failed = false;
 		const stopped = new Error('the plugin was stopped');
 		for (const waiter of this.waiting.splice(0)) waiter.reject(stopped);
 		for (const worker of this.workers) void worker.terminate();
+		for (const wake of [...this.sleepers]) wake();
 		this.slots = [];
 		this.idle = [];
 		this.onFailure(null);
+	}
+
+	/**
+	 * A permit under which code may start: `given` while it lasts, else read now. Rejects with `NoPermit`, or
+	 * when `generation` is over
+	 */
+	private async permit(generation: number, given?: Permit): Promise<Permit> {
+		const permit = await validPermit(() => within(this.readPermit(), BUDGET.runner.supervision.contextMs, 'reading the approval'), given);
+		if (generation !== this.generation) throw new Error('the plugin was stopped');
+		if (permit.revocations < this.level) throw new NoPermit('revoked', 'the approval was revoked');
+		// Revoked and approved again without this process having heard of it: what runs is of the old approval
+		if (this.bound !== null && permit.revocations !== this.bound) {
+			this.stop(permit.revocations);
+			throw new NoPermit('revoked', 'the approval was revoked and given again');
+		}
+		this.bound = this.level = permit.revocations;
+		return permit;
+	}
+
+	/** Waits longer after each round, or until this generation ends */
+	private rest(round: number): Promise<void> {
+		const { environmentFirstPauseMs, environmentPauseMs } = BUDGET.runner.supervision;
+		return new Promise(resolve => {
+			const wake = (): void => {
+				clearTimeout(timer);
+				this.sleepers.delete(wake);
+				resolve();
+			};
+			const timer = setTimeout(wake, Math.min(environmentFirstPauseMs * 2 ** (round - 1), environmentPauseMs));
+			timer.unref();
+			this.sleepers.add(wake);
+		});
+	}
+
+	/**
+	 * Starts code with a permit that is read for it, and again while the worker finds the permit ended: that the
+	 * machine takes longer than a permit lasts is not the plugin's doing
+	 */
+	private async begin<TStarted>(generation: number, start: (permit: Permit) => Promise<TStarted | 'outdated'>): Promise<TStarted> {
+		for (let round = 1; ; round++) {
+			for (let i = 0; i < PERMIT_TRIES; i++) {
+				const started = await start(await this.permit(generation));
+				if (generation !== this.generation) throw new Error('the plugin was stopped');
+				if (started !== 'outdated') return started;
+			}
+			await this.rest(round);
+			if (generation !== this.generation) throw new Error('the plugin was stopped');
+		}
+	}
+
+	/** Instantiates the component in a loaded worker: the first code of the plugin that runs */
+	private async instantiate(slot: Slot<TContext>, permit: Permit): Promise<'ready' | 'outdated'> {
+		let ended: (() => void) | undefined;
+		try {
+			return await within(new Promise<'ready' | 'outdated'>((resolve, reject) => {
+				slot.instantiated = resolve;
+				ended = () => reject(new Error('plugin worker exited'));
+				slot.worker.once('error', reject);
+				slot.worker.once('exit', ended);
+				slot.worker.postMessage({ instantiate: true, deadline: permit.endsAt });
+			}), this.limits.prepareTimeoutMs, 'preparation');
+		} finally {
+			if (ended !== undefined) slot.worker.off('exit', ended);
+			slot.instantiated = null;
+		}
 	}
 
 	private async add(): Promise<void> {
 		const generation = this.generation;
 		const slot = await this.spawn();
 		try {
-			const reply = await this.run(slot, 'init', [], await this.systemContext(), this.limits.initTimeoutMs);
+			await this.begin(generation, permit => this.instantiate(slot, permit));
+			const context = await this.systemContext();
+			const reply = await this.begin(generation, permit => this.run(slot, 'init', [], context, this.limits.initTimeoutMs, permit));
 			if (!reply.ok) throw new Error(`init failed: ${typeof reply.error === 'string' ? reply.error : JSON.stringify(reply.error)}`);
 		} catch (err) {
 			void slot.worker.terminate();
@@ -291,58 +393,109 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		else this.idle.push(slot);
 	}
 
-	private async run(slot: Slot<TContext>, fn: string, args: unknown[], context: TContext, timeoutMs = CALL_TIMEOUT_MS): Promise<PluginReply> {
+	/** `outdated`: the worker did not start the code, as `permit` had ended */
+	private async run(slot: Slot<TContext>, fn: string, args: unknown[], context: TContext, timeoutMs: number, permit: Permit): Promise<PluginReply | 'outdated'> {
 		slot.context = context;
 		let timer: NodeJS.Timeout | undefined;
-		const reply = await new Promise<PluginReply>(resolve => {
+		const reply = await new Promise<PluginReply | 'outdated'>(resolve => {
 			timer = setTimeout(() => resolve({ ok: false, trap: true, error: `call timed out after ${timeoutMs}ms` }), timeoutMs);
 			slot.finish = resolve;
-			slot.worker.postMessage({ fn, args });
+			slot.worker.postMessage({ fn, args, deadline: permit.endsAt });
 		});
 		clearTimeout(timer);
 		slot.finish = null;
 		slot.context = null;
-		slot.calls++;
+		if (reply !== 'outdated') slot.calls++;
 		return reply;
 	}
 
-	// NOTE: the `options` of the interface are not read: a call waits for a free instance without limit and then has
-	// `CALL_TIMEOUT_MS`. So `busy`, `preparing` and `host` never happen here
-	public async call(fn: PluginFunction, args: unknown[], context: TContext): Promise<PluginReply> {
+	// NOTE: of the `options` only `kind` and `permit` are read: a call waits for a free instance without limit and
+	// then has `CALL_TIMEOUT_MS`. So `busy` and `preparing` never happen here
+	public async call(fn: PluginFunction, args: unknown[], context: TContext, options: CallOptions = {}): Promise<PluginReply> {
+		const { permit } = options;
+		// What was started before a revocation that this call was made after ends first
+		if (permit !== undefined) {
+			this.stop(permit.revocations);
+			if (permit.revocations < this.level) throw new PluginNotRun('revoked', 'the approval this call was made under was revoked');
+		}
+		const urgent = options.kind !== 'event' && options.kind !== 'timer';
 		const generation = this.generation;
-		let slot: Slot<TContext>;
+		const notRun = (err: unknown) => new PluginNotRun(
+			generation !== this.generation ? 'revoked' : err instanceof NoPermit ? err.why : 'unavailable',
+			err instanceof Error ? err.message : String(err), { cause: err });
+		for (let round = 1; ; round++) {
+			let slot: Slot<TContext>;
+			let waited = round > 1;
+			try {
+				await this.start();
+				if (generation !== this.generation) throw new Error('the plugin was stopped');
+				// Before it could wait for an instance: nobody frees one after `close`
+				if (this.closed) throw new Error('the plugin host is closing');
+				const free = this.idle.pop();
+				waited ||= free === undefined;
+				// An event and a timer that are tried again go first
+				slot = free ?? await new Promise<Slot<TContext>>((resolve, reject) => this.waiting[round > 1 ? 'unshift' : 'push']({ resolve, reject }));
+			} catch (err) {
+				// Nothing of this call was given to an instance
+				throw notRun(err);
+			}
+			const reply = await this.runIn(slot, fn, args, context, generation, waited ? undefined : permit, notRun);
+			if (reply !== 'outdated') return reply;
+			if (urgent) throw new PluginNotRun('host', 'the call could not be started before its permit ended');
+			await this.rest(round);
+			if (generation !== this.generation) throw new PluginNotRun('revoked', 'the plugin was stopped');
+		}
+	}
+
+	/** A call in an instance that was taken for it, which is then given on or replaced */
+	private async runIn(slot: Slot<TContext>, fn: PluginFunction, args: unknown[], context: TContext, generation: number, given: Permit | undefined, notRun: (err: unknown) => PluginNotRun): Promise<PluginReply | 'outdated'> {
+		let reply: PluginReply | 'outdated' = 'outdated';
 		try {
-			await this.start();
-			if (generation !== this.generation) throw new Error('the plugin was stopped');
-			// Before it could wait for an instance: nobody frees one after `close`
-			if (this.closed) throw new Error('the plugin host is closing');
-			slot = this.idle.pop() ?? await new Promise<Slot<TContext>>((resolve, reject) => this.waiting.push({ resolve, reject }));
-		} catch (err) {
-			// Nothing of this call was given to an instance
-			throw new PluginNotRun(generation === this.generation ? 'unavailable' : 'revoked', err instanceof Error ? err.message : String(err), { cause: err });
+			let reused = given;
+			for (let i = 0; i < PERMIT_TRIES && reply === 'outdated'; i++) {
+				let permit: Permit;
+				try {
+					permit = await this.permit(generation, reused);
+				} catch (err) {
+					throw notRun(err);
+				}
+				reply = await this.run(slot, fn, args, context, CALL_TIMEOUT_MS, permit);
+				reused = undefined;
+			}
+			return reply;
+		} finally {
+			// `stop` has ended this instance already: nothing replaces it
+			if (generation === this.generation) this.giveBack(slot, reply !== 'outdated' && !reply.ok && reply.trap);
 		}
-		const reply = await this.run(slot, fn, args, context);
-		// `stop` has ended this instance already: nothing replaces it
-		if (generation !== this.generation) return reply;
-		if ((!reply.ok && reply.trap) || slot.calls >= RECYCLE_AFTER_CALLS) {
-			const index = this.slots.indexOf(slot);
-			if (index >= 0) this.slots.splice(index, 1);
-			void slot.worker.terminate();
-			void this.add().catch((err: Error) => {
-				// With instances left, go on with fewer; with none, the plugin is unusable
-				if (this.slots.length > 0 || this.closed) return;
-				this.fail(err);
-				this.starting = Promise.reject(err);
-				this.starting.catch(() => {});
-			});
-		} else {
-			this.release(slot);
-		}
-		return reply;
+	}
+
+	private giveBack(slot: Slot<TContext>, trapped: boolean): void {
+		if (!trapped && slot.calls < RECYCLE_AFTER_CALLS) return this.release(slot);
+		const index = this.slots.indexOf(slot);
+		if (index >= 0) this.slots.splice(index, 1);
+		void slot.worker.terminate();
+		const generation = this.generation;
+		void this.add().catch((err: Error) => {
+			if (generation !== this.generation || this.closed) return;
+			if (err instanceof NoPermit && err.why === 'revoked') return this.stop();
+			// With instances left, go on with fewer
+			if (this.slots.length > 0) return;
+			if (err instanceof NoPermit) {
+				// Nobody would free an instance for who waits
+				this.starting = null;
+				for (const waiter of this.waiting.splice(0)) waiter.reject(err);
+				return;
+			}
+			// With none, the plugin is unusable
+			this.fail(err);
+			this.starting = Promise.reject(err);
+			this.starting.catch(() => {});
+		});
 	}
 
 	public async close(): Promise<void> {
 		this.closed = true;
+		for (const wake of [...this.sleepers]) wake();
 		for (const waiter of this.waiting.splice(0)) waiter.reject(new Error('the plugin host is closing'));
 		await Promise.all([...this.workers].map(worker => worker.terminate()));
 		this.slots = [];

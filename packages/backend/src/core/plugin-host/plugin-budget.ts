@@ -133,6 +133,13 @@ export const BUDGET = {
 	 * Only the runner of `MISSKEY_PLUGIN_RUNNER=sidecar` reads it: `PluginRuntime` keeps numbers of its own
 	 * (instances of 256 MiB, 30s for a call, no limit on waiting)
 	 */
+	/**
+	 * How long what was read of an approval can start code (`ms`), and how much longer than that the answer of a
+	 * revocation is held back (`marginMs`). See plugin-permit.ts
+	 */
+	permit: { ms: 1000, marginMs: 500 },
+	/** How often a process that has a plugin running looks in the database for a revocation it did not hear of */
+	revocationCheckMs: 5_000,
 	/** The most users one `users.get-lite` may ask for, as a list endpoint of the server gives at most */
 	getLiteUsers: 100,
 	runner: {

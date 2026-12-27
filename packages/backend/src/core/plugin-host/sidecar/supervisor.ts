@@ -21,6 +21,7 @@ import { PluginNotRun, type CallKind, type CallOptions, type PluginFunction, typ
 import { shownText } from './binary.js';
 import { argumentValues, budget, callPrice, check, encode, jsonValues, shapeProblem, wallet, type Budget, type ExecutorMessage, type Wallet } from './intake.js';
 import { killExecutor, startExecutor } from './launcher.js';
+import { NoPermit, PERMIT_TRIES, permitEnded, validPermit, type Permit, type PermitRead } from '../plugin-permit.js';
 import type { MachineCode, Preparation } from './machine-code.js';
 
 export type SupervisorTimes = {
@@ -44,6 +45,8 @@ export type SidecarPlugin<TContext> = {
 	/** What one instance may have; what is out of the range of the table is refused by `prepare` */
 	instanceMiB: number;
 	systemContext: () => Promise<TContext>;
+	/** Read before code is started, when the permit that came with a call has ended or there is none */
+	readPermit: PermitRead;
 	hostCall: (context: TContext, method: string, args: unknown[]) => Promise<unknown>;
 	guestLog: (context: TContext, level: string, message: string, attributes: string | undefined) => void;
 	/** Why the plugin is given up, or null when it may be tried again */
@@ -72,6 +75,8 @@ type Request<TContext> = {
 	settle: (reply: PluginReply) => void;
 	/** The code of this call did not start */
 	refuse: (why: PluginNotRun['why'], message: string) => void;
+	/** The code of this call did not start, because the permit sent with it had ended */
+	outdated: () => void;
 };
 
 type Waiter = {
@@ -115,6 +120,8 @@ type Session<TContext> = {
 	restedMs: number;
 	/** What waits for something else than a frame of the process, told when it is ended */
 	releases: Set<() => void>;
+	/** How often the approval had been revoked when code was first started in this process; null before that */
+	revocations: number | null;
 	/** Takes the whole frames that are held, in order, until there is none or it has to rest; returns how many */
 	drain: () => number;
 	ping: { n: number; sentAt: number } | null;
@@ -129,12 +136,17 @@ type Session<TContext> = {
 const isUrgent = (kind: CallKind): boolean => kind === 'user' || kind === 'moderator';
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error);
 const deadlineIn = (ms: number): bigint => process.hrtime.bigint() + BigInt(ms) * 1_000_000n;
+const earlier = (one: bigint, other: bigint): bigint => one < other ? one : other;
 
 export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	private readonly times: SupervisorTimes;
 	private state: State = 'idle';
 	/** Raised by `stop` and `close`: what was started before is thrown away */
 	private generation = 0;
+	/** A permit of fewer revocations than this starts nothing: what `stop` was last told */
+	private level = 0;
+	/** Calls that rest before they are tried again, woken when this generation ends */
+	private sleepers = new Set<() => void>();
 	private preparing = new AbortController();
 	private attempting: Promise<void> = Promise.resolve();
 	private session: Session<TContext> | null = null;
@@ -167,7 +179,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 
 	//#region The interface
 
-	public start(): Promise<void> {
+	public start(revocations?: number): Promise<void> {
+		if (revocations !== undefined) this.stop(revocations);
 		if (this.state === 'closed') return Promise.reject(new Error('the plugin host is closing'));
 		if (this.state === 'failed') return Promise.reject(new Error(this.reason));
 		if (this.state === 'running') return Promise.resolve();
@@ -177,18 +190,32 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	}
 
 	public async call(fn: PluginFunction, args: unknown[], context: TContext, options: CallOptions = {}): Promise<PluginReply> {
+		const { permit } = options;
+		// What was started before a revocation that this call was made after ends first
+		if (permit !== undefined) this.stop(permit.revocations);
 		if (this.state === 'closed') throw new PluginNotRun('unavailable', 'the plugin host is closing');
-		if (this.state === 'failed') throw new PluginNotRun('unavailable', this.reason);
+		if (permit !== undefined && permit.revocations < this.level) throw new PluginNotRun('revoked', 'the approval this call was made under was revoked');
 		const kind = options.kind ?? 'user';
-		if (this.state === 'idle') this.boot();
-		const running = this.state === 'running';
 		const generation = this.generation;
-		const instance = (running ? this.take(kind) : null) ?? await this.wait(kind, running
-			? { ms: options.waitMs ?? BUDGET.runner.call.waitMs, why: 'busy', message: 'every instance is busy' }
-			: { ms: options.prepareWaitMs ?? this.times.prepareWaitMs, why: 'preparing', message: 'the plugin is not ready yet' });
-		// Stopped between being given an instance and coming here
-		if (generation !== this.generation) throw new PluginNotRun('revoked', 'the plugin was stopped');
-		return await this.run(instance, fn, args, context, options.runMs ?? this.times.elapsedMs.call);
+		const stopped = () => new PluginNotRun(this.state === 'closed' ? 'unavailable' : 'revoked', 'the plugin was stopped');
+		for (let round = 1; ; round++) {
+			if (this.state === 'failed') throw new PluginNotRun('unavailable', this.reason);
+			if (this.state === 'idle') this.boot();
+			const running = this.state === 'running';
+			const taken = running && round === 1 ? this.take(kind) : null;
+			const instance = taken ?? await this.wait(kind, running
+				? { ms: options.waitMs ?? BUDGET.runner.call.waitMs, why: 'busy', message: 'every instance is busy' }
+				: { ms: options.prepareWaitMs ?? this.times.prepareWaitMs, why: 'preparing', message: 'the plugin is not ready yet' }, round > 1);
+			// Stopped between being given an instance and coming here
+			if (generation !== this.generation) throw stopped();
+			// One that waited reads the approval again
+			const reply = await this.run(instance, fn, args, context, options.runMs ?? this.times.elapsedMs.call, permit, taken === null);
+			if (reply !== 'outdated') return reply;
+			if (isUrgent(kind)) throw new PluginNotRun('host', 'the call could not be started before its permit ended');
+			// An event and a timer are not lost: they go first again
+			await this.rest(this.environmentPause(round));
+			if (generation !== this.generation) throw stopped();
+		}
 	}
 
 	public reset(): void {
@@ -198,8 +225,14 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		this.tell(() => this.plugin.onFailure(null));
 	}
 
-	public stop(): void {
+	public stop(revocations?: number): void {
 		if (this.state === 'closed') return;
+		if (revocations !== undefined) {
+			if (revocations <= this.level) return;
+			this.level = revocations;
+			// Nothing was started
+			if (this.state === 'idle') return;
+		}
 		this.state = 'idle';
 		this.forgetFailures();
 		this.halt('revoked', 'the plugin was stopped');
@@ -218,7 +251,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	//#region Waiting
 
 	/** Resolves with a place in an instance; rejects with `PluginNotRun`. `limit` holds only for the urgent */
-	private wait(kind: CallKind, limit: { ms: number; why: PluginNotRun['why']; message: string }): Promise<Instance> {
+	private wait(kind: CallKind, limit: { ms: number; why: PluginNotRun['why']; message: string }, first = false): Promise<Instance> {
 		const urgent = isUrgent(kind);
 		// While it is tried again after a failure of the machine, the one who waited is told to ask again
 		const why = (): PluginNotRun['why'] => limit.why === 'preparing' && this.environmentFailures > 0 ? 'busy' : limit.why;
@@ -245,7 +278,24 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 					waiter.fail(why(), limit.message);
 				}, limit.ms);
 			}
-			this.queue.push(waiter);
+			if (first) this.queue.unshift(waiter);
+			else this.queue.push(waiter);
+			// Free places go to who waits, in this order
+			this.admit();
+		});
+	}
+
+	/** Waits `ms`, or until this generation ends */
+	private rest(ms: number): Promise<void> {
+		return new Promise(resolve => {
+			const wake = (): void => {
+				clearTimeout(timer);
+				this.sleepers.delete(wake);
+				resolve();
+			};
+			const timer = setTimeout(wake, ms);
+			timer.unref();
+			this.sleepers.add(wake);
 		});
 	}
 
@@ -274,10 +324,13 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		}
 	}
 
-	/** Frees the place of a call that is over, whatever it answered; an instance not to be used again is replaced */
-	private vacate(session: Session<TContext>, instance: Instance, trapped: boolean): void {
+	/**
+	 * Frees the place of a call that is over, whatever it answered; an instance not to be used again is replaced.
+	 * A call whose code did not start (`ran` false) is not counted among those the instance has served
+	 */
+	private vacate(session: Session<TContext>, instance: Instance, trapped: boolean, ran: boolean): void {
 		instance.active--;
-		instance.calls++;
+		if (ran) instance.calls++;
 		if (!session.alive || !session.instances.has(instance)) return;
 		// One that trapped goes at once; one that has served its calls when the last of them is over, since its memory
 		// never shrinks
@@ -340,6 +393,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		} catch (err) {
 			// A process that ended is reported by its end
 			if (!session.alive || generation !== this.generation) return;
+			// Revoked in the database and not told of it here: everything ends, nothing is counted
+			if (err instanceof NoPermit) return this.stop();
 			const blame = err instanceof NotMade ? err.blame : 'counted';
 			this.end(session, messageOf(err));
 			this.failed(blame, messageOf(err));
@@ -402,6 +457,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		for (const waiter of this.queue.splice(0)) waiter.fail(why, message);
 		for (const starter of this.starters.splice(0)) starter.reject(new Error(message));
 		if (this.session !== null) this.end(this.session, message);
+		for (const wake of [...this.sleepers]) wake();
 		this.tell(() => this.plugin.onTrouble(null));
 		this.tell(() => this.plugin.onPreparing(false));
 	}
@@ -519,6 +575,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			restingSince: null,
 			restedMs: 0,
 			releases: new Set(),
+			revocations: null,
 			drain: () => 0,
 			ping: null,
 			pings: 0,
@@ -830,7 +887,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				if (message.droppedLogs > 0) {
 					this.tell(() => this.plugin.guestLog(request.context, 'warn', `${message.droppedLogs} more lines of this call were not logged`, undefined));
 				}
-				if (message.why === 'stale') return request.refuse('host', 'the call was not started in time');
+				if (message.why === 'stale') return request.outdated();
 				if (message.why === 'refused') {
 					const why = shownText(String(message.error));
 					this.tell(() => this.plugin.warn(`the plugin process refused a call: ${why}`));
@@ -886,65 +943,119 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		this.endCalls(session, inst, 'the instance was dropped');
 	}
 
-	/** One instance, after its `init` passed. Rejects with `NotMade` */
+	/** One instance, after its `init` passed. Rejects with `NotMade`, or `NoPermit` when the approval is not there */
 	private async createInstance(session: Session<TContext>): Promise<Instance> {
 		// Nothing would answer, and the timer of an ended process is not cleared by anything any more
 		if (!session.alive) throw new NotMade('counted', 'the plugin process is gone');
-		const instance: Instance = { inst: ++this.nextId, calls: 0, active: 0, limit: 1 };
 		const ms = this.times.elapsedMs.create;
 		const wholeMs = this.times.createWholeMs;
-		const answer = await new Promise<Extract<ExecutorMessage, { t: 'created' | 'createFailed' }> | 'late' | 'held' | null>(resolve => {
-			const stop = this.limit(session, ms, wholeMs, () => resolve('late'), () => resolve('held'));
-			session.creating.set(instance.inst, found => {
-				stop();
-				resolve(found);
+		const instance = await this.begin(session, async (permit): Promise<Instance | 'outdated'> => {
+			// A number of its own for every try: the process is done with the one it did not start
+			const instance: Instance = { inst: ++this.nextId, calls: 0, active: 0, limit: 1 };
+			const answer = await new Promise<Extract<ExecutorMessage, { t: 'created' | 'createFailed' }> | 'late' | 'held' | null>(resolve => {
+				const stop = this.limit(session, ms, wholeMs, () => resolve('late'), () => resolve('held'));
+				session.creating.set(instance.inst, found => {
+					stop();
+					resolve(found);
+				});
+				this.send(session, { t: 'create', inst: instance.inst, deadline: earlier(permit.endsAt, deadlineIn(wholeMs)) });
 			});
-			this.send(session, { t: 'create', inst: instance.inst, deadline: deadlineIn(wholeMs) });
+			session.creating.delete(instance.inst);
+			if (answer === null || !session.alive) throw new NotMade('counted', 'the plugin process is gone');
+			if (answer === 'held') {
+				this.drop(session, instance.inst);
+				throw new NotMade('environment', `an instance was not made within ${wholeMs}ms, the time the process was made to wait included`);
+			}
+			if (answer === 'late') {
+				this.drop(session, instance.inst);
+				// Counted in a row: an instance that was made starts the count over
+				const reason = `an instance was not made within ${ms}ms`;
+				if (++session.createTimeouts >= this.times.createTimeouts) this.broken(session, `the plugin process did not answer \`create\` ${session.createTimeouts} times`);
+				throw new NotMade('counted', reason);
+			}
+			if (answer.t === 'createFailed') {
+				this.send(session, { t: 'drop', inst: instance.inst });
+				if (answer.why === 'stale') return 'outdated';
+				// Too little memory is not the plugin's doing; neither is a refusal of the process
+				const environment = answer.why !== 'failed' || answer.error.includes('Cannot allocate memory');
+				if (answer.why === 'refused') this.tell(() => this.plugin.warn(`the plugin process refused an instance: ${shownText(answer.error)}`));
+				throw new NotMade(environment ? 'environment' : 'counted', shownText(`no instance could be made: ${answer.error}`));
+			}
+			return instance;
 		});
-		session.creating.delete(instance.inst);
-		if (answer === null || !session.alive) throw new NotMade('counted', 'the plugin process is gone');
-		if (answer === 'held') {
-			this.drop(session, instance.inst);
-			throw new NotMade('environment', `an instance was not made within ${wholeMs}ms, the time the process was made to wait included`);
-		}
-		if (answer === 'late') {
-			this.drop(session, instance.inst);
-			// Counted in a row: an instance that was made starts the count over
-			const reason = `an instance was not made within ${ms}ms`;
-			if (++session.createTimeouts >= this.times.createTimeouts) this.broken(session, `the plugin process did not answer \`create\` ${session.createTimeouts} times`);
-			throw new NotMade('counted', reason);
-		}
-		if (answer.t === 'createFailed') {
-			this.send(session, { t: 'drop', inst: instance.inst });
-			// Too little memory is not the plugin's doing; neither is a deadline that passed or a refusal of the process
-			const environment = answer.why !== 'failed' || answer.error.includes('Cannot allocate memory');
-			if (answer.why === 'refused') this.tell(() => this.plugin.warn(`the plugin process refused an instance: ${shownText(answer.error)}`));
-			throw new NotMade(environment ? 'environment' : 'counted', shownText(`no instance could be made: ${answer.error}`));
-		}
 		session.createTimeouts = 0;
-		let context: TContext;
 		try {
-			context = await this.contextOfInit(session);
+			let context: TContext;
+			try {
+				context = await this.contextOfInit(session);
+			} catch (err) {
+				throw new NotMade('environment', shownText(`what \`init\` is given could not be read: ${messageOf(err)}`));
+			}
+			let reply: PluginReply;
+			try {
+				reply = await this.begin(session, permit => this.exchange(session, instance.inst, 'init', [], context, this.times.elapsedMs.init, permit, this.times.initWholeMs));
+			} catch (err) {
+				if (err instanceof NoPermit || err instanceof NotMade) throw err;
+				throw new NotMade(err instanceof PluginNotRun ? 'environment' : 'counted', shownText(`init failed: ${messageOf(err)}`));
+			}
+			if (!reply.ok) throw new NotMade('counted', shownText(`init failed: ${typeof reply.error === 'string' ? reply.error : JSON.stringify(reply.error)}`));
+			return instance;
 		} catch (err) {
 			this.drop(session, instance.inst);
-			throw new NotMade('environment', shownText(`what \`init\` is given could not be read: ${messageOf(err)}`));
+			throw err;
 		}
-		let reply: PluginReply;
-		try {
-			reply = await this.exchange(session, instance.inst, 'init', [], context, this.times.elapsedMs.init, this.times.initWholeMs);
-		} catch (err) {
-			this.drop(session, instance.inst);
-			throw new NotMade(err instanceof PluginNotRun ? 'environment' : 'counted', shownText(`init failed: ${messageOf(err)}`));
-		}
-		if (!reply.ok) {
-			this.drop(session, instance.inst);
-			throw new NotMade('counted', shownText(`init failed: ${typeof reply.error === 'string' ? reply.error : JSON.stringify(reply.error)}`));
-		}
-		return instance;
 	}
 
-	/** What `init` is given, which the server reads from its database: it is waited for no longer than `contextMs` */
+	/**
+	 * Starts code with a permit that is read for it, and again while the process finds the permit ended. That the
+	 * machine takes longer than a permit lasts is not the plugin's doing: it is not counted and the process goes on,
+	 * tried again after a pause. Rejects with `NoPermit` when the approval is not there
+	 */
+	private async begin<TStarted>(session: Session<TContext>, start: (permit: Permit) => Promise<TStarted | 'outdated'>): Promise<TStarted> {
+		for (let round = 1; ; round++) {
+			for (let i = 0; i < PERMIT_TRIES; i++) {
+				let permit: Permit;
+				try {
+					permit = await this.permit(session);
+				} catch (err) {
+					// Not read: as what `init` is given that cannot be read
+					if (err instanceof NoPermit && err.why === 'host') throw new NotMade('environment', shownText(err.message));
+					throw err;
+				}
+				const started = await start(permit);
+				if (started !== 'outdated') return started;
+			}
+			this.tell(() => this.plugin.onTrouble('the plugin process could not start its code before the permit ended'));
+			await this.rest(this.environmentPause(round));
+			if (!session.alive) throw new NotMade('counted', 'the plugin process is gone');
+		}
+	}
+
+	/**
+	 * A permit under which code may start in this process: `given` while it lasts, else read now. Rejects with
+	 * `NoPermit`, or `NotMade` when the process is gone meanwhile
+	 */
+	private async permit(session: Session<TContext>, given?: Permit): Promise<Permit> {
+		const permit = await validPermit(() => this.within(session, () => this.plugin.readPermit()), given);
+		if (!session.alive) throw new NotMade('counted', 'the plugin process is gone');
+		if (permit.revocations < this.level) throw new NoPermit('revoked', 'the approval was revoked');
+		// Revoked and approved again without this process having heard of it: what runs is of the old approval
+		if (session.revocations !== null && permit.revocations !== session.revocations) {
+			this.stop(permit.revocations);
+			throw new NoPermit('revoked', 'the approval was revoked and given again');
+		}
+		session.revocations = permit.revocations;
+		this.level = permit.revocations;
+		return permit;
+	}
+
+	/** What `init` is given */
 	private contextOfInit(session: Session<TContext>): Promise<TContext> {
+		return this.within(session, () => this.plugin.systemContext());
+	}
+
+	/** What the server reads from its database, waited for no longer than `contextMs`, nor than the process lasts */
+	private within<TRead>(session: Session<TContext>, read: () => Promise<TRead>): Promise<TRead> {
 		return new Promise((resolve, reject) => {
 			const over = (): void => {
 				clearTimeout(timer);
@@ -959,9 +1070,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				reject(new Error(`it did not come within ${this.times.contextMs}ms`));
 			}, this.times.contextMs);
 			session.releases.add(release);
-			this.plugin.systemContext().then(context => {
+			read().then(found => {
 				over();
-				resolve(context);
+				resolve(found);
 			}, (err: unknown) => {
 				over();
 				reject(err);
@@ -971,9 +1082,10 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 
 	/**
 	 * Sends one call and waits for its end, no longer than `ms` of the clock. With `wholeMs`, `ms` leaves out the rests
-	 * of the process, and one that ends at `wholeMs` instead did not fail by itself (`PluginNotRun`)
+	 * of the process, and one that ends at `wholeMs` instead did not fail by itself (`PluginNotRun`). The code starts
+	 * only while `permit` lasts: else `outdated`
 	 */
-	private exchange(session: Session<TContext>, inst: number, fn: PluginFunction, args: unknown[], context: TContext, ms: number, wholeMs?: number): Promise<PluginReply> {
+	private exchange(session: Session<TContext>, inst: number, fn: PluginFunction, args: unknown[], context: TContext, ms: number, permit: Permit, wholeMs?: number): Promise<PluginReply | 'outdated'> {
 		return new Promise((resolve, reject) => {
 			if (!session.alive) {
 				reject(new PluginNotRun('host', 'the plugin process ended before the call was sent'));
@@ -993,30 +1105,57 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				refuse: (why, message) => {
 					if (over()) reject(new PluginNotRun(why, message));
 				},
+				outdated: () => {
+					if (over()) resolve('outdated');
+				},
 			});
 			const late = (): void => session.requests.get(id)?.settle({ ok: false, trap: true, error: `call timed out after ${ms}ms` });
 			const held = (): void => session.requests.get(id)?.refuse('host', `it did not end within ${wholeMs}ms, the time the process was made to wait included`);
 			const stop = this.limit(session, ms, wholeMs ?? ms, late, wholeMs === undefined ? late : held);
-			// Not tied to the permit of a revocation yet: that is a later cut
-			if (!this.send(session, { t: 'call', id, inst, fn, args, deadline: deadlineIn(wholeMs ?? ms) })) {
+			// NOTE: the deadline of the frame is until when the code may start; how long it may run is `stop`
+			if (!this.send(session, { t: 'call', id, inst, fn, args, deadline: earlier(permit.endsAt, deadlineIn(wholeMs ?? ms)) })) {
 				session.requests.get(id)?.refuse('host', 'the request is too large to be sent');
 			}
 		});
 	}
 
-	/** A call in an instance that was taken for it; afterwards the instance is given on or replaced */
-	private async run(instance: Instance, fn: PluginFunction, args: unknown[], context: TContext, ms: number): Promise<PluginReply> {
+	/**
+	 * A call in an instance that was taken for it; afterwards the instance is given on or replaced. `outdated`: its
+	 * code did not start, as every permit read for it had ended before it could. `waited`: the permit that came
+	 * with it is not used
+	 */
+	private async run(instance: Instance, fn: PluginFunction, args: unknown[], context: TContext, ms: number, given: Permit | undefined, waited: boolean): Promise<PluginReply | 'outdated'> {
 		const session = this.session;
 		if (session === null || !session.instances.has(instance)) throw new PluginNotRun('host', 'the plugin process ended before the call was sent');
+		const generation = this.generation;
+		const gone = () => new PluginNotRun(generation !== this.generation ? 'revoked' : 'host', 'the plugin process ended before the call was sent');
 		let trapped = false;
+		let ran = false;
 		try {
-			const reply = await this.exchange(session, instance.inst, fn, args, context, ms);
-			trapped = !reply.ok && reply.trap;
-			// NOTE: only a call the plugin answered says that it works: the calls of `init` do not
-			if (!trapped) this.sinceSuccess = 0;
-			return reply;
+			let reused = waited ? undefined : given;
+			for (let i = 0; i < PERMIT_TRIES; i++) {
+				let permit: Permit;
+				try {
+					permit = await this.permit(session, reused !== undefined && !permitEnded(reused) ? reused : undefined);
+				} catch (err) {
+					if (generation !== this.generation || (err instanceof NoPermit && err.why === 'revoked')) throw new PluginNotRun('revoked', messageOf(err));
+					throw new PluginNotRun('host', messageOf(err));
+				}
+				if (generation !== this.generation || !session.instances.has(instance)) throw gone();
+				const reply = await this.exchange(session, instance.inst, fn, args, context, ms, permit);
+				if (reply === 'outdated') {
+					reused = undefined;
+					continue;
+				}
+				ran = true;
+				trapped = !reply.ok && reply.trap;
+				// NOTE: only a call the plugin answered says that it works: the calls of `init` do not
+				if (!trapped) this.sinceSuccess = 0;
+				return reply;
+			}
+			return 'outdated';
 		} finally {
-			this.vacate(session, instance, trapped);
+			this.vacate(session, instance, trapped, ran);
 		}
 	}
 
@@ -1030,6 +1169,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			},
 			(err: unknown) => {
 				if (!session.alive || generation !== this.generation) return;
+				// Revoked in the database and not told of it here: not a failure of anything
+				if (err instanceof NoPermit) return this.stop();
 				// With other instances left the process goes on with fewer, and tries again
 				const counted = err instanceof NotMade && err.blame === 'counted';
 				if (counted && this.tooMany(messageOf(err))) return this.giveUp(messageOf(err));
