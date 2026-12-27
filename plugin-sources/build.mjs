@@ -7,8 +7,9 @@
 // mogomogo included), makes the server side of each plugin (a WebAssembly component) and, for a plugin that has
 // one, the screen side. Needs only Node and pnpm, and a fresh checkout.
 //
-// usage: node plugin-sources/build.mjs [--out <dir>] [<plugin name>...]
+// usage: node plugin-sources/build.mjs [--out <dir>] [--adapter <plugin name>=<dir>]... [<plugin name>...]
 // Without names: mogomogo. Without --out: `plugins/` of the repository, where a server looks for plugins.
+// `--adapter`: with modules and manifest changes of your own (plugins/build.mjs, plugins/mogomogo/README.md).
 // What is under <out>/<name> is made again.
 
 import { execFileSync } from 'node:child_process';
@@ -24,17 +25,19 @@ const plugins = join(here, 'plugins');
 /** The screen side of a plugin that has one */
 const SCREENS = { mogomogo: join(here, 'client/package/build.mjs') };
 
-const { values, positionals } = parseArgs({ options: { out: { type: 'string' } }, allowPositionals: true });
+const { values, positionals } = parseArgs({ options: { out: { type: 'string' }, adapter: { type: 'string', multiple: true, default: [] } }, allowPositionals: true });
 const out = resolve(values.out ?? join(here, '../plugins'));
 const names = positionals.length > 0 ? positionals : ['mogomogo'];
 for (const name of names) if (!existsSync(join(plugins, name, 'manifest.json'))) throw new Error(`no such plugin: ${name}`);
+// The directories are given as seen from where this is run
+const adapters = values.adapter.flatMap(given => ['--adapter', given.replace(/=(.+)$/, (_, dir) => `=${resolve(dir)}`)]);
 
 execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: plugins, stdio: 'inherit' });
 
 const stage = mkdtempSync(join(tmpdir(), 'plugin-build-'));
 try {
 	const server = join(stage, 'server');
-	execFileSync(process.execPath, ['build.mjs', server, ...names], { cwd: plugins, stdio: 'inherit' });
+	execFileSync(process.execPath, ['build.mjs', ...adapters, server, ...names], { cwd: plugins, stdio: 'inherit' });
 	mkdirSync(out, { recursive: true });
 	for (const name of names) {
 		const target = join(out, name);

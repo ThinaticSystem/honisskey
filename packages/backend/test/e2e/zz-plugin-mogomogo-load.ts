@@ -14,7 +14,7 @@ import * as assert from 'assert';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { api, connectStream, initTestDb, signup } from '../utils.js';
-import { startFakeSfu } from '../resources/mogomogo-fake-sfu.mjs';
+import { startCallServer } from '../resources/mogomogo-call-server.mjs';
 import type { WebSocket } from 'ws';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -27,7 +27,7 @@ const INTERVAL_SEC = 2;
 describe('mogomogo: a slow call server, and browsers that go away', () => {
 	let root: any;
 	let viewer: any;
-	let sfu: Awaited<ReturnType<typeof startFakeSfu>>;
+	let sfu: Awaited<ReturnType<typeof startCallServer>>;
 	let socket: WebSocket | undefined;
 	/** Who the viewer was told has stopped, and the closes the call server had answered by then */
 	let stopped: { userId: string; closed: number }[] = [];
@@ -35,7 +35,7 @@ describe('mogomogo: a slow call server, and browsers that go away', () => {
 	const listed = async () => (await call('admin/plugins/list', {}, root)).body.find((p: any) => p.name === 'mogomogo');
 	/** Sets the interval of the keep-alive; without one the plugin's own */
 	const configure = async (keepAliveIntervalSec?: number) => {
-		const config = { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl }, ...(keepAliveIntervalSec === undefined ? {} : { keepAliveIntervalSec }) };
+		const config = { ...sfu.config, ...(keepAliveIntervalSec === undefined ? {} : { keepAliveIntervalSec }) };
 		assert.strictEqual((await call('admin/plugins/update', { name: 'mogomogo', enabled: true, declarationDigest: (await listed()).declarationDigest, config }, root)).status, 204);
 	};
 	const speak = async (user: any) => {
@@ -58,7 +58,7 @@ describe('mogomogo: a slow call server, and browsers that go away', () => {
 	beforeAll(async () => {
 		root = await signup({ username: 'root' });
 		viewer = await signup({ username: 'load_viewer' });
-		sfu = await startFakeSfu();
+		sfu = await startCallServer();
 		await configure();
 		await vi.waitFor(async () => assert.strictEqual((await listed()).usable, true), { timeout: 30_000 });
 		socket = await connectStream(viewer, 'mogomogo:mogomogoingUsers' as never, message => {
@@ -80,7 +80,7 @@ describe('mogomogo: a slow call server, and browsers that go away', () => {
 	test('while many start at once, the list and a keep-alive are answered or refused as busy soon, and who speaks stays', async () => {
 		const [speaker, ...starting] = await users('load_busy', 9);
 		const sessionId = await speak(speaker);
-		sfu.control.delayMs = path => /\/(sessions\/new|tracks\/new)$/.test(path) ? 2_000 : 0;
+		sfu.control.delayMs = operation => operation === 'createSession' || operation === 'createTrack' ? 2_000 : 0;
 
 		const starts = starting.map(user => call('mogomogo/speak/start', OFFER, user));
 		await sleep(500);
@@ -138,7 +138,7 @@ describe('mogomogo: a slow call server, and browsers that go away', () => {
 		await speak(speaker);
 		for (const listener of listeners) await listenTo(listener, speaker);
 		// All five in one call would take longer than the 30s a call has
-		sfu.control.delayMs = path => path.endsWith('/tracks/close') ? 8_000 : 0;
+		sfu.control.delayMs = operation => operation === 'closeTrack' ? 8_000 : 0;
 
 		await vi.waitFor(() => assert.strictEqual(stoppedOf(speaker).length, 1), { timeout: 20_000 });
 		assert.strictEqual(stoppedOf(speaker)[0].closed, 0);
