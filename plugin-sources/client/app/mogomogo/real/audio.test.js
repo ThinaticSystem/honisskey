@@ -3,6 +3,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRealInfra } from './session.js'
 import { reasonOf } from '../failure.js'
+import { TEXTS } from '../texts.js'
 import { ORIGIN, USERS_CHANNEL, fakeClient, fakeScope, fakeServer, fakeTimers, hostPorts, lite, settle } from './server.fixture.js'
 
 const CONFIG = { iceServers: [{ urls: 'stun:x' }], keepAliveIntervalSec: 20, maxBitrate: 128000 }
@@ -508,5 +509,83 @@ describe('ライブラリを持たない入口', () => {
     await rejectsWith(session.start(), 'micNotSupported')
     await rejectsWith(session.listen('a'), 'micNotSupported')
     assert.ok(!names().some((name) => name.startsWith('mogomogo/speak') || name.startsWith('mogomogo/listen') || name === 'mogomogo/config'))
+  })
+})
+
+describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同じ文）', () => {
+  const T = TEXTS.ja
+  const folded = (name) => T.announceFoldedEars.replace('{name}', name)
+  /** 読み上げの依頼を控える偽の端末 */
+  function listening() {
+    const scope = fakeScope()
+    /** @type {string[]} */
+    const said = []
+    scope.document.addEventListener('honicube:announce', (event) => { said.push(event.detail) })
+    return { scope, said }
+  }
+
+  test('前に選んだ機器が無い: 気付いた時に 1 回。抜き差しでは、繰り返さない', async () => {
+    const { scope, said } = listening()
+    await opened({ scope, saved: { inputDevice: { id: 'gone', label: 'G' } } })
+    assert.deepEqual(said, [T.deviceUnavailable])
+    scope.fire('devicechange')
+    await settle()
+    assert.deepEqual(said, [T.deviceUnavailable])
+  })
+
+  test('前に選んだ機器が在れば、言わない', async () => {
+    const { scope, said } = listening()
+    await opened({ scope, saved: { inputDevice: { id: 'mic-b', label: 'B' } } })
+    assert.deepEqual(said, [])
+  })
+
+  test('止める（画面の口も、端末の通知のボタンも）: やめました', async () => {
+    const { scope, said } = listening()
+    const { session } = await opened({ scope })
+    await session.start()
+    await session.stop()
+    assert.deepEqual(said, [T.announceStopped])
+  })
+
+  test('モデレーターに止められた: やめましたを先に言い、終わりの知らせ（トーストが読み上げる）が後から来る', async () => {
+    const { scope, said } = listening()
+    const { session, server } = await opened({ scope })
+    await session.start()
+    /** @type {unknown[]} 言った時の、終わりの知らせ */
+    const endedWhenSaid = []
+    scope.document.addEventListener('honicube:announce', () => { endedWhenSaid.push(session.ended()) })
+    server.socket.emit('main', 'mogomogo:mogomogoStoppedByModerator', {})
+    await settle()
+    assert.deepEqual(said, [T.announceStopped])
+    assert.deepEqual(endedWhenSaid, [null])
+    assert.equal(session.ended().reason, 'moderator')
+  })
+
+  test('ひとりでに終わった時は、終わりの知らせの文だけ（やめましたは言わない）', async () => {
+    const { scope, said } = listening()
+    const { session, client } = await opened({ scope })
+    await session.start()
+    await client.sessions[0].end('replaced')
+    assert.deepEqual(said, [])
+  })
+
+  test('聞き耳を全部畳む（端末の通知のボタン）: 相手ごとに言う。聞いていない相手は言わない', async () => {
+    const { scope, said } = listening()
+    const { session } = await opened({ scope })
+    await session.listen('a')
+    await session.listen('b')
+    await session.unlistenAll()
+    await session.unlisten('a')
+    assert.deepEqual(said, [folded('A'), folded('B')])
+  })
+
+  test('管理の設定で切られた: 配信と聞き耳の両方', async () => {
+    const { scope, said } = listening()
+    const { session, host } = await opened({ scope })
+    await session.start()
+    await session.listen('a')
+    host.disable()
+    await settle()
+    assert.deepEqual([...said].sort(), [T.announceStopped, folded('A')].sort())
   })
 })

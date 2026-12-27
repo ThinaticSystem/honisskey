@@ -312,6 +312,17 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     await eventually(() => live.innerText(), T.announceStopped)
   })
 
+  test('前に選んだ機器が使えないまま始めたら、そのことも続けて読み上げる（元の muttering.ts の start の announce）。プラグインの依頼（honicube:announce）も、同じ 1 つの区画で読む', async (t) => {
+    const { page } = await open(t, { fake: { savedDeviceId: 'gone' } })
+    await button(page, T.start).waitFor()
+    const live = page.locator('body > [aria-live="polite"]')
+    await button(page, T.start).click()
+    await eventually(() => live.innerText(), `${T.announceStarted} ${T.deviceUnavailable}`)
+    await page.evaluate((text) => { document.dispatchEvent(new CustomEvent('honicube:announce', { detail: text })) }, T.announceStopped)
+    await eventually(() => live.innerText(), T.announceStopped)
+    assert.equal(await live.count(), 1)
+  })
+
   test('行の絵は、利用者のページへのリンク（名前は、見分ける名。元と同じく、頭の @ は、付かない）。押すと、ページを読み込み直さずに、ホストの口で移る', async (t) => {
     const opened = await open(t)
     const { page } = opened

@@ -26,10 +26,11 @@ const nameOf = (user) => user.name || user.username
  * @param {() => Promise<Record<string, any>>} options.loadOptions
  * @param {() => void} options.changed
  * @param {(reason: EndReason, name: string) => void} options.ended
+ * @param {(key: 'announceFoldedEars', name: string) => void} options.say 読み上げる（元の ears.ts の foldEars の announce）
  * @param {(name: string) => void} options.claim
  * @param {(userId: string) => void} options.gone 相手がやめていた（一覧から外す）
  */
-export function createEars({ client, transport, loadOptions, changed, ended, claim, gone }) {
+export function createEars({ client, transport, loadOptions, changed, ended, say, claim, gone }) {
   /** @type {Map<string, Ear>} 聞いている相手（聞き始めた順。session が null のあいだは、繋いでいる途中） */
   const ears = new Map()
   /** @param {string} userId @returns {any} 聞き耳の状態を捨てる。接続中なら止め、聞いていればそのセッションを返す（止めるのは呼ぶ側） */
@@ -121,8 +122,10 @@ export function createEars({ client, transport, loadOptions, changed, ended, cla
 
   /** @param {string} userId */
   const unlisten = async (userId) => {
-    if (!ears.has(userId)) return
+    const ear = ears.get(userId)
+    if (ear === undefined) return
     const session = release(userId)
+    say('announceFoldedEars', nameOf(ear.host))
     changed()
     await session?.stop().catch(() => {})
   }

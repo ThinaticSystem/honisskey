@@ -13,6 +13,7 @@ import { createMuttering } from './muttering.js'
 import { createEars } from './ears.js'
 import { createSettings } from './settings.js'
 import { apiCodeOf, failureOf } from './errors.js'
+import { TEXTS } from '../texts.js'
 
 /**
  * @typedef {import('../port.js').MogomogoInfra} MogomogoInfra
@@ -53,6 +54,7 @@ const isUser = (value) => typeof Reflect.get(Object(value), 'id') === 'string' &
  * @param {(name: string) => void} [options.claim] 実績を付ける（ホストの claimAchievement）
  * @param {() => boolean} [options.visible] 画面が見えているか（見えていない間は、定期の取り直しをしない）
  * @param {Clock} [options.clock]
+ * @param {(key: 'announceStopped' | 'announceFoldedEars' | 'deviceUnavailable', name?: string) => void} [options.say] 読み上げる文の鍵と、相手の名前
  * @returns {{ session: MogomogoSession, close: () => void }}
  */
 export function createSession({
@@ -67,6 +69,7 @@ export function createSession({
   claim = () => {},
   visible = () => globalThis.document?.visibilityState !== 'hidden',
   clock = { setInterval: globalThis.setInterval.bind(globalThis), clearInterval: globalThis.clearInterval.bind(globalThis) },
+  say = () => {},
 }) {
   let availability = initialAvailability
   /** 取り込んだ通知の設定の写し（同じ値は、取り込み直さない） */
@@ -151,6 +154,7 @@ export function createSession({
     reminderIntervalInMs: settings.reminderIntervalInMs,
     changed,
     ended: (reason) => finished('speak', reason, null),
+    say,
     claim,
     avatarUrl: me?.avatarUrl ?? null,
     url: page,
@@ -161,6 +165,7 @@ export function createSession({
     loadOptions,
     changed,
     ended: (reason, name) => finished('listen', reason, name),
+    say,
     claim,
     gone: (userId) => changeList(without(userId)),
   })
@@ -464,6 +469,7 @@ export async function createRealInfra(host, { language, client, io, visible, clo
     moderator: user?.isAdmin === true || user?.isModerator === true,
     saved: account?.settings ?? undefined,
     claim: (name) => { host.claimAchievement?.(name) },
+    say: (key, name = '') => { transport.announce(TEXTS[language()][key].replace('{name}', name)) },
     client: client ?? null,
     ...(visible === undefined ? {} : { visible }),
     ...(clock === undefined ? {} : { clock }),

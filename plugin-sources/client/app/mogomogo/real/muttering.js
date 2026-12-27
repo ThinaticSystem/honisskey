@@ -22,11 +22,12 @@ import { failed } from '../failure.js'
  * @param {() => number | undefined} options.reminderIntervalInMs
  * @param {() => void} options.changed
  * @param {(reason: EndReason) => void} options.ended 自分で止めたのではないのに、終わった
+ * @param {(key: 'announceStopped' | 'deviceUnavailable') => void} options.say 読み上げる（元の muttering.ts の announce）
  * @param {(name: string) => void} options.claim
  * @param {string | null} options.avatarUrl
  * @param {string} options.url モゴモゴのページ
  */
-export function createMuttering({ client, transport, loadOptions, reminderIntervalInMs, changed, ended, claim, avatarUrl, url }) {
+export function createMuttering({ client, transport, loadOptions, reminderIntervalInMs, changed, ended, say, claim, avatarUrl, url }) {
   /** @type {Status} */
   let status = 'idle'
   /** @type {any} */
@@ -71,8 +72,11 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
     devices = found.filter((/** @type {MediaDeviceInfo} */ device) => device.deviceId !== '').map((/** @type {MediaDeviceInfo} */ device) => ({ id: device.deviceId, label: device.label }))
     // 前に選んだ機器が無ければ、既定の機器にする（元の checkSavedDevice。許可の前は id が取れないので判断しない）
     if (saved !== null && status === 'idle' && client.isAudioInputPermitted(found)) {
+      const known = deviceUnavailable
       deviceUnavailable = !devices.some((device) => device.id === saved?.id)
       if (deviceUnavailable) {
+        // 抜き差しのたびには、繰り返さない
+        if (!known) say('deviceUnavailable')
         deviceId = null
         channelMode = channelModeOf(null)
       }
@@ -135,8 +139,12 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       if (!current()) return
       if (error !== undefined) logError(`keep mogomogo-ing (${reason})`, error)
       idle()
-      if (reason === 'stopped') changed()
-      else ended(reason)
+      // 画面の口・端末の通知のボタン・モデレーター・管理の設定の、どれで止めても同じ（元の muttering.ts の end）。
+      // モデレーターの時は、後から出る終わりの知らせの読み上げが、これに替わる
+      if (reason === 'stopped') {
+        say('announceStopped')
+        changed()
+      } else ended(reason)
     })
   }
 
