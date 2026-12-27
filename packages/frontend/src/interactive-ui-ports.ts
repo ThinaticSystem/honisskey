@@ -41,6 +41,8 @@ export type ClientPorts = {
 	account: () => PluginAccount | null;
 	/** account の中身が変わったら呼ぶ。返るのは、止める関数 */
 	watchAccount: (changed: () => void) => () => void;
+	/** このプラグインが、この画面の管理で無効にされた・取り消された（サーバーが受け付けた後）に呼ぶ。返るのは、止める関数 */
+	watchDisabled: (turnedOff: () => void) => () => void;
 };
 
 function readRefusal(err: unknown): { code: string; id: string | null; message: string; } | null {
@@ -76,8 +78,24 @@ function safely(notify: () => void): void {
 	try {
 		notify();
 	} catch (err) {
-		console.error('Failed to tell interactive-ui plugin about a channel:', err);
+		console.error('Failed to tell interactive-ui plugin:', err);
 	}
+}
+
+/** プラグインの id ごとの、この画面で切られた時に呼ぶ相手 */
+const disabledWatchers = new Map<string, Set<() => void>>();
+
+/** この画面の管理で、プラグインの無効にする・取り消すを、サーバーが受け付けた。プラグインの例外は、管理の画面に届かない */
+export function tellPluginDisabled(id: string): void {
+	for (const turnedOff of [...disabledWatchers.get(id) ?? []]) safely(turnedOff);
+}
+
+function watchDisabled(id: string, turnedOff: () => void): () => void {
+	// 同じ関数を 2 回渡されても、別々に外せるように包む
+	const watcher = (): void => turnedOff();
+	const watchers = disabledWatchers.get(id) ?? new Set();
+	disabledWatchers.set(id, watchers.add(watcher));
+	return () => { watchers.delete(watcher); };
 }
 
 type Joined = {
@@ -204,5 +222,6 @@ export function createClientPorts(id: string): ClientPorts {
 		pollingIntervalInMs: () => prefer.s.pollingInterval === 1 ? 22_500 : prefer.s.pollingInterval === 2 ? 15_000 : 10_000,
 		account,
 		watchAccount: (changed) => watch(() => JSON.stringify(account()), () => safely(changed)),
+		watchDisabled: (turnedOff) => watchDisabled(id, turnedOff),
 	};
 }

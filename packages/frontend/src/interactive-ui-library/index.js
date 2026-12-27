@@ -24088,7 +24088,12 @@ var misskey = vocabulary("misskey", {
      * 待ちの事実。真偽の項目に付ける。その項目が真のあいだ、そのものの口を、待ちにする（本家の MkButton の wait: 薄くして、押せない）: 行と、ものに添えた面では、排他な操作の組の、出ている側の口。
      * どのページにも残る面の行では、入力の無い操作の口（つまみは、待ちにしない）。行では、事実そのものを、文にしない（口が言う）
      */
-    wait: keyword(["boolean"], external_exports.literal(true))
+    wait: keyword(["boolean"], external_exports.literal(true)),
+    /**
+     * 利用者の絵。絵の項目に付ける。そのもの（見分ける項目が、利用者の id）の行の顔に、乗せると利用者の紹介の窓が出る（本家の MkAvatar の preview）。
+     * 出すのはホストの口（userPreview）。どのページにも残る面では出さない（本家のプレイヤーの顔と同じ）
+     */
+    userPreview: keyword(["text"], external_exports.literal(true))
   }
 });
 function iconOf(marked2) {
@@ -24108,6 +24113,9 @@ function avatarMarkOf(marked2) {
 }
 function waitOf(marked2) {
   return marked2.extensions?.misskey?.wait === true;
+}
+function userPreviewOf(marked2) {
+  return marked2.extensions?.misskey?.userPreview === true;
 }
 
 // adapter/dom.contract.js
@@ -27100,6 +27108,21 @@ function placeAvatarMarks(container, marked2) {
   };
 }
 
+// kit/misskey/user-preview.js
+var port = null;
+var attached = /* @__PURE__ */ new WeakMap();
+function followUserPreview(attach) {
+  port = attach ?? null;
+}
+function attachUserPreview(element, userId) {
+  if (!(element instanceof HTMLElement)) return;
+  const now = attached.get(element);
+  if (now?.userId === userId) return;
+  now?.detach();
+  attached.delete(element);
+  if (port !== null && userId !== null) attached.set(element, { userId, detach: port(element, userId) });
+}
+
 // kit/misskey/parts.js
 var watchers = /* @__PURE__ */ new WeakMap();
 function pressWhenAppears(host) {
@@ -27302,14 +27325,17 @@ function faceOf(content) {
     marks: avatarMarksOf(pairs.filter((pair) => pair.content.form === "boolean" && pair.content.value))
   };
 }
-function avatar({ picture, page, identifier, marks }, name, { html, nothing, ref: ref2 }) {
+function avatar({ picture, page, identifier, marks }, name, { html, nothing, ref: ref2 }, userId = null) {
   if (picture === null) return nothing;
   const inside = html`<img class="mk-avatar" src=${picture} alt="" draggable="false" referrerpolicy="no-referrer">${marks.length === 0 ? nothing : html`<div aria-hidden="true" ${ref2((box) => {
     if (box instanceof HTMLElement) drawAvatarMarks(box, marks);
   })}></div>`}`;
-  if (page === null) return html`<span class="mk-avatar-box">${inside}</span>`;
+  const preview = ref2((box) => {
+    attachUserPreview(box, userId);
+  });
+  if (page === null) return html`<span class="mk-avatar-box" ${preview}>${inside}</span>`;
   const label = identifier?.replace(/^@/, "") ?? name ?? page;
-  return html`<a class="mk-avatar-link" href=${page} title=${label} aria-label=${label}>${inside}</a>`;
+  return html`<a class="mk-avatar-link" ${preview} href=${page} title=${label} aria-label=${label}>${inside}</a>`;
 }
 function handle(identifier, { html }) {
   const host = identifier.indexOf("@", 1);
@@ -27439,16 +27465,16 @@ form.mk-read { display: block; margin: 0; }
 ${MARK_CSS}`;
 
 // kit/misskey/tooltip.js
-var port = null;
-var attached = /* @__PURE__ */ new WeakSet();
+var port2 = null;
+var attached2 = /* @__PURE__ */ new WeakSet();
 function followTooltip(attach) {
-  port = attach ?? null;
+  port2 = attach ?? null;
 }
-var hostHasTooltip = () => port !== null;
+var hostHasTooltip = () => port2 !== null;
 function attachTooltip(element, text) {
-  if (port === null || !(element instanceof HTMLElement) || attached.has(element)) return;
-  attached.add(element);
-  port(element, text ?? (() => element.getAttribute("aria-label")));
+  if (port2 === null || !(element instanceof HTMLElement) || attached2.has(element)) return;
+  attached2.add(element);
+  port2(element, text ?? (() => element.getAttribute("aria-label")));
 }
 
 // kit/misskey/page.js
@@ -27632,7 +27658,7 @@ var misskeyRow = {
     const { name, content } = requirement;
     const { drawn: drawn3, stacked } = actionsOf(requirement, tools);
     return html`<div class=${stacked ? "mk-row mk-row-stacked" : "mk-row"} @close=${handOver}>
-      ${avatar(faceOf(content), name, tools)}
+      ${avatar(faceOf(content), name, tools, content.form === "pairs" && content.pairs.some(userPreviewOf) ? requirement.key : null)}
       <div class="mk-row-body">
         <div id=${requirement.id} class="mk-row-facts">
           ${name === void 0 ? nothing : html`<div class="mk-row-name" title=${requirement.kind ?? nothing}><span>${name}</span></div>`}
@@ -28705,7 +28731,7 @@ var ranged = condition([form], (requirement) => {
   return requirement.reads === void 0 && requirement.fields.length === 1 && only.control.form === "line" && only.control.current === true && only.control.min !== null && only.control.max !== null && requirement.confirm === void 0 && requirement.weight === void 0;
 });
 var persistent = condition([surface], (requirement) => requirement.place === "persistent");
-var attached2 = condition([surface], (requirement) => requirement.place === "attached");
+var attached3 = condition([surface], (requirement) => requirement.place === "attached");
 var widget = condition([surface], (requirement) => requirement.site === "widget");
 var settingsPanel = condition([surface], (requirement) => requirement.site === "settings");
 var settingsInput = (control) => condition([form], (requirement) => {
@@ -28722,7 +28748,7 @@ var misskey2 = style({
   keepsCourses: true,
   choose: [
     on(surface, persistent, part(surface, misskeyPersistent)),
-    on(surface, attached2, part(surface, misskeyAttached)),
+    on(surface, attached3, part(surface, misskeyAttached)),
     on(surface, widget, part(surface, misskeyWidget)),
     on(surface, settingsPanel, part(surface, misskeySettingsPanel)),
     on(surface, severalStates, part(surface, misskeySections)),
@@ -28748,6 +28774,7 @@ function install(host, ports = {}) {
   let pointed = null;
   followMotion(host.animation);
   followTooltip(host.tooltip);
+  followUserPreview(host.userPreview);
   const entry = Object.freeze({
     ...createHost([misskeyPlugin({
       ...host,
@@ -28843,6 +28870,7 @@ export {
   tone,
   unitText,
   unwrap,
+  userPreviewOf,
   valueText,
   vocabulary,
   waitOf,

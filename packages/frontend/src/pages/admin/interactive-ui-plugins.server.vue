@@ -88,6 +88,7 @@ import MkKeyValue from '@/components/MkKeyValue.vue';
 import { i18n } from '@/i18n.js';
 import { fetchInstance } from '@/instance.js';
 import { pluginText } from '@/interactive-ui-plugin-words.js';
+import { tellPluginDisabled } from '@/interactive-ui-ports.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import bytes from '@/filters/bytes.js';
@@ -139,9 +140,11 @@ const staleNotices: Partial<Record<string, string>> = {
 	CONFIG_CHANGED: i18n.ts._interactiveUiPlugins.configChanged,
 };
 
-const send = (params: object) => operate(async () => {
+/** turnedOff は、この要求で切るプラグインの名前。受け付けられたら、この画面で動いている分に知らせる */
+const send = (params: object, turnedOff: string | null = null) => operate(async () => {
 	try {
 		await call('admin/plugins/update', params);
+		if (turnedOff != null) tellPluginDisabled(turnedOff);
 		// ロールの項目などは、meta に混ざって届く
 		fetchInstance(true);
 	} catch (err) {
@@ -162,11 +165,11 @@ async function saveConfig(name: string, config: Record<string, unknown>, configD
 
 // 有効にする時は、見ていた設定の版も添える（外部への通信の宛先は、設定で変わる）。止める操作には添えない（断られないように）
 const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true, declarationDigest: plugin.declarationDigest, ...(plugin.configDigest == null ? {} : { configDigest: plugin.configDigest }) });
-const turnOff = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: false });
+const turnOff = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: false }, plugin.name);
 
 async function revoke(plugin: AdminPlugin, title: string): Promise<void> {
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._interactiveUiPlugins.revokeConfirm({ name: asPlainMfm(title) }), okText: i18n.ts._interactiveUiPlugins.revoke });
-	if (!canceled) await send({ name: plugin.name, revoke: true });
+	if (!canceled) await send({ name: plugin.name, revoke: true }, plugin.name);
 }
 
 function stateLabel(state: PluginState): string {
