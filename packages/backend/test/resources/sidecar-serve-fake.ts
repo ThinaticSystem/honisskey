@@ -125,7 +125,7 @@ async function handle(request) {
 		// Asks the host and reads nothing any more
 		case 'deaf': channel.pause(); setInterval(() => {}, 1000); for (let i = 0; i < Number(value); i++) host(request, 'config.get', [], () => {}); return;
 		// N calls in one write, each saying which it is; done when all are answered
-		case 'ordered': { let left = Number(value); for (let i = 0; i < Number(value); i++) host(request, 'config.get', [i], () => { if (--left === 0) done(request.id, { value: 'done' }); }); return; }
+		case 'ordered': { let left = Number(value); for (let i = 0; i < Number(value); i++) host(request, 'config.isSet', [String(i)], () => { if (--left === 0) done(request.id, { value: 'done' }); }); return; }
 		// N batches of 3,000 frames, only as fast as they are taken; says in a file when the last one was
 		case 'pump': {
 			const batch = Buffer.concat(Array.from({ length: 3000 }, () => framed('{"t":"pong","n":0}')));
@@ -141,6 +141,9 @@ async function handle(request) {
 		case 'wrong-inst': send({ t: 'host', call: ++calls, inst: request.inst - 1, id: request.id, method: 'config.get', args: [] }); return sleep(100).then(() => done(request.id, { value: 'ok' }));
 		case 'log': send({ t: 'log', id: request.id, level: 'level::warn', message: 'm'.repeat(3000), attributes: 'a'.repeat(4001) }); send({ t: 'log', id: request.id, level: 'info', message: 'n', attributes: '{}' }); return done(request.id, { value: 'ok', info: { droppedLogs: 2 } });
 		case 'frame': return raw(frameOf(value, request));
+		// A frame that takes long to open for its length, then the answer
+		case 'keys': raw(framed('{"t":"pong","n":0,"x":[' + Array.from({ length: 134000 }, (_, i) => '{"k' + i + '":0}').join(',') + ']}')); return done(request.id, { value: 'ok' });
+		case 'log-values': send({ t: 'log', id: request.id, level: 'info', message: 'n', attributes: JSON.stringify(Array(Number(value)).fill(0)) }); return done(request.id, { value: 'ok' });
 		case 'late': send({ t: 'done', id: request.id, ok: true, trap: false, why: 'answer', value: 'first', info: null }); for (let i = 0; i < Number(value); i++) done(request.id, { value: 'again' }); return;
 		default: return failed(request.id, 'refused', 'unknown scenario');
 	}

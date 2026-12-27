@@ -180,3 +180,51 @@ describe('plugin runner: what the runtime of worker threads rejects with', () =>
 		await assert.rejects(call, (err: unknown) => err instanceof PluginNotRun && err.why === 'revoked');
 	});
 });
+
+describe('plugin host: the users an invocation may name', () => {
+	type Hidden = {
+		redisClient: unknown;
+		usersRepository: unknown;
+		cacheService: unknown;
+		meta: unknown;
+		inScope: (invocation: unknown, ids: string[]) => Promise<string[]>;
+		visibleToCaller: (invocation: unknown, ids: string[], excludeMuted: boolean) => Promise<string[]>;
+	};
+	/** `r1` to `r4` were reached after the last revocation, `old` before it */
+	const stored: Record<string, string> = {
+		'plugin:p:reach-epoch': '2', 'plugin:p:reachable:old': '1',
+		'plugin:p:reachable:r1': '2', 'plugin:p:reachable:r2': '2', 'plugin:p:reachable:r3': '2', 'plugin:p:reachable:r4': '2',
+	};
+	async function scope() {
+		const { service, logged } = await host();
+		const commands: string[][] = [];
+		const hidden = service as unknown as Hidden;
+		hidden.redisClient = { mget: async (...keys: string[]) => { commands.push(keys); return keys.map(key => stored[key] ?? null); } };
+		const invocation = { manifest: { id: 'p' }, caller: { id: 'me' }, subjects: new Set(['s']) };
+		return { hidden, invocation, commands, logged };
+	}
+
+	test('are asked of Valkey in one command, however many differ, and answered in the order asked', async () => {
+		const { hidden, invocation, commands, logged } = await scope();
+		assert.deepStrictEqual(await hidden.inScope(invocation, ['x', 'r1', 'me', 'old', 's', 'r1', 'y']), ['r1', 'me', 's', 'r1']);
+		assert.strictEqual(commands.length, 1);
+		assert.deepStrictEqual(logged.filter(line => line.includes('outside the scope')), ['Plugin "p" named 3 user(s) outside the scope of the request']);
+	});
+
+	test('that only name the caller and the subjects ask Valkey nothing', async () => {
+		const { hidden, invocation, commands } = await scope();
+		assert.deepStrictEqual(await hidden.inScope(invocation, ['me', 's', 'me']), ['me', 's', 'me']);
+		assert.deepStrictEqual([await hidden.inScope(invocation, []), commands.length], [[], 0]);
+	});
+
+	test('of which a caller sees neither who blocks, who is muted, who is suspended nor who is out of scope', async () => {
+		const { hidden, invocation } = await scope();
+		hidden.meta = { ugcVisibilityForVisitor: 'all' };
+		// As the database: a suspended user (`r4`) is not found
+		hidden.usersRepository = { findBy: async (where: { id: { value: string[] } }) => where.id.value.filter(id => id !== 'r4').map(id => ({ id, host: null })) };
+		hidden.cacheService = { userBlockedCache: { fetch: async () => new Set(['r2']) }, userMutingsCache: { fetch: async () => new Set(['r3']) } };
+		const ids = ['r3', 'x', 'r1', 'r2', 'old', 'r4', 'me'];
+		assert.deepStrictEqual(await hidden.visibleToCaller(invocation, ids, true), ['r1', 'me']);
+		assert.deepStrictEqual(await hidden.visibleToCaller(invocation, ids, false), ['r3', 'r1', 'me']);
+	});
+});

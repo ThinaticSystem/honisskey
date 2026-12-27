@@ -139,6 +139,83 @@ const isWhole = (value: unknown): value is number => Number.isSafeInteger(value)
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isOneOf = <TValue extends string>(value: unknown, values: readonly TValue[]): value is TValue => (values as readonly unknown[]).includes(value);
 
+const isText = (value: unknown): boolean => typeof value === 'string';
+const isTexts = (value: unknown): boolean => Array.isArray(value) && value.every(isText);
+const isU32 = (value: unknown): boolean => isWhole(value) && value < 2 ** 32;
+const isBound = (value: unknown): boolean => isObject(value) && (value.tag === 'unbounded' || ((value.tag === 'inclusive' || value.tag === 'exclusive') && Number.isFinite(value.val)));
+const isHeader = (value: unknown): boolean => isObject(value) && isText(value.name) && isText(value.value);
+
+/** What an argument of a host call is, after `null` and `$u64` are decoded. `json` is a text that the server parses */
+const KINDS = {
+	text: isText,
+	json: isText,
+	texts: isTexts,
+	bool: (value: unknown) => typeof value === 'boolean',
+	number: (value: unknown) => Number.isFinite(value),
+	u32: isU32,
+	u64: (value: unknown) => typeof value === 'bigint',
+	bound: isBound,
+	headers: (value: unknown) => Array.isArray(value) && value.every(isHeader),
+	optionalText: (value: unknown) => value === undefined || isText(value),
+	optionalU32: (value: unknown) => value === undefined || isU32(value),
+	optionalU64: (value: unknown) => value === undefined || typeof value === 'bigint',
+} satisfies Record<string, (value: unknown) => boolean>;
+
+/** The methods a component can call, with their arguments as `plugin-sidecar/src/host.rs` writes them */
+const HOST_ARGUMENTS: Readonly<Record<string, readonly (keyof typeof KINDS)[]>> = {
+	'kv.get': ['text'],
+	'kv.set': ['text', 'text', 'optionalU64', 'bool'],
+	'kv.delete': ['texts'],
+	'kv.expire': ['text', 'u64'],
+	'index.add': ['text', 'number', 'text'],
+	'index.remove': ['text', 'texts'],
+	'index.count': ['text', 'bound', 'bound'],
+	'index.range': ['text', 'bound', 'bound', 'bool', 'u32', 'optionalU32'],
+	'index.removeRange': ['text', 'bound', 'bound'],
+	'events.sendToUser': ['text', 'text', 'json'],
+	'events.publish': ['text', 'text', 'json', 'optionalText'],
+	'events.publishTo': ['text', 'text', 'text', 'json', 'optionalText'],
+	'users.exists': ['text'],
+	'users.visibleToCaller': ['texts', 'bool'],
+	'users.getLite': ['texts'],
+	'policies.getOfCaller': ['text'],
+	'config.get': [],
+	'config.isSet': ['text'],
+	'config.isEnabled': [],
+	'userSettings.get': ['text'],
+	'moderation.log': ['text', 'optionalText', 'json'],
+	'httpOut.send': ['text', 'text', 'headers', 'optionalText'],
+};
+
+/**
+ * About how many values a JSON text holds: what parsing it, sending it on and parsing it again takes goes with them.
+ * Zero for a text that is refused by its length, and no more than `limit.values`, at which it is refused
+ */
+export function jsonValues(text: string, limit: { chars: number; values: number }): number {
+	if (text.length > limit.chars) return 0;
+	let values = 0;
+	for (let at = 0; at < text.length && values < limit.values; at++) {
+		const code = text.charCodeAt(at);
+		if (code === COMMA || code === OPEN_ARRAY || code === OPEN_OBJECT) {
+			values++;
+		} else if (code === QUOTE) {
+			for (;;) {
+				at = text.indexOf('"', at + 1);
+				if (at === -1) return values;
+				let escapes = 0;
+				while (text.charCodeAt(at - 1 - escapes) === BACKSLASH) escapes++;
+				if (escapes % 2 === 0) break;
+			}
+		}
+	}
+	return values;
+}
+
+/** The same of the JSON texts among the arguments of a host call */
+export function argumentValues(method: string, args: readonly unknown[], limit: { chars: number; values: number }): number {
+	return HOST_ARGUMENTS[method].reduce((sum, kind, i) => kind === 'json' ? sum + jsonValues(args[i] as string, limit) : sum, 0);
+}
+
 const bad = (problem: string): Checked => ({ ok: false, problem });
 const good = (message: ExecutorMessage): Checked => ({ ok: true, message });
 
@@ -190,7 +267,11 @@ export function check(frame: unknown, issued: number, limits: CheckLimits): Chec
 			if (!Array.isArray(args) || args.length > limits.arguments) return bad('arguments that are not a short list');
 			const decoded = args.map(argument);
 			if (!decoded.every(found => found.ok)) return bad('a `$u64` that is not one');
-			return good({ t: 'host', call, inst, id, method, args: decoded.map(found => (found as { value: unknown }).value) });
+			const values = decoded.map(found => (found as { value: unknown }).value);
+			if (!Object.hasOwn(HOST_ARGUMENTS, method)) return bad('a method that no component can call');
+			const kinds = HOST_ARGUMENTS[method];
+			if (values.length !== kinds.length || !kinds.every((kind, i) => KINDS[kind](values[i]))) return bad(`arguments of \`${method}\` that are not of its types`);
+			return good({ t: 'host', call, inst, id, method, args: values });
 		}
 		case 'log': {
 			const { id, message, attributes } = frame;

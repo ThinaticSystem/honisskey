@@ -259,7 +259,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 					if (reason != null) this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}" did not start and is tried again: ${reason}`);
 				},
 				warn: message => this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${message}`),
-				times: { elapsedMs: { ...BUDGET.runner.elapsedMs, init: initTimeoutMs } },
+				// The limit that includes the rests stays above a larger `init` limit that was set for the server
+				times: { elapsedMs: { ...BUDGET.runner.elapsedMs, init: initTimeoutMs }, initWholeMs: Math.max(BUDGET.runner.supervision.initWholeMs, 2 * initTimeoutMs) },
 			});
 		};
 	}
@@ -637,8 +638,18 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 
 	/** The ids among `userIds` this invocation may name */
 	private async inScope(invocation: Invocation, userIds: string[]): Promise<string[]> {
-		const allowed = await Promise.all(userIds.map(async id =>
-			id === invocation.caller?.id || invocation.subjects.has(id) || await this.isReachable(invocation.manifest.id, id)));
+		const named = (id: string) => id === invocation.caller?.id || invocation.subjects.has(id);
+		// As `isReachable`, all of them in one command: one for each would take the thread by the number of ids
+		const asked = userIds.filter(id => !named(id));
+		const reachable = new Set<string>();
+		if (asked.length > 0) {
+			const pluginId = invocation.manifest.id;
+			const [epoch, ...stored] = await this.redisClient.mget(this.reachEpochKey(pluginId), ...asked.map(id => this.reachableKey(pluginId, id)));
+			for (const [i, id] of asked.entries()) {
+				if (stored[i] != null && stored[i] === (epoch ?? '0')) reachable.add(id);
+			}
+		}
+		const allowed = userIds.map(id => named(id) || reachable.has(id));
 		const dropped = allowed.filter(ok => !ok).length;
 		if (dropped > 0) this.pluginLog(invocation.manifest.id, 'warn', `Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
 		return userIds.filter((_, i) => allowed[i]);
@@ -731,9 +742,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const budget = BUDGET.indexRange;
 				const most = budget.arrayItems;
 				const [from, to] = descending ? [redisBound(max, 'max'), redisBound(min, 'min')] : [redisBound(min, 'min'), redisBound(max, 'max')];
-				const found = await rangeWithin(this.redisClient, key(name), { command: descending ? 'zrevrangebyscore' : 'zrangebyscore', from, to, offset, count: Math.min(limit ?? most + 1, most + 1) }, budget.bytes);
-				if (found == null) throw new PluginHostError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`);
-				if (found.length > most) throw new PluginHostError(`more than ${most} members: ask with a limit`);
+				const found = await rangeWithin(this.redisClient, key(name), { command: descending ? 'zrevrangebyscore' : 'zrangebyscore', from, to, offset, count: Math.min(limit ?? most + 1, most + 1) }, budget.bytes, most);
+				if (found === 'bytes') throw new PluginHostError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`);
+				if (found === 'members') throw new PluginHostError(`more than ${most} members: ask with a limit`);
 				const problem = inputProblem(found, budget);
 				if (problem != null) throw new PluginHostError(problem);
 				return found;

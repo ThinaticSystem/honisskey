@@ -250,8 +250,20 @@ export const BUDGET = {
 			failures: 3,
 			failureWindowMs: 60_000,
 			failuresWithoutSuccess: 5,
-			/** Before it is started again when the machine, not the plugin, is to blame. Not counted */
+			/**
+			 * Before it is tried again when the machine, not the plugin, is to blame: the first pause, doubled with each try
+			 * in a row up to the largest. Not counted
+			 */
+			environmentFirstPauseMs: 1_000,
 			environmentPauseMs: 30_000,
+			/** For what `init` is given (read from the database); one that does not come is the machine's */
+			contextMs: 10_000,
+			/**
+			 * Of the clock for one `create` and one `init`, the time in which the process was not read from included.
+			 * `elapsedMs` leaves that time out; one that ends here instead is not counted
+			 */
+			createWholeMs: 120_000,
+			initWholeMs: 60_000,
 			/** `create` that was not answered this often by one process ends it */
 			createTimeouts: 2,
 			/** How often the code that a running process uses is marked as used */

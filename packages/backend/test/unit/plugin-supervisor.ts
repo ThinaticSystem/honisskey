@@ -15,7 +15,7 @@ import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { PluginHostError } from '@/core/plugin-host/plugin-error.js';
 import { PluginNotRun, type PluginReply } from '@/core/plugin-host/plugin-runner.js';
 import type { Preparation } from '@/core/plugin-host/sidecar/machine-code.js';
-import { wallet, type Wallet } from '@/core/plugin-host/sidecar/intake.js';
+import { check, wallet, type Wallet } from '@/core/plugin-host/sidecar/intake.js';
 import { SidecarRunner, type SidecarPlugin, type SupervisorTimes } from '@/core/plugin-host/sidecar/supervisor.js';
 import { fakeServe, FAKE_COMPATIBILITY, type FakeServe, type Scenario } from '../resources/sidecar-serve-fake.js';
 
@@ -71,6 +71,8 @@ type Options = {
 	/** The code is given although the request was given up: it was made just before */
 	lateCode?: boolean;
 	context?: () => Promise<string>;
+	/** The code file is not closed before the process has said `ready` */
+	closeAfterReady?: boolean;
 };
 
 const FAST: Partial<SupervisorTimes> = { backoffMs: [20, 40, 80], environmentPauseMs: 150 };
@@ -85,7 +87,14 @@ function world(options: Options = {}): World {
 	const code = async (): Promise<Preparation> => {
 		const file = await fs.promises.open(join(root, 'code'), 'r');
 		made.files.push(file);
-		return { ok: true, code: { file, sha256: 'a'.repeat(64), bytes: 4, compatibility: FAKE_COMPATIBILITY, how: 'present', binary: fake.path, markUsed: options.markUsed ?? (async () => {}) } };
+		const held = {
+			fd: file.fd,
+			close: async () => {
+				await vi.waitFor(() => assert.strictEqual((runner as unknown as { session: { saidReady: boolean } }).session.saidReady, true), WAIT);
+				await file.close();
+			},
+		};
+		return { ok: true, code: { file: options.closeAfterReady ? held as fs.promises.FileHandle : file, sha256: 'a'.repeat(64), bytes: 4, compatibility: FAKE_COMPATIBILITY, how: 'present', binary: fake.path, markUsed: options.markUsed ?? (async () => {}) } };
 	};
 	const plugin: SidecarPlugin<string> = {
 		prepare: async signal => {
@@ -269,8 +278,9 @@ describe('plugin process: what the host is asked and told', () => {
 		await w.runner.start();
 		assert.deepStrictEqual(w.hostCalls.map(([context]) => context), ['system', 'system', 'system']);
 		w.hostCalls.length = 0;
-		await request(w, 'echo:kv.set', JSON.stringify(['k', 'v', { $u64: '18446744073709551615' }, null]));
-		assert.deepStrictEqual(w.hostCalls, [['alice', 'kv.set', ['k', 'v', 18446744073709551615n, undefined]]]);
+		await request(w, 'echo:kv.set', JSON.stringify(['k', 'v', { $u64: '18446744073709551615' }, false]));
+		await request(w, 'echo:events.publish', JSON.stringify(['c', 'e', '{}', null]));
+		assert.deepStrictEqual(w.hostCalls, [['alice', 'kv.set', ['k', 'v', 18446744073709551615n, false]], ['alice', 'events.publish', ['c', 'e', '{}', undefined]]]);
 		w.hostCalls.length = 0;
 		assert.strictEqual((await request(w, 'wrong-inst')).ok, true);
 		assert.deepStrictEqual(w.hostCalls, []);
@@ -280,9 +290,9 @@ describe('plugin process: what the host is asked and told', () => {
 		const w = world();
 		w.answers.set('config.get', async () => { throw new PluginHostError('refused: too much'); });
 		w.answers.set('config.isSet', async () => { throw new Error('the database is at /srv/db'); });
-		const reply = async (method: string) => JSON.parse((await request(w, `echo:${method}`, '[]') as { value: string }).value) as { ok: boolean; value: unknown };
+		const reply = async (method: string, args = '[]') => JSON.parse((await request(w, `echo:${method}`, args) as { value: string }).value) as { ok: boolean; value: unknown };
 		assert.deepStrictEqual(await reply('config.get').then(({ ok, value }) => [ok, value]), [false, 'refused: too much']);
-		assert.deepStrictEqual(await reply('config.isSet').then(({ ok, value }) => [ok, value]), [false, 'the host could not do this']);
+		assert.deepStrictEqual(await reply('config.isSet', '["a"]').then(({ ok, value }) => [ok, value]), [false, 'the host could not do this']);
 		assert.ok(w.warned.includes('host failure config.isSet'));
 	});
 
@@ -411,11 +421,12 @@ describe('plugin process: one that takes more of the server than its share is ma
 		assert.strictEqual((await request(w, 'ordered:16')).ok, true);
 		// Ten calls are in the tenth of a second that was saved; six more take a tenth of a second each
 		assert.ok(performance.now() - began >= 500, `${performance.now() - began}`);
-		assert.deepStrictEqual(w.hostCalls.map(([, , args]) => args[0]), Array.from({ length: 16 }, (_, i) => i));
+		assert.deepStrictEqual(w.hostCalls.map(([, , args]) => Number(args[0])), Array.from({ length: 16 }, (_, i) => i));
 		assert.deepStrictEqual([w.failures, w.fake.starts().length, rests(w)], [[], 1, 1]);
 	}, 30_000);
 
 	const list = (length: number) => Array.from({ length }, (_, i) => `m${i}`);
+	const jsonOf = (values: number) => JSON.stringify(Array(values).fill(0));
 	test.each<[string, Partial<SupervisorTimes>, (w: World) => Promise<PluginReply>]>([
 		['a frame', { frameUs: 40_000 }, w => request(w, 'calls:3')],
 		['a line of log', { callUs: 40_000 }, w => request(w, 'logs:4')],
@@ -424,9 +435,15 @@ describe('plugin process: one that takes more of the server than its share is ma
 		['a call that asks the database or sends an event', { heavyCallUs: 200_000 }, w => request(w, 'echo:events.publish', '["c","e","{}",null]')],
 		['a request to the outside, as two of those', { heavyCallUs: 100_000 }, w => request(w, 'echo:httpOut.send', '["GET","u",[],null]')],
 		['each item of a list that is asked about', { itemUs: 200 }, w => request(w, 'echo:kv.delete', JSON.stringify([list(1_000)]))],
-		['each item of a list that is answered', { itemUs: 100 }, w => { w.answers.set('index.range', async () => list(2_000)); return request(w, 'echo:index.range', '[]'); }],
+		['each item of a list that is answered', { itemUs: 100 }, w => { w.answers.set('index.range', async () => list(2_000)); return request(w, 'echo:index.range', JSON.stringify(['i', { tag: 'unbounded' }, { tag: 'unbounded' }, false, 0, null])); }],
 		['what was received, by its length', { kiBUs: 1_000 }, w => request(w, 'ok', 'x'.repeat(300_000))],
 		['what is answered, by its length', { kiBUs: 1_000 }, w => { w.answers.set('config.get', async () => 'x'.repeat(300_000)); return request(w, 'calls:2'); }],
+		['each value of the JSON an event carries', { itemUs: 200 }, w => request(w, 'echo:events.publish', JSON.stringify(['c', 'e', jsonOf(1_000), null]))],
+		['each value of the JSON of a message for one user', { itemUs: 200 }, w => request(w, 'echo:events.publishTo', JSON.stringify(['u', 'c', 'e', jsonOf(1_000), null]))],
+		['each value of the JSON of an event for one user', { itemUs: 200 }, w => request(w, 'echo:events.sendToUser', JSON.stringify(['u', 't', jsonOf(1_000)]))],
+		['each value of the JSON of the moderation log', { itemUs: 200 }, w => request(w, 'echo:moderation.log', JSON.stringify(['m', null, jsonOf(1_000)]))],
+		['each value of the JSON a request answers', { itemUs: 200 }, w => request(w, 'ok', jsonOf(1_000))],
+		['each value of the JSON of the attributes of a log line', { itemUs: 200 }, w => request(w, 'log-values:1000')],
 		['an answer too large to be sent, as the largest frame', { kiBUs: 100 }, w => { w.answers.set('config.get', async () => 'x'.repeat(5 * 1024 * 1024)); return request(w, 'calls:2'); }],
 	])('%s is paid for', async (_, price, use) => {
 		const w = world({ times: { ...FREE, ...price, failures: 1 } });
@@ -470,11 +487,33 @@ describe('plugin process: one that takes more of the server than its share is ma
 		assert.strictEqual(trapped(await reply), true);
 	});
 
+	test('a frame that takes longer to open than it was estimated is paid by the time it took', async () => {
+		// Nothing has a price: only the time of the frame of many keys is left to owe
+		const w = world({ times: { ...FREE, threadUsPerSecond: 10_000, failures: 1 } });
+		await w.runner.start();
+		assert.strictEqual((await request(w, 'keys')).ok, true);
+		await vi.waitFor(() => assert.strictEqual(rests(w), 1), WAIT);
+		assert.deepStrictEqual(w.failures, []);
+	}, 30_000);
+
+	test('a time in which it is not read from is not time of `init` or of `create`', async () => {
+		// Each `init` asks the host once, and each question owes several times the limit of `init`
+		const w = world({ scenario: { init: 'host' }, times: { ...FREE, lightCallUs: 160_000, failures: 1, failuresWithoutSuccess: 1, elapsedMs: { create: 400, init: 400, call: 30_000 } } });
+		await w.runner.start();
+		assert.deepStrictEqual([w.failures, w.troubles.filter(Boolean), w.fake.starts().length], [[], [], 1]);
+		// And an instance made while the process is made to wait
+		const hidden = w.runner as unknown as { session: { instances: Set<unknown> }; spend: (session: unknown, us: number) => void; replace: (session: unknown) => void };
+		hidden.spend(hidden.session, 100_000);
+		hidden.replace(hidden.session);
+		await vi.waitFor(() => assert.strictEqual(hidden.session.instances.size, 4), WAIT);
+		assert.deepStrictEqual([w.failures, w.troubles.filter(Boolean)], [[], []]);
+	}, 30_000);
+
 	test('what an event carries is paid for twice: it is received, and the server sends it on', async () => {
 		const w = world({ times: { ...FREE, kiBUs: 1_000, failures: 1 } });
 		await w.runner.start();
 		const began = performance.now();
-		assert.strictEqual((await request(w, 'echo:events.publish', JSON.stringify(['c', 'e', 'x'.repeat(300 * 1024)]))).ok, true);
+		assert.strictEqual((await request(w, 'echo:events.publish', JSON.stringify(['c', 'e', 'x'.repeat(300 * 1024), null]))).ok, true);
 		// 0.6s of the thread with 0.1s saved and 0.1s coming back in a second: 5s. Only received, it would be 2s
 		assert.ok(performance.now() - began >= 3_500, `${performance.now() - began}`);
 	}, 30_000);
@@ -722,6 +761,82 @@ describe('plugin process: failures and starting again', () => {
 		assert.strictEqual(marked, after);
 	});
 
+	test('a `ready` that comes before the code file is closed is not lost', async () => {
+		const w = world({ closeAfterReady: true, times: { readyMs: 2_000, failures: 1 } });
+		await w.runner.start();
+		assert.deepStrictEqual([w.failures, w.troubles.filter(Boolean)], [[], []]);
+	});
+
+	test('a context of `init` that cannot be read is not the plugin\'s doing: tried again after a short pause, busy meanwhile', async () => {
+		let down = false;
+		const w = world({
+			context: async () => { if (down) throw new Error('Connection terminated unexpectedly'); return 'system'; },
+			times: { recycleAfterCalls: 1, environmentFirstPauseMs: 50, environmentPauseMs: 200, prepareWaitMs: 50 },
+		});
+		await w.runner.start();
+		down = true;
+		// Each of these calls ends an instance, so that none is left to answer the next one
+		for (let i = 0; i < 3; i++) assert.strictEqual((await request(w, 'ok')).ok, true);
+		await sleep(1_000);
+		await assert.rejects(request(w, 'ok'), notRun('busy', /not ready/));
+		assert.deepStrictEqual(w.failures, []);
+		down = false;
+		const began = performance.now();
+		await vi.waitFor(async () => assert.strictEqual((await request(w, 'ok')).ok, true), WAIT);
+		assert.ok(performance.now() - began < 3_000, `${performance.now() - began}`);
+		assert.deepStrictEqual(w.failures, []);
+	}, 30_000);
+
+	test('the pause before such a try doubles up to its largest value', async () => {
+		const asked: number[] = [];
+		const w = world({ context: async () => { asked.push(performance.now()); throw new Error('no database'); }, times: { environmentFirstPauseMs: 200, environmentPauseMs: 800 } });
+		void w.runner.start().catch(() => {});
+		await vi.waitFor(() => assert.ok(asked.length >= 5), { timeout: 10_000, interval: 20 });
+		const gaps = asked.slice(1, 5).map((at, i) => at - asked[i]);
+		for (const [i, least] of [200, 400, 800, 800].entries()) assert.ok(gaps[i] >= least - 5 && gaps[i] < least + 400, `${gaps}`);
+		assert.deepStrictEqual(w.failures, []);
+	}, 30_000);
+
+	test('a context of `init` that never comes is given up after its own limit, and counts for nothing', async () => {
+		let asked = 0;
+		const w = world({ context: async () => { asked++; return await new Promise<string>(() => {}); }, times: { contextMs: 100, environmentFirstPauseMs: 20 } });
+		void w.runner.start().catch(() => {});
+		await vi.waitFor(() => assert.ok(asked >= 4), { timeout: 10_000, interval: 20 });
+		assert.deepStrictEqual(w.failures, []);
+		assert.match(w.troubles.filter(Boolean).join('\n'), /could not be read/);
+	}, 30_000);
+
+	test('an `init` over the limit that includes the rests counts for nothing; one over its own limit does', async () => {
+		const whole = world({ scenario: { init: 'never' }, times: { initWholeMs: 100, environmentFirstPauseMs: 20, environmentPauseMs: 20 } });
+		void whole.runner.start().catch(() => {});
+		await vi.waitFor(() => assert.ok(whole.fake.starts().length >= 7), WAIT);
+		assert.deepStrictEqual(whole.failures, []);
+		await whole.runner.close();
+		const own = world({ scenario: { init: 'never' }, times: { elapsedMs: { create: 60_000, init: 100, call: 30_000 } } });
+		void own.runner.start().catch(() => {});
+		await vi.waitFor(() => assert.strictEqual(own.failures.length, 1), WAIT);
+		assert.match(own.failures[0]!, /init/);
+		assert.strictEqual(own.fake.starts().length, 3);
+	}, 30_000);
+
+	test('the timer of a replacement that was tried is not kept', async () => {
+		const w = world({ scenario: { createsMade: 3, createError: 'Cannot allocate memory' }, times: { recycleAfterCalls: 1, environmentFirstPauseMs: 5, environmentPauseMs: 5 } });
+		await w.runner.start();
+		assert.strictEqual((await request(w, 'ok')).ok, true);
+		await vi.waitFor(() => assert.ok(sent(w, 'create').length >= 15), WAIT);
+		const { timers } = (w.runner as unknown as { session: { timers: Set<unknown> } }).session;
+		assert.ok(timers.size <= 6, `${timers.size}`);
+	}, 30_000);
+
+	test('a host call whose arguments are of other types ends the process before the host is asked', async () => {
+		const w = world({ times: { failures: 1 } });
+		await w.runner.start();
+		const range = ['i', { tag: 'inclusive', val: ['-inf', '+inf', 0, 1_000_000] }, { tag: 'unbounded' }, false, 0, null];
+		assert.strictEqual(trapped(await request(w, 'echo:index.range', JSON.stringify(range))), true);
+		assert.deepStrictEqual(w.hostCalls, []);
+		assert.match(w.failures[0]!, /arguments of `index.range`/);
+	});
+
 	test('a listener that throws does not stop the server or the plugin', async () => {
 		const w = world({ listenerThrows: true });
 		assert.strictEqual((await request(w, 'ok')).ok, true);
@@ -808,5 +923,44 @@ describe('plugin process: stop and close', () => {
 		assert.strictEqual(w.fake.starts().length, started);
 		assert.deepStrictEqual(w.files.filter(file => file.fd !== -1), []);
 		await gone(w);
+	});
+});
+
+describe('plugin process: the arguments of a host call', () => {
+	const unbounded = { tag: 'unbounded' };
+	const at = { tag: 'exclusive', val: -1.5 };
+	const u64 = { $u64: '5' };
+	/** As `plugin-sidecar/src/host.rs` writes them */
+	const forms: [string, unknown[]][] = [
+		['kv.get', ['k']], ['kv.set', ['k', 'v', u64, true]], ['kv.set', ['k', 'v', null, false]], ['kv.delete', [['a', 'b']]], ['kv.delete', [[]]], ['kv.expire', ['k', u64]],
+		['index.add', ['i', 1.5, 'm']], ['index.remove', ['i', ['m']]], ['index.count', ['i', unbounded, at]], ['index.range', ['i', at, unbounded, true, 0, 4294967295]], ['index.range', ['i', unbounded, unbounded, false, 1, null]], ['index.removeRange', ['i', { tag: 'inclusive', val: 0 }, unbounded]],
+		['events.sendToUser', ['u', 't', '{}']], ['events.publish', ['c', 't', '{}', 'u']], ['events.publish', ['c', 't', '{}', null]], ['events.publishTo', ['u', 'c', 't', '{}', null]],
+		['users.exists', ['u']], ['users.visibleToCaller', [['u'], true]], ['users.getLite', [['u']]],
+		['policies.getOfCaller', ['p']], ['config.get', []], ['config.isSet', ['a']], ['config.isEnabled', []],
+		['userSettings.get', ['u']], ['moderation.log', ['m', null, '{}']], ['moderation.log', ['m', 'u', '{}']],
+		['httpOut.send', ['GET', 'http://a/', [{ name: 'n', value: 'v' }], null]], ['httpOut.send', ['POST', 'http://a/', [], 'b']],
+	];
+	const limits = { arguments: 16, errorChars: 100, nameChars: 100 };
+	const given = (method: string, args: unknown[]) => check(JSON.parse(`{"t":"host","inst":1,"id":1,"call":1,"method":${JSON.stringify(method)},"args":${JSON.stringify(args)}}`), 1, limits);
+
+	test('each of the 22 methods takes the forms the executor writes', () => {
+		assert.strictEqual(new Set(forms.map(([method]) => method)).size, 22);
+		for (const [method, args] of forms) assert.strictEqual(given(method, args).ok, true, `${method} ${JSON.stringify(args)}`);
+	});
+
+	test.each<[string, unknown[]]>([
+		['kv.other', []], ['constructor.name', []], ['kv.get', []], ['kv.get', ['k', 'k']], ['kv.get', [['k']]], ['kv.set', ['k', 'v', 5, true]], ['kv.set', ['k', 'v', null, null]],
+		['kv.delete', ['k']], ['kv.delete', [[1]]], ['kv.delete', [[null]]], ['kv.expire', ['k', null]],
+		['index.add', ['i', '1', 'm']], ['index.count', ['i', unbounded, { tag: 'inclusive' }]], ['index.count', ['i', unbounded, { tag: 'between', val: 1 }]],
+		['index.range', ['i', { tag: 'inclusive', val: ['-inf'] }, unbounded, false, 0, null]], ['index.range', ['i', unbounded, unbounded, false, -1, null]], ['index.range', ['i', unbounded, unbounded, false, 0, 4294967296]], ['index.range', ['i', unbounded, unbounded, false, 0, 1.5]], ['index.range', ['i', unbounded, unbounded, false, 0]],
+		['events.sendToUser', [['u', 'v'], 't', '{}']], ['users.visibleToCaller', [['u'], 1]], ['users.getLite', ['u']],
+		['httpOut.send', ['GET', 'u', [{ name: 'n' }], null]], ['httpOut.send', ['GET', 'u', ['n'], null]], ['moderation.log', ['m', 1, '{}']],
+	])('`%s` with %j is not one', (method, args) => {
+		assert.strictEqual(given(method, args).ok, false);
+	});
+
+	test('a number that is not finite is not one', () => {
+		const frame = JSON.parse('{"t":"host","inst":1,"id":1,"call":1,"method":"index.add","args":["i",1e999,"m"]}');
+		assert.strictEqual(check(frame, 1, limits).ok, false);
 	});
 });

@@ -19,7 +19,7 @@ import { BUDGET, pendingLimits, sidecarLimitArguments } from '../plugin-budget.j
 import { PluginHostError } from '../plugin-error.js';
 import { PluginNotRun, type CallKind, type CallOptions, type PluginFunction, type PluginReply, type PluginRunner } from '../plugin-runner.js';
 import { shownText } from './binary.js';
-import { budget, callPrice, check, encode, shapeProblem, wallet, type Budget, type ExecutorMessage, type Wallet } from './intake.js';
+import { argumentValues, budget, callPrice, check, encode, jsonValues, shapeProblem, wallet, type Budget, type ExecutorMessage, type Wallet } from './intake.js';
 import { killExecutor, startExecutor } from './launcher.js';
 import type { MachineCode, Preparation } from './machine-code.js';
 
@@ -95,7 +95,9 @@ type Session<TContext> = {
 	channel: Duplex;
 	code: MachineCode;
 	alive: boolean;
-	ready: ((message: Extract<ExecutorMessage, { t: 'ready' }>) => void) | null;
+	/** Settles with what `ready` said, also when it was said before anybody waited for it */
+	ready: Promise<Extract<ExecutorMessage, { t: 'ready' }>>;
+	sayReady: (message: Extract<ExecutorMessage, { t: 'ready' }>) => void;
 	/** A process says `ready` once */
 	saidReady: boolean;
 	instances: Set<Instance>;
@@ -109,6 +111,10 @@ type Session<TContext> = {
 	wallet: Wallet;
 	/** Since when it is not read from because it owes, or null */
 	restingSince: number | null;
+	/** How long it was not read from, in the rests that are over */
+	restedMs: number;
+	/** What waits for something else than a frame of the process, told when it is ended */
+	releases: Set<() => void>;
 	/** Takes the whole frames that are held, in order, until there is none or it has to rest; returns how many */
 	drain: () => number;
 	ping: { n: number; sentAt: number } | null;
@@ -139,6 +145,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	private failures: number[] = [];
 	/** Counted failures since the last call that was answered; time does not wear this away */
 	private sinceSuccess = 0;
+	/** Failures of the machine in a row since the process last ran */
+	private environmentFailures = 0;
 	private reason = '';
 	private nextId = 0;
 	/** When a rest was last written to the log */
@@ -212,9 +220,11 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	/** Resolves with a place in an instance; rejects with `PluginNotRun`. `limit` holds only for the urgent */
 	private wait(kind: CallKind, limit: { ms: number; why: PluginNotRun['why']; message: string }): Promise<Instance> {
 		const urgent = isUrgent(kind);
+		// While it is tried again after a failure of the machine, the one who waited is told to ask again
+		const why = (): PluginNotRun['why'] => limit.why === 'preparing' && this.environmentFailures > 0 ? 'busy' : limit.why;
 		return new Promise((resolve, reject) => {
 			if (urgent && limit.ms <= 0) {
-				reject(new PluginNotRun(limit.why, limit.message));
+				reject(new PluginNotRun(why(), limit.message));
 				return;
 			}
 			let timer: NodeJS.Timeout | undefined;
@@ -232,7 +242,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			if (urgent) {
 				timer = setTimeout(() => {
 					this.queue.splice(this.queue.indexOf(waiter), 1);
-					waiter.fail(limit.why, limit.message);
+					waiter.fail(why(), limit.message);
 				}, limit.ms);
 			}
 			this.queue.push(waiter);
@@ -338,18 +348,13 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 
 	/** Waits for `ready` and makes the instances. What fails here ends the process */
 	private async load(session: Session<TContext>, generation: number): Promise<void> {
-		const ready = await new Promise<Extract<ExecutorMessage, { t: 'ready' }> | null>(resolve => {
-			const timer = setTimeout(() => resolve(null), this.times.readyMs);
+		let timer: NodeJS.Timeout | undefined;
+		const late = new Promise<null>(resolve => {
+			timer = setTimeout(() => resolve(null), this.times.readyMs);
 			session.timers.add(timer);
-			session.ready = message => {
-				clearTimeout(timer);
-				resolve(message);
-			};
-			void session.gone.then(() => {
-				clearTimeout(timer);
-				resolve(null);
-			});
 		});
+		const ready = await Promise.race([session.ready, late, session.gone.then(() => null)]);
+		clearTimeout(timer);
 		if (!session.alive || generation !== this.generation) return;
 		if (ready === null) throw new NotMade('counted', `it did not say \`ready\` within ${this.times.readyMs}ms`);
 		if (ready.compatibility !== session.code.compatibility) throw new NotMade('environment', 'it reads code of another compatibility than the code was made for');
@@ -374,6 +379,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	/** The process is ready for calls: who waited gets an instance; a user that finds none is told it is busy */
 	private ran(session: Session<TContext>): void {
 		this.state = 'running';
+		this.environmentFailures = 0;
 		const marking = setInterval(() => void session.code.markUsed().catch(() => {}), this.times.markUsedMs);
 		marking.unref();
 		session.timers.add(marking);
@@ -403,6 +409,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	private forgetFailures(): void {
 		this.failures = [];
 		this.sinceSuccess = 0;
+		this.environmentFailures = 0;
 	}
 
 	/** Counts a failure that is the plugin's or the process's; true when there are too many */
@@ -424,17 +431,24 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (this.state === 'closed' || this.state === 'failed' || this.state === 'idle') return;
 		const shown = shownText(reason);
 		for (const starter of this.starters.splice(0)) starter.reject(new Error(shown));
-		let pause = this.times.environmentPauseMs;
+		let pause: number;
 		if (blame === 'counted') {
+			this.environmentFailures = 0;
 			if (this.tooMany(shown)) {
 				this.giveUp(shown);
 				return;
 			}
 			pause = this.backoff();
 		} else {
+			pause = this.environmentPause(++this.environmentFailures);
 			this.tell(() => this.plugin.onTrouble(shown));
 		}
 		this.startAgain(pause);
+	}
+
+	/** Before the `nth` try in a row after what the machine is to blame for */
+	private environmentPause(nth: number): number {
+		return Math.min(this.times.environmentFirstPauseMs * 2 ** (nth - 1), this.times.environmentPauseMs);
 	}
 
 	/** After a pause, unless this generation is over */
@@ -483,12 +497,14 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	private open(child: ChildProcess, code: MachineCode, generation: number): Session<TContext> {
 		const now = performance.now();
 		let gone!: () => void;
+		let sayReady!: Session<TContext>['sayReady'];
 		const session: Session<TContext> = {
 			child,
 			channel: child.stdio?.[3] as Duplex,
 			code,
 			alive: true,
-			ready: null,
+			ready: new Promise(said => sayReady = said),
+			sayReady: message => sayReady(message),
 			saidReady: false,
 			instances: new Set(),
 			creating: new Map(),
@@ -501,6 +517,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			},
 			wallet: wallet(this.times.threadUsPerSecond, now),
 			restingSince: null,
+			restedMs: 0,
+			releases: new Set(),
 			drain: () => 0,
 			ping: null,
 			pings: 0,
@@ -571,6 +589,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		for (const request of [...session.requests.values()]) this.endCalls(session, request.inst, reason);
 		session.instances.clear();
 		for (const answered of [...session.creating.values()]) answered(null);
+		for (const release of [...session.releases]) release();
 	}
 
 	/** Every call of one instance ends here */
@@ -667,9 +686,39 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (session.restingSince === null) return;
 		// The time it was not read from is not time in which it did not answer
 		if (session.ping !== null) session.ping.sentAt += now - Math.max(session.restingSince, session.ping.sentAt);
+		session.restedMs += now - session.restingSince;
 		session.restingSince = null;
 		session.drain();
 		if (session.alive && session.restingSince === null) session.channel.resume();
+	}
+
+	/**
+	 * Calls `own` once `ms` have passed in which the process was read from: what it answers meanwhile is not read while
+	 * it rests. `whole` is called instead when `wholeMs` of the clock are over before that. Returns what stops both
+	 */
+	private limit(session: Session<TContext>, ms: number, wholeMs: number, own: () => void, whole: () => void): () => void {
+		const rested = (now: number): number => session.restedMs + (session.restingSince === null ? 0 : now - session.restingSince);
+		const began = performance.now();
+		const restedBefore = rested(began);
+		let timer: NodeJS.Timeout;
+		const arm = (delay: number): void => {
+			timer = setTimeout(look, delay);
+			session.timers.add(timer);
+		};
+		const look = (): void => {
+			session.timers.delete(timer);
+			const now = performance.now();
+			const left = ms - (now - began - (rested(now) - restedBefore));
+			if (left <= 0) return own();
+			if (now - began >= wholeMs) return whole();
+			// Not sooner than 10ms: while it rests, what is left does not get less
+			arm(Math.max(10, Math.min(left, wholeMs - (now - began))));
+		};
+		arm(Math.min(ms, wholeMs));
+		return () => {
+			clearTimeout(timer);
+			session.timers.delete(timer);
+		};
 	}
 
 	private read(session: Session<TContext>): void {
@@ -722,13 +771,15 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		});
 	}
 
-	/** One whole frame: paid for, looked at, parsed and checked before anything of it is used */
+	/** One whole frame: looked at, parsed and checked before anything of it is used, and paid for */
 	private accept(session: Session<TContext>, body: Buffer): void {
-		this.spend(session, this.times.frameUs + this.times.kiBUs * (4 + body.length) / 1024);
+		const began = performance.now();
 		const shape = shapeProblem(body, this.times.jsonDepth, this.times.jsonValues);
 		if (shape !== null) return this.violation(session, `a frame ${shape}`);
 		const checked = check(JSON.parse(body.toString('utf8')), this.nextId, this.times);
 		if (!checked.ok) return this.violation(session, checked.problem);
+		// What opening it took, when that is more than the estimate by its length: a frame of very many keys takes several times it
+		this.spend(session, Math.max(this.times.frameUs + this.times.kiBUs * (4 + body.length) / 1024, (performance.now() - began) * 1_000));
 		this.receive(session, checked.message);
 	}
 
@@ -742,7 +793,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			case 'ready':
 				if (session.saidReady) return this.violation(session, 'a second `ready`');
 				session.saidReady = true;
-				session.ready?.(message);
+				session.sayReady(message);
 				return;
 			case 'pong':
 				if (session.ping?.n === message.n) session.ping = null;
@@ -757,18 +808,19 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				const items = message.args.reduce<number>((sum, arg) => sum + (Array.isArray(arg) ? Math.min(arg.length, BUDGET.output.listItems) : 0), 0);
 				// What an event carries is also sent on by the server, and taken in by it again
 				const sentOn = message.method.startsWith('events.') ? message.args.reduce<number>((sum, arg) => sum + (typeof arg === 'string' ? arg.length : 0), 0) : 0;
-				this.spend(session, callPrice(message.method, this.times) + this.times.itemUs * items + this.times.kiBUs * sentOn / 1024);
+				const values = argumentValues(message.method, message.args, BUDGET.output.message);
+				this.spend(session, callPrice(message.method, this.times) + this.times.itemUs * (items + values) + this.times.kiBUs * sentOn / 1024);
 				void this.answer(session, message).catch((err: unknown) => this.violation(session, `its call could not be answered: ${messageOf(err).slice(0, 200)}`));
 				return;
 			}
 			case 'log': {
-				this.spend(session, this.times.callUs);
+				const { logMessageChars, logAttributeChars } = BUDGET.runner.instance;
+				const attributes = message.attributes !== null && message.attributes.length <= logAttributeChars ? message.attributes : undefined;
+				this.spend(session, this.times.callUs + this.times.itemUs * jsonValues(attributes ?? '', BUDGET.output.message));
 				const request = session.requests.get(message.id);
 				if (request === undefined) return this.stale(session);
 				// NOTE: the executor sends no more: one that does could fill the server's log
 				if (++request.logLines > BUDGET.runner.instance.logLines) return this.violation(session, 'more lines of log in one request than allowed');
-				const { logMessageChars, logAttributeChars } = BUDGET.runner.instance;
-				const attributes = message.attributes !== null && message.attributes.length <= logAttributeChars ? message.attributes : undefined;
 				this.tell(() => this.plugin.guestLog(request.context, message.level, message.message.slice(0, logMessageChars), attributes));
 				return;
 			}
@@ -784,6 +836,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 					this.tell(() => this.plugin.warn(`the plugin process refused a call: ${why}`));
 					return request.refuse('host', `the plugin process refused the call: ${why}`);
 				}
+				// The server parses the answer of an endpoint
+				if (typeof message.value === 'string') this.spend(session, this.times.itemUs * jsonValues(message.value, BUDGET.output.result));
 				return request.settle(message.ok ? { ok: true, value: message.value } : { ok: false, error: message.error, trap: message.trap });
 			}
 		}
@@ -832,18 +886,21 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (!session.alive) throw new NotMade('counted', 'the plugin process is gone');
 		const instance: Instance = { inst: ++this.nextId, calls: 0, active: 0, limit: 1 };
 		const ms = this.times.elapsedMs.create;
-		const answer = await new Promise<Extract<ExecutorMessage, { t: 'created' | 'createFailed' }> | 'late' | null>(resolve => {
-			const timer = setTimeout(() => resolve('late'), ms);
-			session.timers.add(timer);
+		const wholeMs = this.times.createWholeMs;
+		const answer = await new Promise<Extract<ExecutorMessage, { t: 'created' | 'createFailed' }> | 'late' | 'held' | null>(resolve => {
+			const stop = this.limit(session, ms, wholeMs, () => resolve('late'), () => resolve('held'));
 			session.creating.set(instance.inst, found => {
-				clearTimeout(timer);
-				session.timers.delete(timer);
+				stop();
 				resolve(found);
 			});
-			this.send(session, { t: 'create', inst: instance.inst, deadline: deadlineIn(ms) });
+			this.send(session, { t: 'create', inst: instance.inst, deadline: deadlineIn(wholeMs) });
 		});
 		session.creating.delete(instance.inst);
 		if (answer === null || !session.alive) throw new NotMade('counted', 'the plugin process is gone');
+		if (answer === 'held') {
+			this.drop(session, instance.inst);
+			throw new NotMade('environment', `an instance was not made within ${wholeMs}ms, the time the process was made to wait included`);
+		}
 		if (answer === 'late') {
 			this.drop(session, instance.inst);
 			// Counted in a row: an instance that was made starts the count over
@@ -859,9 +916,16 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			throw new NotMade(environment ? 'environment' : 'counted', shownText(`no instance could be made: ${answer.error}`));
 		}
 		session.createTimeouts = 0;
+		let context: TContext;
+		try {
+			context = await this.contextOfInit(session);
+		} catch (err) {
+			this.drop(session, instance.inst);
+			throw new NotMade('environment', shownText(`what \`init\` is given could not be read: ${messageOf(err)}`));
+		}
 		let reply: PluginReply;
 		try {
-			reply = await this.exchange(session, instance.inst, 'init', [], await this.plugin.systemContext(), this.times.elapsedMs.init);
+			reply = await this.exchange(session, instance.inst, 'init', [], context, this.times.elapsedMs.init, this.times.initWholeMs);
 		} catch (err) {
 			this.drop(session, instance.inst);
 			throw new NotMade(err instanceof PluginNotRun ? 'environment' : 'counted', shownText(`init failed: ${messageOf(err)}`));
@@ -873,8 +937,37 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		return instance;
 	}
 
-	/** Sends one call and waits for its end, no longer than `ms` of the clock */
-	private exchange(session: Session<TContext>, inst: number, fn: PluginFunction, args: unknown[], context: TContext, ms: number): Promise<PluginReply> {
+	/** What `init` is given, which the server reads from its database: it is waited for no longer than `contextMs` */
+	private contextOfInit(session: Session<TContext>): Promise<TContext> {
+		return new Promise((resolve, reject) => {
+			const over = (): void => {
+				clearTimeout(timer);
+				session.releases.delete(release);
+			};
+			const release = (): void => {
+				over();
+				reject(new Error('the plugin process is gone'));
+			};
+			const timer = setTimeout(() => {
+				over();
+				reject(new Error(`it did not come within ${this.times.contextMs}ms`));
+			}, this.times.contextMs);
+			session.releases.add(release);
+			this.plugin.systemContext().then(context => {
+				over();
+				resolve(context);
+			}, (err: unknown) => {
+				over();
+				reject(err);
+			});
+		});
+	}
+
+	/**
+	 * Sends one call and waits for its end, no longer than `ms` of the clock. With `wholeMs`, `ms` leaves out the rests
+	 * of the process, and one that ends at `wholeMs` instead did not fail by itself (`PluginNotRun`)
+	 */
+	private exchange(session: Session<TContext>, inst: number, fn: PluginFunction, args: unknown[], context: TContext, ms: number, wholeMs?: number): Promise<PluginReply> {
 		return new Promise((resolve, reject) => {
 			if (!session.alive) {
 				reject(new PluginNotRun('host', 'the plugin process ended before the call was sent'));
@@ -883,8 +976,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			const id = ++this.nextId;
 			const over = (): boolean => {
 				if (!session.requests.delete(id)) return false;
-				clearTimeout(timer);
-				session.timers.delete(timer);
+				stop();
 				return true;
 			};
 			session.requests.set(id, {
@@ -896,10 +988,11 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 					if (over()) reject(new PluginNotRun(why, message));
 				},
 			});
-			const timer: NodeJS.Timeout = setTimeout(() => session.requests.get(id)?.settle({ ok: false, trap: true, error: `call timed out after ${ms}ms` }), ms);
-			session.timers.add(timer);
+			const late = (): void => session.requests.get(id)?.settle({ ok: false, trap: true, error: `call timed out after ${ms}ms` });
+			const held = (): void => session.requests.get(id)?.refuse('host', `it did not end within ${wholeMs}ms, the time the process was made to wait included`);
+			const stop = this.limit(session, ms, wholeMs ?? ms, late, wholeMs === undefined ? late : held);
 			// Not tied to the permit of a revocation yet: that is a later cut
-			if (!this.send(session, { t: 'call', id, inst, fn, args, deadline: deadlineIn(ms) })) {
+			if (!this.send(session, { t: 'call', id, inst, fn, args, deadline: deadlineIn(wholeMs ?? ms) })) {
 				session.requests.get(id)?.refuse('host', 'the request is too large to be sent');
 			}
 		});
@@ -921,7 +1014,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		}
 	}
 
-	private replace(session: Session<TContext>): void {
+	private replace(session: Session<TContext>, tries = 1): void {
 		const generation = this.generation;
 		void this.createInstance(session).then(
 			instance => {
@@ -941,8 +1034,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 					return this.startAgain(this.backoff());
 				}
 				const timer = setTimeout(() => {
-					if (session.alive && generation === this.generation) this.replace(session);
-				}, counted ? this.backoff() : this.times.environmentPauseMs);
+					session.timers.delete(timer);
+					if (session.alive && generation === this.generation) this.replace(session, counted ? 1 : tries + 1);
+				}, counted ? this.backoff() : this.environmentPause(tries));
 				timer.unref();
 				session.timers.add(timer);
 			});
