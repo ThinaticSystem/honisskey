@@ -112,7 +112,6 @@ test('設定の欄の見出しと説明（_manifest.config）は、宣言の設�
     'cloudflareRealtime.appToken': { title: 'App Token' },
     'cloudflareRealtime.baseUrl': { title: 'API の URL', description: '通常は変更する必要はありません。' },
     iceServers: { title: 'ICE サーバー', description: 'ブラウザーに渡す STUN/TURN サーバーの一覧です。ここに書いた値は、モゴモゴを使う人のブラウザーに送られます。' },
-    sessionTimeoutSec: { title: '応答のないモゴモゴを終了するまでの時間（秒）', description: '10 以上で指定します。' },
     audio: { title: '音声' },
     'audio.maxBitrate': { title: '最大ビットレート（bps）', description: '32000〜510000 の範囲で指定します。範囲の外の値は、近い方の端の値になります。' },
   })
