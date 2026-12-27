@@ -1042,6 +1042,14 @@ describe('plugin process: a permit for every start of code', () => {
 		assert.deepStrictEqual(w.failures, []);
 	});
 
+	test('an event that is tried again is given up at the time it was given', async () => {
+		const w = world({ scenario: { staleCalls: 1_000 }, times: { environmentFirstPauseMs: 20, environmentPauseMs: 50 } });
+		await w.runner.start();
+		const call = w.runner.call('handleRequest', ['ok', 'alice', '{}'], 'alice', { kind: 'event', until: performance.now() + 200 });
+		await assert.rejects(call, notRun('host'));
+		assert.deepStrictEqual(w.failures, []);
+	}, 10_000);
+
 	test('a call that waited reads the approval again, and one that is refused gives its place back uncounted', async () => {
 		let approved = true;
 		const w = world({ readPermit: async () => approved ? permitFor(1_000) : null, instanceMiB: 128, times: { recycleAfterCalls: 500 } });

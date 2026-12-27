@@ -215,6 +215,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			// An event and a timer are not lost: they go first again
 			await this.rest(this.environmentPause(round));
 			if (generation !== this.generation) throw stopped();
+			if (options.until !== undefined && performance.now() >= options.until) throw new PluginNotRun('host', 'the call could not be started before its permit ended');
 		}
 	}
 

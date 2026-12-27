@@ -475,6 +475,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 			if (urgent) throw new PluginNotRun('host', 'the call could not be started before its permit ended');
 			await this.rest(round);
 			if (generation !== this.generation) throw new PluginNotRun('revoked', 'the plugin was stopped');
+			if (options.until !== undefined && performance.now() >= options.until) throw new PluginNotRun('host', 'the call could not be started before its permit ended');
 		}
 	}
 

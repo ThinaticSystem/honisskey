@@ -49,6 +49,7 @@ import { PluginRuntime } from './plugin-runtime.js';
 import { permitOf, revocationWaitMs, type PermitRead } from './plugin-permit.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
+import { EventList, eventListKey, pauseMs, readEvent, writeEvent, type PluginEvent } from './plugin-events.js';
 import { checkSidecar, NOT_CHECKED, type SidecarStatus } from './sidecar/binary.js';
 import { createMachineCodeCache, pluginCacheRoot } from './sidecar/machine-code.js';
 import { SidecarRunner, type SidecarPlugin } from './sidecar/supervisor.js';
@@ -77,6 +78,8 @@ type Plugin = {
 };
 
 const positiveNumber = (value: string | undefined, fallback: number) => Number(value) > 0 ? Number(value) : fallback;
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms).unref());
 
 /** Something about this server that keeps a part of a plugin from working. More kinds may be added */
 type Problem =
@@ -148,6 +151,13 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	private timers: NodeJS.Timeout[] = [];
 	private unsubscribes: (() => void)[] = [];
 	private revocationChecks: NodeJS.Timeout | undefined;
+	private eventLists = new Map<Plugin, EventList>();
+	private eventChecks: NodeJS.Timeout | undefined;
+	/** This process runs plugins: it takes the events that others have written */
+	private takesEvents = false;
+	/** This process runs no plugin: its core events are written for the processes that do */
+	private forwarding = false;
+	private closed = false;
 	private logBudget = new LogBudget();
 	/** What the executor binary said of itself, shown to admins. Whether a plugin runs is not decided by it */
 	private sidecar: SidecarStatus = NOT_CHECKED;
@@ -231,9 +241,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 			this.plugins.set(manifest.id, { manifest, runtime });
 		}
 		for (const name of ['userSuspended', 'userDeleted'] as const) {
-			this.unsubscribes.push(onCoreEvent(name, ({ userId }) => {
-				void this.deliverEvent(name, userId);
-			}));
+			this.unsubscribes.push(onCoreEvent(name, payload => this.notify(name, payload)));
 		}
 	}
 
@@ -277,10 +285,18 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	// NOTE: apart from `onModuleInit` on purpose, which only what runs plugins may change
 	@bindThis
 	public onApplicationBootstrap(): void {
-		this.unsubscribes.push(onCoreEvent('blockingDeleted', payload => {
-			void this.notify('blockingDeleted', payload, [payload.blockerId, payload.blockeeId]);
-		}));
+		this.unsubscribes.push(onCoreEvent('blockingDeleted', payload => this.notify('blockingDeleted', payload)));
 		this.watchRevocations();
+	}
+
+	/**
+	 * For a process that only works on jobs, before it takes its first one: it runs no plugin, and writes its core
+	 * events into lists in Valkey for the processes that do
+	 */
+	@bindThis
+	public forwardOnly(): void {
+		this.forwarding = true;
+		clearInterval(this.revocationChecks);
 	}
 
 	/**
@@ -290,9 +306,14 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	private watchRevocations(): void {
 		const onMessage = (_: string, data: string): void => {
 			const obj = JSON.parse(data) as { channel?: string; message?: { type?: string; body?: { name: string; revocations: number } } };
-			if (obj.channel !== 'internal' || obj.message?.type !== 'pluginChanged') return;
-			const { name, revocations } = obj.message.body!;
-			this.plugins.get(name)?.runtime?.stop(revocations);
+			if (obj.channel !== 'internal') return;
+			if (obj.message?.type === 'pluginChanged') {
+				const { name, revocations } = obj.message.body!;
+				this.plugins.get(name)?.runtime?.stop(revocations);
+			} else if (obj.message?.type === 'pluginEventsForwarded' && this.takesEvents) {
+				const plugin = this.plugins.get(obj.message.body!.name);
+				if (plugin !== undefined) this.eventsOf(plugin).look();
+			}
 		};
 		this.redisForSub.on('message', onMessage);
 		this.unsubscribes.push(() => this.redisForSub.off('message', onMessage));
@@ -321,8 +342,11 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	@bindThis
 	public async onApplicationShutdown(): Promise<void> {
 		for (const timer of this.timers) clearInterval(timer);
+		this.closed = true;
 		clearInterval(this.revocationChecks);
+		clearInterval(this.eventChecks);
 		for (const unsubscribe of this.unsubscribes) unsubscribe();
+		for (const list of this.eventLists.values()) list.close();
 		await Promise.all([...this.plugins.values()].map(plugin => plugin.runtime?.close()));
 		this.plugins.clear();
 	}
@@ -333,6 +357,16 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	 */
 	@bindThis
 	public async warmUp(): Promise<void> {
+		// Also what was written while no such process ran
+		this.takesEvents = true;
+		const takeEvents = () => {
+			for (const plugin of this.plugins.values()) {
+				if (plugin.runtime != null && plugin.manifest.subscribes?.length) this.eventsOf(plugin).look();
+			}
+		};
+		takeEvents();
+		this.eventChecks = setInterval(takeEvents, BUDGET.events.takeEveryMs);
+		this.eventChecks.unref();
 		// Only a plugin with a component has a use for the executor. Not awaited: nothing waits for the binary
 		if ([...this.plugins.values()].some(plugin => plugin.runtime != null)) {
 			void checkSidecar(this.config.rootDir).then(
@@ -412,35 +446,132 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	public async runTimer(pluginId: string, name: string): Promise<void> {
 		const plugin = this.plugins.get(pluginId);
 		if (plugin?.runtime == null) return;
-		const invocation = await this.systemInvocation(plugin.manifest);
-		const { approved, configured, failure } = invocation.status;
-		if (!approved || !configured || failure != null) return;
-		// One process per interval, however many processes run timers
 		const intervalMs = (plugin.manifest.timers?.[name]?.intervalSec ?? 1) * 1000;
-		if (await this.redisClient.set(`plugin:${pluginId}:timer:${name}`, '1', 'PX', Math.max(intervalMs - 500, 500), 'NX') == null) return;
-		this.expectOk(pluginId, `timer ${name}`, await plugin.runtime.call('onTimer', [name], invocation, { kind: 'timer', permit: permitFrom(invocation.status) }));
+		// What this server's side keeps from starting is tried again within this round only: the next one is another
+		const until = performance.now() + intervalMs - 500;
+		let locked = false;
+		for (let round = 1; ; round++) {
+			let calling = false;
+			try {
+				const invocation = await this.systemInvocation(plugin.manifest);
+				const { approved, configured, failure } = invocation.status;
+				if (!approved || !configured || failure != null) return;
+				// One process per interval, however many processes run timers
+				if (!locked && await this.redisClient.set(`plugin:${pluginId}:timer:${name}`, '1', 'PX', Math.max(intervalMs - 500, 500), 'NX') == null) return;
+				locked = true;
+				calling = true;
+				this.expectOk(pluginId, `timer ${name}`, await plugin.runtime.call('onTimer', [name], invocation, { kind: 'timer', permit: permitFrom(invocation.status), until }));
+				return;
+			} catch (err) {
+				const notStarted = !calling || (err instanceof PluginNotRun && err.why === 'host');
+				if (!notStarted || this.closed || performance.now() + pauseMs(round) >= until) throw err;
+			}
+			await sleep(pauseMs(round));
+		}
 	}
 
-	private async deliverEvent(name: 'userSuspended' | 'userDeleted', userId: string): Promise<void> {
-		await this.notify(name, { userId }, [userId]);
-	}
-
-	/** Tells the subscribed plugins, one after another. `named` are the users the event is about */
-	private async notify<TName extends CoreEventName>(name: TName, payload: CoreEvents[TName], named: string[]): Promise<void> {
+	/** Puts the event on the list of every subscribed plugin. Waits for nothing: core goes on at once */
+	private notify<TName extends CoreEventName>(name: TName, payload: CoreEvents[TName]): void {
+		const at = Date.now();
 		for (const plugin of this.plugins.values()) {
 			if (plugin.runtime == null || !plugin.manifest.subscribes?.includes(name)) continue;
+			this.eventsOf(plugin).add({ name, payload, at, revocations: this.approvalAt(plugin.manifest, at) });
+		}
+	}
+
+	/** Read when the event happens, however long it then waits: see `PluginEvent.revocations` */
+	private async approvalAt(manifest: PluginManifest, at: number): Promise<number | null> {
+		for (let round = 1; !this.closed && Date.now() - at <= BUDGET.events.maxAgeMs; round++) {
 			try {
-				const invocation: Invocation = { ...await this.systemInvocation(plugin.manifest), subjects: new Set(named), event: name };
-				const { approved, configured, failure, usable } = invocation.status;
-				// Only an event for cleaning up reaches a plugin that is turned off
-				if (CORE_EVENTS[name].whileOff ? !approved || !configured || failure != null : !usable) continue;
-				const problem = inputProblem(payload, BUDGET.coreEvent);
-				if (problem != null) throw new PluginHostError(problem);
-				this.expectOk(plugin.manifest.id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation, { kind: 'event', permit: permitFrom(invocation.status) }));
-			} catch (err) {
-				this.pluginLog(plugin.manifest.id, 'error', `Plugin "${plugin.manifest.id}" failed to handle ${name}: ${err instanceof Error ? err.message : String(err)}`);
+				const status = await this.pluginStateService.status(manifest);
+				return status.approved ? status.revocations : null;
+			} catch {
+				await sleep(pauseMs(round));
 			}
 		}
+		return null;
+	}
+
+	private eventsOf(plugin: Plugin): EventList {
+		let list = this.eventLists.get(plugin);
+		if (list === undefined) {
+			const { id } = plugin.manifest;
+			list = new EventList(
+				event => this.forwarding ? this.forwardEvent(plugin, event) : this.giveEvent(plugin, event),
+				() => this.takeEvent(plugin),
+				why => this.pluginLog(id, 'warn', `Plugin "${id}": ${why}`));
+			this.eventLists.set(plugin, list);
+		}
+		return list;
+	}
+
+	/** Always true: an event that may have been written is not written again */
+	private async forwardEvent(plugin: Plugin, event: PluginEvent): Promise<boolean> {
+		const { id } = plugin.manifest;
+		const revocations = await event.revocations;
+		if (revocations === null) return true;
+		const most = BUDGET.events.forwarded;
+		try {
+			const [[error, length] = []] = await this.redisClient.multi()
+				.rpush(eventListKey(id), writeEvent(event, revocations))
+				.ltrim(eventListKey(id), -most, -1)
+				.pexpire(eventListKey(id), BUDGET.events.maxAgeMs)
+				.exec() ?? [];
+			if (error != null) throw error;
+			if (Number(length) > most) this.pluginLog(id, 'warn', `Plugin "${id}": more than ${most} events wait: the oldest was thrown away`);
+			this.globalEventService.publishInternalEvent('pluginEventsForwarded', { name: id });
+		} catch (err) {
+			this.pluginLog(id, 'error', `Plugin "${id}": ${event.name} may not have been written and is not written again: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		return true;
+	}
+
+	/** One event is taken by one process only */
+	private async takeEvent(plugin: Plugin): Promise<PluginEvent | null> {
+		if (!this.takesEvents) return null;
+		const { id } = plugin.manifest;
+		try {
+			for (let text; (text = await this.redisClient.lpop(eventListKey(id))) != null;) {
+				const event = readEvent(text);
+				if (event !== null) return event;
+				this.pluginLog(id, 'warn', `Plugin "${id}": an event that could not be read was thrown away`);
+			}
+		} catch (err) {
+			this.pluginLog(id, 'warn', `Plugin "${id}": the events that wait could not be taken: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		return null;
+	}
+
+	/** False when this server's side kept it from starting */
+	private async giveEvent(plugin: Plugin, { name, payload, at, revocations }: PluginEvent): Promise<boolean> {
+		const { id } = plugin.manifest;
+		const approvedAt = await revocations;
+		if (approvedAt === null || plugin.runtime == null || !plugin.manifest.subscribes?.includes(name)) return true;
+		/** The users the event is about */
+		const named = 'userId' in payload ? [payload.userId] : [payload.blockerId, payload.blockeeId];
+		let invocation: Invocation;
+		try {
+			invocation = { ...await this.systemInvocation(plugin.manifest), subjects: new Set(named), event: name };
+		} catch {
+			return false;
+		}
+		const { approved, configured, failure, usable } = invocation.status;
+		if (invocation.status.revocations !== approvedAt) {
+			this.pluginLog(id, 'info', `Plugin "${id}": ${name} was thrown away: the approval was revoked after it happened`);
+			return true;
+		}
+		// Only an event for cleaning up reaches a plugin that is turned off
+		if (CORE_EVENTS[name].whileOff ? !approved || !configured || failure != null : !usable) return true;
+		try {
+			const problem = inputProblem(payload, BUDGET.coreEvent);
+			if (problem != null) throw new PluginHostError(problem);
+			const until = performance.now() + at + BUDGET.events.maxAgeMs - Date.now();
+			this.expectOk(id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation, { kind: 'event', permit: permitFrom(invocation.status), until }));
+		} catch (err) {
+			if (err instanceof PluginNotRun && err.why === 'host') return false;
+			this.pluginLog(id, 'error', `Plugin "${id}" failed to handle ${name}: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		return true;
 	}
 
 	private async systemInvocation(manifest: PluginManifest): Promise<Invocation> {

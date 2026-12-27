@@ -59,6 +59,10 @@ export async function jobQueue() {
 		logger: new NestLogger(),
 	});
 
+	// This process runs no plugin: what its jobs do is told to the processes that do (plugin-events.ts)
+	const { PluginHostService } = await import('../core/plugin-host/PluginHostService.js');
+	jobQueue.get(PluginHostService).forwardOnly();
+
 	jobQueue.get(QueueProcessorService).start();
 	if (!envOption.noDaemons) {
 		jobQueue.get(ChartManagementService).start();

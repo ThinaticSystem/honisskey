@@ -187,7 +187,8 @@ describe('plugin runner: the host knows only the interface', () => {
 		assert.deepStrictEqual(logged, ['Plugin "p" failed (p/declared): "trapped"']);
 	});
 
-	test.each(NOT_RUN)('a timer and an event that did not start (%s) end with the reason', async why => {
+	// What this server's side kept from starting (`host`) is tried again instead: test/unit/plugin-events.ts
+	test.each(NOT_RUN.filter(why => why !== 'host'))('a timer and an event that did not start (%s) end with the reason', async why => {
 		const { service, logged } = await host(async () => { throw new PluginNotRun(why, 'no instance'); });
 		await assert.rejects(service.runTimer('p', 'tick'), { name: 'PluginNotRun', why, message: 'no instance' });
 		emitCoreEvent('userSuspended', { userId: 'u1' });

@@ -137,10 +137,22 @@ export const BUDGET = {
 	revocationCheckMs: 5_000,
 	/** The most users one `users.get-lite` may ask for, as a list endpoint of the server gives at most */
 	getLiteUsers: 100,
+	/** Core events on their way to a plugin (plugin-events.ts) */
+	events: {
+		/** Waiting in one process for one plugin; over it the oldest is thrown away */
+		waiting: 256,
+		/** Waiting in Valkey for a process that runs plugins, of one plugin; over it the oldest is thrown away */
+		forwarded: 1000,
+		/** Since it happened; an older event is thrown away */
+		maxAgeMs: 60 * 60 * 1000,
+		/** How often a process that runs plugins looks for forwarded events it was not told of */
+		takeEveryMs: 5_000,
+	},
 	/**
 	 * Limits of the executor that runs a component in a process of its own (`plugin-sidecar/frames.md`).
-	 * Only the runner of `MISSKEY_PLUGIN_RUNNER=sidecar` reads it: `PluginRuntime` keeps numbers of its own
-	 * (instances of 256 MiB, 30s for a call, no limit on waiting)
+	 * Only the runner of `MISSKEY_PLUGIN_RUNNER=sidecar` reads it, but for the pauses of `supervision` before what
+	 * the server's side kept from starting is tried again: `PluginRuntime` keeps numbers of its own (instances of
+	 * 256 MiB, 30s for a call, no limit on waiting)
 	 */
 	runner: {
 		/** One process of the executor, which runs the instances of one plugin */
