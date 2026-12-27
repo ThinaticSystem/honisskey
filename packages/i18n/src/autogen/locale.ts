@@ -5786,6 +5786,10 @@ export interface Locale extends ILocale {
          */
         "statusInvalid": string;
         /**
+         * ファイルがありません
+         */
+        "statusRemoved": string;
+        /**
          * 足りない設定: {names}
          */
         "missingSettings": ParameterizedString<"names">;
@@ -6046,6 +6050,27 @@ export interface Locale extends ILocale {
          * 一覧を更新できませんでした。表示が古い可能性があります。
          */
         "listRefreshFailed": string;
+        /**
+         * プラグインのファイルがなく、保存したデータだけが残っています。データを削除すると、同じファイルを置き直した時に、もう一度承認が必要になります。
+         */
+        "removedNotice": string;
+        /**
+         * データを削除
+         */
+        "deleteData": string;
+        /**
+         * {name}のデータを削除しますか？
+         * 承認、管理者の設定、選んだ経路と名前、利用者の設定、プラグインの保存データが消えます。プラグインのファイルは消えません。この操作は取り消せません。
+         */
+        "deleteDataConfirm": ParameterizedString<"name">;
+        /**
+         * このプラグインは有効です。データを削除するには、先に無効にしてください。
+         */
+        "deleteDataWhileEnabled": string;
+        /**
+         * このプラグインは見つかりません。すでに削除されている可能性があります。
+         */
+        "noSuchPlugin": string;
         /**
          * {name}（{names}）
          */

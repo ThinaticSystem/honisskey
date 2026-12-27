@@ -61,17 +61,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 							<!-- 宣言が変わったら、欄を作り直す -->
 							<XSettings v-if="row.hasSettings" :key="JSON.stringify(row.plugin.configSchema)" :plugin="row.plugin" :busy="busy" :operate="operate" :save="(config, configDigest) => saveConfig(row.plugin.name, config, configDigest)" :reload="load"/>
+						</template>
 
-							<div class="_buttons">
+						<div v-if="row.plugin.declaration != null || row.canDeleteData" class="_buttons">
+							<template v-if="row.plugin.declaration != null">
 								<MkButton v-if="row.plugin.approval?.status !== 'approved'" primary :disabled="busy" data-action="approve" @click="turnOn(row.plugin)">{{ i18n.ts._honiplug.approveAndEnable }}</MkButton>
 								<MkButton v-else-if="!row.plugin.enabled" primary :disabled="busy || row.state === 'missingConfig' || row.state === 'badConfig'" data-action="enable" @click="turnOn(row.plugin)">{{ i18n.ts._honiplug.enable }}</MkButton>
 								<MkButton v-if="row.plugin.enabled" :disabled="busy" data-action="disable" @click="turnOff(row.plugin)">{{ i18n.ts._honiplug.disable }}</MkButton>
 								<MkButton v-if="row.plugin.approval?.status !== 'none'" danger :disabled="busy" data-action="revoke" @click="revoke(row.plugin, row.title)">{{ i18n.ts._honiplug.revoke }}</MkButton>
-							</div>
-							<div v-if="row.plugin.enabled && !row.needsApproval && row.afterTurnOff.length > 0" style="opacity: 0.7; font-size: 0.85em;">
-								{{ i18n.ts._honiplug.afterTurnOff }}: {{ row.afterTurnOff.join(', ') }}
-							</div>
-						</template>
+							</template>
+							<MkButton v-if="row.canDeleteData" danger :disabled="busy" data-action="deleteData" @click="deleteData(row.plugin.name, row.title)">{{ i18n.ts._honiplug.deleteData }}</MkButton>
+						</div>
+						<div v-if="row.plugin.declaration != null && row.plugin.enabled && !row.needsApproval && row.afterTurnOff.length > 0" style="opacity: 0.7; font-size: 0.85em;">
+							{{ i18n.ts._honiplug.afterTurnOff }}: {{ row.afterTurnOff.join(', ') }}
+						</div>
 					</div>
 				</MkFolder>
 			</div>
@@ -88,7 +91,7 @@ import XSettings from './honiplug-plugins.settings.vue';
 import XPlacement from './honiplug-plugins.placement.vue';
 import { conflictsOf, isPlaced, placementFieldsOf } from './honiplug-plugins.placement.js';
 import type { Conflict, Placement } from './honiplug-plugins.placement.js';
-import { asPlainMfm, missingConfigOf, stateOf } from './honiplug-plugins.state.js';
+import { asPlainMfm, canDeleteData, missingConfigOf, stateOf } from './honiplug-plugins.state.js';
 import type { AdminPlugin, PluginState } from './honiplug-plugins.state.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
@@ -150,12 +153,14 @@ const staleNotices: Partial<Record<string, string>> = {
 	PLACEMENT_CHANGED: i18n.ts._honiplug.placementChanged,
 	INVALID_PLACEMENT: i18n.ts._honiplug.placementInvalid,
 	PLUGIN_NOT_APPROVED: i18n.ts._honiplug.placementNotApproved,
+	PLUGIN_ENABLED: i18n.ts._honiplug.deleteDataWhileEnabled,
+	NO_SUCH_PLUGIN: i18n.ts._honiplug.noSuchPlugin,
 };
 
 /** turnedOff は、この要求で切るプラグインの名前。受け付けられたら、この画面で動いている分に知らせる */
-const send = (params: Misskey.entities.AdminPluginsUpdateRequest, turnedOff: string | null = null) => operate(async () => {
+const perform = (request: () => Promise<unknown>, turnedOff: string | null = null) => operate(async () => {
 	try {
-		await misskeyApi('admin/plugins/update', params);
+		await request();
 		if (turnedOff != null) tellPluginDisabled(turnedOff);
 		// ロールの項目などは、meta に混ざって届く
 		fetchInstance(true);
@@ -169,6 +174,8 @@ const send = (params: Misskey.entities.AdminPluginsUpdateRequest, turnedOff: str
 	// 結果がどうでも、サーバーの言う姿を出し直す
 	await load();
 });
+
+const send = (params: Misskey.entities.AdminPluginsUpdateRequest, turnedOff: string | null = null) => perform(() => misskeyApi('admin/plugins/update', params), turnedOff);
 
 async function saveConfig(name: string, config: Record<string, unknown>, configDigest: string | null): Promise<void> {
 	await misskeyApi('admin/plugins/update', { name, config, ...(configDigest == null ? {} : { configDigest }) });
@@ -186,9 +193,15 @@ async function revoke(plugin: AdminPlugin, title: string): Promise<void> {
 	if (!canceled) await send({ name: plugin.name, revoke: true }, plugin.name);
 }
 
+async function deleteData(name: string, title: string): Promise<void> {
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._honiplug.deleteDataConfirm({ name: asPlainMfm(title) }), okText: i18n.ts._honiplug.deleteData });
+	if (!canceled) await perform(() => misskeyApi('admin/plugins/delete-data', { name }), name);
+}
+
 function stateLabel(state: PluginState): string {
 	const labels = i18n.ts._honiplug;
 	return {
+		removed: labels.statusRemoved,
 		invalid: labels.statusInvalid,
 		pending: labels.statusPending,
 		changed: labels.statusChanged,
@@ -245,6 +258,8 @@ const named = (names: Record<string, string>, key: string): string | null => Obj
 /** 注意の箱の行。わけと、することだけ（状態の名前は、行の右に出ている）。サーバーの文は英語のまま、そうと分かる形で出す */
 function noticeOf(plugin: AdminPlugin, state: PluginState, missing: readonly string[]): string[] {
 	const labels = i18n.ts._honiplug;
+	// サーバーの英語の文の代わりに、何が残っていて、何ができるかを言う
+	if (state === 'removed') return [labels.removedNotice];
 	if (state === 'changed') {
 		const changed = plugin.approval?.changed ?? [];
 		const parts = [...new Set(changed.map(key => named(labels._parts, key) ?? key))];
@@ -299,6 +314,7 @@ const rows = computed(() => (plugins.value ?? []).map(plugin => {
 		description: pluginText(plugin.texts, ['description']) ?? plugin.description,
 		notice: noticeOf(plugin, state, missing),
 		review: reviewOf(plugin),
+		canDeleteData: canDeleteData(plugin),
 		conflicts: found.map(conflict => conflictLine(plugin, conflict)),
 		// 選ぶ余地のある承認済みの物だけ（サーバーも、承認していない物は断る）
 		hasPlacement: isPlaced(plugin) && plugin.placementDigest != null && placementFieldsOf(plugin).length > 0,

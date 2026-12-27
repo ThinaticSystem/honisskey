@@ -1443,6 +1443,7 @@ _honiplug:
   statusBadConfig: "Settings are invalid"
   statusFailed: "Failed to start"
   statusInvalid: "Could not read manifest.json"
+  statusRemoved: "Files are missing"
   missingSettings: "Missing settings: {names}"
   changedNotice: "This plugin does not run until you approve it again. Its clean-up stops too, and events that happen meanwhile are not delivered later."
   changedParts: "Changed since the last approval"
@@ -1508,6 +1509,11 @@ _honiplug:
   numberTooLarge: "Enter a number of {max} or less"
   notInteger: "Enter a whole number"
   listRefreshFailed: "The list could not be refreshed. What is shown may be out of date."
+  removedNotice: "The files of this plugin are not there; only its stored data is left. If you delete the data, putting the same files back needs approval again."
+  deleteData: "Delete data"
+  deleteDataConfirm: "Delete the data of {name}?\nThe approval, the administrator's settings, the chosen paths and names, the settings of users and the data stored by the plugin will be deleted. The files of the plugin are not deleted. This cannot be undone."
+  deleteDataWhileEnabled: "This plugin is enabled. Disable it before deleting its data."
+  noSuchPlugin: "This plugin was not found. It may have been deleted already."
   pluginChange: "{name} ({names})"
   _changes:
     approveAndEnable: "Plugin approved and enabled"
@@ -1518,6 +1524,7 @@ _honiplug:
     config: "Plugin settings changed"
     placement: "Plugin paths and names changed"
     retry: "Plugin retried"
+    deleteData: "Plugin data deleted"
   _coreEvents:
     userSuspended: "User suspended (ID of the suspended user)"
     userDeleted: "User deleted (ID of the deleted user)"
