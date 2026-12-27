@@ -14,9 +14,11 @@ process.env.NODE_ENV = 'test';
 import * as assert from 'assert';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
+import { Redis } from 'ioredis';
 import { beforeAll, describe, test } from 'vitest';
 import { api, initTestDb, sendEnvResetRequest, signup } from '../utils.js';
 import { write } from '../resources/plugin-package.js';
+import { loadConfig } from '@/config.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
@@ -65,6 +67,8 @@ describe('HoniPlug: settings and records of the admin', () => {
 		assert.deepStrictEqual(fs.readdirSync(root), [], 'give an empty directory');
 		build('probe', manifest => ({ ...manifest, config: CONFIG, requires: ['service.appId', 'service.appToken'] }));
 		build('broken', manifest => ({ ...bare(manifest), unknown: true }));
+		// A directory whose name would match the keys of others in Valkey: listed as broken
+		build('p*', manifest => bare(manifest));
 		// What the database cannot store (G-03): in a value, and half of a surrogate pair in a name of a field
 		build('nul', manifest => ({ ...bare(manifest), config: { type: 'object', properties: { a: { type: 'string', default: 'x\u0000y' } } } }));
 		build('half', manifest => ({ ...bare(manifest), config: { type: 'object', properties: { ['a\ud800']: { type: 'string' } } } }));
@@ -278,5 +282,44 @@ describe('HoniPlug: settings and records of the admin', () => {
 		assert.deepStrictEqual(await asked(await tokenFor('read:admin:plugins')), [200, 'PERMISSION_DENIED']);
 		assert.deepStrictEqual(await asked(await tokenFor('write:admin:plugins')), ['PERMISSION_DENIED', 204]);
 		assert.deepStrictEqual(await asked(admin), [200, 204]);
+	}, 1000 * 60);
+
+	const deleteData = async (name: string, me = admin) => {
+		const res = await call('admin/plugins/delete-data', { name }, me);
+		return res.body?.error?.code as string | undefined ?? res.status;
+	};
+
+	test('the data of a plugin is not deleted while it is turned on, nor by another than an administrator, nor of none', async () => {
+		assert.strictEqual((await update({ enabled: true, declarationDigest: await review() })).status, 204);
+		const writer = await signup({ username: 'delete_writer' });
+		assert.strictEqual((await call('probe/run', { op: 'kv', target: 'kept' }, writer)).status, 200);
+		const redis = new Redis(loadConfig().redis);
+		const keys = async () => (await redis.keys(`${redis.options.keyPrefix}plugin:probe:*`)).length;
+		const rows = await added(async () => {
+			assert.strictEqual(await deleteData('probe'), 'PLUGIN_ENABLED');
+			assert.strictEqual(await deleteData('probe', writer), 'ROLE_PERMISSION_DENIED');
+			for (const name of ['nothing-here', 'p*', 'plugin:probe', 'x'.repeat(100)]) assert.strictEqual(await deleteData(name), 'NO_SUCH_PLUGIN', name);
+		});
+		assert.deepStrictEqual(rows, []);
+		assert.ok(await keys() > 0);
+		redis.disconnect();
+		assert.strictEqual((await listed()).approval.status, 'approved');
+	}, 1000 * 60);
+
+	test('the data of a plugin that is turned off is deleted, its approval with it, and it is recorded', async () => {
+		assert.strictEqual((await update({ config: { greeting: 'kept until deleted' } })).status, 204);
+		assert.strictEqual((await update({ enabled: false })).status, 204);
+		const stored = async () => (await db.query('SELECT (SELECT count(*)::int FROM "plugin_user_setting" WHERE "plugin" = \'probe\') AS "users", "config", "approvedDigest" FROM "plugin_state" WHERE "name" = \'probe\''))[0];
+		const before = await stored();
+		assert.deepStrictEqual([before.users, before.config, before.approvedDigest === null], [1, { greeting: 'kept until deleted' }, false]);
+		const rows = await added(async () => assert.strictEqual(await deleteData('probe'), 204));
+		assert.deepStrictEqual(rows, [{ pluginName: 'probe', version: '0.2.0', changes: ['revoke', 'deleteData'] }]);
+		assert.deepStrictEqual(await stored(), { users: 0, config: {}, approvedDigest: null });
+		const plugin = await listed();
+		assert.deepStrictEqual([plugin.installed, plugin.approval.status, plugin.enabled, plugin.config], [true, 'none', false, {}]);
+		assert.strictEqual((await call('probe/run', { op: 'me' }, admin)).body?.error?.code, 'PLUGIN_UNAVAILABLE');
+		// Approved again in the same process, which has seen the revocations: it runs
+		assert.strictEqual((await update({ config: { service: { appId: 'a' } }, enabled: true, declarationDigest: await review() })).status, 204);
+		assert.strictEqual((await call('probe/run', { op: 'me' }, admin)).status, 200);
 	}, 1000 * 60);
 });

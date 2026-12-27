@@ -1502,6 +1502,7 @@ _honiplug:
     config: "プラグインの設定を変更"
     placement: "プラグインの経路と名前の選び直し"
     retry: "プラグインを試し直し"
+    deleteData: "プラグインのデータを削除"
   _coreEvents:
     userSuspended: "ユーザーの凍結（凍結されたユーザーの ID）"
     userDeleted: "ユーザーの削除（削除されたユーザーの ID）"

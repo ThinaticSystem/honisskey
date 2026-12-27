@@ -66,4 +66,10 @@ export class MiPluginState {
 		default: {},
 	})
 	public placement: Record<string, unknown>;
+
+	/** The stored data was deleted and nothing was written since: the row stays for its number of revocations */
+	@Column('boolean', {
+		default: false,
+	})
+	public dataDeleted: boolean;
 }

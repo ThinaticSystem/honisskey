@@ -11,9 +11,14 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import * as fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, test } from 'vitest';
-import { api, signup } from '../utils.js';
+import { api, initTestDb, signup } from '../utils.js';
 import { startSecondServer } from '../resources/second-server.js';
+import { loadConfig } from '@/config.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
@@ -55,4 +60,47 @@ describe('HoniPlug: two server processes', () => {
 		assert.strictEqual((await other.call('initfail/run', { op: 'me' }, root)).status, 200);
 		assert.strictEqual((await call('initfail/run', { op: 'me' }, root)).status, 200);
 	}, 1000 * 60 * 2);
+
+	test('where the files are gone the data is listed and deleted, and the same files then need a new approval', async () => {
+		const { declarationDigest } = await listed('probe');
+		assert.strictEqual((await call('admin/plugins/update', { name: 'probe', enabled: true, declarationDigest }, root)).status, 204);
+		assert.strictEqual((await call('i/plugin-settings/update', { name: 'probe', value: { color: 'green' } }, root)).status, 204);
+		assert.strictEqual((await call('probe/run', { op: 'kv', target: 'stored' }, root)).status, 200);
+
+		const redis = new Redis(loadConfig().redis);
+		const db = await initTestDb(true);
+		// Of a plugin whose id begins the same, of one that was never installed here, and of the one that stays
+		for (const id of ['probe-two', 'initfail']) await redis.set(`plugin:${id}:data:k`, 'of another');
+		await db.query('INSERT INTO "plugin_user_setting" ("userId", "plugin", "value") VALUES ($1, \'probe-two\', \'{}\')', [root.id]);
+		const keysOf = async (id: string) => (await redis.keys(`${redis.options.keyPrefix}plugin:${id}:*`)).length;
+		const settingsOf = async (id: string) => Number((await db.query('SELECT count(*) AS "n" FROM "plugin_user_setting" WHERE "plugin" = $1', [id]))[0].n);
+		assert.ok(await keysOf('probe') > 0);
+
+		// The same server after its files of `probe` were removed: started again without them
+		const without = fs.mkdtempSync(join(tmpdir(), 'plugins-without-'));
+		fs.cpSync(join(plugins, 'initfail'), join(without, 'initfail'), { recursive: true });
+		await other.stop();
+		other = await startSecondServer(without);
+		try {
+			const names = async () => (await other.call('admin/plugins/list', {}, root)).body.map((p: any) => [p.name, p.installed]);
+			assert.deepStrictEqual(await names(), [['initfail', true], ['probe', false], ['probe-two', false]]);
+			assert.strictEqual((await other.call('admin/plugins/delete-data', { name: 'probe' }, root)).status, 204);
+			assert.deepStrictEqual(await names(), [['initfail', true], ['probe-two', false]]);
+			assert.deepStrictEqual([await keysOf('probe'), await settingsOf('probe')], [0, 0]);
+			assert.ok(await keysOf('probe-two') === 1 && await keysOf('initfail') >= 1);
+			assert.deepStrictEqual([await settingsOf('probe-two'), (await listed('initfail')).approval.status], [1, 'approved']);
+
+			// Where the files are: nothing of it is approved, and nothing of it runs until it is
+			const back = await listed('probe');
+			assert.deepStrictEqual([back.installed, back.approval.status, back.enabled], [true, 'none', false]);
+			assert.strictEqual((await call('probe/run', { op: 'me' }, root)).body?.error?.code, 'PLUGIN_UNAVAILABLE');
+			// Also in the process that ran it, which has counted the revocation
+			assert.strictEqual((await call('admin/plugins/update', { name: 'probe', enabled: true, declarationDigest: back.declarationDigest }, root)).status, 204);
+			assert.strictEqual((await call('probe/run', { op: 'me' }, root)).status, 200);
+		} finally {
+			redis.disconnect();
+			await db.destroy();
+			fs.rmSync(without, { recursive: true, force: true });
+		}
+	}, 1000 * 60 * 3);
 });

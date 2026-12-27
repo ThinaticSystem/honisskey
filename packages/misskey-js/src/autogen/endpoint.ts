@@ -74,6 +74,7 @@ import type {
 	AdminInviteListRequest,
 	AdminInviteListResponse,
 	AdminMetaResponse,
+	AdminPluginsDeleteDataRequest,
 	AdminPluginsListResponse,
 	AdminPluginsUpdateRequest,
 	AdminPromoCreateRequest,
@@ -726,6 +727,7 @@ export type Endpoints = {
 	'admin/invite/create': { req: AdminInviteCreateRequest; res: AdminInviteCreateResponse };
 	'admin/invite/list': { req: AdminInviteListRequest; res: AdminInviteListResponse };
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
+	'admin/plugins/delete-data': { req: AdminPluginsDeleteDataRequest; res: EmptyResponse };
 	'admin/plugins/list': { req: EmptyRequest; res: AdminPluginsListResponse };
 	'admin/plugins/update': { req: AdminPluginsUpdateRequest; res: EmptyResponse };
 	'admin/promo/create': { req: AdminPromoCreateRequest; res: EmptyResponse };

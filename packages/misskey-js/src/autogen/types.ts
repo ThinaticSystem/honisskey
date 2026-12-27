@@ -485,6 +485,15 @@ export type paths = {
          */
         post: operations['admin___meta'];
     };
+    '/admin/plugins/delete-data': {
+        /**
+         * admin/plugins/delete-data
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:plugins*
+         */
+        post: operations['admin___plugins___delete-data'];
+    };
     '/admin/plugins/list': {
         /**
          * admin/plugins/list
@@ -9708,6 +9717,68 @@ export interface operations {
             };
         };
     };
+    'admin___plugins___delete-data': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
     admin___plugins___list: {
         responses: {
             /** @description OK (with results) */
@@ -9718,6 +9789,8 @@ export interface operations {
                 content: {
                     'application/json': {
                         name: string;
+                        /** @description False: its files are not there, only stored data is left of it */
+                        installed: boolean;
                         version: string | null;
                         description: string | null;
                         icon: string | null;

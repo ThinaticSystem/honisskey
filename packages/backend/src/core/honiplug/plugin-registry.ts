@@ -153,6 +153,11 @@ export type PluginDeclaration = {
 /** The host adds or removes these itself */
 export const FORBIDDEN_HEADERS = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'cookie', 'proxy-authorization', 'upgrade']);
 
+const PLUGIN_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const MAX_ID_LENGTH = 32;
+/** Whether `name` can be the id of a plugin, and so of stored data of one */
+export const isPluginId = (name: string): boolean => name.length <= MAX_ID_LENGTH && PLUGIN_ID.test(name);
+
 const localName = '^[A-Za-z][A-Za-z0-9-]{0,63}$';
 /** C0, DEL and C1 */
 const CONTROL_CHARACTER = /\p{Cc}/u;
@@ -170,7 +175,7 @@ const manifestSchema = {
 	properties: {
 		apiVersion: { const: 1 },
 		// No `_`, `:` or `--`: the id becomes a prefix of names, keys and environment variables
-		id: { type: 'string', maxLength: 32, pattern: '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' },
+		id: { type: 'string', maxLength: MAX_ID_LENGTH, pattern: PLUGIN_ID.source },
 		version: { type: 'string', maxLength: 32 },
 		description: { type: 'string', maxLength: 512 },
 		icon: { type: 'string', maxLength: 64 },

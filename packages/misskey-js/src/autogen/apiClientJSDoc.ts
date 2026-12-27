@@ -595,6 +595,17 @@ declare module '../api.js' {
     /**
      * No description provided.
      * 
+     * **Credential required**: *Yes* / **Permission**: *write:admin:plugins*
+     */
+    request<E extends 'admin/plugins/delete-data', P extends Endpoints[E]['req']>(
+      endpoint: E,
+      params: P,
+      credential?: string | null,
+    ): Promise<SwitchCaseResponseType<E, P>>;
+
+    /**
+     * No description provided.
+     * 
      * **Credential required**: *Yes* / **Permission**: *read:admin:plugins*
      */
     request<E extends 'admin/plugins/list', P extends Endpoints[E]['req']>(

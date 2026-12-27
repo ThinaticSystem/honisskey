@@ -41,7 +41,7 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import type { IEndpoint } from '@/server/api/endpoints.js';
-import { afterTurnOffOf, approvalSubject, clientCodeAllowed, clientSummaryOf, componentHash, installedPlugins, outboundOf, pluginCacheRoot, pluginFiles, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
+import { afterTurnOffOf, approvalSubject, clientCodeAllowed, clientSummaryOf, componentHash, installedPlugins, isPluginId, outboundOf, pluginCacheRoot, pluginFiles, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
 import { configDigestOf, effectiveConfig, requirementsOf } from './plugin-config.js';
 import { effectivePlacement, placementDigestOf } from './plugin-placement.js';
 import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
@@ -52,10 +52,11 @@ import { LogBudget, oneLine } from './plugin-log.js';
 import { HoniPlugError } from './plugin-error.js';
 import { isServerSide, ServerHealth } from './plugin-failures.js';
 import { haltNotice, haltReason } from './plugin-halt.js';
-import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
+import { PluginStateService, reviewDigest, type PluginStatus, type Revoked } from './PluginStateService.js';
 import { PluginRuntime } from './plugin-runtime.js';
 import { permitOf, revocationWaitMs, type PermitRead } from './plugin-permit.js';
 import { rangesFor, usersInRanges, type RangeContext } from './plugin-scope.js';
+import { deletePluginKeys } from './plugin-data.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
 import { EventList, eventListKey, pauseMs, readEvent, writeEvent, type PluginEvent } from './plugin-events.js';
@@ -859,10 +860,13 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		}));
 		const statusOf = (manifest: PluginManifest) => statuses.get(manifest)!;
 		const taken = new Map((await this.pluginStateService.listedScreens(statusOf)).map(screen => [screen.manifest.id, screen.taken]));
-		return Promise.all(installedPlugins().map(async installed => {
-			if (installed.manifest == null) {
-				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null, requirements: null, configDigest: null, placement: null, placementDigest: null, runtime: notRunning };
-			}
+		/** A plugin of which only a name and what is wrong can be said */
+		const notLoaded = (name: string, installed: boolean, error: string) => ({ name, installed, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null, requirements: null, configDigest: null, placement: null, placementDigest: null, runtime: notRunning });
+		// Stored data whose files are gone is listed, so that an admin can delete it
+		const present = new Set(installedPlugins().map(plugin => plugin.id));
+		const gone = (await this.pluginStateService.namesWithData()).filter(name => !present.has(name));
+		return [...await Promise.all(installedPlugins().map(async installed => {
+			if (installed.manifest == null) return notLoaded(installed.id, true, installed.error);
 			const manifest = installed.manifest;
 			const status = statusOf(manifest);
 			const { declaration, digest } = approvalSubject(manifest);
@@ -880,6 +884,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				: (status.configured ? hasCleanup : runsUnconfigured) ? 'cleanup' : 'nothing';
 			return {
 				name: installed.id,
+				installed: true,
 				version: manifest.version,
 				description: manifest.description ?? null,
 				icon: manifest.icon ?? null,
@@ -911,7 +916,27 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				placementDigest: placementDigestOf(status.storedPlacement),
 				runtime: runtimeStateOf(status, runs, manifest.component != null),
 			};
-		}));
+		})), ...gone.map(name => notLoaded(name, false, 'its files are not there: only its stored data is left'))];
+	}
+
+	/**
+	 * Deletes what is stored of a plugin: the approval, the settings, those of its users and what it keeps in Valkey.
+	 * Not of one that is installed and turned on, and nothing of the files. The approval is revoked first, so that no
+	 * process starts anything of it while or after; `revoked` is told what that replaced
+	 */
+	@bindThis
+	public async deleteData(name: string, revoked: (before: Revoked) => void): Promise<'deleted' | 'enabled' | 'unknown'> {
+		if (!isPluginId(name)) return 'unknown';
+		const installed = installedPlugins().some(plugin => plugin.id === name);
+		if (!installed && !(await this.pluginStateService.namesWithData()).includes(name)) return 'unknown';
+		const before = await this.pluginStateService.revoke(name, installed);
+		if (before === undefined) return 'enabled';
+		revoked(before);
+		await this.revoke(name, before.revocations);
+		await deletePluginKeys(this.redisClient, name);
+		await this.pluginStateService.deleteData(name, before.revocations);
+		this.tryAgain(name);
+		return 'deleted';
 	}
 
 	@bindThis

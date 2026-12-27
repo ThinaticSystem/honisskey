@@ -6019,6 +6019,10 @@ export interface Locale extends ILocale {
              * プラグインを試し直し
              */
             "retry": string;
+            /**
+             * プラグインのデータを削除
+             */
+            "deleteData": string;
         };
         "_coreEvents": {
             /**

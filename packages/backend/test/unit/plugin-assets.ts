@@ -134,6 +134,8 @@ async function sample(options: { closed?: boolean } = {}) {
 /** The states of plugins as a repository that reads through the database written to, as the service asks */
 const repository = (findOneBy: (where: { name: string }) => Promise<unknown>) => ({
 	findOneBy,
+	// The names with stored data: none but of what is installed
+	query: async () => [],
 	manager: { connection: { createQueryRunner: () => ({ manager: { findOneBy: (_: unknown, where: { name: string }) => findOneBy(where) }, release: async () => {} }) } },
 });
 
