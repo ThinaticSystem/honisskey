@@ -23,6 +23,7 @@ import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { registerPlace } from '@/honiplug-place.js';
+import { routeKey } from '@/honiplug-placement.js';
 import { popup } from '@/os.js';
 import { UserPreview } from '@/directives/user-preview.js';
 import { isTouchUsing } from '@/utility/touch.js';
@@ -110,7 +111,8 @@ export type Host = {
 	token: () => string | null;
 	noteMenu: (provide: NoteMenuProvider) => void;
 	page: (page: HostPage) => void;
-	navigation: (item: NavigationItem) => {
+	/** key は、ナビゲーションバーの項目の鍵（プラグインの id を含む。利用者の並びに保存される） */
+	navigation: (item: NavigationItem, key: string) => {
 		indicate: (on: boolean) => void;
 		/** 項目を出す・隠す（初めは出ている） */
 		show: (on: boolean) => void;
@@ -123,7 +125,7 @@ export type Host = {
 	/** 本体の画面の中の、名前つきの置き場所（honiplug-place.ts）に描画するものを登録する。置き場所ごとに、いくつでも登録できる */
 	place: typeof registerPlace;
 	/** ウィジェットを1つ足す（honiplug-widget.ts）。ウィジェットの一覧に名前が出て、ユーザーが置くと、本体のウィジェットと同じ枠の中に描画される */
-	widget: (widget: HostWidget) => WidgetHandle;
+	widget: (widget: HostWidget, owner: string) => WidgetHandle;
 	/** アニメーションの設定。falseなら、動く装飾を止まった形にする */
 	animation: () => boolean;
 	/** 要素に本家の吹き出し（v-tooltip と同じ箱・同じ間）を付ける。文は出すたびに読み、null なら出さない */
@@ -133,6 +135,14 @@ export type Host = {
 	claimAchievement: (name: string) => void;
 	/** クライアント内のパスへ、ページを読み込み直さずに移る */
 	navigate: (path: string) => void;
+};
+
+/** 開く経路と題の読み替え（管理者が重なりを避けて選んだ物）。プラグインは、ページをいつも自分の path で呼ぶ */
+export type PlacementPorts = {
+	/** クライアントの中のパス（`?` や `#` が付いていてもよい）を、開く経路へ。画面の中の `<a href>` を作る時に使う。名乗っていないパスはそのまま */
+	pathOf: (path: string) => string;
+	/** そのページの、選ばれた題。候補の宣言が無ければ null */
+	titleOf: (path: string) => string | null;
 };
 
 // scope には `.` や `-` が使えないので、プラグインの名前はキーにする
@@ -227,9 +237,18 @@ function getPersistentStack(): HTMLElement {
 	return stack;
 }
 
+const addedRoutes = new WeakSet<RouteDef>();
+
+/** 本体のページがある経路か（プラグインが足した経路は数えない）。管理の画面が、重なりを出すために見る */
+export function isCorePath(path: string): boolean {
+	const key = routeKey(path);
+	return (ROUTE_DEF as RouteDef[]).some(x => !addedRoutes.has(x) && routeKey(x.path) === key);
+}
+
 /** 既存のルートにないパスを、ログインが必要なルートとして追加する（末尾の `/:(*)` より前に置く）。返るのは、外す関数 */
 function addRoute(path: string, component: Component): () => void {
 	const added: RouteDef = { path, component, loginRequired: true };
+	addedRoutes.add(added);
 	(ROUTE_DEF as RouteDef[]).splice(ROUTE_DEF.length - 1, 0, added);
 
 	// 追加したパスを直接開いていた場合、起動時にはnot-foundに解決されているので解決し直す
@@ -315,12 +334,12 @@ const createHost = (app: App): Host => ({
 
 		route.component = component;
 	},
-	navigation: (item) => {
+	navigation: (item, key) => {
 		const indicated = ref(false);
 		const shown = ref(true);
 
 		// ユーザーがナビゲーションバーに追加していなければ「もっと！」の中に出る
-		navbarItemDef['honiplug:' + item.path] = {
+		navbarItemDef['honiplug:' + key] = {
 			title: item.title,
 			icon: item.icon ?? 'ti ti-plug',
 			show: computed(() => $i != null && shown.value),
@@ -351,7 +370,7 @@ const createHost = (app: App): Host => ({
 		};
 	},
 	place: registerPlace,
-	widget: (widget) => registerWidget(app, widget),
+	widget: (widget, owner) => registerWidget(app, owner, widget),
 	animation: () => prefer.s.animation,
 	tooltip: attachTooltip,
 	userPreview: attachUserPreview,

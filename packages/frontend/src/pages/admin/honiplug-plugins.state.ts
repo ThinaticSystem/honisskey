@@ -13,13 +13,16 @@ export type AdminPlugin = Readonly<{
 	description: string | null;
 	icon: string | null;
 	client: Readonly<{
-		pages: readonly Readonly<{ path: string; replace?: boolean; }>[];
+		/** alternatives は開ける別の経路、titles は `_manifest.names` の鍵（先頭が既定） */
+		pages: readonly Readonly<{ path: string; replace?: boolean; alternatives?: readonly string[]; titles?: readonly string[]; }>[];
+		widgets?: readonly Readonly<{ name: string; titles?: readonly string[]; }>[];
 		uses: readonly string[];
 		coreApi: readonly string[];
 		fileCount: number;
 		totalBytes: number;
 	}> | null;
-	problems: readonly Readonly<{ kind: string; path?: string; by?: string; }>[];
+	/** pagePathTaken の path はページの呼び名、as は取ろうとした経路（代わりの経路があるページだけ） */
+	problems: readonly Readonly<{ kind: string; path?: string; by?: string; as?: string; }>[];
 	texts: Readonly<Record<string, unknown>> | null;
 	changedFiles: readonly string[];
 	/** 英語の 1 文。無ければ null */
@@ -52,6 +55,9 @@ export type AdminPlugin = Readonly<{
 	config?: Readonly<Record<string, unknown>> | null;
 	requirements?: readonly Requirement[] | null;
 	configDigest?: string | null;
+	/** 管理者が選んだ経路と名前（いま効く物）。読み込めないプラグインは null */
+	placement?: Readonly<{ pages?: Readonly<Record<string, string>>; titles?: Readonly<Record<string, string>>; }> | null;
+	placementDigest?: string | null;
 }>;
 
 export type PluginState = 'invalid' | 'pending' | 'changed' | 'preparing' | 'missingConfig' | 'badConfig' | 'failed' | 'off' | 'running';

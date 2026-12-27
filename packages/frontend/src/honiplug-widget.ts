@@ -21,7 +21,7 @@ import { i18n } from '@/i18n.js';
 // 編集モードでは、代わりの枠（何のウィジェットかが分かる箱）になって、削除できる。本体が知らない名前のウィジェットは、編集モードで高さのない要素になり、設定・削除のボタンが次のウィジェットのボタンの下に隠れるため
 
 export type HostWidget = {
-	/** プラグインの中で一意な名前。保存されるウィジェットの名前になる（ホストが接頭辞を付けて、本体のウィジェットと分ける） */
+	/** プラグインの中で一意な名前。保存されるウィジェットの名前は、ホストが接頭辞とプラグインの id を付ける（`honiplug:<id>:<name>`） */
 	name: string;
 	/** ウィジェットの一覧・ヘッダー・設定ダイアログに出す名前 */
 	title: string;
@@ -144,12 +144,12 @@ function createMissingWidgetComponent(name: string, arrived: ShallowRef<Componen
 	});
 }
 
-/** ウィジェットを1つ足す。同じ名前では、1度だけ足せる */
-export function registerWidget(app: App, widget: HostWidget): WidgetHandle {
+/** ウィジェットを1つ足す。1 つのプラグインの中では、同じ名前を1度だけ足せる。pluginId は呼ぶ側で形を確かめた物 */
+export function registerWidget(app: App, pluginId: string, widget: HostWidget): WidgetHandle {
 	// 保存された名前は、プラグインが読み込まれていないとき、要素の名前として使われる（MkWidgets.vue の `widget-${name}`）。要素の名前にできる文字だけを受ける
 	if (!/^[A-Za-z0-9_.-]+$/.test(widget.name)) throw new Error('invalid widget name: ' + widget.name);
 
-	const name = NAME_PREFIX + widget.name;
+	const name = `${NAME_PREFIX}${pluginId}:${widget.name}`;
 	if (titles.has(name)) throw new Error('widget already registered: ' + widget.name);
 
 	const component = createWidgetComponent(widget, name as WidgetName);

@@ -102,7 +102,7 @@ for (const width of [390, 1280]) {
       const opened = await open(t, { width })
       const { page } = opened
       // 利用者の設定の回 1: ホストの置き場へ、設定の面を 1 つ足すのが、初めに増えた（起こしただけでは、保存を読まない）
-      assert.deepEqual(await page.evaluate(() => globalThis.fakeHost.calls()), [['settings', 'mogomogo'], ['persistent'], ['page', PATH], ['navigation', PATH], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'mogomogo.broadcasters']])
+      assert.deepEqual(await page.evaluate(() => globalThis.fakeHost.calls()), [['settings', 'mogomogo'], ['persistent'], ['page', PATH], ['navigation', PATH], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'broadcasters']])
       assert.deepEqual(await navigations(page), [{ path: PATH, title: T.mogomogo, icon: 'ti ti-microphone', indicated: false }])
       await eventually(() => lines(page), IDLE)
 
@@ -666,7 +666,7 @@ for (const width of [390, 1280]) {
 describe('どのページにも残る面の、ほかの場面（偽のホスト、幅 390）', () => {
   test('ログインしていなければ、面を足さない', async (t) => {
     const opened = await openPage(t, 'mogomogoPlugin', { width: 390, files: HOST_FILES, page: { user: null, path: PATH }, permissions: ['notifications'] })
-    assert.deepEqual(await opened.page.evaluate((selector) => [globalThis.fakeHost.calls(), globalThis.fakeHost.persistents(), document.querySelectorAll(selector).length], PERSISTENT), [[['page', PATH], ['navigation', PATH], ['widget', 'mogomogo.broadcasters']], [], 0])
+    assert.deepEqual(await opened.page.evaluate((selector) => [globalThis.fakeHost.calls(), globalThis.fakeHost.persistents(), document.querySelectorAll(selector).length], PERSISTENT), [[['page', PATH], ['navigation', PATH], ['widget', 'broadcasters']], [], 0])
     assertQuiet(opened)
   })
 

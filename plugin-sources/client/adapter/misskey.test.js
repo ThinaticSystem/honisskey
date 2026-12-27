@@ -434,6 +434,25 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
       assert.deepEqual([linked.wanted('l1'), linked.wanted('nobody'), unported.wanted('l1')], [[1, 0], [0, 0], [0, 0]])
     })
 
+    test('ホストが経路と題を読み替えるなら、ページの題は選ばれた題になり、画面の中のリンクは開く経路を指す。ホストへの登録は、宣言の経路のまま', async () => {
+      const fake = createFakeHost({ origin: 'http://127.0.0.1:1', user: ALPHA })
+      const host = { ...fake.host, pathOf: (path) => (path === '/lamps' ? '/lamps-b' : path), titleOf: (path) => (path === '/lamps' ? '照明（B）' : null) }
+      /** @type {{ path: string, title: string }[]} */
+      const links = []
+      misskeyPlugin(host, { follow: fake.follow, pageLink: (_container, link) => { links.push({ path: link.path, title: link.title }); return () => {} } }).mount(lightingOf(worldOf(), { known: true }), LINKED)
+      await settled()
+      // 置く先の要素を作る所だけ、文書の代わりを置く（操作の口の無い設定なので、中には何も描かない）
+      const globals = /** @type {Record<string, unknown>} */ (globalThis)
+      globals.document = { createElement: () => ({ remove() {} }) }
+      try {
+        for (const place of fake.openPlace('user.header', { id: 'l1' })) place(/** @type {never} */ ({ addEventListener() {}, removeEventListener() {}, append() {} }))
+      } finally {
+        delete globals.document
+      }
+
+      assert.deepEqual([fake.pages.map((page) => [page.path, page.title]), fake.calls.filter(([name]) => name === 'page'), links], [[['/lamps', '照明（B）']], [['page', '/lamps']], [{ path: '/lamps-b', title: '照明（B）' }]])
+    })
+
     test('ログインしていないホストでは、登録しない', async () => {
       const { fake, wanted } = placedOn(ACTIONS, { user: null })
       await settled()
@@ -472,16 +491,16 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
   })
 
   describe('通常（ウィジェット）', () => {
-    test('設定に widget を書くと、ホストの widget に、1 つ足す。名前は、定義の名前と状態の名前、題は、状態の表示名、絵は、設定のもの。page の設定が在れば、ページへのリンク（名前は、ページの題）が付く', () => {
+    test('設定に widget を書くと、ホストの widget に、1 つ足す。名前は、状態の名前（定義の名前は入らない）、題は、状態の表示名、絵は、設定のもの。page の設定が在れば、ページへのリンク（名前は、ページの題）が付く', () => {
       const { fake } = mounted({ settings: { page: { path: '/lamps', state: 'lamps', icon: 'ti ti-bulb' }, widget: { state: 'lamps', icon: 'ti ti-bulb' } } })
-      assert.deepEqual(fake.calls, [['page', '/lamps'], ['widget', 'lighting.lamps']])
+      assert.deepEqual(fake.calls, [['page', '/lamps'], ['widget', 'lamps']])
       const [{ mount, ...data }] = fake.widgets
-      assert.deepEqual([data, typeof mount], [{ name: 'lighting.lamps', title: fake.pages[0].title, icon: 'ti ti-bulb', link: { path: '/lamps', title: fake.pages[0].title } }, 'function'])
+      assert.deepEqual([data, typeof mount], [{ name: 'lamps', title: fake.pages[0].title, icon: 'ti ti-bulb', link: { path: '/lamps', title: fake.pages[0].title } }, 'function'])
     })
 
     test('絵も、page の設定も無ければ、絵とリンクは、鍵ごと無い（ホストの既定の絵。リンクは、出ない）', () => {
       const { fake } = mounted({ settings: { widget: { state: 'lamps' } } })
-      assert.deepEqual(fake.calls, [['widget', 'lighting.lamps']])
+      assert.deepEqual(fake.calls, [['widget', 'lamps']])
       assert.deepEqual(Object.keys(fake.widgets[0]).sort(), ['mount', 'name', 'title'])
     })
 
@@ -654,31 +673,31 @@ describe('ナビゲーションの項目を出す条件（設定 navigation.oper
   test('ウィジェットは、その状態が、作者の「いまは通らない」の断りで読めないと分かっているあいだ、隠す（一覧にも、置いた先にも、出ない）。読めれば、出たまま。分かるために、登録のときに 1 度読む', async () => {
     const open = desk({ issue: true, call: true }, {}, ALPHA, true)
     await settled()
-    assert.deepEqual([open.fake.widgetShown('desk.tickets'), open.calls], [true, ['tickets']])
+    assert.deepEqual([open.fake.widgetShown('tickets'), open.calls], [true, ['tickets']])
     const closed = desk({ issue: true, call: true, closed: true }, {}, ALPHA, true)
-    assert.equal(closed.fake.widgetShown('desk.tickets'), true, '初めは、出ている（読めるまで、分からない）')
+    assert.equal(closed.fake.widgetShown('tickets'), true, '初めは、出ている（読めるまで、分からない）')
     await settled()
-    assert.deepEqual([closed.fake.widgetShown('desk.tickets'), closed.calls], [false, ['tickets']])
+    assert.deepEqual([closed.fake.widgetShown('tickets'), closed.calls], [false, ['tickets']])
   })
 
   test('ウィジェットは、その状態を、いまの利用者が、読むことを許されていないあいだも、隠す（読める条件が、呼び出し元のせいで偽）。読みには、行かない。決まりが変わったことが届くと、出し直す', async () => {
     const grant = { issue: true, call: true, view: false }
     const { fake, world, calls } = desk(grant, {}, ALPHA, true)
     await settled()
-    assert.deepEqual([fake.widgetShown('desk.tickets'), calls], [false, []])
+    assert.deepEqual([fake.widgetShown('tickets'), calls], [false, []])
     grant.view = true
     world.changed()
     await settled()
-    assert.equal(fake.widgetShown('desk.tickets'), true)
+    assert.equal(fake.widgetShown('tickets'), true)
     grant.view = false
     world.changed()
     await settled()
-    assert.equal(fake.widgetShown('desk.tickets'), false)
+    assert.equal(fake.widgetShown('tickets'), false)
   })
 
   test('ログインしていなければ、ウィジェットのための読みは、しない（隠しもしない）', async () => {
     const { fake, calls } = desk({ issue: true, call: true, closed: true }, {}, null, true)
     await settled()
-    assert.deepEqual([fake.widgetShown('desk.tickets'), calls], [true, []])
+    assert.deepEqual([fake.widgetShown('tickets'), calls], [true, []])
   })
 })

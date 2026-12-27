@@ -35,11 +35,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<MkInfo v-if="row.notice.length > 0" warn>
 							<div v-for="(line, index) in row.notice" :key="index">{{ line }}</div>
 						</MkInfo>
-						<MkInfo v-for="problem in row.plugin.problems" :key="problem.kind + (problem.path ?? '')" warn>
+						<MkInfo v-for="problem in row.plugin.problems.filter(x => x.kind !== 'pagePathTaken')" :key="problem.kind" warn>
 							<template v-if="problem.kind === 'clientCodeNotAllowed'">{{ i18n.ts._honiplug.clientCodeNotAllowed }}</template>
-							<template v-else-if="problem.kind === 'pagePathTaken'">{{ i18n.tsx._honiplug.pagePathTaken({ path: problem.path ?? '', by: problem.by ?? '' }) }}</template>
 							<template v-else>{{ problem.kind }}</template>
 						</MkInfo>
+						<MkInfo v-for="(line, index) in row.conflicts" :key="index" warn>{{ line }}</MkInfo>
+						<XPlacement v-if="row.hasPlacement" :plugin="row.plugin" :plugins="plugins" :busy="busy" @save="(placement, digest) => savePlacement(row.plugin.name, placement, digest)"/>
 
 						<template v-if="row.plugin.declaration != null">
 							<!-- defaultOpen は作る時にしか効かないので、承認が要る状態に変わったら作り直す -->
@@ -84,6 +85,9 @@ import { computed, onUnmounted, ref, shallowRef } from 'vue';
 import type * as Misskey from 'misskey-js';
 import { configFieldsOf } from './honiplug-plugins.config.js';
 import XSettings from './honiplug-plugins.settings.vue';
+import XPlacement from './honiplug-plugins.placement.vue';
+import { conflictsOf, isPlaced, placementFieldsOf } from './honiplug-plugins.placement.js';
+import type { Conflict, Placement } from './honiplug-plugins.placement.js';
 import { asPlainMfm, missingConfigOf, stateOf } from './honiplug-plugins.state.js';
 import type { AdminPlugin, PluginState } from './honiplug-plugins.state.js';
 import MkButton from '@/components/MkButton.vue';
@@ -94,6 +98,7 @@ import { i18n } from '@/i18n.js';
 import { fetchInstance } from '@/instance.js';
 import { pluginText } from '@/honiplug-plugin-words.js';
 import { tellPluginDisabled } from '@/honiplug-ports.js';
+import { isCorePath } from '@/honiplug.js';
 import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -142,6 +147,9 @@ async function operate(run: () => Promise<void>): Promise<void> {
 const staleNotices: Partial<Record<string, string>> = {
 	DECLARATION_CHANGED: i18n.ts._honiplug.declarationChanged,
 	CONFIG_CHANGED: i18n.ts._honiplug.configChanged,
+	PLACEMENT_CHANGED: i18n.ts._honiplug.placementChanged,
+	INVALID_PLACEMENT: i18n.ts._honiplug.placementInvalid,
+	PLUGIN_NOT_APPROVED: i18n.ts._honiplug.placementNotApproved,
 };
 
 /** turnedOff は、この要求で切るプラグインの名前。受け付けられたら、この画面で動いている分に知らせる */
@@ -170,6 +178,8 @@ async function saveConfig(name: string, config: Record<string, unknown>, configD
 // 有効にする時は、見ていた設定の版も添える（外部への通信の宛先は、設定で変わる）。止める操作には添えない（断られないように）
 const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true, ...(plugin.declarationDigest == null ? {} : { declarationDigest: plugin.declarationDigest }), ...(plugin.configDigest == null ? {} : { configDigest: plugin.configDigest }) });
 const turnOff = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: false }, plugin.name);
+/** 印を添えて、ほかの管理者の選びを上書きしないようにする。断られても一覧は取り直すので、選び直せる */
+const savePlacement = (name: string, placement: Placement, placementDigest: string | null) => send({ name, placement, ...(placementDigest == null ? {} : { placementDigest }) });
 
 async function revoke(plugin: AdminPlugin, title: string): Promise<void> {
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._honiplug.revokeConfirm({ name: asPlainMfm(title) }), okText: i18n.ts._honiplug.revoke });
@@ -255,9 +265,29 @@ function toneOf(state: PluginState): 'error' | 'warn' | null {
 	return state === 'changed' || state === 'missingConfig' || state === 'badConfig' ? 'warn' : null;
 }
 
+/** 重なりの 1 件を、どのプラグインの何が重なっているかの文にする */
+function conflictLine(plugin: AdminPlugin, conflict: Conflict): string {
+		const titleOf = (name: string) => pluginText(plugins.value?.find(x => x.name === name)?.texts, ['title']) ?? name;
+	/** ページの今の題。引けなければ path */
+	const pageName = (path: string) => {
+		const page = plugin.client?.pages.find(x => x.path === path);
+		const key = plugin.placement?.titles?.[`page:${path}`] ?? page?.titles?.[0];
+		return (key === undefined ? null : pluginText(plugin.texts, ['names', key])) ?? path;
+	};
+	switch (conflict.kind) {
+		case 'path': return i18n.tsx._honiplug.pagePathTaken({ path: conflict.at, name: pageName(conflict.path), by: titleOf(conflict.by ?? '') });
+		case 'core': return i18n.tsx._honiplug.pageOnCorePath({ path: conflict.at, name: pageName(conflict.path) });
+		case 'pageName': return i18n.tsx._honiplug.sameNameOfPage({ name: conflict.word, by: conflict.by.map(titleOf).join(i18n.ts._honiplug.listSeparator) });
+		case 'widgetName': return i18n.tsx._honiplug.sameNameOfWidget({ name: conflict.word, by: conflict.by.map(titleOf).join(i18n.ts._honiplug.listSeparator) });
+	}
+}
+
+const conflicts = computed(() => conflictsOf(plugins.value ?? [], isCorePath, (plugin, key) => pluginText(plugin.texts, ['names', key])));
+
 const rows = computed(() => (plugins.value ?? []).map(plugin => {
 	const state = stateOf(plugin);
-	const tone = toneOf(state);
+	const found = conflicts.value.get(plugin.name) ?? [];
+	const tone = toneOf(state) ?? (found.length > 0 ? 'warn' : null);
 	const missing = missingConfigOf(plugin).map(path => pluginText(plugin.texts, ['config', path, 'title']) ?? path);
 	return {
 		plugin,
@@ -269,6 +299,9 @@ const rows = computed(() => (plugins.value ?? []).map(plugin => {
 		description: pluginText(plugin.texts, ['description']) ?? plugin.description,
 		notice: noticeOf(plugin, state, missing),
 		review: reviewOf(plugin),
+		conflicts: found.map(conflict => conflictLine(plugin, conflict)),
+		// 選ぶ余地のある承認済みの物だけ（サーバーも、承認していない物は断る）
+		hasPlacement: isPlaced(plugin) && plugin.placementDigest != null && placementFieldsOf(plugin).length > 0,
 		// 欄の無いサーバーの答え（configDigest が無い）では、今までどおり出さない
 		hasSettings: typeof plugin.configDigest === 'string' && configFieldsOf(plugin.configSchema, plugin.requirements).length > 0,
 		afterTurnOff: afterTurnOffLines(plugin.afterTurnOff),

@@ -565,7 +565,7 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
 
   test('新しい経路 /mogomogo のページ（題は「モゴモゴ」、絵はマイク）と、そこへ移るナビゲーションの項目を、登録する', async (t) => {
     const { fake } = await hosted(t)
-    assert.deepEqual(fake.calls, [['persistent'], ['page', '/mogomogo'], ['navigation', '/mogomogo'], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'mogomogo.broadcasters']])
+    assert.deepEqual(fake.calls, [['persistent'], ['page', '/mogomogo'], ['navigation', '/mogomogo'], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'broadcasters']])
     assert.deepEqual(fake.pages.map(({ path, title, icon }) => ({ path, title, icon })), [{ path: '/mogomogo', title: T.mogomogo, icon: 'ti ti-microphone' }])
     assert.deepEqual(fake.navigations, [{ item: { path: '/mogomogo', title: T.mogomogo, icon: 'ti ti-microphone' }, indicated: false }])
   })
@@ -701,9 +701,9 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
   test('ウィジェット: ホストに、モゴモゴ中の人のウィジェットを 1 つ足す（題は、状態の表示名。絵は、マイク。題の帯の右のリンクは、モゴモゴのページ）。足すための読みは、無い', async (t) => {
     const { fake, control } = await hosted(t)
     await settled()
-    assert.deepEqual(fake.calls.filter(([name]) => name === 'widget'), [['widget', 'mogomogo.broadcasters']])
+    assert.deepEqual(fake.calls.filter(([name]) => name === 'widget'), [['widget', 'broadcasters']])
     const [{ mount: _mount, ...data }] = fake.widgets
-    assert.deepEqual(data, { name: 'mogomogo.broadcasters', title: 'モゴモゴしているユーザー', icon: 'ti ti-microphone', link: { path: '/mogomogo', title: 'モゴモゴ' } })
+    assert.deepEqual(data, { name: 'broadcasters', title: 'モゴモゴしているユーザー', icon: 'ti ti-microphone', link: { path: '/mogomogo', title: 'モゴモゴ' } })
     assert.deepEqual(control.requests, ['mogomogo/users'], '起動の 1 つのまま')
   })
 
@@ -769,7 +769,7 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     const shown = async (options) => {
       const { fake } = await hosted(t, options)
       await settled()
-      return fake.widgetShown('mogomogo.broadcasters')
+      return fake.widgetShown('broadcasters')
     }
     assert.equal(await shown({}), true)
     assert.equal(await shown({ availability: { speak: false, listen: true } }), true, '聞くだけ')

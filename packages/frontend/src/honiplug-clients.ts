@@ -6,10 +6,12 @@
 import { defineComponent, h, shallowRef } from 'vue';
 import { isSafeMode, lang } from '@@/js/config.js';
 import type { Component, ShallowRef } from 'vue';
-import type { Host, HostPage, PluginPorts } from '@/honiplug.js';
+import type { Host, HostPage, PlacementPorts, PluginPorts } from '@/honiplug.js';
 import type { ClientPorts } from '@/honiplug-ports.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import { $i } from '@/i.js';
+import { declaredPageOf, isPagePath, openedPathOf, routeKey, translatePath } from '@/honiplug-placement.js';
+import type { ClientPage } from '@/honiplug-placement.js';
 import { claimPluginAchievement } from '@/honiplug-achievements.js';
 import { createClientPorts } from '@/honiplug-ports.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -44,10 +46,15 @@ type PluginClient = Readonly<{
 	/** 形の違う entry は null（起こさない） */
 	entry: string | null;
 	icon: string | undefined;
-	pages: readonly Readonly<{ path: unknown; replace: boolean; }>[];
+	pages: readonly ClientPage[];
+	/** 宣言のままの名前と、選ばれた題の鍵 */
+	widgets: readonly Readonly<{ name: unknown; title?: string; }>[];
 	/** 宣言のままの実績（honiplug-achievements.ts が読む） */
 	achievements: readonly unknown[];
 }>;
+
+/** 訳語の file の `_manifest`。title は表示名（読めなければ id）、names は題の鍵の文 */
+type PluginWords = Readonly<{ title: string; names: Readonly<Record<string, unknown>>; }>;
 
 /** 経路の持ち主になった、一覧の 1 件 */
 type Claim = Readonly<{ client: PluginClient; title: ShallowRef<string>; }>;
@@ -96,7 +103,8 @@ function readList(value: unknown): PluginClient[] {
 			apiVersion: item.apiVersion,
 			entry: typeof item.entry === 'string' && ENTRY.test(item.entry) ? item.entry : null,
 			icon: typeof item.icon === 'string' ? item.icon : undefined,
-			pages: Array.isArray(item.pages) ? item.pages.filter(isRecord).map(x => ({ path: x.path, replace: x.replace === true })) : [],
+			pages: Array.isArray(item.pages) ? item.pages.filter(isRecord).map(x => ({ path: x.path, replace: x.replace === true, as: x.as, title: typeof x.title === 'string' ? x.title : undefined })) : [],
+			widgets: Array.isArray(item.widgets) ? item.widgets.filter(isRecord).map(x => ({ name: x.name, title: typeof x.title === 'string' ? x.title : undefined })) : [],
 			achievements: Array.isArray(item.achievements) ? item.achievements : [],
 		});
 	}
@@ -128,26 +136,23 @@ export async function fetchList(signal: AbortSignal): Promise<PluginClient[] | n
 // digest が変われば URL が変わる。query を付けると、サーバーは 404 にする
 export const assetUrl = (client: PluginClient, path: string): string => `/plugin-assets/${client.id}/${client.digest}/${path}`;
 
-/** 表示名（訳語の _manifest.title）。読めなければ id */
-async function fetchTitle(client: PluginClient, signal: AbortSignal): Promise<string> {
+async function fetchWords(client: PluginClient, signal: AbortSignal): Promise<PluginWords> {
 	try {
 		const response = await window.fetch(assetUrl(client, `locale/${encodeURIComponent(lang)}.json`), { signal });
 		const words: unknown = response.ok ? await response.json() : null;
 		const about = isRecord(words) ? words._manifest : null;
-		if (isRecord(about) && typeof about.title === 'string') return about.title;
+		if (isRecord(about)) return { title: typeof about.title === 'string' ? about.title : client.id, names: isRecord(about.names) ? about.names : {} };
 	} catch (err) {
 		console.warn('Failed to read the words of honiplug plugin:', client.id, err);
 	}
-	return client.id;
+	return { title: client.id, names: {} };
 }
 
-/** nirax は空の区切りを捨てて比べる（`/a` と `/a/` は同じページ）ので、持ち主の表の鍵も同じにする */
-const routeKey = (path: string): string => '/' + path.split('/').filter(x => x !== '').join('/');
-
-/** 経路に登録してよい形。`//…` と `\` はブラウザーが外のサイトと読みうる。制御文字は URL の解釈で消える。`:` と `(` は nirax の引数の書き方 */
-function isPagePath(path: unknown): path is string {
-	return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') && !/[\\:(]/.test(path) && ![...path].some(x => x < ' ' || x === '\u007f');
-}
+/** 選ばれた題の文。題の候補を宣言していないか、文が引けなければ null */
+const wordOf = (words: PluginWords, key: string | undefined): string | null => {
+	const word = key === undefined || !Object.hasOwn(words.names, key) ? undefined : words.names[key];
+	return typeof word === 'string' && word !== '' ? word : null;
+};
 
 /** 経路に置く画面。original は、置き換える本体のページ */
 function slotComponent(slot: Slot, original: { component: Component; loginRequired: boolean; } | null): Component {
@@ -180,9 +185,12 @@ function claimRoutes(slots: Map<string, Slot>, listed: readonly PluginClient[], 
 	const claimed = new Set<string>();
 
 	for (const client of listed) {
-		for (const { path, replace } of client.pages) {
-			if (!isPagePath(path)) {
-				console.warn('honiplug: ignored a page path of plugin:', client.id, path);
+		for (const page of client.pages) {
+			const { replace } = page;
+			// 持ち主は、開く経路（選ばれていれば as、なければ path）で決める
+			const path = openedPathOf(page);
+			if (!isPagePath(page.path) || !isPagePath(path)) {
+				console.warn('honiplug: ignored a page path of plugin:', client.id, page.path, page.as);
 				continue;
 			}
 
@@ -227,27 +235,51 @@ function claimRoutes(slots: Map<string, Slot>, listed: readonly PluginClient[], 
 }
 
 /** 自分のものでないパスへのページと導線は、例外にせず、記録して無視する（起動を途中で止めない） */
-function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, slots: ReadonlyMap<string, Slot>): Host & PluginPorts & ClientPorts {
+function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, slots: ReadonlyMap<string, Slot>, words: PluginWords): Host & PluginPorts & ClientPorts & PlacementPorts {
 	const { id } = client;
 	const declares = (name: string): boolean => client.achievements.some(x => isRecord(x) && x.name === name);
-	const own = (path: unknown): Slot | null => {
-		const slot = isPagePath(path) ? slots.get(routeKey(path)) : undefined;
-		if (slot?.claim.value?.client.id === id) return slot;
+	/** プラグインが path と呼ぶページの、経路の持ち主の欄。at は開く経路 */
+	const own = (path: unknown): { slot: Slot; at: string; } | null => {
+		const declared = declaredPageOf(client.pages, path);
+		const at = declared == null ? null : openedPathOf(declared);
+		if (isPagePath(at)) {
+			const slot = slots.get(routeKey(at));
+			if (slot?.claim.value?.client.id === id) return { slot, at };
+		}
 		console.warn('honiplug: the server did not give this path to plugin:', id, path);
 		return null;
 	};
+	const pageTitle = (path: string): string | null => wordOf(words, declaredPageOf(client.pages, path)?.title);
+	const widgetTitle = (name: string): string | null => wordOf(words, client.widgets.find(x => x.name === name)?.title);
+	const pathOf = (path: string): string => translatePath(client.pages, path);
 
 	return {
 		...host,
 		...ports,
 		...createClientPorts(id),
+		pathOf,
+		titleOf: pageTitle,
 		page: (page) => {
-			const slot = own(page.path);
-			if (slot == null) return;
-			slot.page.value = slot.corePath != null ? { ...page, path: slot.corePath } : page;
+			const owned = own(page.path);
+			if (owned == null) return;
+			owned.slot.page.value = { ...page, title: pageTitle(page.path) ?? page.title, path: owned.slot.corePath ?? owned.at };
 		},
-		navigation: (item) => own(item.path) != null ? host.navigation(item) : { indicate: () => {}, show: () => {} },
-		widget: (widget) => host.widget(widget.link != null && own(widget.link.path) == null ? { ...widget, link: undefined } : widget),
+		// 利用者が並べた項目の鍵は、経路を選び直しても変わらないように、プラグインの id と path にする
+		navigation: (item) => {
+			const owned = own(item.path);
+			if (owned == null) return { indicate: () => {}, show: () => {} };
+			return host.navigation({ ...item, path: owned.at, title: pageTitle(item.path) ?? item.title }, `${id}:${item.path}`);
+		},
+		widget: (widget) => {
+			const { link } = widget;
+			const owned = link == null ? null : own(link.path);
+			return host.widget({
+				...widget,
+				title: widgetTitle(widget.name) ?? widget.title,
+				link: link == null || owned == null ? undefined : { path: owned.at, title: pageTitle(link.path) ?? link.title },
+			}, id);
+		},
+		navigate: (path) => host.navigate(pathOf(path)),
 		// 自分の宣言にある名前は、このプラグインの実績。ほかは本体の名前として扱う
 		claimAchievement: (name) => declares(name) ? claimPluginAchievement(id, name) : host.claimAchievement(name),
 	};
@@ -261,7 +293,7 @@ type Prepared = Readonly<{
 	/** 取り直しと訳語を打ち切る合図。期限は、launchPluginClients が数え始める */
 	deadline: AbortController;
 	fetched: Promise<PluginClient[] | null>;
-	title: (client: PluginClient) => Promise<string>;
+	words: (client: PluginClient) => Promise<PluginWords>;
 	loadLibrary: () => Promise<void>;
 	icons: Promise<void>;
 }>;
@@ -280,11 +312,11 @@ export function preparePluginClients(loadIcons: PluginClientPorts['loadIcons']):
 	if (embedded.length === 0) return null;
 
 	const deadline = new AbortController();
-	const titles = new Map<string, Promise<string>>();
-	const title = (client: PluginClient): Promise<string> => {
+	const fetchedWords = new Map<string, Promise<PluginWords>>();
+	const words = (client: PluginClient): Promise<PluginWords> => {
 		const key = assetUrl(client, '');
-		const fetching = titles.get(key) ?? fetchTitle(client, deadline.signal);
-		titles.set(key, fetching);
+		const fetching = fetchedWords.get(key) ?? fetchWords(client, deadline.signal);
+		fetchedWords.set(key, fetching);
 		return fetching;
 	};
 	let library: Promise<void> | null = null;
@@ -300,7 +332,7 @@ export function preparePluginClients(loadIcons: PluginClientPorts['loadIcons']):
 	const fetched = fetchList(deadline.signal);
 	const icons = loadIcons().catch(err => console.error('Failed to load icons for honiplug plugins:', err));
 	for (const client of embedded) {
-		void title(client);
+		void words(client);
 		if (client.entry == null || !isUsable(client)) continue;
 
 		const preload = window.document.createElement('link');
@@ -311,7 +343,7 @@ export function preparePluginClients(loadIcons: PluginClientPorts['loadIcons']):
 		loadLibrary().catch(() => {});
 	}
 
-	prepared = { embedded, deadline, fetched, title, loadLibrary, icons };
+	prepared = { embedded, deadline, fetched, words, loadLibrary, icons };
 	return prepared;
 }
 
@@ -350,8 +382,8 @@ async function runPluginClients({ host, createPluginPorts, addRoute, dropSetting
 				await refetched;
 				throw err;
 			});
-			const title = await ready.title(client);
-			if (isAllowed(client)) await module.launch(createClientHost(host, createPluginPorts({ name: client.id, title }), client, slots));
+			const words = await ready.words(client);
+			if (isAllowed(client)) await module.launch(createClientHost(host, createPluginPorts({ name: client.id, title: words.title }), client, slots, words));
 			settle(client.id, 'off');
 		} catch (err) {
 			dropSettings(client.id);
@@ -372,7 +404,7 @@ async function runPluginClients({ host, createPluginPorts, addRoute, dropSetting
 			await Promise.race([launching, expired]);
 		} else {
 			// 題が出てから、「有効になっていません」にする
-			settling.push(ready.title(client).then(() => settle(client.id, 'off')));
+			settling.push(ready.words(client).then(() => settle(client.id, 'off')));
 		}
 	}
 
@@ -397,7 +429,7 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<voi
 		if (title == null) {
 			const added = shallowRef(client.id);
 			titles.set(key, added);
-			void ready.title(client).then(value => added.value = value);
+			void ready.words(client).then(value => added.value = value.title);
 			title = added;
 		}
 		return title;

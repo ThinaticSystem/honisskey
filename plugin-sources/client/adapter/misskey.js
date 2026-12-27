@@ -185,7 +185,7 @@ export function misskeyPlugin(host, assembly = {}) {
       const answers = asked === undefined ? [] : [asked.accept, asked.decline].filter((name) => views.some((view) => view.type === 'operation' && view.name === name && subjectOf(view) === null))
       const notified = [...[notification?.alert?.state, notification?.status?.state, notification?.toast?.state, asked?.state].flatMap((name) => (name === undefined ? [] : [name])), ...buttons, ...answers, ...unseen]
       const apart = [...(persistent?.states ?? []), ...(persistent?.only ?? []), ...(adminUserActions?.only ?? []), ...notified, ...(settings === undefined ? [] : settingsOf(definition, views, settings, person, assembly, host))]
-      const shown = page === undefined ? null : pageOf(definition, views, page, () => person().identity, assembly, host.navigate, apart, surfaced)
+      const shown = page === undefined ? null : pageOf(definition, views, page, () => person().identity, assembly, host, apart, surfaced)
       if (persistent !== undefined) persistentOf(definition, views, persistent, person, assembly, host, surfaced)
       const notifier = assembly.notifier
       if (notification?.alert !== undefined) {
@@ -251,22 +251,25 @@ function courseInDocument(style) {
  * @param {PageSettings} settings
  * @param {() => string | null} identify 身元を返すポート
  * @param {Assembly} assembly
- * @param {(path: string) => void} navigate ホストの、クライアントの中の経路へ移る口
+ * @param {MisskeyHost} host ホストの口。画面の中のリンクは、ホストが読み替えられないので、開く経路（と、選ばれた題）を、ここで 1 度だけ聞く
  * @param {readonly string[]} apart ほかの面（どのページにも残る面・設定の面）に描くものの名前。定義の全体を描くページには、描かない
  * @param {Surfaced} surfaced 面に出す定義に、操作の前の手順を挟む口
- * @returns {HostPage}
+ * @returns {HostPage & { href?: string }} href は、画面の中の `<a href>` に書く経路（path と違う時だけ）
  * @throws 設定の状態が、定義に無いとき
  */
-function pageOf(definition, views, { path, state: stateName, title: written, icon }, identify, { style }, navigate, apart, surfaced) {
+function pageOf(definition, views, { path, state: stateName, title: written, icon }, identify, { style }, host, apart, surfaced) {
   const shown = stateName === undefined ? undefined : views.find((view) => view.type === 'state' && view.name === stateName)
   if (stateName !== undefined && shown === undefined) throw new Error(`設定 page.state の ${stateName} という状態が、定義 ${definition.name} にありません`)
   // NOTE: shortcut: 題は、登録のときの言語の表示名（か、設定の文字）のまま。言語が、読み込み直しなしに変わるホストに載せるときに、描くたびに求める形へ替える
-  const title = written ?? shown?.text.name
+  const title = host.titleOf?.(path) ?? written ?? shown?.text.name
   if (title === undefined) throw new Error(`設定 page には、state（描く状態の名前）か、title（題）が要ります（定義 ${definition.name}）`)
   const narrowed = stateName !== undefined ? narrowedTo(definition, (all) => regionOf(all, [stateName]))
     : apart.length === 0 ? definition : narrowedTo(definition, (all) => all.filter((view) => !apart.includes(view.name)), true)
+  const href = host.pathOf?.(path) ?? path
   return {
     path,
+    // 経路を読み替えない所では、鍵ごと無い
+    ...(href === path ? {} : { href }),
     title,
     ...(icon === undefined ? {} : { icon }),
     mount: (container) => {
@@ -274,7 +277,7 @@ function pageOf(definition, views, { path, state: stateName, title: written, ico
       // 外したあとに mount が終わっても、面は、文書につながらない入れ物に置かれるだけで、通知の購読は始まらない
       const holder = document.createElement('div')
       container.append(holder)
-      holder.addEventListener('click', (event) => { stayInClient(event, navigate) })
+      holder.addEventListener('click', (event) => { stayInClient(event, host.navigate) })
       // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
       void dom({ container: holder, identify, ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
       return () => { holder.remove() }
@@ -289,7 +292,7 @@ function pageOf(definition, views, { path, state: stateName, title: written, ico
  * @param {() => string | null} identify 身元を返すポート
  * @param {Assembly} assembly
  * @param {(path: string) => void} navigate ホストの、クライアントの中の経路へ移る口
- * @param {HostPage | null} shown ページ（page の設定が在るとき）。題の帯の右の、リンクの行き先
+ * @param {HostPage | null} shown ページ（page の設定が在るとき）。題の帯の右の、リンクの行き先（経路の読み替えは、ホストがする）
  * @param {Surfaced} surfaced
  * @param {readonly string[]} apart ほかの面にだけ置く操作の名前。ウィジェットには、描かない
  * @returns {import('./misskey.contract.js').HostWidget}
@@ -300,7 +303,8 @@ function widgetOf(definition, views, { state: stateName, icon }, identify, { sty
   if (view === undefined) throw new Error(`設定 widget.state の ${stateName} という状態が、定義 ${definition.name} にありません`)
   const narrowed = narrowedTo(definition, (all) => regionOf(all, [stateName]).filter((view) => !apart.includes(view.name)))
   return {
-    name: `${definition.name}.${stateName}`,
+    // ホストが、プラグインの id を付けて、保存される名前にする。定義の名前は入れない（プラグインの中で、状態の名前が重ならないこと）
+    name: stateName,
     // NOTE: shortcut: 題は、登録のときの言語の表示名のまま（ページの題と、同じ扱い。pageOf の NOTE）
     title: view.text.name,
     ...(icon === undefined ? {} : { icon }),
@@ -950,7 +954,7 @@ const ADMIN_USER_SITES = Object.freeze({ key: 'adminUserActions', places: Object
  * @param {Watch} watch 状態を、読んで、見続ける口
  * @param {Assembly} assembly
  * @param {MisskeyHost} host
- * @param {HostPage | null} shown ページ（page の設定が在るとき）
+ * @param {(HostPage & { href?: string }) | null} shown ページ（page の設定が在るとき）
  * @param {UserSites} sites 出す先の、置き場所の組
  * @param {WeakSet<object>} looked 調べを済ませた利用者の形
  * @throws 設定の操作か状態が、定義に無いとき。操作が、ものを 1 つ指す操作でないとき・指す「もの」が、揃っていないとき。page を書いて、page の設定が無いとき
@@ -1029,7 +1033,7 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
           const wanted = withLink && linking.has(id) && pageLink !== undefined && shown !== null && link != null
           if (wanted === (undo !== null)) return
           if (!wanted) undo?.()
-          undo = wanted ? pageLink(container, { site, path: shown.path, title: shown.title, ...(shown.icon === undefined ? {} : { icon: shown.icon }), hint: link.text.name }) : null
+          undo = wanted ? pageLink(container, { site, path: shown.href ?? shown.path, title: shown.title, ...(shown.icon === undefined ? {} : { icon: shown.icon }), hint: link.text.name }) : null
         }
         redraw()
         listeners.add(redraw)

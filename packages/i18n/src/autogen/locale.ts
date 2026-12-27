@@ -5810,9 +5810,73 @@ export interface Locale extends ILocale {
          */
         "clientCodeNotAllowed": string;
         /**
-         * {path} は、すでに {by} が使っています
+         * ページ「{name}」は出ていません。経路 {path} を、{by}がすでに使っています
          */
-        "pagePathTaken": ParameterizedString<"path" | "by">;
+        "pagePathTaken": ParameterizedString<"name" | "path" | "by">;
+        /**
+         * ページ「{name}」は出ていません。経路 {path} には、Misskey のページがあります
+         */
+        "pageOnCorePath": ParameterizedString<"name" | "path">;
+        /**
+         * ページの名前「{name}」が、{by}と同じです
+         */
+        "sameNameOfPage": ParameterizedString<"name" | "by">;
+        /**
+         * ウィジェットの名前「{name}」が、{by}と同じです
+         */
+        "sameNameOfWidget": ParameterizedString<"name" | "by">;
+        /**
+         * 経路と名前
+         */
+        "placementTitle": string;
+        /**
+         * 保存した内容は、ページを読み込み直すと反映されます。
+         */
+        "placementCaption": string;
+        /**
+         * ページ {path} の経路
+         */
+        "pathOfPage": ParameterizedString<"path">;
+        /**
+         * ページ {path} の名前
+         */
+        "nameOfPage": ParameterizedString<"path">;
+        /**
+         * ウィジェット {name} の名前
+         */
+        "nameOfWidget": ParameterizedString<"name">;
+        /**
+         * {value}（デフォルト）
+         */
+        "defaultChoice": ParameterizedString<"value">;
+        /**
+         * {value}（{by}が使用中）
+         */
+        "takenChoice": ParameterizedString<"value" | "by">;
+        /**
+         * {value}（Misskey のページと同じ）
+         */
+        "coreChoice": ParameterizedString<"value">;
+        /**
+         * {value}（{by}と同じ名前）
+         */
+        "sameChoice": ParameterizedString<"value" | "by">;
+        /**
+         * ほかの管理者が、先に経路と名前を変更しました。今の内容を表示するので、もう一度選んでください。
+         */
+        "placementChanged": string;
+        /**
+         * このプラグインでは選べない内容です。今の内容を表示するので、もう一度選んでください。
+         */
+        "placementInvalid": string;
+        /**
+         * 承認していないプラグインの経路と名前は選べません。先に承認してください。
+         */
+        "placementNotApproved": string;
+        /**
+         * {what}: {from} → {to}
+         */
+        "changeOfChoice": ParameterizedString<"what" | "from" | "to">;
         /**
          * このプラグインができること
          */

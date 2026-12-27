@@ -225,6 +225,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</div>
 		</template>
 
+		<div v-for="(line, index) in pluginChange?.chosen" :key="index">{{ line }}</div>
+
 		<div v-if="plugin != null && pluginUser != null">{{ i18n.ts.user }}: <MkA :to="`/admin/user/${(log.info as { userId: string }).userId}`" class="_link">@{{ pluginUser }}</MkA></div>
 
 		<details>
