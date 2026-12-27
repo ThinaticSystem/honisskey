@@ -1,0 +1,24 @@
+/**
+ * モゴモゴのポート（port.js）が投げる失敗。わけ（reason）を持つ例外。文言は、持たない（宣言が、わけから、いまの言語の文言を選ぶ）。
+ * わけの集まりは、元（honisskey 0a570c577 の packages/frontend/src/utility/mogomogo/api.ts の errorText）が、文言を引き分けている種類
+ */
+
+/**
+ * notInThisVersion は、元に無い。通信の部品がこの版で出来ない操作（話す・聞くなど、音が要るもの）の答え
+ * @typedef {'disabled' | 'notMogomogoing' | 'notInThisVersion' | 'unavailable' | 'replaced' | 'notAllowed' | 'listenNotAllowed' | 'rateLimited' | 'internal' | 'network'
+ *   | 'micNotAllowed' | 'micNotFound' | 'micNotReadable' | 'micNotSupported' | 'micUnknown' | 'audioProcessingFailed'
+ *   | 'connectionTimedOut' | 'connectionFailed' | 'trackNotReceived' | 'negotiationFailed'} FailureReason
+ */
+
+/** @type {WeakMap<object, FailureReason>} failed(…) が作った例外から、わけへ */
+const reasons = new WeakMap()
+
+/** @param {FailureReason} reason @returns {Error} 投げる値 */
+export function failed(reason) {
+  const thrown = new Error(reason)
+  reasons.set(thrown, reason)
+  return thrown
+}
+
+/** @param {unknown} error ポートが投げた値 @returns {FailureReason | null} failed(…) で作った例外でなければ null */
+export const reasonOf = (error) => (typeof error === 'object' && error !== null ? reasons.get(error) ?? null : null)

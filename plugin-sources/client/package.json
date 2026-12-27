@@ -1,0 +1,18 @@
+{
+  "name": "interactive-ui-standard-schema",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@valibot/to-json-schema": "1.8.1",
+    "arktype": "3.0.6",
+    "esbuild": "0.28.2",
+    "lit": "3.3.3",
+    "playwright-core": "1.58.2",
+    "valibot": "1.6.0",
+    "zod": "4.6.7"
+  }
+}
