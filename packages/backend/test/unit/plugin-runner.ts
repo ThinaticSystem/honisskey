@@ -56,7 +56,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 	const log = (message: string) => { logged.push(message); };
 	const logger = { error: log, warn: log, info: log, write: ({ message }: { message: string }) => log(message) };
 	const status = { approved: true, active: true, enabled: true, configured: true, usable: true, failure: null, config: { ok: true, missing: [] }, revocations: 0, readAt: process.hrtime.bigint() };
-	const state = { status: async () => status, revocations: async () => status.revocations, setFailure: () => {}, setPreparing: () => {} };
+	const state = { status: async () => status, revocations: async () => status.revocations, setFailure: () => {}, setPreparing: () => {}, clearHalt: async () => false, dropHeldHalt: () => {} };
 	const redis = { set: async () => 'OK', incr: async (): Promise<number> => 1 };
 	const told_: unknown[][] = [];
 	const events = { publishInternalEvent: (type: string, body: unknown) => { told_.push([type, body]); } };

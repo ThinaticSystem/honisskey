@@ -41,4 +41,23 @@ export class MiPluginState {
 		default: 0,
 	})
 	public revocations: number;
+
+	/** Since when the plugin is not run because it kept failing, for every process. Null: it is run */
+	@Column('timestamp with time zone', {
+		nullable: true,
+	})
+	public haltedAt: Date | null;
+
+	@Column('varchar', {
+		length: 1024,
+		nullable: true,
+	})
+	public haltedReason: string | null;
+
+	/** Of what was installed when it was halted (`haltKey`): another component or version is tried again */
+	@Column('varchar', {
+		length: 64,
+		nullable: true,
+	})
+	public haltedKey: string | null;
 }

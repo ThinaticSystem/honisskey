@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { PluginHostError } from '@/core/plugin-host/plugin-error.js';
+import { isServerSide, ServerHealth } from '@/core/plugin-host/plugin-failures.js';
 import { BUDGET } from '@/core/plugin-host/plugin-budget.js';
 import type { Permit } from '@/core/plugin-host/plugin-permit.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
@@ -59,6 +60,8 @@ type World = {
 	served: { sha256: string; reason: string }[];
 	/** The files that `prepare` opened */
 	files: fs.promises.FileHandle[];
+	/** The limit that was reached, of what was told to `onFailure` */
+	halted: string[];
 };
 
 type Options = {
@@ -78,6 +81,10 @@ type Options = {
 	readPermit?: () => Promise<Permit | null>;
 	/** The code file is not closed before the process has said `ready` */
 	closeAfterReady?: boolean;
+	/** Whether this server's side is to blame, as the host is asked */
+	serverTrouble?: () => Promise<boolean>;
+	onSlowed?: () => void;
+	onHostFailure?: (method: string, error: unknown) => void;
 };
 
 const FAST: Partial<SupervisorTimes> = { backoffMs: [20, 40, 80], environmentPauseMs: 150 };
@@ -88,7 +95,7 @@ function world(options: Options = {}): World {
 	const fake = fakeServe(root, options.scenario);
 	fs.writeFileSync(join(root, 'code'), 'code');
 	const state = { prepared: 0 };
-	const made: Omit<World, 'runner' | 'fake' | 'prepared'> = { failures: [], troubles: [], warned: [], logs: [], hostCalls: [], answers: new Map(), served: [], files: [] };
+	const made: Omit<World, 'runner' | 'fake' | 'prepared'> = { failures: [], troubles: [], warned: [], logs: [], hostCalls: [], answers: new Map(), served: [], files: [], halted: [] };
 	const code = async (): Promise<Preparation> => {
 		const file = await fs.promises.open(join(root, 'code'), 'r');
 		made.files.push(file);
@@ -120,10 +127,18 @@ function world(options: Options = {}): World {
 			return await (made.answers.get(method) ?? (async () => 'answer'))();
 		},
 		guestLog: (_, level, message, attributes) => { made.logs.push([level, message, attributes]); },
-		onFailure: reason => { made.failures.push(reason); },
+		onFailure: (reason, halted) => {
+			made.failures.push(reason);
+			if (halted !== undefined) made.halted.push(halted);
+		},
+		serverTrouble: options.serverTrouble,
+		onSlowed: options.onSlowed,
 		onTrouble: reason => { made.troubles.push(reason); },
 		onPreparing: () => { if (options.listenerThrows) throw new Error('a listener fails'); },
-		onHostFailure: method => { made.warned.push(`host failure ${method}`); },
+		onHostFailure: (method, error) => {
+			made.warned.push(`host failure ${method}`);
+			options.onHostFailure?.(method, error);
+		},
 		warn: message => { made.warned.push(message); },
 		times: { ...FAST, ...options.times },
 	};
@@ -1170,4 +1185,75 @@ describe('plugin process: a permit for every start of code', () => {
 		held = false;
 		assert.strictEqual((await call).ok, true);
 	});
+});
+
+describe('plugin process: halting', () => {
+	const start = (w: World) => w.runner.start().catch(() => {});
+
+	test('what keeps failing is given up with the limit it reached, and is not started again', async () => {
+		const w = world({ scenario: { init: 'fail' }, serverTrouble: async () => false });
+		void start(w);
+		await vi.waitFor(() => assert.deepStrictEqual(w.halted, ['3 failures within 60s']), WAIT);
+		await sleep(500);
+		assert.deepStrictEqual([w.fake.starts().length, w.failures.filter(Boolean)], [3, ['init failed: no config']]);
+	});
+
+	test('so many within a day give it up also when they are far apart and it answered in between', async () => {
+		const w = world({ scenario: { init: 'fail' }, times: { failures: 100, failuresWithoutSuccess: 100, failuresPerDay: 4 } });
+		void start(w);
+		await vi.waitFor(() => assert.deepStrictEqual(w.halted, ['4 failures within 24h']), WAIT);
+		await sleep(200);
+		assert.strictEqual(w.fake.starts().length, 4);
+	});
+
+	test('while this server\'s side is to blame nothing is counted, and it is counted again afterwards', async () => {
+		let trouble = true;
+		const w = world({ scenario: { init: 'fail' }, serverTrouble: async () => trouble, times: { environmentFirstPauseMs: 20, environmentPauseMs: 20 } });
+		void start(w);
+		await vi.waitFor(() => assert.ok(w.fake.starts().length >= 8), WAIT);
+		assert.deepStrictEqual(w.failures.filter(Boolean), []);
+		trouble = false;
+		await vi.waitFor(() => assert.strictEqual(w.halted.length, 1), WAIT);
+	});
+
+	test('a host function that the component makes fail counts, unless a server behind it is what failed', async () => {
+		const server = new ServerHealth([async () => {}]);
+		const w = world({ scenario: { init: 'host-strict' }, serverTrouble: () => server.troubled(), onHostFailure: (_, error) => { if (isServerSide(error)) server.note(); } });
+		w.answers.set('kv.get', async () => { throw Object.assign(new Error('WRONGTYPE Operation against a key holding the wrong kind of value'), { name: 'ReplyError' }); });
+		void start(w);
+		await vi.waitFor(() => assert.strictEqual(w.halted.length, 1), WAIT);
+	});
+
+	test.each(['SIGTERM', 'SIGINT', 'SIGHUP'] as const)('a process that is ended by %s, as when the server is stopped, is not counted', async signal => {
+		const w = world({ times: { failures: 1, environmentFirstPauseMs: 20 } });
+		await w.runner.start();
+		process.kill(w.fake.starts()[0].pid, signal);
+		await vi.waitFor(() => assert.strictEqual(w.fake.starts().length, 2), WAIT);
+		assert.deepStrictEqual(w.failures.filter(Boolean), []);
+	});
+
+	test('an answer to `ping` that is late because this server did not run is not counted', async () => {
+		const w = world({ times: { failures: 1, pingEveryMs: 50, pingTimeoutMs: 200 } });
+		await w.runner.start();
+		const { pid } = w.fake.starts()[0];
+		process.kill(pid, 'SIGSTOP');
+		try {
+			// A `ping` is out; then this thread does not run for longer than its limit
+			await sleep(120);
+			const until = performance.now() + 600;
+			while (performance.now() < until);
+		} finally {
+			process.kill(pid, 'SIGCONT');
+		}
+		await sleep(300);
+		assert.deepStrictEqual([w.failures.filter(Boolean), w.fake.starts().length], [[], 1]);
+	});
+
+	test('that it is read more slowly is told apart from what the plugin writes to the log', async () => {
+		let slowed = 0;
+		const free = { frameUs: 0, callUs: 0, heavyCallUs: 0, itemUs: 0, foundUserUs: 0, packedUserUs: 0, kiBUs: 0 };
+		const w = world({ onSlowed: () => { slowed++; }, times: { ...free, threadUsPerSecond: 100_000, lightCallUs: 150_000, pingEveryMs: 60_000 }, scenario: { init: 'host' } });
+		await w.runner.start();
+		assert.deepStrictEqual([slowed, w.warned], [1, []]);
+	}, 30_000);
 });

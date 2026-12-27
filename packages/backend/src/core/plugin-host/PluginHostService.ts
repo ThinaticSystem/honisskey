@@ -12,6 +12,9 @@
 // A plugin receives only what it declares: request params, config values and user settings are picked out by
 // its schemas, and errors of the host's own parts are not passed on.
 //
+// A plugin that keeps failing is halted: stored, so that no process runs it until an admin has it tried again or
+// another component or version is installed, and administrators are told (plugin-failures.ts, plugin-halt.ts).
+//
 // No code of a plugin runs before an admin has approved what it is (by turning it on). Once approved, turning
 // it off leaves only what the manifest declares for that state (`whenDisabled`, timers, core events).
 // Revoking the approval leaves nothing.
@@ -31,6 +34,7 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { NotificationService } from '@/core/NotificationService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { Endpoint } from '@/server/api/endpoint-base.js';
@@ -44,6 +48,8 @@ import { rangeWithin } from './plugin-index.js';
 import { prepareValidators, validatorsOf } from './plugin-validators.js';
 import { LogBudget, oneLine } from './plugin-log.js';
 import { PluginHostError } from './plugin-error.js';
+import { isServerSide, ServerHealth } from './plugin-failures.js';
+import { haltNotice, haltReason } from './plugin-halt.js';
 import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
 import { PluginRuntime } from './plugin-runtime.js';
 import { permitOf, revocationWaitMs, type PermitRead } from './plugin-permit.js';
@@ -140,6 +146,25 @@ const cleanForLog = (value: unknown): unknown => typeof value === 'string' ? one
 /** What of a plugin runs now: everything, only what it declares for the time it is turned off, or nothing */
 type Runs = 'all' | 'cleanup' | 'nothing';
 
+/** How the running of a plugin stands, as the process that answers sees it. More states may be added */
+type RuntimeState = {
+	state: 'off' | 'running' | 'starting' | 'retrying' | 'unavailable' | 'halted' | (string & {});
+	since: string | null;
+	reason: string | null;
+};
+
+const notRunning: RuntimeState = { state: 'off', since: null, reason: null };
+
+function runtimeStateOf(status: PluginStatus, runs: Runs, hasComponent: boolean): RuntimeState {
+	const wrong = (state: RuntimeState['state'], reason: string): RuntimeState => ({ state, since: status.since?.toISOString() ?? null, reason });
+	if (status.halted != null) return wrong('halted', status.halted.reason);
+	if (!hasComponent || !status.approved) return notRunning;
+	if (status.failure != null) return wrong('unavailable', status.failure);
+	if (runs === 'nothing') return notRunning;
+	if (status.trouble != null) return wrong('retrying', status.trouble);
+	return { state: status.preparing ? 'starting' : 'running', since: null, reason: null };
+}
+
 function subjectsOf(schema: Record<string, unknown>, params: Record<string, unknown>): Set<string> {
 	const properties = (schema.properties ?? {}) as Record<string, { format?: string }>;
 	return new Set(Object.entries(properties)
@@ -166,6 +191,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	private logBudget = new LogBudget();
 	/** What the executor binary said of itself, shown to admins. Whether a plugin runs is not decided by it */
 	private sidecar: SidecarStatus = NOT_CHECKED;
+	/** What the database and Valkey are seen to do: a failure that is theirs is not counted against a plugin */
+	private health: ServerHealth;
+	/** The plugins that this process has halted and that it has not yet seen being tried again */
+	private haltedHere = new Set<string>();
 
 	constructor(
 		@Inject(DI.config)
@@ -194,8 +223,11 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 
 		@Inject(DI.redisForSub)
 		private redisForSub: Redis.Redis,
+
+		private notificationService: NotificationService,
 	) {
 		this.logger = this.loggerService.getLogger('plugin');
+		this.health = new ServerHealth([() => this.pluginStateService.probe(), async () => this.redisClient.ping()]);
 	}
 
 	@bindThis
@@ -228,20 +260,31 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 			}
 			const componentPath = `${installed.dir}/${manifest.component}`;
 			const host = {
-				systemContext: async () => this.systemInvocation(manifest),
+				systemContext: async () => this.notingFailure(() => this.systemInvocation(manifest)),
 				guestLog: (_: Invocation | null, level: string, message: string, attributes: string | undefined) => this.writeLog(manifest.id, level, message, attributes),
-				onFailure: (reason: string | null) => {
+				onFailure: (reason: string | null, halted?: string) => {
 					this.pluginStateService.setFailure(manifest.id, reason);
-					if (reason != null) this.pluginLog(manifest.id, 'error', `Plugin "${manifest.id}" is unavailable: ${reason}`);
+					if (reason == null) return;
+					this.pluginLog(manifest.id, 'error', `Plugin "${manifest.id}" is unavailable: ${reason}`);
+					if (halted !== undefined) void this.halt(manifest, `${halted}: ${reason}`);
 				},
+				onTrouble: (reason: string | null) => {
+					this.pluginStateService.setTrouble(manifest.id, reason);
+					if (reason != null) this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}" did not start and is tried again: ${reason}`);
+				},
+				serverTrouble: () => this.health.troubled(),
 				onPreparing: (preparing: boolean) => this.pluginStateService.setPreparing(manifest.id, preparing),
 				readPermit: this.permitReader(manifest),
-				onHostFailure: (method: string, error: unknown) => this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${method} failed: ${error instanceof Error ? error.message : String(error)}`),
+				onHostFailure: (method: string, error: unknown) => {
+					if (isServerSide(error)) this.health.note();
+					this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${method} failed: ${error instanceof Error ? error.message : String(error)}`);
+				},
 			};
 			const runtime = sidecar === null
 				? new PluginRuntime<Invocation>(
 					{ componentPath, componentSha256: componentHash(manifest), cacheRoot, pluginsDir: root },
-					limits, host.systemContext, this.hostCall, host.guestLog, host.onFailure, host.onPreparing, host.onHostFailure, host.readPermit)
+					limits, host.systemContext, this.hostCall, host.guestLog, host.onFailure, host.onPreparing, host.onHostFailure, host.readPermit,
+					{ serverTrouble: host.serverTrouble, onTrouble: host.onTrouble })
 				: sidecar(manifest, componentPath, host);
 			this.plugins.set(manifest.id, { manifest, runtime });
 		}
@@ -277,7 +320,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		});
 		// Not set for this runner, what a plugin may have is the largest of the table; a larger one set is refused
 		const instanceMiB = positiveNumber(process.env.MISSKEY_PLUGIN_MAX_MEMORY_MB, BUDGET.runner.instance.memoryMiB);
-		return (manifest: PluginManifest, componentPath: string, host: Pick<SidecarPlugin<Invocation>, 'systemContext' | 'guestLog' | 'onFailure' | 'onPreparing' | 'onHostFailure' | 'readPermit'>): PluginRunner<Invocation> => {
+		return (manifest: PluginManifest, componentPath: string, host: Pick<SidecarPlugin<Invocation>, 'systemContext' | 'guestLog' | 'onFailure' | 'onTrouble' | 'serverTrouble' | 'onPreparing' | 'onHostFailure' | 'readPermit'>): PluginRunner<Invocation> => {
 			const component = { path: componentPath, sha256: componentHash(manifest), instanceMiB };
 			return new SidecarRunner<Invocation>({
 				...host,
@@ -285,11 +328,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				serveFailed: (failed, reason, signal) => cache.serveFailed(component, failed, reason, { signal }),
 				instanceMiB,
 				hostCall: this.hostCall,
-				onTrouble: reason => {
-					this.pluginStateService.setTrouble(manifest.id, reason);
-					if (reason != null) this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}" did not start and is tried again: ${reason}`);
-				},
 				warn: message => this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${message}`),
+				// Not of the lines the plugin's own share of the log is for: what it writes would crowd it out
+				onSlowed: () => this.logger.warn(`Plugin "${manifest.id}": the plugin takes more of the server than its share: its process is read more slowly`),
 				// The limit that includes the rests stays above a larger `init` limit that was set for the server
 				times: { elapsedMs: { ...BUDGET.runner.elapsedMs, init: initTimeoutMs }, initWholeMs: Math.max(BUDGET.runner.supervision.initWholeMs, 2 * initTimeoutMs) },
 			});
@@ -325,6 +366,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const { name, revocations } = obj.message.body!;
 				this.saw(name, revocations);
 				this.plugins.get(name)?.runtime?.stop(revocations);
+			} else if (obj.message?.type === 'pluginHalted') {
+				this.plugins.get(obj.message.body!.name)?.runtime?.stop();
+			} else if (obj.message?.type === 'pluginRetried') {
+				this.tryAgain(obj.message.body!.name);
 			} else if (obj.message?.type === 'pluginEventsForwarded' && this.takesEvents) {
 				const plugin = this.plugins.get(obj.message.body!.name);
 				if (plugin !== undefined) this.eventsOf(plugin).look();
@@ -346,15 +391,83 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 					.catch((err: unknown) => this.logger.warn(`The revocations of plugin "${plugin.manifest.id}" could not be read: ${err instanceof Error ? err.message : String(err)}`))
 					.finally(() => reading.delete(plugin));
 			}
+			for (const id of this.haltedHere) void this.lookAtHalt(id);
 		}, BUDGET.revocationCheckMs);
 		this.revocationChecks.unref();
 	}
 
 	private permitReader(manifest: PluginManifest): PermitRead {
 		return async () => {
-			const status = await this.pluginStateService.status(manifest);
-			return status.approved ? permitFrom(status) : null;
+			const status = await this.notingFailure(() => this.pluginStateService.status(manifest));
+			// Also where the word of a halt was lost: nothing of a halted plugin is started
+			return status.approved && status.halted == null ? permitFrom(status) : null;
 		};
+	}
+
+	/** A read of the server's own that fails says that a server behind it is in trouble */
+	private async notingFailure<TRead>(read: () => Promise<TRead>): Promise<TRead> {
+		try {
+			return await read();
+		} catch (err) {
+			this.health.note();
+			throw err;
+		}
+	}
+
+	/** Halts a plugin that keeps failing: at once here, for every process as soon as it can be stored */
+	private async halt(manifest: PluginManifest, reason: string): Promise<void> {
+		this.pluginStateService.holdHalt(manifest, haltReason(reason));
+		this.haltedHere.add(manifest.id);
+		await this.storeHalt(manifest.id, haltReason(reason));
+	}
+
+	/** The one process that stores it tells the others, and the administrators */
+	private async storeHalt(pluginId: string, reason: string): Promise<void> {
+		try {
+			if (!await this.pluginStateService.storeHalt(pluginId)) return;
+		} catch (err) {
+			this.pluginLog(pluginId, 'warn', `Plugin "${pluginId}": its halt could not be stored yet: ${err instanceof Error ? err.message : String(err)}`);
+			return;
+		}
+		this.logger.error(`Plugin "${pluginId}" is halted: ${reason}`);
+		this.globalEventService.publishInternalEvent('pluginHalted', { name: pluginId });
+		try {
+			await this.tellAdministrators(pluginId, reason);
+		} catch (err) {
+			this.logger.warn(`The administrators could not be told that plugin "${pluginId}" is halted: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	private async tellAdministrators(pluginId: string, reason: string): Promise<void> {
+		// Once in a while for one plugin, however often and by whichever process it is halted
+		if (await this.redisClient.set(`plugin:${pluginId}:halt-notified`, '1', 'PX', BUDGET.halt.noticeEveryMs, 'NX') == null) return;
+		const administrators = new Set(await this.roleService.getAdministratorIds());
+		if (this.meta.rootUserId != null) administrators.add(this.meta.rootUserId);
+		for (const userId of administrators) {
+			const { lang } = await this.cacheService.userProfileCache.fetch(userId);
+			const { header, body } = await haltNotice(this.config.rootDir, lang, pluginId, reason);
+			this.notificationService.createNotification(userId, 'app', { appAccessTokenId: null, customHeader: header, customBody: body, customIcon: null });
+		}
+	}
+
+	/** Stores a halt that still waits, or forgets one that is no longer there although no word of it came */
+	private async lookAtHalt(pluginId: string): Promise<void> {
+		const plugin = this.plugins.get(pluginId);
+		if (plugin === undefined) return;
+		try {
+			const { halted } = await this.pluginStateService.status(plugin.manifest);
+			if (halted == null) this.tryAgain(pluginId);
+			else if (this.pluginStateService.haltWaits(pluginId)) await this.storeHalt(pluginId, halted.reason);
+		} catch (err) {
+			this.pluginLog(pluginId, 'warn', `Plugin "${pluginId}": its halt could not be looked at: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	/** Forgets what this process gave up of a plugin, so that the next call tries it */
+	private tryAgain(pluginId: string): void {
+		this.haltedHere.delete(pluginId);
+		this.pluginStateService.dropHeldHalt(pluginId);
+		this.plugins.get(pluginId)?.runtime?.reset();
 	}
 
 	@bindThis
@@ -395,6 +508,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 			const { id } = plugin.manifest;
 			try {
 				const { status } = await this.systemInvocation(plugin.manifest);
+				if (status.halted != null) {
+					this.logger.warn(`Plugin "${id}" is not run as it is halted: ${status.halted.reason}`);
+					continue;
+				}
 				if (!status.approved) {
 					this.logger.info(`Plugin "${id}" is not run: ${status.approval === 'changed' ? `what was approved changed (${status.changed.join(', ')}), an admin has to approve it again` : 'an admin has not turned it on'}`);
 					continue;
@@ -420,12 +537,14 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		this.logger.info(`Plugin "${plugin.manifest.id}" ${plugin.manifest.version} started in ${Math.round(performance.now() - started)}ms`);
 	}
 
-	/** After an admin changed something: tries a failed plugin again, and starts one that may now run */
+	/** After an admin changed something: tries a failed or halted plugin again, and starts one that may now run */
 	@bindThis
 	public async applyChanges(pluginId: string): Promise<void> {
 		const plugin = this.plugins.get(pluginId);
 		if (plugin == null) return;
-		plugin.runtime?.reset();
+		await this.pluginStateService.clearHalt(pluginId);
+		this.tryAgain(pluginId);
+		this.globalEventService.publishInternalEvent('pluginRetried', { name: pluginId });
 		const status = await this.pluginStateService.status(plugin.manifest);
 		// Not awaited: the reason of a failure is shown in the list
 		if (status.active) void this.start(plugin, status.revocations).catch(() => {});
@@ -586,6 +705,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 			this.pluginLog(id, 'info', `Plugin "${id}": ${name} was thrown away: the approval was revoked after it happened`);
 			return true;
 		}
+		// What cleans up waits for a halted plugin until it is tried again or too old. The rest is thrown away
+		if (invocation.status.halted != null && CORE_EVENTS[name].whileOff && approved && configured) return false;
 		// Only an event for cleaning up reaches a plugin that is turned off
 		if (CORE_EVENTS[name].whileOff ? !approved || !configured || failure != null : !usable) return true;
 		try {
@@ -595,6 +716,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 			this.expectOk(id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation, { kind: 'event', permit: permitFrom(invocation.status), until }));
 		} catch (err) {
 			if (err instanceof PluginNotRun && err.why === 'host') return false;
+			// Halted while this one waited for it: kept, as above
+			if (err instanceof PluginNotRun && CORE_EVENTS[name].whileOff && (await this.pluginStateService.status(plugin.manifest).catch(() => null))?.halted != null) return false;
 			this.pluginLog(id, 'error', `Plugin "${id}" failed to handle ${name}: ${err instanceof Error ? err.message : String(err)}`);
 		}
 		return true;
@@ -763,7 +886,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		const taken = new Map((await this.pluginStateService.listedScreens(statusOf)).map(screen => [screen.manifest.id, screen.taken]));
 		return Promise.all(installedPlugins().map(async installed => {
 			if (installed.manifest == null) {
-				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null, requirements: null, configDigest: null };
+				return { name: installed.id, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error: installed.error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null, requirements: null, configDigest: null, runtime: notRunning };
 			}
 			const manifest = installed.manifest;
 			const status = statusOf(manifest);
@@ -809,6 +932,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				config: status.adminConfig,
 				requirements: requirementsOf(manifest, status.adminConfig),
 				configDigest: configDigestOf(status.adminConfig),
+				runtime: runtimeStateOf(status, runs, manifest.component != null),
 			};
 		}));
 	}

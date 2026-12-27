@@ -17,6 +17,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
 import { capModule } from './wasm-limits.js';
 import { PluginHostError } from './plugin-error.js';
+import { FailureTally, type FailureLimits } from './plugin-failures.js';
 import { PluginNotRun, type CallOptions, type PluginFunction, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { NoPermit, PERMIT_TRIES, validPermit, type Permit, type PermitRead } from './plugin-permit.js';
 import { BUDGET } from './plugin-budget.js';
@@ -48,6 +49,26 @@ export type HostCall<TContext> = (context: TContext, method: string, args: unkno
 export type GuestLog<TContext> = (context: TContext | null, level: string, message: string, attributes: string | undefined) => void;
 /** Told what a host function ran into that the component is not told */
 export type HostFailure = (method: string, error: unknown) => void;
+
+/**
+ * How a failure to start the instances is treated: counted and tried again until there are too many, unless the
+ * machine or a server behind this one is to blame. Without it the first failure makes the plugin unusable
+ */
+export type Supervision = {
+	/** True when this server's side is to blame for what has just failed */
+	serverTrouble: () => Promise<boolean>;
+	/** Why the last start failed while it is still being tried, or null. Calls are not refused because of it */
+	onTrouble: (reason: string | null) => void;
+	/** Values of the table replaced, for tests */
+	times?: Partial<FailureLimits>;
+};
+
+/** Trying again gives the same, and it is not what the component does */
+class Unfit extends Error {}
+
+/** What Node says when the machine lacks something. Only the host's own steps give an error a code */
+const MACHINE_CODES = /^(ENOSPC|ENOMEM|EAGAIN|EMFILE|ENFILE|EROFS|EACCES|ERR_WORKER_INIT_FAILED)$/;
+const machineError = (error: Error): boolean => [error, error.cause].some(found => MACHINE_CODES.test(String((found as { code?: unknown } | undefined)?.code ?? '')));
 
 type Compiled = { componentJs: string; modules: Record<string, WebAssembly.Module>; memories: Record<string, number> };
 
@@ -97,6 +118,9 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	private refilling: number | null = null;
 	private failed = false;
 	private closed = false;
+	private readonly tally: FailureTally;
+	/** Failures of the machine in a row since it last started */
+	private machineFailures = 0;
 	/** How often the approval had been revoked when code was first started in this generation; null before that */
 	private bound: number | null = null;
 
@@ -106,14 +130,17 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		private readonly systemContext: () => Promise<TContext>,
 		private readonly hostCall: HostCall<TContext>,
 		private readonly guestLog: GuestLog<TContext>,
-		/** Told why the plugin cannot run, or null when it may be tried again */
-		private readonly onFailure: (reason: string | null) => void,
+		/** Told why the plugin cannot run, or null when it may be tried again. `halted`: too many failures, in words */
+		private readonly onFailure: (reason: string | null, halted?: string) => void,
 		/** Told when the first start of the instances begins and ends */
 		private readonly onPreparing: (preparing: boolean) => void,
 		private readonly onHostFailure: HostFailure,
 		/** Read before code is started, when the permit that came with a call has ended or there is none */
 		private readonly readPermit: PermitRead,
-	) {}
+		private readonly supervision?: Supervision,
+	) {
+		this.tally = new FailureTally({ ...BUDGET.runner.supervision, ...supervision?.times });
+	}
 
 	private track(worker: Worker): Worker {
 		this.workers.add(worker);
@@ -138,10 +165,10 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	private async compile(generation: number) {
 		const component = await fs.readFile(this.places.componentPath);
 		const hash = createHash('sha256').update(component).digest('hex');
-		if (hash !== this.places.componentSha256) throw new Error('the component changed on disk since the server loaded it: restart to review it');
+		if (hash !== this.places.componentSha256) throw new Unfit('the component changed on disk since the server loaded it: restart to review it');
 		const fromPlugins = relative(this.places.pluginsDir, this.places.cacheRoot);
 		if (fromPlugins === '' || (!fromPlugins.startsWith('..') && !isAbsolute(fromPlugins))) {
-			throw new Error('the plugin cache directory must be outside the plugins directory');
+			throw new Unfit('the plugin cache directory must be outside the plugins directory');
 		}
 		const dir = join(this.places.cacheRoot, TRANSPILER, hash);
 		const componentJs = join(dir, 'component.js');
@@ -151,7 +178,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 			try {
 				await fs.mkdir(temporary, { recursive: true, mode: 0o700 });
 			} catch (err) {
-				throw new Error(`the plugin cache directory cannot be written: ${err instanceof Error ? err.message : String(err)}`);
+				throw new Error(`the plugin cache directory cannot be written: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
 			}
 			try {
 				if (generation !== this.generation) throw new Error('the plugin was stopped');
@@ -246,6 +273,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 			this.starting = (async () => {
 				try {
 					while (generation === this.generation && this.slots.length + this.making < POOL_SIZE) await this.add();
+					if (generation === this.generation) this.started();
 				} catch (err) {
 					if (generation === this.generation) {
 						if (!(err instanceof NoPermit)) this.fail(err as Error);
@@ -271,17 +299,70 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 
 	private fail(error: Error): void {
 		if (this.closed) return;
+		if (this.supervision === undefined || error instanceof Unfit) return this.giveUp(error);
+		this.endSlots(error);
+		void this.recover(error, this.generation);
+	}
+
+	private giveUp(error: Error, halted?: string): void {
 		this.failed = true;
-		this.onFailure(error.message);
+		this.onFailure(error.message, halted);
+		this.endSlots(error);
+	}
+
+	private endSlots(error: Error): void {
 		for (const slot of this.slots.splice(0)) void slot.worker.terminate();
 		this.idle = [];
 		for (const waiter of this.waiting.splice(0)) waiter.reject(error);
+	}
+
+	private started(): void {
+		this.machineFailures = 0;
+		this.supervision?.onTrouble(null);
+	}
+
+	/**
+	 * After instances could not be made: counts it unless this server's side is to blame, then gives up or, after a
+	 * pause, makes what is missing. Until then `starting` answers with the failure
+	 */
+	private async recover(error: Error, generation: number): Promise<void> {
+		const supervision = this.supervision!;
+		const over = () => generation !== this.generation || this.closed || this.failed;
+		supervision.onTrouble(error.message);
+		const environment = machineError(error) || await supervision.serverTrouble().catch(() => true);
+		if (over()) return;
+		let pause: number;
+		if (environment) {
+			pause = this.environmentPause(++this.machineFailures);
+		} else {
+			this.machineFailures = 0;
+			const limit = this.tally.add();
+			if (limit !== null) {
+				supervision.onTrouble(null);
+				this.starting = Promise.reject(error);
+				this.starting.catch(() => {});
+				return this.giveUp(error, limit);
+			}
+			const { backoffMs } = BUDGET.runner.supervision;
+			pause = backoffMs[Math.min(this.tally.streak(), backoffMs.length) - 1];
+		}
+		await this.pause(pause);
+		if (over()) return;
+		if (this.slots.length === 0) {
+			// A failure to prepare is not kept for the next try
+			this.compiled = null;
+			this.starting = null;
+			await this.start().catch(() => {});
+		} else if (this.slots.length + this.making < POOL_SIZE) {
+			await this.add().then(() => this.started(), (err: Error) => this.notReplaced(generation, err));
+		}
 	}
 
 	/** Forgets a failure, so that the next call tries again (the admin changed something) */
 	public reset(): void {
 		if (!this.failed) return;
 		this.failed = false;
+		this.tally.forget();
 		this.starting = null;
 		this.compiled = null;
 		this.onFailure(null);
@@ -304,6 +385,9 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		this.compiled = null;
 		this.bound = null;
 		this.failed = false;
+		this.tally.forget();
+		this.machineFailures = 0;
+		this.supervision?.onTrouble(null);
 		const stopped = new Error('the plugin was stopped');
 		for (const waiter of this.waiting.splice(0)) waiter.reject(stopped);
 		for (const worker of this.workers) void worker.terminate();
@@ -330,16 +414,25 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		return permit;
 	}
 
+	private environmentPause(nth: number): number {
+		const { environmentFirstPauseMs, environmentPauseMs } = BUDGET.runner.supervision;
+		return Math.min(environmentFirstPauseMs * 2 ** (nth - 1), environmentPauseMs);
+	}
+
 	/** Waits longer after each round, or until this generation ends */
 	private rest(round: number): Promise<void> {
-		const { environmentFirstPauseMs, environmentPauseMs } = BUDGET.runner.supervision;
+		return this.pause(this.environmentPause(round));
+	}
+
+	/** Waits `ms`, or until this generation ends */
+	private pause(ms: number): Promise<void> {
 		return new Promise(resolve => {
 			const wake = (): void => {
 				clearTimeout(timer);
 				this.sleepers.delete(wake);
 				resolve();
 			};
-			const timer = setTimeout(wake, Math.min(environmentFirstPauseMs * 2 ** (round - 1), environmentPauseMs));
+			const timer = setTimeout(wake, ms);
 			timer.unref();
 			this.sleepers.add(wake);
 		});
@@ -467,6 +560,13 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 				// An event and a timer that are tried again go first
 				slot = free ?? await new Promise<Slot<TContext>>((resolve, reject) => this.waiting[round > 1 ? 'unshift' : 'push']({ resolve, reject }));
 			} catch (err) {
+				// An event and a timer are not lost while the instances are tried again
+				if (!urgent && this.supervision !== undefined && !(err instanceof NoPermit) && !this.failed && !this.closed && generation === this.generation
+					&& (options.until === undefined || performance.now() < options.until)) {
+					await this.rest(round);
+					if (generation !== this.generation) throw new PluginNotRun('revoked', 'the plugin was stopped');
+					continue;
+				}
 				// Nothing of this call was given to an instance
 				throw notRun(err);
 			}
@@ -494,6 +594,8 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 				reply = await this.run(slot, fn, args, context, CALL_TIMEOUT_MS, permit);
 				reused = undefined;
 			}
+			// Only a call the plugin answered says that it works: the calls of `init` do not
+			if (reply !== 'outdated' && (reply.ok || !reply.trap)) this.tally.success();
 			return reply;
 		} finally {
 			// `stop` has ended this instance already: nothing replaces it
@@ -521,6 +623,16 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 				for (const waiter of this.waiting.splice(0)) waiter.reject(err);
 			}
 			return this.refill(err);
+		}
+		if (this.supervision !== undefined) {
+			if (this.slots.length === 0) {
+				// The next call is answered with this failure until it is tried again
+				this.starting = Promise.reject(err);
+				this.starting.catch(() => {});
+				for (const waiter of this.waiting.splice(0)) waiter.reject(err);
+			}
+			void this.recover(err, generation);
+			return;
 		}
 		// With instances left, go on with fewer
 		if (this.slots.length > 0) return;
