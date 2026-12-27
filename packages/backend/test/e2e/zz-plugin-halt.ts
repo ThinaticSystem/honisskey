@@ -10,8 +10,10 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { Redis } from 'ioredis';
 import { beforeAll, describe, test } from 'vitest';
 import { api, signup } from '../utils.js';
+import { loadConfig } from '@/config.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
@@ -21,6 +23,13 @@ describe('plugin host: a plugin that keeps failing', () => {
 	let root: any, alice: any;
 
 	beforeAll(async () => {
+		// That administrators were told is remembered in Redis for an hour, which a reset of the server does not
+		// clear: a run before this one, of this file or of another that halts `initfail`, would leave it
+		const config = loadConfig();
+		const redis = new Redis(config.redis);
+		await redis.del('plugin:initfail:halt-notified');
+		redis.disconnect();
+
 		root = await signup({ username: 'root' });
 		alice = await signup({ username: 'h_alice' });
 	}, 120_000);
