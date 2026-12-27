@@ -412,6 +412,8 @@ function createSurfaceElement() {
         }
         await new Promise((resolve) => { requestAnimationFrame(resolve) })
         try {
+          // 文書から外れた面は描かない: 描くと、見ていないのに読み、戻ったときに読み直すための古くなった印を消す。繋ぎ直せば、connectedCallback が、また求める
+          if (!this.isConnected) return
           // PERF: describe() は、1回の描き直しに、1度だけ呼ぶ（スキーマを計算し直すので）
           const views = this.session.describe()
           // ほかの所で始められた操作の、成り行きだけを描く面と、ほかの所で指された「もの」の口だけを描く面は、状態を描かないので、自分からは、読まない

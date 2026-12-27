@@ -2202,11 +2202,13 @@ function createSession(declared, caller) {
       const subscription = { listener, memory }
       registry.subscriptions.add(subscription)
       // 通知を受けているあいだ、このセッションは、覚えている状態を「見ている」（外から届く変化を受ける。古くなった覚えは、古くなった印が付くだけで、コアは、読み直さない）
+      if (memory.watchers === 0 && memory.left) markUnwatched(memory)
       memory.watchers += 1
       syncWatches(registry, memory)
       return () => {
         if (!registry.subscriptions.delete(subscription)) return
         memory.watchers -= 1
+        if (memory.watchers === 0) memory.left = true
         syncWatches(registry, memory)
       }
     },
@@ -2502,6 +2504,17 @@ function absorbRead(registry, entry, value, caller) {
   const forms = formStates(registry)
   if (forms.length === 0 || forms.some((form) => form.entry === entry)) return
   absorb(registry, entry.slot().shape, value, caller)
+}
+
+/**
+ * 見るのをやめていたセッションが、また見始めるとき、受ける口を持つ状態の覚えに、古くなった印を付ける。
+ * 見ていないあいだに書いた覚え（読み、済むと成り立つことで入れた値）は、書いた後の変化が届いていない。
+ * @param {Memory} memory セッションの覚え
+ */
+function markUnwatched(memory) {
+  for (const remembered of memory.entries.values()) {
+    if ((remembered.entry.external?.watch ?? null) !== null) remembered.stale = true
+  }
 }
 
 /**

@@ -38,8 +38,8 @@
 /**
  * @template TEntry
  * @template TError
- * @typedef {{ entries: Map<string, Remembered<TEntry, TError>>, watchers: number }} Memory
- *   1つのセッションの覚え。watchers は、そのセッションが、変更の通知を受けている数（1 以上のあいだ、見ているセッション）
+ * @typedef {{ entries: Map<string, Remembered<TEntry, TError>>, watchers: number, left: boolean }} Memory
+ *   1つのセッションの覚え。watchers は、そのセッションが、変更の通知を受けている数（1 以上のあいだ、見ているセッション）。left は、1度でも、見るのをやめたか（また見始めるときに、覚えを古いと見なす）
  */
 
 /**
@@ -47,7 +47,7 @@
  * @template TError
  * @returns {Memory<TEntry, TError>}
  */
-export const createMemory = () => ({ entries: new Map(), watchers: 0 })
+export const createMemory = () => ({ entries: new Map(), watchers: 0, left: false })
 
 /**
  * @param {string} stateName

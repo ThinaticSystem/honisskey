@@ -473,6 +473,21 @@ describe('外から読む状態', () => {
       assert.deepEqual([reread.stale, idsOf(reread.value)[0]], [false, 'b19'])
     })
 
+    test('見るのをやめた後に読んだ値は、また見始めると古くなった印が付く（その後の変化は届いていない）。見始める前に読んだだけの値には、付かない', async () => {
+      const world = worldOf()
+      const session = library(world).connect(alpha)
+      await session.load('books')
+
+      const leave = session.subscribe(() => {})
+      const first = session.loaded('books').stale
+      leave()
+      await session.load('books')
+      world.shelves.a = booksBetween(25, 1).filter((one) => one.id !== 'b25')
+      session.subscribe(() => {})
+
+      assert.deepEqual([first, session.loaded('books').stale], [false, true])
+    })
+
     test('読んでいる途中で見るのをやめても、着いた値には、古くなった印が残る。ほかのセッションの覚えと、受ける口の無い状態には、付かない', async () => {
       const world = worldOf()
       const definition = library(world)

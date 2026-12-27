@@ -143,6 +143,30 @@ describe('dom の面が、古くなった状態を、自分から読み直すか
     }, { discardable: false }))
   })
 
+  describe('文書から外れた面', () => {
+    test('描き直しの待ちがあるうちに外れた面は、外れている間は読まず（古くなった印を、読んで消さない）、戻した時に読み直す', onPage(async (page) => {
+      await settle()
+      const before = (await callsOf(page)).length
+
+      await page.evaluate(async () => {
+        const { testControl } = /** @type {{ testControl: { invoke: (name: string, input: unknown) => Promise<unknown> } }} */ (/** @type {unknown} */ (globalThis))
+        await testControl.invoke('borrow', { book: 'b1' })
+        const surface = /** @type {Element} */ (document.querySelector('interactive-ui-surface'))
+        surface.remove()
+        Reflect.set(globalThis, '__surface', surface)
+      })
+      await settle()
+      const whileAway = (await callsOf(page)).slice(before)
+      await page.evaluate(() => { document.body.append(Reflect.get(globalThis, '__surface')) })
+      await bookAt(page, 0).getByRole('button', { name: '返す', exact: true }).waitFor()
+      await settle()
+
+      // 'books' は、操作したセッションが、指す本を探すために読んだ分。外れた面は、何も読まない
+      assert.deepEqual(whileAway, ['books', 'borrow b1'])
+      assert.ok((await callsOf(page)).slice(before).includes('books'), '戻した面は読み直す')
+    }))
+  })
+
   describe('通常', () => {
     test('ほかのセッションの操作で古くなったときも、一覧は、読み直されない。指された本の、貸し出しの様子だけが、読み直されて、いまの側が替わる', onPage(async (page) => {
       await page.evaluate(() => /** @type {{ testControl: { invoke: (name: string, input: unknown) => Promise<unknown> } }} */ (/** @type {unknown} */ (globalThis)).testControl.invoke('borrow', { book: 'b1' }))
