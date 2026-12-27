@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { createMachineCodeCache, type MachineCodeCache } from '@/core/plugin-host/sidecar/machine-code.js';
+import { permitOf } from '@/core/plugin-host/plugin-permit.js';
 import { SidecarRunner, type SidecarPlugin } from '@/core/plugin-host/sidecar/supervisor.js';
 
 const REAL = process.env.PLUGIN_SIDECAR_REAL;
@@ -53,6 +54,7 @@ function real(part: string, config: Record<string, unknown>, more: Partial<Sidec
 		serveFailed: (failed, reason, signal) => cache!.serveFailed(component, failed, reason, { signal }),
 		instanceMiB: 128,
 		systemContext: async () => null,
+		readPermit: async () => permitOf(0, process.hrtime.bigint()),
 		hostCall: async (_, method) => {
 			if (method === 'config.get') return JSON.stringify(config);
 			if (method === 'config.isSet' || method === 'config.isEnabled') return true;
