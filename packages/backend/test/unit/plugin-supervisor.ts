@@ -13,7 +13,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { PluginHostError } from '@/core/plugin-host/plugin-error.js';
+import { BUDGET } from '@/core/plugin-host/plugin-budget.js';
 import type { Permit } from '@/core/plugin-host/plugin-permit.js';
+import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginNotRun, type PluginReply } from '@/core/plugin-host/plugin-runner.js';
 import type { Preparation } from '@/core/plugin-host/sidecar/machine-code.js';
 import { check, wallet, type Wallet } from '@/core/plugin-host/sidecar/intake.js';
@@ -1090,6 +1092,33 @@ describe('plugin process: a permit for every start of code', () => {
 		assert.strictEqual(w.fake.starts().length, 2);
 		assert.strictEqual(sent(w, 'call').filter(frame => frame.fn === 'handleRequest').length, 3);
 	});
+
+	test('told of nothing, what an older approval left running ends at the next check of the database', async () => {
+		let revocations = 0;
+		let reads = 0;
+		const w = world({ readPermit: async () => { reads++; return permitFor(60_000); } });
+		const none = {} as never;
+		// A host of nothing but `p`, run by this runner. Nothing is ever published to it
+		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+			none, none, none, none, none, { revocations: async () => revocations } as never, none, none, none, none, none, none,
+			{ getLogger: () => ({ warn: () => {} }) } as never, { on: () => {}, off: () => {} } as never);
+		(service as unknown as { plugins: Map<string, unknown> }).plugins.set('p', { manifest: { id: 'p' }, runtime: w.runner });
+		service.onApplicationBootstrap();
+		try {
+			const running = request(w, 'hang');
+			await vi.waitFor(() => assert.strictEqual(sent(w, 'call').at(-1)?.fn, 'handleRequest'), WAIT);
+			const readsBefore = reads;
+			const began = performance.now();
+			revocations = 1;
+			assert.ok(trapped(await running));
+			await gone(w);
+			const took = performance.now() - began;
+			assert.ok(took <= BUDGET.revocationCheckMs + 1_000, `${took}`);
+			assert.deepStrictEqual([reads, w.failures.filter(Boolean)], [readsBefore, []]);
+		} finally {
+			await service.onApplicationShutdown();
+		}
+	}, 45_000);
 
 	test('revoked while instances are being replaced, nothing of the new one runs', async () => {
 		let approved = true;
