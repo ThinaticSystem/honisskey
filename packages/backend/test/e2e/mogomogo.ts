@@ -7,12 +7,13 @@ process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
 import { describe, beforeAll, afterAll, afterEach, test, vi } from 'vitest';
-import { api as coreApi, castAsError, connectStream, role, signup, waitFire } from '../utils.js';
-import { startFakeSfu } from '../resources/mogomogo-fake-sfu.mjs';
+import { api as coreApi, castAsError, connectStream, initTestDb, role, signup, waitFire } from '../utils.js';
+import { startSecondServer } from '../resources/second-server.js';
+import { startCallServer } from '../resources/mogomogo-call-server.mjs';
 import type * as misskey from 'misskey-js';
 import type { WebSocket } from 'ws';
 
-// 通話サーバーは test/resources/mogomogo-fake-sfu.mjs（mogomogo-fake-provider.mjs と同じ答え）を使う。
+// 通話サーバーは test/resources/mogomogo-call-server.mjs の偽物（どちらも mogomogo-fake-provider.mjs と同じ答え）を使う。
 // 音の中身や接続のしかたは mogomogo ライブラリのテストで確かめているので、ここでは誰が何をできるかだけを見る
 
 const OFFER = { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] };
@@ -20,7 +21,7 @@ const OFFER = { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] };
 // プラグインが足す口は misskey-js に型が無いので、送る物と読む物をここに書く
 type Session = { sessionId: string };
 type MogomogoEndpoints = {
-	'mogomogo/config': { req: Record<string, never>; res: Record<string, unknown> };
+	'mogomogo/config': { req: Record<string, never>; res: { iceServers: unknown[] } };
 	'mogomogo/users': { req: Record<string, never>; res: { id: string }[] };
 	'mogomogo/show': { req: { userId: string }; res: { isMogomogoing: boolean } };
 	'mogomogo/speak/start': { req: typeof OFFER; res: Session };
@@ -57,13 +58,13 @@ async function mogomogoingUserIds(viewer: misskey.entities.SignupResponse): Prom
 
 describe('Mogomogo', () => {
 	let root: misskey.entities.SignupResponse;
-	let sfu: Awaited<ReturnType<typeof startFakeSfu>>;
+	let sfu: Awaited<ReturnType<typeof startCallServer>>;
 
 	beforeAll(async () => {
 		// 最初に登録した人が管理者になる
 		root = await signup({ username: 'root' });
-		sfu = await startFakeSfu();
-		const enabled = await api('admin/plugins/update', { name: 'mogomogo', enabled: true, declarationDigest: await reviewed(), config: { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl } } }, root);
+		sfu = await startCallServer();
+		const enabled = await api('admin/plugins/update', { name: 'mogomogo', enabled: true, declarationDigest: await reviewed(), config: sfu.config }, root);
 		assert.strictEqual(enabled.status, 204);
 	}, 1000 * 60 * 2);
 
@@ -398,5 +399,90 @@ describe('Mogomogo', () => {
 		assert.strictEqual(res.body.isMogomogoing, true);
 
 		await api('mogomogo/speak/stop', {}, alice);
+	});
+
+	describe('TURN のパスワード', () => {
+		const VARIABLE = 'HONIPLUG_PLUGIN_MOGOMOGO__TURN_PASSWORD';
+		const STUN = { urls: 'stun:stun.example.com:3478' };
+		const turn = (credential: unknown) => ({ urls: ['turn:turn.example.com:3478'], username: 'mogomogo', credential });
+		let db: Awaited<ReturnType<typeof initTestDb>>;
+		let alice: misskey.entities.SignupResponse;
+		const password = () => process.env[VARIABLE]!;
+
+		const listed = async () => {
+			const res = await api('admin/plugins/list', {}, root);
+			assert.strictEqual(res.status, 200);
+			return res.body.find(plugin => plugin.name === 'mogomogo')!;
+		};
+		const save = (credential: unknown) => api('admin/plugins/update', { name: 'mogomogo', config: { ...sfu.config, iceServers: [STUN, turn(credential)] } }, root);
+		/** Every column of the row, as the database has it */
+		const row = async () => JSON.stringify(await db.query('SELECT * FROM "plugin_state" WHERE "name" = \'mogomogo\''));
+		const moderationLog = async () => JSON.stringify((await api('admin/show-moderation-logs', { limit: 100 }, root)).body);
+		const toBrowser = async () => {
+			const res = await api('mogomogo/config', {}, alice);
+			assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+			return res.body.iceServers;
+		};
+
+		beforeAll(async () => {
+			assert.ok(password(), `set ${VARIABLE}`);
+			alice = await signup({ username: 'turn_alice' });
+			db = await initTestDb(true);
+			assert.strictEqual((await api('admin/plugins/update', { name: 'mogomogo', enabled: true, declarationDigest: await reviewed() }, root)).status, 204);
+		}, 1000 * 60 * 2);
+
+		afterAll(async () => {
+			await db.destroy();
+		});
+
+		test('環境変数の名前で設定すると、値はブラウザーにだけ届き、DB・一覧・モデログには出ない', async () => {
+			assert.strictEqual((await save({ env: VARIABLE })).status, 204);
+			assert.deepStrictEqual(await toBrowser(), [{ urls: [STUN.urls] }, { ...turn(password()) }]);
+
+			const plugin = await listed();
+			assert.deepStrictEqual(plugin.requirements!.find(item => item.path === 'iceServers.1.credential'), { path: 'iceServers.1.credential', required: false, isSet: true, env: VARIABLE });
+			assert.deepStrictEqual(plugin.declaration!.secrets.find(item => item.path === 'iceServers[].credential'), { path: 'iceServers[].credential', default: null, readable: true });
+			for (const [where, text] of Object.entries({ list: JSON.stringify(plugin), row: await row(), log: await moderationLog() })) {
+				assert.ok(!text.includes(password()), where);
+			}
+		});
+
+		test('変数に値が無い TURN サーバーは、ブラウザーに渡さない', async () => {
+			assert.strictEqual((await save({ env: 'HONIPLUG_PLUGIN_MOGOMOGO__NOT_SET' })).status, 204);
+			assert.deepStrictEqual(await toBrowser(), [{ urls: [STUN.urls] }]);
+			assert.strictEqual((await listed()).requirements!.find(item => item.path === 'iceServers.1.credential')!.isSet, false);
+		});
+
+		test('値そのものは保存できず、断る理由にも出ない', async () => {
+			const before = await row();
+			const res = await save('typed-as-it-is');
+			assert.strictEqual(castAsError(res.body as unknown as Record<string, unknown>).error.code, 'INVALID_CONFIG');
+			assert.ok(!JSON.stringify(res.body).includes('typed-as-it-is'));
+			assert.strictEqual(await row(), before);
+		});
+
+		test('前の版で平文のまま保存した値は、一覧に出ず、起動の時に DB から消え、変数の名前を入れるまで使えない', async () => {
+			await db.query('UPDATE "plugin_state" SET "config" = jsonb_set("config", \'{iceServers,1,credential}\', \'"stored-as-plain-text"\') WHERE "name" = \'mogomogo\'');
+			assert.ok((await row()).includes('stored-as-plain-text'));
+			assert.ok(!JSON.stringify(await listed()).includes('stored-as-plain-text'));
+
+			// A second server over the same database, as a server that starts after an update
+			const started = await startSecondServer(process.env.HONIPLUG_PLUGINS_DIR!);
+			try {
+				await vi.waitFor(() => assert.match(started.output(), /a value stored where a secret is read from the environment was removed/));
+				assert.ok(!started.output().includes('stored-as-plain-text'));
+			} finally {
+				await started.stop();
+			}
+			assert.ok(!(await row()).includes('stored-as-plain-text'));
+			const plugin = await listed();
+			assert.ok(!JSON.stringify(plugin).includes('stored-as-plain-text'));
+			assert.match(plugin.error!, /iceServers\.1\.credential must be/);
+			assert.strictEqual(plugin.configured, false);
+			assert.ok(!(await moderationLog()).includes('stored-as-plain-text'));
+
+			assert.strictEqual((await save({ env: VARIABLE })).status, 204);
+			await vi.waitFor(async () => assert.deepStrictEqual((await toBrowser())[1], turn(password())), { timeout: 30_000 });
+		});
 	});
 });

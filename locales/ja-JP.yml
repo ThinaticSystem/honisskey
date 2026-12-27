@@ -1502,6 +1502,8 @@ _honiplug:
   secretFromEnv: "環境変数 {name} から読み込みます"
   secretSet: "設定済み"
   secretNotSet: "未設定。サーバーの環境変数に設定して、再起動してください"
+  secretInList: "秘密の項目（{names}）には値を書かず、サーバーの環境変数の名前を {example} の形で書きます"
+  secretReadByPlugin: "秘密の値は、プラグインのコードに渡ります"
   invalidJson: "JSON の形が正しくありません"
   configChanged: "ほかの管理者が、先に設定を変更しました"
   serverMessage: "サーバーからのメッセージ: {message}"

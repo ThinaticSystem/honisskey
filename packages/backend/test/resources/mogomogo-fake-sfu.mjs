@@ -9,10 +9,15 @@ import { createServer } from 'node:http';
 import { setTimeout } from 'node:timers/promises';
 import { createWebRtcServerProvider } from './mogomogo-fake-provider.mjs';
 
+const operationOf = path => path.endsWith('/sessions/new') ? 'createSession'
+	: path.endsWith('/tracks/new') ? 'createTrack'
+	: path.endsWith('/renegotiate') ? 'renegotiateSession'
+	: path.endsWith('/tracks/close') ? 'closeTrack' : null;
+
 export async function startFakeSfu() {
 	const provider = createWebRtcServerProvider();
-	// A test makes this server slow: `delayMs` is how long the answer to a path takes. `closed`: closes answered
-	const control = { delayMs: /** @type {(path: string) => number} */ (() => 0), closed: 0 };
+	// A test makes this server slow: `delayMs` is how long an operation takes. `closed`: closes answered
+	const control = { delayMs: /** @type {(operation: string | null) => number} */ (() => 0), closed: 0 };
 	const server = createServer((request, response) => {
 		let text = '';
 		request.on('data', chunk => text += chunk);
@@ -24,7 +29,7 @@ export async function startFakeSfu() {
 			};
 			if (request.headers.authorization !== `Bearer ${process.env.HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN}`) return reply(401, {});
 			const path = request.url.split('?')[0];
-			await setTimeout(control.delayMs(path));
+			await setTimeout(control.delayMs(operationOf(path)));
 			if (path.endsWith('/sessions/new')) return reply(201, await provider.createSession());
 			if (path.endsWith('/tracks/new')) {
 				return reply(200, await provider.createTrack({ kind: body.sessionDescription ? 'send' : 'receive', tracks: body.tracks }));
@@ -38,9 +43,12 @@ export async function startFakeSfu() {
 		});
 	});
 	await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+	const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
 	return {
 		control,
-		baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+		baseUrl,
+		/** The settings that point the plugin here */
+		config: { cloudflareRealtime: { appId: 'test-app', baseUrl } },
 		close: () => {
 			server.closeAllConnections();
 			server.close();

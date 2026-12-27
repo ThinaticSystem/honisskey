@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
 import { BUDGET, declarationProblem, totalsProblem, type Totals } from './plugin-budget.js';
-import { canonicalJson, isObject, schemaProblem, type ValueSchema } from './plugin-schema.js';
+import { canonicalJson, isObject, schemaProblem, secretFields, type ValueSchema } from './plugin-schema.js';
 import { readPluginFiles, type PluginFiles } from './plugin-files.js';
 import { CORE_EVENTS, type CoreEventName } from './core-events.js';
 import { bootPageOf, bootWidgetOf, longestPlacement, pathsOf, type PluginPlacement } from './plugin-placement.js';
@@ -136,7 +136,8 @@ export type PluginDeclaration = {
 	/** Name to SHA-256 of the files of `client/` and of the locale files. Left out when there are none */
 	files?: Record<string, string>;
 	upstreams: { name: string; baseUrl: string; defaultBaseUrl: string; baseUrlConfig: string | null; secretHeader: { name: string; value: string } | null; timeoutMs: number }[];
-	secrets: { path: string; default: unknown }[];
+	/** `readable`: the code of the plugin is given the value */
+	secrets: { path: string; default: unknown; readable?: true }[];
 	permissions: string[];
 	endpoints: { name: string; requireCredential: boolean; requireModerator: boolean; requireAdmin: boolean; permission: string | null; whenDisabled: string; reachableForSec: number | null }[];
 	channels: { name: string; requireCredential: boolean; events: { name: string; filter: string; toOne?: true }[] }[];
@@ -313,11 +314,6 @@ const validateManifest = new Ajv({ strict: false }).compile(manifestSchema);
 
 const fieldAt = (schema: ValueSchema | undefined, path: string): ValueSchema | undefined =>
 	path.split('.').reduce<ValueSchema | undefined>((field, key) => field?.properties && Object.hasOwn(field.properties, key) ? field.properties[key] : undefined, schema);
-
-function secretFields(schema: ValueSchema, prefix = ''): { path: string; default: unknown }[] {
-	return Object.entries(schema.properties ?? {}).flatMap(([key, field]) =>
-		field.secret ? [{ path: `${prefix}${key}`, default: field.default ?? null }] : secretFields(field, `${prefix}${key}.`));
-}
 
 export function isPlainHttpUrl(value: string): boolean {
 	try {

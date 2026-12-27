@@ -6023,6 +6023,14 @@ export interface Locale extends ILocale {
          */
         "secretNotSet": string;
         /**
+         * 秘密の項目（{names}）には値を書かず、サーバーの環境変数の名前を {example} の形で書きます
+         */
+        "secretInList": ParameterizedString<"names" | "example">;
+        /**
+         * 秘密の値は、プラグインのコードに渡ります
+         */
+        "secretReadByPlugin": string;
+        /**
          * JSON の形が正しくありません
          */
         "invalidJson": string;

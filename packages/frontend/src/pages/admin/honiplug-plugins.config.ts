@@ -13,8 +13,18 @@ export type Requirement = Readonly<{ path: string; required: boolean; isSet: boo
 
 type FieldBase = Readonly<{ path: string; keys: readonly string[]; required: boolean; }>;
 
+/** JSON の欄の中（配列の項目など）に在る秘密の項目。値の代わりに、環境変数の名前を書く */
+export type SecretsInside = Readonly<{
+	names: readonly string[];
+	/** 値がプラグインのコードに渡る項目が在る */
+	readable: boolean;
+	/** 保存してある項目の 1 件ずつ */
+	items: readonly Requirement[];
+}>;
+
 export type LeafField = FieldBase & (
-	| Readonly<{ kind: 'boolean' | 'text' | 'lines' | 'json'; fallback: unknown; }>
+	| Readonly<{ kind: 'boolean' | 'text' | 'lines'; fallback: unknown; }>
+	| Readonly<{ kind: 'json'; fallback: unknown; secrets?: SecretsInside; }>
 	| Readonly<{ kind: 'number'; fallback: unknown; integer: boolean; min: number | undefined; max: number | undefined; }>
 	| Readonly<{ kind: 'select'; fallback: unknown; options: readonly (string | number)[]; }>
 );
@@ -22,7 +32,7 @@ export type LeafField = FieldBase & (
 export type ConfigField =
 	| LeafField
 	| FieldBase & Readonly<{ kind: 'group'; fields: readonly ConfigField[]; }>
-	| FieldBase & Readonly<{ kind: 'secret'; env: string | null; isSet: boolean; }>;
+	| FieldBase & Readonly<{ kind: 'secret'; env: string | null; isSet: boolean; readable: boolean; }>;
 
 /** 欄に入っている値。useForm が JSON で写すので、undefined は使わない */
 export type EditorValue = boolean | string | number | null;
@@ -41,13 +51,32 @@ function fieldsOf(schema: unknown, parents: readonly string[], requirements: rea
 	return Object.entries(schema.properties).map(([key, field]) => fieldOf(field, [...parents, key], required.includes(key), requirements));
 }
 
+function secretsBelow(schema: unknown, name: string): { name: string; readable: boolean; }[] {
+	if (!isRecord(schema)) return [];
+	if (schema.secret === true) return name === '' ? [] : [{ name, readable: schema.readable === true }];
+	if (schema.items !== undefined) return secretsBelow(schema.items, name);
+	return Object.entries(isRecord(schema.properties) ? schema.properties : {}).flatMap(([key, field]) => secretsBelow(field, name === '' ? key : `${name}.${key}`));
+}
+
+function secretsInside(schema: unknown, path: string, requirements: readonly Requirement[]): { secrets?: SecretsInside; } {
+	const found = secretsBelow(schema, '');
+	if (found.length === 0) return {};
+	return {
+		secrets: {
+			names: found.map(x => x.name),
+			readable: found.some(x => x.readable),
+			items: requirements.filter(x => x.path.startsWith(`${path}.`) && found.some(secret => x.path.endsWith(`.${secret.name}`))),
+		},
+	};
+}
+
 function fieldOf(schema: unknown, keys: readonly string[], required: boolean, requirements: readonly Requirement[]): ConfigField {
 	const path = keys.join('.');
 	const requirement = requirements.find(x => x.path === path);
 	const base = { path, keys, required: required || requirement?.required === true };
 	const node = isRecord(schema) ? schema : {};
 	const fallback = node.default;
-	const json = { ...base, kind: 'json', fallback } as const;
+	const json = { ...base, kind: 'json', fallback, ...secretsInside(node, path, requirements) } as const;
 	if (node.nullable === true || node.anyOf !== undefined) return json;
 
 	switch (node.type) {
@@ -55,7 +84,7 @@ function fieldOf(schema: unknown, keys: readonly string[], required: boolean, re
 			if (node.secret === true) {
 				const declared = isRecord(fallback) && typeof fallback.env === 'string' ? fallback.env : null;
 				// requirements に在れば、その env のまま（null は、そのプラグイン用の変数を指していない）
-				return { ...base, kind: 'secret', env: requirement === undefined ? declared : requirement.env, isSet: requirement?.isSet === true };
+				return { ...base, kind: 'secret', env: requirement === undefined ? declared : requirement.env, isSet: requirement?.isSet === true, readable: node.readable === true };
 			}
 			const fields = fieldsOf(node, keys, requirements);
 			return fields.length > 0 ? { ...base, kind: 'group', fields } : json;

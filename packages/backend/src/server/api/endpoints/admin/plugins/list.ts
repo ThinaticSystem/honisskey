@@ -141,6 +141,7 @@ export const meta = {
 									path: { type: 'string', optional: false, nullable: false },
 									// As the manifest has it: of any type
 									default: { optional: true, nullable: true },
+									readable: { type: 'boolean', optional: true, nullable: false, description: 'The code of the plugin is given the value' },
 								},
 							},
 						},

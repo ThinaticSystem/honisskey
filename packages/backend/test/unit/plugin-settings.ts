@@ -7,7 +7,8 @@
 
 import * as assert from 'node:assert';
 import { describe, test } from 'vitest';
-import { changedConfigPaths, configDigestOf, requirementsOf, resolvePluginConfig } from '@/core/honiplug/plugin-config.js';
+import { changedConfigPaths, configDigestOf, requirementsOf, resolvePluginConfig, withoutSecretValues } from '@/core/honiplug/plugin-config.js';
+import { schemaProblem, secretFields, type ValueSchema } from '@/core/honiplug/plugin-schema.js';
 import type { PluginManifest } from '@/core/honiplug/plugin-registry.js';
 
 const secret = { type: 'object', secret: true };
@@ -91,5 +92,76 @@ describe('plugin settings: what changed', () => {
 		assert.strictEqual(configDigestOf({ a: 1, b: { c: 2, d: 3 } }), configDigestOf({ b: { d: 3, c: 2 }, a: 1 }));
 		assert.notStrictEqual(configDigestOf({}), configDigestOf({ a: 1 }));
 		assert.match(configDigestOf({}), /^[0-9a-f]{64}$/);
+	});
+});
+
+describe('plugin settings: secrets in the items of lists', () => {
+	const readable = { type: 'object', secret: true, readable: true };
+	const lists = {
+		id: 'two-parts',
+		config: {
+			type: 'object',
+			properties: {
+				servers: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, password: readable } } },
+				token: { type: 'object', secret: true, default: { env: 'HONIPLUG_PLUGIN_TWO_PARTS__KEY' } },
+			},
+		},
+	} as unknown as PluginManifest;
+	const reference = (name: string) => ({ env: `HONIPLUG_PLUGIN_TWO_PARTS__${name}` });
+	const value = { servers: [{ name: 'a' }, { name: 'b', password: reference('KEY') }, { name: 'c', password: reference('NONE') }] };
+
+	test('each item that names a secret is asked for by its place', () => {
+		assert.deepStrictEqual(requirementsOf(lists, value, env), [
+			{ path: 'servers.1.password', required: false, isSet: true, env: 'HONIPLUG_PLUGIN_TWO_PARTS__KEY' },
+			{ path: 'servers.2.password', required: false, isSet: false, env: 'HONIPLUG_PLUGIN_TWO_PARTS__NONE' },
+			{ path: 'token', required: false, isSet: true, env: 'HONIPLUG_PLUGIN_TWO_PARTS__KEY' },
+		]);
+	});
+
+	test('the plugin is given the values of `readable` secrets only, and none that has no value', () => {
+		const resolved = resolvePluginConfig(lists, value, env);
+		assert.ok(resolved.ok);
+		assert.deepStrictEqual(resolved.forPlugin(), {
+			servers: [{ name: 'a' }, { name: 'b', password: 'the value' }, { name: 'c' }],
+			token: reference('KEY'),
+		});
+		assert.deepStrictEqual(resolved.value.servers, value.servers);
+		assert.strictEqual(resolved.secret('token'), 'the value');
+	});
+
+	test('a plain value or a variable of another plugin in an item is refused, without saying the value', () => {
+		for (const password of [{ env: 'PATH' }, { env: 'HONIPLUG_PLUGIN_TWO__KEY' }]) {
+			const resolved = resolvePluginConfig(lists, { servers: [{ password }] }, env);
+			assert.ok(!resolved.ok);
+			assert.match(resolved.error, /servers\.0\.password must be/);
+		}
+		const typed = resolvePluginConfig(lists, { servers: [{ password: 'typed as it is' }] }, env);
+		assert.ok(!typed.ok);
+		assert.ok(!typed.error.includes('typed as it is'));
+	});
+
+	test('what was typed where a secret is now is taken out, and nothing else', () => {
+		const stored = { servers: [{ name: 'a', password: 'typed' }, { name: 'b', password: '' }, { name: 'c', password: reference('KEY') }, { password: { env: 'x', more: 'typed' } }], gone: 'kept', token: 'typed' };
+		assert.deepStrictEqual(withoutSecretValues(lists, stored), {
+			servers: [{ name: 'a', password: { env: '' } }, { name: 'b' }, { name: 'c', password: reference('KEY') }, { password: { env: '' } }],
+			gone: 'kept',
+			token: { env: '' },
+		});
+		assert.ok(!resolvePluginConfig(lists, { servers: [{ password: { env: '' } }] }, env).ok);
+	});
+
+	test('the declaration names the secrets of lists with `[]`, and which of them are read', () => {
+		assert.deepStrictEqual(secretFields(lists.config as ValueSchema), [
+			{ path: 'servers[].password', default: null, readable: true },
+			{ path: 'token', default: reference('KEY') },
+		]);
+	});
+
+	test('`secret` is for config fields, in lists too; `readable` only on a secret', () => {
+		assert.strictEqual(schemaProblem(lists.config, 'config'), null);
+		assert.match(schemaProblem(lists.config, 'userSettings')!, /only for config fields/);
+		for (const field of [{ type: 'object', readable: true }, { type: 'object', secret: true, readable: false }]) {
+			assert.match(schemaProblem({ type: 'object', properties: { a: field } }, 'config')!, /`readable`/);
+		}
 	});
 });

@@ -3488,6 +3488,15 @@ export type paths = {
          */
         post: operations['pinned-users'];
     };
+    '/plugins/permissions': {
+        /**
+         * plugins/permissions
+         * @description The permissions of server plugins that a token can be given now
+         *
+         *     **Credential required**: *No*
+         */
+        post: operations['plugins___permissions'];
+    };
     '/promo/read': {
         /**
          * promo/read
@@ -9868,6 +9877,8 @@ export interface operations {
                             secrets: {
                                 path: string;
                                 default?: unknown;
+                                /** @description The code of the plugin is given the value */
+                                readable?: boolean;
                             }[];
                             permissions: string[];
                             endpoints: {
@@ -33507,6 +33518,79 @@ export interface operations {
                 };
                 content: {
                     'application/json': components['schemas']['UserDetailed'][];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    plugins___permissions: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default en-US */
+                    lang?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        permission: string;
+                        pluginId: string;
+                        /** @description Text of the plugin: show it as plain text */
+                        pluginName: string;
+                        /** @description Text of the plugin: show it as plain text */
+                        description: string | null;
+                    }[];
                 };
             };
             /** @description Client error */

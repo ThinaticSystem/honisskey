@@ -59,7 +59,9 @@
               "type": "string"
             },
             "credential": {
-              "type": "string"
+              "type": "object",
+              "secret": true,
+              "readable": true
             }
           }
         }

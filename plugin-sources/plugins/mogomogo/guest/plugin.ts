@@ -12,9 +12,9 @@ import { getOfCaller } from 'honiplug:host/policies@0.2.0';
 import { log as moderationLog } from 'honiplug:host/moderation@0.2.0';
 import { send } from 'honiplug:host/http-out@0.2.0';
 import { write } from 'honiplug:host/logger@0.2.0';
-import { isMogomogoNotFoundError, isMogomogoSessionNotFoundError, Mogomogo } from 'mogomogo';
-import { CfRealtimeWebRtcServerProvider } from 'mogomogo/cf-realtime';
+import { isMogomogoNotFoundError, isMogomogoSessionNotFoundError, Mogomogo, type WebRtcServerProvider } from 'mogomogo';
 import { RedisStorageProvider } from 'mogomogo/redis';
+import { createWebRtcServerProvider, requiredSettings } from './call-server.ts';
 import { createHostRedisClient } from './redis-over-kv.ts';
 
 const CHANNEL = 'mogomogoingUsers';
@@ -33,8 +33,8 @@ const CLOSING = 'mogomogo:closing';
 const CLEANING = 'mogomogo:cleaning';
 const DAY_MS = 86_400_000n;
 
+/** What this file reads of the settings; those of the call server are read by call-server.ts */
 type Config = {
-	cloudflareRealtime: { appId: string; baseUrl: string };
 	iceServers: { urls: string | string[]; username?: string; credential?: string }[];
 	/** Not declared by the manifest: only a test gives it, to not wait for minutes */
 	keepAliveIntervalSec?: number;
@@ -56,7 +56,7 @@ const log = (level: 'info' | 'warn' | 'error', message: string, attributes?: Rec
 const warn = (message: string, error: unknown) => log('warn', `${message}: ${describe(error)}`);
 
 const readConfig = (): Config => JSON.parse(config.get()) as Config;
-const isConfigured = () => config.isSet('cloudflareRealtime.appId') && config.isSet('cloudflareRealtime.appToken');
+const isConfigured = () => requiredSettings.every(path => config.isSet(path));
 
 /** The library's `fetch` option on top of the host's outbound HTTP (the adapter uses `ok`, `status`, `text` and `json`) */
 const hostFetch = (async (input: URL | string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
@@ -76,19 +76,13 @@ const hostFetch = (async (input: URL | string, init: { method?: string; headers?
 
 const keepAliveIntervalSec = (current: Config): number => current.keepAliveIntervalSec ?? KEEP_ALIVE_INTERVAL_SEC;
 
-const sfuOptions = (current: Config) => ({
-	appId: current.cloudflareRealtime.appId,
-	// NOTE: the real token never enters the component. The host sets the Authorization header.
-	apiToken: 'set-by-host',
-	baseUrl: current.cloudflareRealtime.baseUrl,
-	fetch: hostFetch,
-});
+const callServer = (current: Config): WebRtcServerProvider => createWebRtcServerProvider({ config: current, fetch: hostFetch });
 
 const storageOptions = () => ({ redis: createHostRedisClient(), keyPrefix: 'mogomogo' });
 
 const createCore = (
 	current: Config,
-	webRtcServerProvider: CfRealtimeWebRtcServerProvider = new CfRealtimeWebRtcServerProvider(sfuOptions(current)),
+	webRtcServerProvider: WebRtcServerProvider = callServer(current),
 	storageProvider: RedisStorageProvider = new RedisStorageProvider(storageOptions()),
 ) => new Mogomogo({
 	webRtcServerProvider,
@@ -139,15 +133,18 @@ const closeAndTell = async (userId: string): Promise<{ wasOpen: boolean }> => {
 	return closed;
 };
 
-type Close = Parameters<CfRealtimeWebRtcServerProvider['closeTrack']>[0];
+type Close = Parameters<WebRtcServerProvider['closeTrack']>[0];
 
 /** For the clean-up: what the library would close is only written down, so that nobody waits for the call server */
-class ClosingLater extends CfRealtimeWebRtcServerProvider {
-	override async closeTrack(close: Close): Promise<void> {
+const closingLater = (server: WebRtcServerProvider): WebRtcServerProvider => ({
+	createSession: server.createSession.bind(server),
+	createTrack: server.createTrack.bind(server),
+	renegotiateSession: server.renegotiateSession.bind(server),
+	closeTrack: async (close: Close) => {
 		scoredIndex.add(CLOSING, Date.now(), JSON.stringify(close));
 		expire(CLOSING, DAY_MS);
-	}
-}
+	},
+});
 
 /** For the clean-up: tells of each mogomogo as soon as it is found gone, before anything else can fail */
 class CleaningStorage extends RedisStorageProvider {
@@ -171,7 +168,7 @@ class CleaningStorage extends RedisStorageProvider {
 }
 
 const closeWaiting = async (current: Config, began: number): Promise<void> => {
-	const sfu = new CfRealtimeWebRtcServerProvider(sfuOptions(current));
+	const sfu = callServer(current);
 	for (const written of scoredIndex.range(CLOSING, { tag: 'unbounded' }, { tag: 'unbounded' }, false, 0, MAX_SFU_CLOSES)) {
 		if (Date.now() - began >= SFU_CLOSES_BEGIN_WITHIN_MS) return;
 		// Forgotten first: a close that does not come back is not tried again, as in the library
@@ -191,7 +188,7 @@ const cleanUp = async (): Promise<void> => {
 	// One at a time, so that nothing is said twice. Should this call be cut off, the lock ends by itself
 	if (!set(CLEANING, '1', 30_000n, true)) return;
 	try {
-		await createCore(current, new ClosingLater(sfuOptions(current)), new CleaningStorage(storageOptions())).cleanUpOutdatedSessions();
+		await createCore(current, closingLater(callServer(current)), new CleaningStorage(storageOptions())).cleanUpOutdatedSessions();
 		await closeWaiting(current, began);
 	} finally {
 		remove([CLEANING]);
@@ -217,11 +214,20 @@ type Params = {
 };
 type Endpoint = (params: Params, me: string) => Promise<unknown>;
 
+/** A browser refuses a connection altogether when a TURN server comes without a name or a password */
+const iceServersFor = (current: Config) => current.iceServers
+	.map(server => ({ ...server, urls: Array.isArray(server.urls) ? server.urls : [server.urls] }))
+	.filter(server => {
+		const complete = Boolean(server.username) && Boolean(server.credential) || !server.urls.some(url => /^turns?:/i.test(url));
+		if (!complete) log('warn', 'A TURN server is left out: it has no username or no credential (is its environment variable set?)', { urls: server.urls });
+		return complete;
+	});
+
 const clientConfig: Endpoint = async () => {
 	const current = readConfig();
 	const configured = isConfigured();
 	return {
-		iceServers: configured ? current.iceServers.map(server => ({ ...server, urls: Array.isArray(server.urls) ? server.urls : [server.urls] })) : [],
+		iceServers: configured ? iceServersFor(current) : [],
 		maxBitrate: configured ? Math.min(Math.max(current.audio.maxBitrate, 32_000), 510_000) : 0,
 		keepAliveIntervalSec: keepAliveIntervalSec(current),
 	};
