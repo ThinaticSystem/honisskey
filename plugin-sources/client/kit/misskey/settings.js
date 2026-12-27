@@ -16,7 +16,7 @@
  * - ホストの設定の検索で選ばれた項目（面を置く要素の属性 MARKED）は、本家の SearchMarker と同じに、光らせて、見える所まで送る。閉じた折りたたみの中の項目は、開くまで、折りたたみを光らせる
  * NOTE: 名前（misskey…）は仮
  */
-import { MARKED, SUBMITTED, refusalLines } from '../../adapter/dom.contract.js'
+import { MARKED, SUBMITTED, refusalLines } from 'msie/adapter/dom.contract.js'
 import { courseWindow, expectCourse } from './course.js'
 import { spinner } from './mark.js'
 import { factsOf, forbidden } from './page.js'
@@ -24,10 +24,10 @@ import { stillWaiting } from './parts.js'
 import { wordsFor } from './words.js'
 
 /**
- * @typedef {import('../../adapter/dom.contract.js').StateRequirement} StateRequirement
- * @typedef {import('../../adapter/dom.contract.js').ThingRequirement} ThingRequirement
- * @typedef {import('../../adapter/dom.contract.js').FormRequirement} FormRequirement
- * @typedef {import('../../adapter/dom.lit.js').Tools} Tools
+ * @typedef {import('msie/adapter/dom.contract.js').StateRequirement} StateRequirement
+ * @typedef {import('msie/adapter/dom.contract.js').ThingRequirement} ThingRequirement
+ * @typedef {import('msie/adapter/dom.contract.js').FormRequirement} FormRequirement
+ * @typedef {import('msie/adapter/dom.lit.js').Tools} Tools
  * @typedef {import('./words.js').Words} Words
  */
 
@@ -128,7 +128,7 @@ function folder(state, thing, tools) {
   </div>`
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeySettingsPanel = {
   tag: 'honiplug-settings',
   render: (requirement, tools) => {
@@ -145,7 +145,7 @@ export const misskeySettingsPanel = {
   },
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeySwitch = {
   tag: 'honiplug-switch',
   render: (requirement, tools) => {
@@ -199,7 +199,7 @@ function padForSuffix(suffix) {
   }).observe(suffix)
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeyNumber = {
   tag: 'honiplug-number',
   render: (requirement, tools) => {

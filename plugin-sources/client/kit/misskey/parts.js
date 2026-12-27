@@ -33,17 +33,17 @@
  * - 時刻: 経過の時間（本家の MkTime と同じ区切り）。10 秒ごとに、書き換える。値そのものは、title と datetime に持つ
  * NOTE: 名前（misskey…）は仮
  */
-import { SUBMITTED, refusalLines } from '../../adapter/dom.contract.js'
+import { SUBMITTED, refusalLines } from 'msie/adapter/dom.contract.js'
 import { avatarMarksOf, drawAvatarMarks } from './avatar-mark.js'
 import { attachUserPreview } from './user-preview.js'
 import { MARK_CSS, mark, notice, spinner } from './mark.js'
 import { elapsed, wordsFor } from './words.js'
 
 /**
- * @typedef {import('../../adapter/dom.contract.js').Content} Content
- * @typedef {import('../../adapter/dom.requirement.js').Pair} Pair
- * @typedef {import('../../adapter/dom.contract.js').FormRequirement} FormRequirement
- * @typedef {import('../../adapter/dom.lit.js').Tools} Tools
+ * @typedef {import('msie/adapter/dom.contract.js').Content} Content
+ * @typedef {import('msie/adapter/dom.requirement.js').Pair} Pair
+ * @typedef {import('msie/adapter/dom.contract.js').FormRequirement} FormRequirement
+ * @typedef {import('msie/adapter/dom.lit.js').Tools} Tools
  */
 
 /** @type {WeakMap<HTMLElement, (button?: Element) => void>} 状態の部品の要素から、続きを読む口が画面に入るのを見張る関数へ（描き直しのたびに、見張り直さないよう、同じ関数を使う） */
@@ -184,7 +184,7 @@ export function moveInMenu(event) {
 }
 
 /**
- * @param {import('../../adapter/dom.contract.js').StateRequirement} requirement
+ * @param {import('msie/adapter/dom.contract.js').StateRequirement} requirement
  * @returns {boolean} 外から読む状態で、まだ値が無いあいだ（読む前で、すぐ読み始めるときと、読んでいる途中）か。このあいだは、値が無いことの印ではなく、回る印を出す
  */
 export function stillWaiting({ reading, body }) {
@@ -197,7 +197,7 @@ export function stillWaiting({ reading, body }) {
  */
 export const HOST_MENU = 'mk-host-menu'
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'state'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'state'>} */
 export const misskeyState = {
   tag: 'honiplug-state',
   render: (requirement, tools) => {
@@ -397,7 +397,7 @@ const hasMainContent = (content) => content.form === 'pairs' && content.pairs.so
 
 /**
  * @param {readonly Pair[]} pairs
- * @returns {import('../../adapter/dom.contract.js').ThingRequirement | null}
+ * @returns {import('msie/adapter/dom.contract.js').ThingRequirement | null}
  *   包むだけのもの（役を書いた項目が 1 つも無く、中に、主の中身を持つ「もの」が、ちょうど 1 つ在る）なら、その、中のもの。ほかは null
  */
 function wrappedThing(pairs) {
@@ -406,7 +406,7 @@ function wrappedThing(pairs) {
   return things.length === 1 ? things[0] : null
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'value'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'value'>} */
 export const misskeyValue = {
   tag: 'honiplug-value',
   render: (requirement, tools) => (requirement.empty === undefined
@@ -414,20 +414,20 @@ export const misskeyValue = {
     : resultBox('info', tools.html`<div class="mk-result-text">${requirement.empty}</div>`, tools)),
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'list'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'list'>} */
 export const misskeyList = {
   tag: 'honiplug-list',
   render: (requirement, { html, drawAll }) => html`<div class="mk-gaps">${drawAll(requirement.items)}</div>`,
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'item'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'item'>} */
 export const misskeyItem = {
   tag: 'honiplug-item',
   // 項目に、フォーカスが止まる（本家の一覧の、ノートと同じ。本家は、止まった項目の上で、キーの操作を受ける。ここは、止まるだけ）
   render: (requirement, { html, nothing, draw }) => html`<div class="mk-panel" tabindex="0" aria-current=${requirement.current ? 'true' : nothing}>${draw(requirement.content)}</div>`,
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'thing'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'thing'>} */
 export const misskeyThing = {
   tag: 'honiplug-thing',
   render: (requirement, tools) => {
@@ -439,7 +439,7 @@ export const misskeyThing = {
     const footer = actions.length === 0 ? nothing : html`<footer class="mk-thing-actions">${repeat(actions, (action) => action.key, (action) => html`<div class=${away.has(action.atom) ? 'mk-away' : nothing}>${draw(action)}</div>`)}</footer>`
     const { content } = requirement
     if (content.form === 'pairs' && hasMainContent(content)) {
-      /** @param {import('../../core/shape.js').Itemprop} role @returns {Pair | undefined} その役の項目（値が在るものだけ） */
+      /** @param {import('msie/core/shape.js').Itemprop} role @returns {Pair | undefined} その役の項目（値が在るものだけ） */
       const roled = (role) => content.pairs.find((pair) => pair.itemprop === role && pair.content.form !== 'empty')
       const [author, published, summary, main, page] = [roled('author'), roled('published'), roled('summary'), roled('content'), roled('url')]
       // だれが、が「もの」（か、表示名と値の組）なら、その顔と、呼び名を読む。文字なら、文字のまま

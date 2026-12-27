@@ -28,7 +28,7 @@
  *   実行の途中に動かした分は、済んでから、いちばん新しい値だけを送る
  * NOTE: 名前（misskey…）は仮
  */
-import { SUBMITTED } from '../../adapter/dom.contract.js'
+import { SUBMITTED } from 'msie/adapter/dom.contract.js'
 import { announce } from './announce.js'
 import { INLINE_WAIT } from './course.js'
 import { icon } from './mark.js'
@@ -38,11 +38,11 @@ import { avatarMarkOf, iconOf } from './vocabulary.js'
 import { wordsFor } from './words.js'
 
 /**
- * @typedef {import('../../adapter/dom.contract.js').Content} Content
- * @typedef {import('../../adapter/dom.contract.js').FormRequirement} FormRequirement
- * @typedef {import('../../adapter/dom.contract.js').StateRequirement} StateRequirement
- * @typedef {import('../../adapter/dom.requirement.js').ExclusiveSet} ExclusiveSet
- * @typedef {import('../../adapter/dom.lit.js').Tools} Tools
+ * @typedef {import('msie/adapter/dom.contract.js').Content} Content
+ * @typedef {import('msie/adapter/dom.contract.js').FormRequirement} FormRequirement
+ * @typedef {import('msie/adapter/dom.contract.js').StateRequirement} StateRequirement
+ * @typedef {import('msie/adapter/dom.requirement.js').ExclusiveSet} ExclusiveSet
+ * @typedef {import('msie/adapter/dom.lit.js').Tools} Tools
  * @typedef {{ id: string, content: Content, name?: string, actions: readonly FormRequirement[], exclusive?: readonly ExclusiveSet[] }} Shown 行にするもの（操作も呼び名も無いものは、中身だけ）
  */
 
@@ -151,7 +151,7 @@ function announceLeft(host, actions) {
   }
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeyPersistent = {
   tag: 'honiplug-persistent',
   render: (requirement, tools) => {
@@ -200,7 +200,7 @@ function fly(host) {
   land()
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeyRange = {
   tag: 'honiplug-range',
   render: (requirement, tools) => {

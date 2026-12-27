@@ -61,24 +61,24 @@
  * 置く先の要素を渡して呼んだら、dom アダプターで、その状態の区画だけを描く（ページの、状態を 1 つ指したときと、同じ絞り方。面の site は widget。箱の中での見た目は、スタイルが選んだ部品が、面の site から決める）。
  * 枠（題の帯・設定・並べ替え・外す・高さ）は、ホストが描く。
  */
-import { exclusiveSetsOf, holdersOf, instancesOf, shapeOf, subjectOf, unwrap, weight } from '../core/index.js'
-import { MARKED } from './dom.contract.js'
-import { dom } from './dom.js'
+import { exclusiveSetsOf, holdersOf, instancesOf, shapeOf, subjectOf, unwrap, weight } from 'msie'
+import { MARKED } from 'msie/adapter/dom.contract.js'
+import { dom } from 'msie/adapter/dom.js'
 
 /**
- * @typedef {import('../core/app.js').Definition} Definition
- * @typedef {import('../core/app.js').Session} Session
- * @typedef {import('../core/app.js').Caller} Caller
- * @typedef {import('../core/app.js').View} View
- * @typedef {import('../core/app.js').ElementError} ElementError
+ * @typedef {import('msie/core/app.js').Definition} Definition
+ * @typedef {import('msie/core/app.js').Session} Session
+ * @typedef {import('msie/core/app.js').Caller} Caller
+ * @typedef {import('msie/core/app.js').View} View
+ * @typedef {import('msie/core/app.js').ElementError} ElementError
  * @typedef {import('./misskey.contract.js').MisskeyHost} MisskeyHost
  * @typedef {import('./misskey.contract.js').ProvideNoteMenu} ProvideNoteMenu
  * @typedef {import('./misskey.contract.js').MenuEntry} MenuEntry
  * @typedef {import('./misskey.contract.js').HostPage} HostPage
  * @typedef {import('./misskey.contract.js').Failure} Failure
  * @typedef {import('./misskey.contract.js').HostUser} HostUser
- * @typedef {import('../core/shape.js').Shape} Shape
- * @typedef {{ readonly extensions?: import('../core/app.js').Extensions }} Marked 項目に付いた、レンダラーの語彙の印（語彙の名前 → 鍵 → 値）。ここは、中身を読まない
+ * @typedef {import('msie/core/shape.js').Shape} Shape
+ * @typedef {{ readonly extensions?: import('msie/core/app.js').Extensions }} Marked 項目に付いた、レンダラーの語彙の印（語彙の名前 → 鍵 → 値）。ここは、中身を読まない
  */
 
 /**
@@ -137,10 +137,10 @@ import { dom } from './dom.js'
  * @typedef {{ name: 'misskeyPlugin', available: () => boolean, mount: (definition: Definition, settings?: MisskeyPluginSettings) => void }} MisskeyPluginAdapter
  * @typedef {{ operation: string, subject: { field: string, id: string }, refs: Record<string, string> }} Side
  *   排他な操作の組の、片方の側。操作の名前と、指したノート（入力の名前と、ノートの id）と、それを入れた入力
- * @typedef {import('./dom.js').Following} Following
+ * @typedef {import('msie/adapter/dom.js').Following} Following
  * @typedef {{ site: string, path: string, title: string, icon?: string, hint: string }} PageLink
  *   ページへのリンクの記述。site は、置き場所の名前。path は、経路。title と icon は、ページの題と絵。hint は、説明（吹き出し）
- * @typedef {{ style?: import('./dom.style.js').Style, follow?: (following: Following) => void, avatarMark?: (container: Element, marked: readonly Marked[]) => () => void,
+ * @typedef {{ style?: import('msie/adapter/dom.style.js').Style, follow?: (following: Following) => void, avatarMark?: (container: Element, marked: readonly Marked[]) => () => void,
  *   pageLink?: (container: Element, link: PageLink) => () => void, notifier?: import('../kit/misskey/notification.js').Notifier }} Assembly
  *   組み立てる側が渡すもの。style は、ページと、成り行きを描くスタイル（ホストの見た目の部品を選ぶもの）。省くと、dom アダプターの既定のスタイル。
  *   follow は、メニューで始められた操作を実行して、成り行き（待ち・結果・失敗）を描くポート。すぐ戻る。省くと、dom アダプターの follow で、文書の body に描く。
@@ -223,7 +223,7 @@ export function misskeyPlugin(host, assembly = {}) {
 /**
  * 始められた操作の成り行きを、文書の body に置いた面に描くポートを作る。面は、1 つだけ持つ（次の操作が始まったら、前の面は外す。
  * 窓は、開いているあいだ、ほかを押せなくするので、前の窓が閉じる前に、次が始まることは、画面からは起きない）。
- * @param {import('./dom.style.js').Style} [style]
+ * @param {import('msie/adapter/dom.style.js').Style} [style]
  * @returns {Course}
  */
 function courseInDocument(style) {

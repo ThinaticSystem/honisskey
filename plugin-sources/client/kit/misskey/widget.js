@@ -18,7 +18,7 @@ const keepLinkMenu = (event) => {
   if (event.composedPath().some((node) => node instanceof HTMLAnchorElement && node.hasAttribute('href'))) event.stopPropagation()
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeyWidget = {
   tag: 'honiplug-widget',
   render: (requirement, { html, repeat, draw }) => html`<div class="mk-widget ${HOST_MENU}" @contextmenu=${keepLinkMenu}>${repeat(requirement.children, (child) => child.id, (child) => draw(child))}</div>`,

@@ -3,7 +3,7 @@
  * 控えは、「場面／取ったもの」の名前から、文字の並びへの表（Channels）。取るのは、出た文字（1 行ずつ）、支援技術向けの木の口（役割と名前と状態）、絵、
  * ページの外に出たもの、読み上げへの知らせ、Tab の止まる所、キーを押したあとのフォーカス、押したあとの待ちの出し方、誤りの窓。
  * どちらの側でも、読むのは、同じ関数（ページの中で動く READER と、この下の walk）。側ごとに違うのは、場面の起こし方だけ（Side）。
- * プレビューの側の Side は preview.fixture.js、こちらの側は plugin.page.test.js が持つ
+ * こちらの側の Side は plugin.page.test.js が持つ
  */
 import { isDeepStrictEqual } from 'node:util'
 

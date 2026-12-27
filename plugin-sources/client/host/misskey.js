@@ -11,7 +11,7 @@
  * ホストが描く、利用者のページの頭の置き場所に、ページへのリンクを描くのも、Misskey の部品（kit/misskey/attached.js）。
  * 端末の知らせと、通知の許可の求めも、Misskey の部品（kit/misskey/notification.js）。
  */
-import { createHost } from '../core/index.js'
+import { createHost } from 'msie'
 import { misskeyPlugin } from '../adapter/misskey.js'
 import { placePageLink } from '../kit/misskey/attached.js'
 import { placeAvatarMarks } from '../kit/misskey/avatar-mark.js'
@@ -22,7 +22,7 @@ import { followTooltip } from '../kit/misskey/tooltip.js'
 import { followUserPreview } from '../kit/misskey/user-preview.js'
 
 /**
- * @typedef {import('../core/host.js').Host} Host
+ * @typedef {import('msie/core/host.js').Host} Host
  * @typedef {import('../adapter/misskey.contract.js').MisskeyHost} MisskeyHost
  * @typedef {import('../adapter/misskey.contract.js').NotePointed} NotePointed
  * @typedef {import('../adapter/misskey.contract.js').Provided} Provided

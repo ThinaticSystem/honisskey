@@ -4,7 +4,7 @@
  */
 // @ts-expect-error 通話のライブラリは木に無い。束ねる時に、置き場所へ向ける（alias）
 import * as client from 'mogomogo/client'
-import { start } from '../../../core/index.js'
+import { start } from 'msie'
 import { install } from '../../../host/misskey.js'
 import { createFakeHost } from '../../../host/misskey.fixture.js'
 import { mogomogo, mogomogoSettings } from '../app.js'

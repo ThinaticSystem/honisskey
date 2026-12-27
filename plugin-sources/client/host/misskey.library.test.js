@@ -14,7 +14,7 @@ import { SHIM, libraryReplacement } from '../tools/plugin-library/replace.mjs'
 
 const ROOT = join(import.meta.dirname, '..')
 /** 出所の module ごとに、束ねる前の公開の名前 */
-const SOURCES = ['core/index.js', 'schema/zod.js', 'kit/misskey/vocabulary.js']
+const SOURCES = ['msie', 'msie/schema/zod.js', pathToFileURL(join(ROOT, 'kit/misskey/vocabulary.js')).href]
 
 /** @type {string} */
 let out
@@ -26,15 +26,15 @@ before(async () => {
 })
 after(() => { rmSync(out, { recursive: true, force: true }) })
 
-/** @returns {Promise<string[]>} 公開の名前（core・schema・語彙の全部と z と install）。2 つの module が同じ名前を出したら、落ちる */
+/** @returns {Promise<string[]>} 公開の名前（msie・schema・語彙の全部と z と install）。2 つの module が同じ名前を出したら、落ちる */
 async function publicNames() {
-  const all = (await Promise.all(SOURCES.map(async (path) => Object.keys(await import(pathToFileURL(join(ROOT, path)).href))))).flat()
+  const all = (await Promise.all(SOURCES.map(async (source) => Object.keys(await import(source))))).flat()
   assert.equal(new Set(all).size, all.length, 'export * は、ぶつかった名前を黙って落とす')
   return [...all, 'z', 'install'].sort()
 }
 
 describe('束ねたライブラリ', () => {
-  test('出す名前は、公開の名前の全部（core・schema/zod・Misskey の語彙）と z と install', async () => {
+  test('出す名前は、公開の名前の全部（msie・schema/zod・Misskey の語彙）と z と install', async () => {
     assert.deepEqual(built.names, await publicNames())
   })
 
@@ -58,12 +58,6 @@ describe('束ねたライブラリ', () => {
     assert.equal(path, './notification-sw.js')
     assert.deepEqual(readFileSync(join(out, path)), readFileSync(join(ROOT, 'kit/misskey/notification-sw.js')))
   })
-
-  test('型の file と、元の commit の印を添える', () => {
-    const declared = readFileSync(join(out, 'index.d.ts'), 'utf8')
-    for (const name of built.names) assert.ok(declared.includes(`export declare const ${name}: any`), name)
-    assert.match(JSON.parse(readFileSync(join(out, 'source.json'), 'utf8')).commit, /^[0-9a-f]{40}$/)
-  })
 })
 
 /** @param {string} contents 束の入口（木の根からの読み込みを書く） @returns 置き換えの表を通して束ねたもの */
@@ -74,16 +68,16 @@ const bundled = (contents) => build({
 
 describe('プラグインの束の置き換えの表', () => {
   test('ライブラリと zod の読み込みは取り次ぎへ向き、使う名前だけが残る', async () => {
-    const { outputFiles, metafile } = await bundled("import { refuse } from './core/index.js'\nimport { z } from 'zod'\nimport { install } from './host/misskey.js'\nconsole.log(refuse, z, install)")
+    const { outputFiles, metafile } = await bundled("import { refuse } from 'msie'\nimport { z } from 'zod'\nimport { install } from './host/misskey.js'\nconsole.log(refuse, z, install)")
     assert.deepEqual(Object.keys(metafile.inputs).sort(), ['entry.js', 'tools/plugin-library/shim.js'])
     const picked = [...outputFiles[0].text.matchAll(/pick\("(\w+)"\)/g)].map(([, name]) => name).sort()
     assert.deepEqual(picked, ['install', 'refuse', 'z'])
   })
 
   for (const [label, contents] of [
-    ['取り次ぎの先でないライブラリの file', "import './core/memory.js'"],
+    ['取り次ぎの先でないライブラリの file', "import 'msie/core/memory.js'"],
     ['npm の package', "import 'lit'"],
-    ['adapter の file', "import './adapter/dom.js'"],
+    ['adapter の file', "import 'msie/adapter/dom.js'"],
   ]) {
     test(`${label}を読んでいたら、束ねない`, async () => {
       await assert.rejects(bundled(contents), /束に入れない/)
@@ -91,7 +85,7 @@ describe('プラグインの束の置き換えの表', () => {
   }
 
   test('ライブラリに無い名前を読む束は、読み込みの時に、その名前を言って失敗する', async () => {
-    const { outputFiles } = await bundled("export { refuse } from './core/index.js'")
+    const { outputFiles } = await bundled("export { refuse } from 'msie'")
     Reflect.set(globalThis, 'honiplugLibrary', {})
     try {
       await assert.rejects(import(`data:text/javascript,${encodeURIComponent(outputFiles[0].text)}`), /honiplugLibrary に refuse がありません/)

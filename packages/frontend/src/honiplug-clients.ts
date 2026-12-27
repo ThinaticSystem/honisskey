@@ -290,7 +290,7 @@ export function preparePluginClients(loadIcons: PluginClientPorts['loadIcons']):
 	let library: Promise<void> | null = null;
 	const loadLibrary = (): Promise<void> => {
 		// 束は、読み込むときにライブラリを受け取る
-		library ??= import('@/honiplug-library/index.js').then(module => {
+		library ??= import('honiplug-client/host/misskey.library.js').then(module => {
 			(globalThis as { honiplugLibrary?: unknown; }).honiplugLibrary = module;
 		});
 		return library;

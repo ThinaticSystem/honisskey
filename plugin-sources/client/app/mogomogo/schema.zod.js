@@ -10,9 +10,9 @@
  * モゴモゴ中か（自分のモゴモゴと、モゴモゴ中の人の live）には、Misskey の語彙の、アバターの印（misskey.avatarMark）を添える（元の、アバターに舞う音符。描くのは、Misskey の部品）
  */
 import { z } from 'zod'
-import { current, itemprop, shortValueText, tone, unitText, valueText } from '../../core/index.js'
+import { current, itemprop, shortValueText, tone, unitText, valueText } from 'msie'
 import { misskey } from '../../kit/misskey/vocabulary.js'
-import { choice, entity, fields, id } from '../../schema/zod.js'
+import { choice, entity, fields, id } from 'msie/schema/zod.js'
 import { REMINDER_INTERVAL_MINUTES } from './port.js'
 
 /**

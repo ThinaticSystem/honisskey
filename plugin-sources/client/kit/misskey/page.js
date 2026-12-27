@@ -38,7 +38,7 @@
  *   実行の途中は、口を薄くして、押せなくし、マウスの形を「待ち」にする（本家の MkButton の wait と同じ。口の中に、待ちの印は、出さない。口は disabled にしない: フォーカスを失わせない）
  * NOTE: 名前（misskey…）は仮
  */
-import { SUBMITTED, refusalLines } from '../../adapter/dom.contract.js'
+import { SUBMITTED, refusalLines } from 'msie/adapter/dom.contract.js'
 import { INLINE_WAIT, courseWindow, expectCourse } from './course.js'
 import { icon, notice, spinner } from './mark.js'
 import { avatar, faceOf, handle, hideMenu, moveInMenu, showMenu, stillWaiting } from './parts.js'
@@ -47,11 +47,11 @@ import { avatarMarkOf, iconOf, iconsOf, userPreviewOf, waitOf } from './vocabula
 import { wordsFor } from './words.js'
 
 /**
- * @typedef {import('../../adapter/dom.contract.js').Content} Content
- * @typedef {import('../../adapter/dom.contract.js').FormRequirement} FormRequirement
- * @typedef {import('../../adapter/dom.contract.js').ThingRequirement} ThingRequirement
- * @typedef {import('../../adapter/dom.contract.js').StateRequirement} StateRequirement
- * @typedef {import('../../adapter/dom.lit.js').Tools} Tools
+ * @typedef {import('msie/adapter/dom.contract.js').Content} Content
+ * @typedef {import('msie/adapter/dom.contract.js').FormRequirement} FormRequirement
+ * @typedef {import('msie/adapter/dom.contract.js').ThingRequirement} ThingRequirement
+ * @typedef {import('msie/adapter/dom.contract.js').StateRequirement} StateRequirement
+ * @typedef {import('msie/adapter/dom.lit.js').Tools} Tools
  */
 
 /** 横に並べるラジオボタンの、選択肢の数の上限。これより多ければ、折りたたみの中に、縦に並べる */
@@ -148,7 +148,7 @@ export const forbidden = ({ reading }) => reading?.form.run.refusal?.code === 'n
  */
 function factsOnly({ body }) {
   if (body.type !== 'value') return false
-  /** @param {import('../../core/shape.js').Shape} shape @returns {import('../../core/shape.js').Shape} 省ける値の、中の形 */
+  /** @param {import('msie/core/shape.js').Shape} shape @returns {import('msie/core/shape.js').Shape} 省ける値の、中の形 */
   const inner = (shape) => (shape.kind === 'optional' ? inner(shape.inner) : shape)
   const shape = inner(body.shape)
   return shape.kind === 'object' && shape.entity === undefined && shape.fields.length > 0 && shape.fields.every((field) => inner(field.shape).kind === 'boolean')
@@ -165,7 +165,7 @@ function factNotices({ body }, tools) {
   return body.content.pairs.flatMap((pair) => (pair.content.form === 'boolean' && pair.content.value ? [notice(pair.tone === 'warning' ? 'warn' : 'info', pair.term, tools)] : []))
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeySections = {
   tag: 'honiplug-sections',
   render: (requirement, tools) => {
@@ -192,7 +192,7 @@ export const misskeySections = {
 }
 
 /**
- * @param {{ readonly extensions?: import('../../adapter/dom.requirement.js').Extensions }} marked 要件（実行）か、表示名と値の組
+ * @param {{ readonly extensions?: import('msie/adapter/dom.requirement.js').Extensions }} marked 要件（実行）か、表示名と値の組
  * @param {Pick<Tools, 'html' | 'nothing'>} tools
  * @returns {unknown} Misskey の語彙の絵と、あとの空き。付いていなければ、何も
  */
@@ -347,7 +347,7 @@ export function actionsOf(requirement, tools, more = () => []) {
   return { drawn, stacked }
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'thing'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'thing'>} */
 export const misskeyRow = {
   tag: 'honiplug-row',
   render: (requirement, tools) => {
@@ -368,7 +368,7 @@ export const misskeyRow = {
   },
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'item'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'item'>} */
 export const misskeyRowItem = {
   tag: 'honiplug-row-item',
   // 行（絵のあるもの）の項目には、フォーカスを止めない（本家の、利用者の行と同じ。止まるのは、行の中の口）
@@ -378,7 +378,7 @@ export const misskeyRowItem = {
 /** @type {WeakMap<HTMLElement, boolean>} 設定の部品の要素から、折りたたみが開いているかへ */
 const opened = new WeakMap()
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeySetting = {
   tag: 'honiplug-setting',
   render: (requirement, tools) => {
@@ -475,7 +475,7 @@ export const ICON_ONLY = 'mk-icon-only'
 /** 吹き出しを付けない口の ref（同じ所に、付ける口と付けない口が来るので、関数を入れ替える） */
 const ignore = () => {}
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'run'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'run'>} */
 export const misskeyRun = {
   tag: 'honiplug-run',
   render: (requirement, tools) => {

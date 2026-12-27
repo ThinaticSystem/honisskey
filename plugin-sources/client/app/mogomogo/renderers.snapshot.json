@@ -1,0 +1,2643 @@
+{
+ "mogomogo cli help": "mogomogo\n\nbroadcast\n    モゴモゴオプション — リアルタイムで声を共有できます。誰に聞かれているのかは何も分からず、聞かれている人数だけが分かっていきの中にあります。\nハウリングを防ぐため、KT(聞き耳を立て)ながらモゴモゴ時はイヤホンやヘッドホンの利用をおすすめします。（状態）\n    対話モードでは、変化が届いたら知らせる\n\nselect-input-device --broadcast <broadcast の id> [--device <@default|mic-built-in|mic-usb|mic-headset|mic-loopback>]\n    入力デバイス\n    --broadcast: モゴモゴ（broadcast にあるもの）\n    --device: 入力デバイス（@default = 既定のデバイス、mic-built-in = 内蔵マイク、mic-usb = USB オーディオインターフェース（2 チャンネル入力）、mic-headset = ヘッドセット、mic-loopback = ループバック（配信ソフトの出力））\n    先に実行するコマンド: start、stop、set-channel-mode\n\nset-channel-mode --broadcast <broadcast の id> [--mode <left|right|mono|stereo>]\n    送信するチャンネル\n    --broadcast: モゴモゴ（broadcast にあるもの）\n    --mode: 送信するチャンネル（left = L、right = R、mono = L+R(モノラル)、stereo = L+R(ステレオ)）\n    先に実行するコマンド: start、stop、select-input-device\n\nstart --broadcast <broadcast の id>\n    モゴモゴする\n    --broadcast: モゴモゴ（broadcast にあるもの。条件: モゴモゴ中 が false）\n    済むと、--broadcast に指したものは、モゴモゴ中 が true\n    どちらか一方だけ実行できるコマンド: stop（モゴモゴ中 について）\n    主な操作\n\nstop --broadcast <broadcast の id>\n    モゴモゴをやめる\n    --broadcast: モゴモゴ（broadcast にあるもの。条件: モゴモゴ中 が true）\n    済むと、--broadcast に指したものは、モゴモゴ中 が false\n    どちらか一方だけ実行できるコマンド: start（モゴモゴ中 について）\n    危険な操作\n\nbroadcasters\n    モゴモゴしているユーザー（状態）\n    対話モードでは、変化が届いたら知らせる\n\nears --user <利用者（broadcaster） の id>\n    聞き耳を立てています（状態）\n    --user: 利用者（broadcasters にあるもの）\n    対話モードでは、変化が届いたら知らせる\n\nprick-ears --user <利用者（broadcaster） の id>\n    KT(聞き耳を立てる)\n    --user: 利用者（broadcasters にあるもの。条件: 聞き耳を立てています が false）\n    済むと、--user に指したものは、聞き耳を立てています が true\n    どちらか一方だけ実行できるコマンド: fold-ears（聞き耳を立てています について）\n    主な操作\n\nfold-ears --user <利用者（broadcaster） の id>\n    kt(聞き耳を畳む)\n    --user: 利用者（broadcasters にあるもの。条件: 聞き耳を立てています が true）\n    済むと、--user に指したものは、聞き耳を立てています が false\n    どちらか一方だけ実行できるコマンド: prick-ears（聞き耳を立てています について）\n\n--interactive\n    標準入力から1行に1コマンドを読み、同じ実行コンテクストで順に実行する。行末に & を付けたコマンドは、終わるのを待たずに次の行へ進む。help の1行は、その時点のヘルプを出す\n",
+ "mogomogo cli broadcast": "利用者ID: me\nアイコン: data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2386b300%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%233aa17e%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2250%22%20y%3D%2266%22%20font-size%3D%2246%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22700%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%3E%E3%81%BB%3C%2Ftext%3E%3C%2Fsvg%3E\nモゴモゴ中: false\n聞き耳を立てている人数: （なし）\n前回使用した入力デバイスは利用できません: false\n",
+ "mogomogo cli broadcasters": "- ゆずはら\n  利用者ID: yuzu\n  アイコン: data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23f6d365%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23fda085%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2250%22%20y%3D%2266%22%20font-size%3D%2246%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22700%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%3E%E3%82%86%3C%2Ftext%3E%3C%2Fsvg%3E\n  名前: ゆずはら\n  利用者名: @yuzuhara\n  聞き耳を立てています: false\n- ぽぽ\n  利用者ID: popo\n  アイコン: data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23ff7eb3%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ff758c%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2250%22%20y%3D%2266%22%20font-size%3D%2246%22%20font-family%3D%22sans-serif%22%20font-weight%3D%22700%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%3E%E3%81%BD%3C%2Ftext%3E%3C%2Fsvg%3E\n  名前: ぽぽ\n  利用者名: @popo\n  聞き耳を立てています: false\n",
+ "mogomogo cli start": "完了しました\n",
+ "mogomogo webmcp": [
+  {
+   "name": "mogomogo_broadcast",
+   "title": "モゴモゴオプション",
+   "description": "リアルタイムで声を共有できます。誰に聞かれているのかは何も分からず、聞かれている人数だけが分かっていきの中にあります。\nハウリングを防ぐため、KT(聞き耳を立て)ながらモゴモゴ時はイヤホンやヘッドホンの利用をおすすめします。",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1,
+        "title": "利用者ID",
+        "x-key": true
+       },
+       "avatarUrl": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "uri",
+          "title": "アイコン",
+          "contentMediaType": "image/*"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "live": {
+        "type": "boolean",
+        "title": "モゴモゴ中"
+       },
+       "listeners": {
+        "anyOf": [
+         {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "title": "聞き耳を立てている人数"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "deviceUnavailable": {
+        "type": "boolean",
+        "title": "前回使用した入力デバイスは利用できません"
+       }
+      },
+      "required": [
+       "id",
+       "avatarUrl",
+       "live",
+       "listeners",
+       "deviceUnavailable"
+      ],
+      "additionalProperties": false,
+      "x-order": [
+       "id",
+       "avatarUrl",
+       "live",
+       "listeners",
+       "deviceUnavailable"
+      ],
+      "title": "モゴモゴ",
+      "x-entity": "broadcast"
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "issues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "path": {
+           "type": "array",
+           "items": {
+            "type": [
+             "string",
+             "integer"
+            ]
+           }
+          },
+          "message": {
+           "type": "string"
+          },
+          "narrowing": {
+           "type": "object"
+          },
+          "check": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "origin": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "code": {
+            "type": "string"
+           },
+           "id": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "code",
+           "id"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "retryAfter": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "untrustedContentHint": false,
+    "consequentialHint": false
+   }
+  },
+  {
+   "name": "mogomogo_selectInputDevice",
+   "title": "入力デバイス",
+   "description": "入力デバイス（broadcast は broadcast の id（mogomogo_broadcast が返すもの））（先に呼ぶツール: mogomogo_start、mogomogo_stop、mogomogo_setChannelMode）",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "broadcast": {
+      "type": "string",
+      "minLength": 1,
+      "title": "モゴモゴ",
+      "x-entity-ref": "broadcast"
+     },
+     "device": {
+      "default": "@default",
+      "type": "string",
+      "enum": [
+       "@default",
+       "mic-built-in",
+       "mic-usb",
+       "mic-headset",
+       "mic-loopback"
+      ],
+      "title": "入力デバイス",
+      "x-labels": {
+       "@default": "既定のデバイス",
+       "mic-built-in": "内蔵マイク",
+       "mic-usb": "USB オーディオインターフェース（2 チャンネル入力）",
+       "mic-headset": "ヘッドセット",
+       "mic-loopback": "ループバック（配信ソフトの出力）"
+      }
+     }
+    },
+    "required": [
+     "broadcast"
+    ],
+    "x-order": [
+     "broadcast",
+     "device"
+    ]
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "null"
+     },
+     "delivered": {
+      "const": false
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "issues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "path": {
+           "type": "array",
+           "items": {
+            "type": [
+             "string",
+             "integer"
+            ]
+           }
+          },
+          "message": {
+           "type": "string"
+          },
+          "narrowing": {
+           "type": "object"
+          },
+          "check": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "first": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "origin": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "code": {
+            "type": "string"
+           },
+           "id": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "code",
+           "id"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "retryAfter": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "untrustedContentHint": false,
+    "consequentialHint": false
+   }
+  },
+  {
+   "name": "mogomogo_setChannelMode",
+   "title": "送信するチャンネル",
+   "description": "送信するチャンネル（broadcast は broadcast の id（mogomogo_broadcast が返すもの））（先に呼ぶツール: mogomogo_start、mogomogo_stop、mogomogo_selectInputDevice）",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "broadcast": {
+      "type": "string",
+      "minLength": 1,
+      "title": "モゴモゴ",
+      "x-entity-ref": "broadcast"
+     },
+     "mode": {
+      "default": "stereo",
+      "type": "string",
+      "enum": [
+       "left",
+       "right",
+       "mono",
+       "stereo"
+      ],
+      "title": "送信するチャンネル",
+      "x-labels": {
+       "left": "L",
+       "right": "R",
+       "mono": "L+R(モノラル)",
+       "stereo": "L+R(ステレオ)"
+      }
+     }
+    },
+    "required": [
+     "broadcast"
+    ],
+    "x-order": [
+     "broadcast",
+     "mode"
+    ]
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "null"
+     },
+     "delivered": {
+      "const": false
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "issues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "path": {
+           "type": "array",
+           "items": {
+            "type": [
+             "string",
+             "integer"
+            ]
+           }
+          },
+          "message": {
+           "type": "string"
+          },
+          "narrowing": {
+           "type": "object"
+          },
+          "check": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "first": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "origin": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "code": {
+            "type": "string"
+           },
+           "id": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "code",
+           "id"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "retryAfter": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "untrustedContentHint": false,
+    "consequentialHint": false
+   }
+  },
+  {
+   "name": "mogomogo_start",
+   "title": "モゴモゴする",
+   "description": "モゴモゴする（broadcast は broadcast の id（mogomogo_broadcast が返すもの。条件: モゴモゴ中 が false））（済むと、broadcast に指したものは、モゴモゴ中 が true。どちらか一方だけ呼べるツール: mogomogo_stop（モゴモゴ中 について）。主な操作）",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "broadcast": {
+      "type": "string",
+      "minLength": 1,
+      "title": "モゴモゴ",
+      "x-entity-ref": "broadcast",
+      "x-entity-condition": {
+       "type": "object",
+       "properties": {
+        "live": {
+         "type": "boolean",
+         "const": false
+        }
+       },
+       "required": [
+        "live"
+       ]
+      }
+     }
+    },
+    "required": [
+     "broadcast"
+    ],
+    "x-order": [
+     "broadcast"
+    ]
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "null"
+     },
+     "delivered": {
+      "const": false
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "issues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "path": {
+           "type": "array",
+           "items": {
+            "type": [
+             "string",
+             "integer"
+            ]
+           }
+          },
+          "message": {
+           "type": "string"
+          },
+          "narrowing": {
+           "type": "object"
+          },
+          "check": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "origin": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "code": {
+            "type": "string"
+           },
+           "id": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "code",
+           "id"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "retryAfter": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "untrustedContentHint": false,
+    "consequentialHint": false
+   }
+  },
+  {
+   "name": "mogomogo_stop",
+   "title": "モゴモゴをやめる",
+   "description": "モゴモゴをやめる（broadcast は broadcast の id（mogomogo_broadcast が返すもの。条件: モゴモゴ中 が true））（済むと、broadcast に指したものは、モゴモゴ中 が false。どちらか一方だけ呼べるツール: mogomogo_start（モゴモゴ中 について）。危険な操作）",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "broadcast": {
+      "type": "string",
+      "minLength": 1,
+      "title": "モゴモゴ",
+      "x-entity-ref": "broadcast",
+      "x-entity-condition": {
+       "type": "object",
+       "properties": {
+        "live": {
+         "type": "boolean",
+         "const": true
+        }
+       },
+       "required": [
+        "live"
+       ]
+      }
+     }
+    },
+    "required": [
+     "broadcast"
+    ],
+    "x-order": [
+     "broadcast"
+    ]
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "null"
+     },
+     "delivered": {
+      "const": false
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "issues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "path": {
+           "type": "array",
+           "items": {
+            "type": [
+             "string",
+             "integer"
+            ]
+           }
+          },
+          "message": {
+           "type": "string"
+          },
+          "narrowing": {
+           "type": "object"
+          },
+          "check": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "origin": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "code": {
+            "type": "string"
+           },
+           "id": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "code",
+           "id"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "retryAfter": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "untrustedContentHint": false,
+    "consequentialHint": false
+   }
+  },
+  {
+   "name": "mogomogo_broadcasters",
+   "title": "モゴモゴしているユーザー",
+   "description": "モゴモゴしているユーザー（0 件のとき: いまモゴモゴしているユーザーはいません）",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "minLength": 1,
+         "title": "利用者ID",
+         "x-key": true
+        },
+        "avatarUrl": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "uri",
+           "title": "アイコン",
+           "contentMediaType": "image/*"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "name": {
+         "type": "string",
+         "title": "名前"
+        },
+        "acct": {
+         "type": "string",
+         "title": "利用者名"
+        },
+        "listening": {
+         "type": "boolean",
+         "title": "聞き耳を立てています"
+        }
+       },
+       "required": [
+        "id",
+        "avatarUrl",
+        "name",
+        "acct",
+        "listening"
+       ],
+       "additionalProperties": false,
+       "x-order": [
+        "id",
+        "avatarUrl",
+        "name",
+        "acct",
+        "listening"
+       ],
+       "title": "利用者",
+       "x-entity": "broadcaster"
+      }
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "issues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "path": {
+           "type": "array",
+           "items": {
+            "type": [
+             "string",
+             "integer"
+            ]
+           }
+          },
+          "message": {
+           "type": "string"
+          },
+          "narrowing": {
+           "type": "object"
+          },
+          "check": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "origin": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "code": {
+            "type": "string"
+           },
+           "id": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "code",
+           "id"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "retryAfter": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "untrustedContentHint": true,
+    "consequentialHint": false
+   }
+  },
+  {
+   "name": "mogomogo_ears",
+   "title": "聞き耳を立てています",
+   "description": "聞き耳を立てています（user は 利用者（broadcaster） の id（mogomogo_broadcasters が返すもの））",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "user": {
+      "type": "string",
+      "minLength": 1,
+      "title": "利用者",
+      "x-entity-ref": "broadcaster"
+     }
+    },
+    "required": [
+     "user"
+    ],
+    "x-order": [
+     "user"
+    ]
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1,
+        "title": "利用者ID",
+        "x-key": true
+       },
+       "listening": {
+        "type": "boolean",
+        "title": "聞き耳を立てています"
+       }
+      },
+      "required": [
+       "id",
+       "listening"
+      ],
+      "additionalProperties": false,
+      "x-order": [
+       "id",
+       "listening"
+      ],
+      "x-entity": "broadcaster"
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "issues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "path": {
+           "type": "array",
+           "items": {
+            "type": [
+             "string",
+             "integer"
+            ]
+           }
+          },
+          "message": {
+           "type": "string"
+          },
+          "narrowing": {
+           "type": "object"
+          },
+          "check": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "origin": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "code": {
+            "type": "string"
+           },
+           "id": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "code",
+           "id"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "retryAfter": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "untrustedContentHint": false,
+    "consequentialHint": false
+   }
+  },
+  {
+   "name": "mogomogo_prickEars",
+   "title": "KT(聞き耳を立てる)",
+   "description": "KT(聞き耳を立てる)（user は 利用者（broadcaster） の id（mogomogo_broadcasters が返すもの。条件: 聞き耳を立てています が false））（済むと、user に指したものは、聞き耳を立てています が true。どちらか一方だけ呼べるツール: mogomogo_foldEars（聞き耳を立てています について）。主な操作）",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "user": {
+      "type": "string",
+      "minLength": 1,
+      "title": "利用者",
+      "x-entity-ref": "broadcaster",
+      "x-entity-condition": {
+       "type": "object",
+       "properties": {
+        "listening": {
+         "type": "boolean",
+         "const": false
+        }
+       },
+       "required": [
+        "listening"
+       ]
+      }
+     }
+    },
+    "required": [
+     "user"
+    ],
+    "x-order": [
+     "user"
+    ]
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "null"
+     },
+     "delivered": {
+      "const": false
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "issues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "path": {
+           "type": "array",
+           "items": {
+            "type": [
+             "string",
+             "integer"
+            ]
+           }
+          },
+          "message": {
+           "type": "string"
+          },
+          "narrowing": {
+           "type": "object"
+          },
+          "check": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "origin": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "code": {
+            "type": "string"
+           },
+           "id": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "code",
+           "id"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "retryAfter": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "untrustedContentHint": false,
+    "consequentialHint": false
+   }
+  },
+  {
+   "name": "mogomogo_foldEars",
+   "title": "kt(聞き耳を畳む)",
+   "description": "kt(聞き耳を畳む)（user は 利用者（broadcaster） の id（mogomogo_broadcasters が返すもの。条件: 聞き耳を立てています が true））（済むと、user に指したものは、聞き耳を立てています が false。どちらか一方だけ呼べるツール: mogomogo_prickEars（聞き耳を立てています について））",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "user": {
+      "type": "string",
+      "minLength": 1,
+      "title": "利用者",
+      "x-entity-ref": "broadcaster",
+      "x-entity-condition": {
+       "type": "object",
+       "properties": {
+        "listening": {
+         "type": "boolean",
+         "const": true
+        }
+       },
+       "required": [
+        "listening"
+       ]
+      }
+     }
+    },
+    "required": [
+     "user"
+    ],
+    "x-order": [
+     "user"
+    ]
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "null"
+     },
+     "delivered": {
+      "const": false
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       },
+       "issues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "path": {
+           "type": "array",
+           "items": {
+            "type": [
+             "string",
+             "integer"
+            ]
+           }
+          },
+          "message": {
+           "type": "string"
+          },
+          "narrowing": {
+           "type": "object"
+          },
+          "check": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path",
+          "message"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "origin": {
+        "anyOf": [
+         {
+          "type": "object",
+          "properties": {
+           "code": {
+            "type": "string"
+           },
+           "id": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "code",
+           "id"
+          ],
+          "additionalProperties": false
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "retryAfter": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "code",
+       "message"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "untrustedContentHint": false,
+    "consequentialHint": false
+   }
+  }
+ ],
+ "mogomogo rest": {
+  "openapi": "3.1.0",
+  "info": {
+   "title": "mogomogo",
+   "version": "1"
+  },
+  "paths": {
+   "/states/broadcast": {
+    "get": {
+     "operationId": "broadcast",
+     "summary": "モゴモゴオプション",
+     "description": "リアルタイムで声を共有できます。誰に聞かれているのかは何も分からず、聞かれている人数だけが分かっていきの中にあります。\nハウリングを防ぐため、KT(聞き耳を立て)ながらモゴモゴ時はイヤホンやヘッドホンの利用をおすすめします。",
+     "parameters": [],
+     "responses": {
+      "200": {
+       "description": "状態の値",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/broadcast"
+         }
+        }
+       }
+      },
+      "400": {
+       "description": "引数が正しくない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "401": {
+       "description": "利用者IDの無い呼び出し元には、読めない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "403": {
+       "description": "この利用者には、読めない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "404": {
+       "description": "present されていない名前",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "409": {
+       "description": "指定した項目が見えている一覧に無い、または、いまは読めない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "422": {
+       "description": "読もうとしたが失敗した",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "429": {
+       "description": "回数の制限で、いまは通らない。待てば通る（Retry-After に、待つ秒数）",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "/operations/selectInputDevice": {
+    "post": {
+     "operationId": "selectInputDevice",
+     "summary": "入力デバイス",
+     "x-first": [
+      "start",
+      "stop",
+      "setChannelMode"
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "broadcast": {
+           "type": "string",
+           "minLength": 1,
+           "title": "モゴモゴ",
+           "x-entity-ref": "broadcast"
+          },
+          "device": {
+           "default": "@default",
+           "type": "string",
+           "enum": [
+            "@default",
+            "mic-built-in",
+            "mic-usb",
+            "mic-headset",
+            "mic-loopback"
+           ],
+           "title": "入力デバイス",
+           "x-labels": {
+            "@default": "既定のデバイス",
+            "mic-built-in": "内蔵マイク",
+            "mic-usb": "USB オーディオインターフェース（2 チャンネル入力）",
+            "mic-headset": "ヘッドセット",
+            "mic-loopback": "ループバック（配信ソフトの出力）"
+           }
+          }
+         },
+         "required": [
+          "broadcast"
+         ],
+         "x-order": [
+          "broadcast",
+          "device"
+         ]
+        }
+       }
+      }
+     },
+     "responses": {
+      "204": {
+       "description": "実行した。結果の値は無い"
+      },
+      "400": {
+       "description": "入力が正しくない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "401": {
+       "description": "利用者IDの無い呼び出し元には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "403": {
+       "description": "この利用者には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "404": {
+       "description": "present されていない名前",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "409": {
+       "description": "指定した項目が見えている一覧に無い、または、いまは実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "422": {
+       "description": "実行したが失敗した",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "429": {
+       "description": "回数の制限で、いまは通らない。待てば通る（Retry-After に、待つ秒数）",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "/operations/setChannelMode": {
+    "post": {
+     "operationId": "setChannelMode",
+     "summary": "送信するチャンネル",
+     "x-first": [
+      "start",
+      "stop",
+      "selectInputDevice"
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "broadcast": {
+           "type": "string",
+           "minLength": 1,
+           "title": "モゴモゴ",
+           "x-entity-ref": "broadcast"
+          },
+          "mode": {
+           "default": "stereo",
+           "type": "string",
+           "enum": [
+            "left",
+            "right",
+            "mono",
+            "stereo"
+           ],
+           "title": "送信するチャンネル",
+           "x-labels": {
+            "left": "L",
+            "right": "R",
+            "mono": "L+R(モノラル)",
+            "stereo": "L+R(ステレオ)"
+           }
+          }
+         },
+         "required": [
+          "broadcast"
+         ],
+         "x-order": [
+          "broadcast",
+          "mode"
+         ]
+        }
+       }
+      }
+     },
+     "responses": {
+      "204": {
+       "description": "実行した。結果の値は無い"
+      },
+      "400": {
+       "description": "入力が正しくない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "401": {
+       "description": "利用者IDの無い呼び出し元には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "403": {
+       "description": "この利用者には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "404": {
+       "description": "present されていない名前",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "409": {
+       "description": "指定した項目が見えている一覧に無い、または、いまは実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "422": {
+       "description": "実行したが失敗した",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "429": {
+       "description": "回数の制限で、いまは通らない。待てば通る（Retry-After に、待つ秒数）",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "/operations/start": {
+    "post": {
+     "operationId": "start",
+     "summary": "モゴモゴする",
+     "description": "済むと、broadcast に指したものは、モゴモゴ中 が true\nどちらか一方だけ実行できる操作: stop（モゴモゴ中 について）",
+     "x-ensures": {
+      "broadcast": {
+       "condition": {
+        "type": "object",
+        "properties": {
+         "live": {
+          "type": "boolean",
+          "const": true
+         }
+        },
+        "required": [
+         "live"
+        ]
+       }
+      }
+     },
+     "x-exclusive-with": [
+      "stop"
+     ],
+     "x-weight": "primary",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "broadcast": {
+           "type": "string",
+           "minLength": 1,
+           "title": "モゴモゴ",
+           "x-entity-ref": "broadcast",
+           "x-entity-condition": {
+            "type": "object",
+            "properties": {
+             "live": {
+              "type": "boolean",
+              "const": false
+             }
+            },
+            "required": [
+             "live"
+            ]
+           }
+          }
+         },
+         "required": [
+          "broadcast"
+         ],
+         "x-order": [
+          "broadcast"
+         ]
+        }
+       }
+      }
+     },
+     "responses": {
+      "204": {
+       "description": "実行した。結果の値は無い"
+      },
+      "400": {
+       "description": "入力が正しくない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "401": {
+       "description": "利用者IDの無い呼び出し元には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "403": {
+       "description": "この利用者には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "404": {
+       "description": "present されていない名前",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "409": {
+       "description": "指定した項目が見えている一覧に無い、または、いまは実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "422": {
+       "description": "実行したが失敗した",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "429": {
+       "description": "回数の制限で、いまは通らない。待てば通る（Retry-After に、待つ秒数）",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "/operations/stop": {
+    "post": {
+     "operationId": "stop",
+     "summary": "モゴモゴをやめる",
+     "description": "済むと、broadcast に指したものは、モゴモゴ中 が false\nどちらか一方だけ実行できる操作: start（モゴモゴ中 について）",
+     "x-ensures": {
+      "broadcast": {
+       "condition": {
+        "type": "object",
+        "properties": {
+         "live": {
+          "type": "boolean",
+          "const": false
+         }
+        },
+        "required": [
+         "live"
+        ]
+       }
+      }
+     },
+     "x-exclusive-with": [
+      "start"
+     ],
+     "x-weight": "danger",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "broadcast": {
+           "type": "string",
+           "minLength": 1,
+           "title": "モゴモゴ",
+           "x-entity-ref": "broadcast",
+           "x-entity-condition": {
+            "type": "object",
+            "properties": {
+             "live": {
+              "type": "boolean",
+              "const": true
+             }
+            },
+            "required": [
+             "live"
+            ]
+           }
+          }
+         },
+         "required": [
+          "broadcast"
+         ],
+         "x-order": [
+          "broadcast"
+         ]
+        }
+       }
+      }
+     },
+     "responses": {
+      "204": {
+       "description": "実行した。結果の値は無い"
+      },
+      "400": {
+       "description": "入力が正しくない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "401": {
+       "description": "利用者IDの無い呼び出し元には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "403": {
+       "description": "この利用者には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "404": {
+       "description": "present されていない名前",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "409": {
+       "description": "指定した項目が見えている一覧に無い、または、いまは実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "422": {
+       "description": "実行したが失敗した",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "429": {
+       "description": "回数の制限で、いまは通らない。待てば通る（Retry-After に、待つ秒数）",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "/states/broadcasters": {
+    "get": {
+     "operationId": "broadcasters",
+     "summary": "モゴモゴしているユーザー",
+     "x-empty": "いまモゴモゴしているユーザーはいません",
+     "parameters": [],
+     "responses": {
+      "200": {
+       "description": "状態の値",
+       "content": {
+        "application/json": {
+         "schema": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/broadcaster"
+          }
+         }
+        }
+       }
+      },
+      "400": {
+       "description": "引数が正しくない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "401": {
+       "description": "利用者IDの無い呼び出し元には、読めない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "403": {
+       "description": "この利用者には、読めない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "404": {
+       "description": "present されていない名前",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "409": {
+       "description": "指定した項目が見えている一覧に無い、または、いまは読めない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "422": {
+       "description": "読もうとしたが失敗した",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "429": {
+       "description": "回数の制限で、いまは通らない。待てば通る（Retry-After に、待つ秒数）",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "/states/ears": {
+    "get": {
+     "operationId": "ears",
+     "summary": "聞き耳を立てています",
+     "parameters": [
+      {
+       "name": "user",
+       "in": "query",
+       "required": true,
+       "schema": {
+        "type": "string",
+        "minLength": 1,
+        "title": "利用者",
+        "x-entity-ref": "broadcaster"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "description": "状態の値",
+       "content": {
+        "application/json": {
+         "schema": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "利用者ID",
+            "x-key": true
+           },
+           "listening": {
+            "type": "boolean",
+            "title": "聞き耳を立てています"
+           }
+          },
+          "required": [
+           "id",
+           "listening"
+          ],
+          "additionalProperties": false,
+          "x-order": [
+           "id",
+           "listening"
+          ],
+          "x-entity": "broadcaster"
+         }
+        }
+       }
+      },
+      "400": {
+       "description": "引数が正しくない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "401": {
+       "description": "利用者IDの無い呼び出し元には、読めない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "403": {
+       "description": "この利用者には、読めない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "404": {
+       "description": "present されていない名前",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "409": {
+       "description": "指定した項目が見えている一覧に無い、または、いまは読めない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "422": {
+       "description": "読もうとしたが失敗した",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "429": {
+       "description": "回数の制限で、いまは通らない。待てば通る（Retry-After に、待つ秒数）",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "/operations/prickEars": {
+    "post": {
+     "operationId": "prickEars",
+     "summary": "KT(聞き耳を立てる)",
+     "description": "済むと、user に指したものは、聞き耳を立てています が true\nどちらか一方だけ実行できる操作: foldEars（聞き耳を立てています について）",
+     "x-ensures": {
+      "user": {
+       "condition": {
+        "type": "object",
+        "properties": {
+         "listening": {
+          "type": "boolean",
+          "const": true
+         }
+        },
+        "required": [
+         "listening"
+        ]
+       }
+      }
+     },
+     "x-exclusive-with": [
+      "foldEars"
+     ],
+     "x-weight": "primary",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "user": {
+           "type": "string",
+           "minLength": 1,
+           "title": "利用者",
+           "x-entity-ref": "broadcaster",
+           "x-entity-condition": {
+            "type": "object",
+            "properties": {
+             "listening": {
+              "type": "boolean",
+              "const": false
+             }
+            },
+            "required": [
+             "listening"
+            ]
+           }
+          }
+         },
+         "required": [
+          "user"
+         ],
+         "x-order": [
+          "user"
+         ]
+        }
+       }
+      }
+     },
+     "responses": {
+      "204": {
+       "description": "実行した。結果の値は無い"
+      },
+      "400": {
+       "description": "入力が正しくない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "401": {
+       "description": "利用者IDの無い呼び出し元には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "403": {
+       "description": "この利用者には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "404": {
+       "description": "present されていない名前",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "409": {
+       "description": "指定した項目が見えている一覧に無い、または、いまは実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "422": {
+       "description": "実行したが失敗した",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "429": {
+       "description": "回数の制限で、いまは通らない。待てば通る（Retry-After に、待つ秒数）",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "/operations/foldEars": {
+    "post": {
+     "operationId": "foldEars",
+     "summary": "kt(聞き耳を畳む)",
+     "description": "済むと、user に指したものは、聞き耳を立てています が false\nどちらか一方だけ実行できる操作: prickEars（聞き耳を立てています について）",
+     "x-ensures": {
+      "user": {
+       "condition": {
+        "type": "object",
+        "properties": {
+         "listening": {
+          "type": "boolean",
+          "const": false
+         }
+        },
+        "required": [
+         "listening"
+        ]
+       }
+      }
+     },
+     "x-exclusive-with": [
+      "prickEars"
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "user": {
+           "type": "string",
+           "minLength": 1,
+           "title": "利用者",
+           "x-entity-ref": "broadcaster",
+           "x-entity-condition": {
+            "type": "object",
+            "properties": {
+             "listening": {
+              "type": "boolean",
+              "const": true
+             }
+            },
+            "required": [
+             "listening"
+            ]
+           }
+          }
+         },
+         "required": [
+          "user"
+         ],
+         "x-order": [
+          "user"
+         ]
+        }
+       }
+      }
+     },
+     "responses": {
+      "204": {
+       "description": "実行した。結果の値は無い"
+      },
+      "400": {
+       "description": "入力が正しくない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "401": {
+       "description": "利用者IDの無い呼び出し元には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "403": {
+       "description": "この利用者には、実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "404": {
+       "description": "present されていない名前",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "409": {
+       "description": "指定した項目が見えている一覧に無い、または、いまは実行できない",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "422": {
+       "description": "実行したが失敗した",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      },
+      "429": {
+       "description": "回数の制限で、いまは通らない。待てば通る（Retry-After に、待つ秒数）",
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Error"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "components": {
+   "schemas": {
+    "Failure": {
+     "type": "object",
+     "properties": {
+      "code": {
+       "type": "string",
+       "enum": [
+        "invalid_input",
+        "not_presented",
+        "unresolved_reference",
+        "unavailable",
+        "failed",
+        "not_permitted",
+        "rate_limited",
+        "already_done"
+       ]
+      },
+      "message": {
+       "type": "string"
+      },
+      "issues": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "path": {
+          "type": "array",
+          "items": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "integer"
+            }
+           ]
+          }
+         },
+         "message": {
+          "type": "string"
+         },
+         "narrowing": {
+          "type": "object"
+         },
+         "check": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "path",
+         "message"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "first": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "origin": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "code": {
+           "type": "string"
+          },
+          "id": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "code",
+          "id"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "retryAfter": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "code",
+      "message"
+     ],
+     "additionalProperties": false
+    },
+    "Error": {
+     "type": "object",
+     "properties": {
+      "error": {
+       "$ref": "#/components/schemas/Failure"
+      }
+     },
+     "required": [
+      "error"
+     ],
+     "additionalProperties": false
+    },
+    "broadcast": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string",
+       "minLength": 1,
+       "title": "利用者ID",
+       "x-key": true
+      },
+      "avatarUrl": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uri",
+         "title": "アイコン",
+         "contentMediaType": "image/*"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "live": {
+       "type": "boolean",
+       "title": "モゴモゴ中"
+      },
+      "listeners": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991,
+         "title": "聞き耳を立てている人数"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "deviceUnavailable": {
+       "type": "boolean",
+       "title": "前回使用した入力デバイスは利用できません"
+      }
+     },
+     "required": [
+      "id",
+      "avatarUrl",
+      "live",
+      "listeners",
+      "deviceUnavailable"
+     ],
+     "additionalProperties": false,
+     "x-order": [
+      "id",
+      "avatarUrl",
+      "live",
+      "listeners",
+      "deviceUnavailable"
+     ],
+     "title": "モゴモゴ",
+     "x-entity": "broadcast"
+    },
+    "broadcaster": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string",
+       "minLength": 1,
+       "title": "利用者ID",
+       "x-key": true
+      },
+      "avatarUrl": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uri",
+         "title": "アイコン",
+         "contentMediaType": "image/*"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "name": {
+       "type": "string",
+       "title": "名前"
+      },
+      "acct": {
+       "type": "string",
+       "title": "利用者名"
+      },
+      "listening": {
+       "type": "boolean",
+       "title": "聞き耳を立てています"
+      }
+     },
+     "required": [
+      "id",
+      "avatarUrl",
+      "name",
+      "acct",
+      "listening"
+     ],
+     "additionalProperties": false,
+     "x-order": [
+      "id",
+      "avatarUrl",
+      "name",
+      "acct",
+      "listening"
+     ],
+     "title": "利用者",
+     "x-entity": "broadcaster"
+    }
+   }
+  }
+ }
+}
