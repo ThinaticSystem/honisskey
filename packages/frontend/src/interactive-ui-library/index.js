@@ -1993,7 +1993,7 @@ function entityFields(shapes, entityName) {
 var isRecord3 = (value2) => typeof value2 === "object" && value2 !== null && !Array.isArray(value2);
 
 // core/memory.js
-var createMemory = () => ({ entries: /* @__PURE__ */ new Map(), watchers: 0 });
+var createMemory = () => ({ entries: /* @__PURE__ */ new Map(), watchers: 0, left: false });
 var memoryKey = (stateName, ids) => `${stateName} ${canonical(ids)}`;
 function canonical(value2) {
   if (Array.isArray(value2)) return `[${value2.map(canonical).join(",")}]`;
@@ -3123,11 +3123,13 @@ function createSession(declared2, caller) {
     subscribe: (listener) => {
       const subscription = { listener, memory };
       registry2.subscriptions.add(subscription);
+      if (memory.watchers === 0 && memory.left) markUnwatched(memory);
       memory.watchers += 1;
       syncWatches(registry2, memory);
       return () => {
         if (!registry2.subscriptions.delete(subscription)) return;
         memory.watchers -= 1;
+        if (memory.watchers === 0) memory.left = true;
         syncWatches(registry2, memory);
       };
     },
@@ -3331,6 +3333,11 @@ function absorbRead(registry2, entry, value2, caller) {
   const forms = formStates(registry2);
   if (forms.length === 0 || forms.some((form2) => form2.entry === entry)) return;
   absorb(registry2, entry.slot().shape, value2, caller);
+}
+function markUnwatched(memory) {
+  for (const remembered of memory.entries.values()) {
+    if ((remembered.entry.external?.watch ?? null) !== null) remembered.stale = true;
+  }
 }
 function syncWatches(registry2, memory) {
   for (const [key, watching] of registry2.watches) {
@@ -25623,6 +25630,7 @@ function createSurfaceElement() {
           requestAnimationFrame(resolve);
         });
         try {
+          if (!this.isConnected) return;
           const views = this.session.describe();
           if (this.begun === null && this.pointed === null) readUnprompted(this, views);
           const tree = requirementsFor(this, views);
