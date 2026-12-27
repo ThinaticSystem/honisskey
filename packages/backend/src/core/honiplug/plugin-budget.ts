@@ -169,12 +169,20 @@ export const BUDGET = {
 	},
 	/**
 	 * Of running a component (plugin-runtime.ts, which also keeps numbers of its own: instances of 256 MiB, 30s for
-	 * a call, no limit on waiting for a free instance)
+	 * a call)
 	 */
 	runner: {
 		call: {
 			/** How long a request waits while the instances are tried again, unless the caller says */
 			prepareWaitMs: 5_000,
+			/**
+			 * How long a request waits for a free instance, unless the caller says, before it is answered as busy. Far
+			 * above what a call takes, so that a short burst is not refused, and short enough that a screen which sends
+			 * the request again for 8s gets several tries within that time
+			 */
+			waitMs: 2_000,
+			/** Requests of one plugin that may wait in one process. Each holds its params: at most 8 Mi characters together */
+			maxWaiting: 64,
 		},
 		/** When the instances do not start */
 		supervision: {

@@ -63,7 +63,7 @@ describe('Mogomogo', () => {
 		// 最初に登録した人が管理者になる
 		root = await signup({ username: 'root' });
 		sfu = await startFakeSfu();
-		const enabled = await api('admin/plugins/update', { name: 'mogomogo', enabled: true, declarationDigest: await reviewed(), config: { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl }, sessionTimeoutSec: 30 } }, root);
+		const enabled = await api('admin/plugins/update', { name: 'mogomogo', enabled: true, declarationDigest: await reviewed(), config: { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl } } }, root);
 		assert.strictEqual(enabled.status, 204);
 	}, 1000 * 60 * 2);
 
