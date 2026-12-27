@@ -248,8 +248,8 @@ describe('plugin host: the users an invocation may name', () => {
 	};
 	/** `r1` to `r4` were reached after the last revocation, `old` before it */
 	const stored: Record<string, string> = {
-		'plugin:p:reachable:old': '1',
-		'plugin:p:reachable:r1': '2', 'plugin:p:reachable:r2': '2', 'plugin:p:reachable:r3': '2', 'plugin:p:reachable:r4': '2',
+		'plugin:p:reachable:old': 'r1',
+		'plugin:p:reachable:r1': 'r2', 'plugin:p:reachable:r2': 'r2', 'plugin:p:reachable:r3': 'r2', 'plugin:p:reachable:r4': 'r2',
 	};
 
 	async function scope() {
@@ -260,6 +260,21 @@ describe('plugin host: the users an invocation may name', () => {
 		const invocation = { manifest: { id: 'p' }, status: { revocations: 2 }, caller: { id: 'me' }, subjects: new Set(['s']) };
 		return { hidden, invocation, commands, logged };
 	}
+
+	// What a server of before stored is the number Valkey counted the revocations with (`reach-epoch`), which is not
+	// the database's: the database has counted only since it has the column
+	test.each([
+		['of a plugin that was never revoked still counts', 0, null, '0', true],
+		['does not come back when the database has not counted a revocation that Valkey has', 0, '1', '0', false],
+		['does not come back with a revocation that the database counts to the same number', 1, '1', '1', false],
+		['does not come back when only the database has counted', 2, null, '2', false],
+	])('what was stored before the upgrade %s', async (_, revocations, epoch, value, reached) => {
+		const { hidden, invocation } = await scope();
+		const kept: Record<string, string> = { 'plugin:p:reachable:u': value, ...(epoch === null ? {} : { 'plugin:p:reach-epoch': epoch }) };
+		hidden.redisClient = { mget: async (...keys: string[]) => keys.map(key => kept[key] ?? null) };
+		invocation.status.revocations = revocations;
+		assert.deepStrictEqual(await hidden.inScope(invocation, ['u']), reached ? ['u'] : []);
+	});
 
 	test('are asked of Valkey in one command, however many differ, and answered in the order asked', async () => {
 		const { hidden, invocation, commands, logged } = await scope();

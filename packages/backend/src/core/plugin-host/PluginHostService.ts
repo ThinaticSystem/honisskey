@@ -81,6 +81,9 @@ const positiveNumber = (value: string | undefined, fallback: number) => Number(v
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms).unref());
 
+/** What is stored of who used a plugin: a server of before stored a bare number that is not this one */
+const reachMark = (revocations: number) => `r${revocations}`;
+
 /** Something about this server that keeps a part of a plugin from working. More kinds may be added */
 type Problem =
 	| { kind: 'clientCodeNotAllowed' }
@@ -686,7 +689,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		}
 
 		if (me != null && declared.reachableForSec != null) {
-			await this.redisClient.set(this.reachableKey(pluginId, me.id), String(status.revocations), 'EX', declared.reachableForSec);
+			await this.redisClient.set(this.reachableKey(pluginId, me.id), reachMark(status.revocations), 'EX', declared.reachableForSec);
 		}
 
 		let reply: PluginReply;
@@ -829,11 +832,19 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		return `plugin:${pluginId}:reachable:${userId}`;
 	}
 
-	// NOTE: stored of who used the plugin is the number of revocations of then, so what was stored before a
-	// revocation does not count after it
-
 	private async isReachable(invocation: Invocation, userId: string): Promise<boolean> {
-		return await this.redisClient.get(this.reachableKey(invocation.manifest.id, userId)) === String(invocation.status.revocations);
+		return (await this.reachableAmongStored(invocation, [userId])).has(userId);
+	}
+
+	/**
+	 * Stored of who used a plugin is the number of revocations of then, so what was stored before a revocation does
+	 * not count after it. A server of before stored the number Valkey counted them with (`reach-epoch`), which need
+	 * not be the database's: what it stored counts only for a plugin that neither of the two has seen revoked
+	 */
+	private async reachableAmongStored({ manifest, status }: Invocation, userIds: string[]): Promise<Set<string>> {
+		const [revokedOfBefore, ...stored] = await this.redisClient.mget(`plugin:${manifest.id}:reach-epoch`, ...userIds.map(id => this.reachableKey(manifest.id, id)));
+		const asBefore = status.revocations === 0 && revokedOfBefore == null;
+		return new Set(userIds.filter((_, i) => stored[i] === reachMark(status.revocations) || (asBefore && stored[i] === '0')));
 	}
 
 	/** An instance may still be running when the approval is revoked: nothing of it leaves the server then */
@@ -847,15 +858,8 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		const named = (id: string) => id === invocation.caller?.id || invocation.subjects.has(id);
 		// As `isReachable`, all of them in one command: one for each would take the thread by the number of ids
 		const asked = userIds.filter(id => !named(id));
-		const reachable = new Set<string>();
-		if (asked.length > 0) {
-			const pluginId = invocation.manifest.id;
-			const stored = await this.redisClient.mget(...asked.map(id => this.reachableKey(pluginId, id)));
-			const current = String(invocation.status.revocations);
-			for (const [i, id] of asked.entries()) {
-				if (stored[i] === current) reachable.add(id);
-			}
-		}
+		const reachable = asked.length > 0 ? await this.reachableAmongStored(invocation, asked) : new Set<string>();
+
 		const allowed = userIds.map(id => named(id) || reachable.has(id));
 		const dropped = allowed.filter(ok => !ok).length;
 		if (dropped > 0) this.pluginLog(invocation.manifest.id, 'warn', `Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
