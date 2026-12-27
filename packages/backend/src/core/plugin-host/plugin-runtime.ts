@@ -26,7 +26,8 @@ const wasm = (globalThis as unknown as { WebAssembly: { compile(bytes: Uint8Arra
 
 /** Part of the cache path: output of another transpiler version is not reused */
 const TRANSPILER = 'jco-transpile-0.25.0';
-const POOL_SIZE = Math.min(4, Math.max(2, availableParallelism()));
+/** Instances of one plugin, each in a worker of its own */
+export const POOL_SIZE = Math.min(4, Math.max(2, availableParallelism()));
 const CALL_TIMEOUT_MS = 30_000;
 const RECYCLE_AFTER_CALLS = 500;
 /** JavaScript heap of a worker: the generated glue code and what a component keeps outside linear memory */

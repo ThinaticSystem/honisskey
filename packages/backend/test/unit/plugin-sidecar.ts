@@ -199,7 +199,7 @@ describe('plugin executor: where the binary is looked for', () => {
 	});
 
 	// The binary built from `plugin-sidecar/` of this tree, when the runner of the tests has one
-	test.runIf(process.env.PLUGIN_SIDECAR_REAL !== undefined)('the real binary is present', async () => {
+	test.runIf(process.env.PLUGIN_SIDECAR_REAL !== undefined)('the real binary is present (skipped without PLUGIN_SIDECAR_REAL, the binary of plugin-sidecar/)', async () => {
 		process.env.MISSKEY_PLUGIN_SIDECAR = process.env.PLUGIN_SIDECAR_REAL;
 		const status = await checkSidecar('/nonexistent');
 		assert.deepStrictEqual([status.state, status.wasmtime, status.target], ['present', '52.0.1', 'x86_64-unknown-linux-gnu'], status.reason!);

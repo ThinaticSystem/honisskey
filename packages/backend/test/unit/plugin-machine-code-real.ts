@@ -104,7 +104,7 @@ afterAll(() => {
 	for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe.runIf(REAL !== undefined && COMPONENTS !== undefined)('machine code with the real executor', () => {
+describe.runIf(REAL !== undefined && COMPONENTS !== undefined)('machine code with the real executor (skipped without PLUGIN_SIDECAR_REAL, the binary of plugin-sidecar/, and PLUGIN_SIDECAR_COMPONENTS)', () => {
 	test('it is made once, with a record that fits, and `serve` said `ready` with it', async () => {
 		const places = placesIn(newRoot());
 		const cache = createMachineCodeCache(places);
@@ -273,7 +273,7 @@ describe.runIf(REAL !== undefined && COMPONENTS !== undefined)('machine code wit
 	}, 120_000);
 });
 
-describe.runIf(REAL !== undefined && BIG !== undefined && COMPONENTS !== undefined)('machine code with the real executor and a component that takes seconds', () => {
+describe.runIf(REAL !== undefined && BIG !== undefined && COMPONENTS !== undefined)('machine code with the real executor and a component that takes seconds (skipped without PLUGIN_SIDECAR_REAL, PLUGIN_SIDECAR_COMPONENTS and PLUGIN_SIDECAR_BIG)', () => {
 	test('giving up while it compiles ends `compile`, places nothing and is no failure; asking again once works; nine times', async () => {
 		const component = componentAt(BIG!);
 		const times: { canceledMs: number; againMs: number }[] = [];

@@ -16,7 +16,7 @@ import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { transformSync } from 'rolldown/utils';
 import { permitOf, type Permit } from '@/core/plugin-host/plugin-permit.js';
 import { PluginNotRun } from '@/core/plugin-host/plugin-runner.js';
-import { PluginRuntime } from '@/core/plugin-host/plugin-runtime.js';
+import { PluginRuntime, POOL_SIZE } from '@/core/plugin-host/plugin-runtime.js';
 
 const workerHolder = vi.hoisted(() => ({ url: null as URL | null }));
 
@@ -154,12 +154,13 @@ describe('plugin runtime with real workers: what may start code', () => {
 		const { runtime } = make({ read: async () => approved ? now() : null });
 		await runtime.start(0);
 		fs.rmSync(LOG);
-		const busy = [request(runtime, 'spin:300', now()), request(runtime, 'spin:300', now())];
+		// Every instance is at work, so the next call has to wait for one
+		const busy = Array.from({ length: POOL_SIZE }, () => request(runtime, 'spin:300', now()));
 		const refused = assert.rejects(request(runtime, 'waited', now()), (err: unknown) => err instanceof PluginNotRun && err.why === 'revoked');
 		approved = false;
 		await Promise.all(busy);
 		await refused;
-		assert.deepStrictEqual(starts(), ['request spin:300', 'request spin:300']);
+		assert.deepStrictEqual(starts(), Array.from({ length: POOL_SIZE }, () => 'request spin:300'));
 	});
 
 	test('a revocation that finds nothing running does not keep the number of the old approval', async () => {
@@ -196,14 +197,14 @@ describe('plugin runtime with real workers: instances that could not be made aga
 			},
 		});
 		await runtime.start(0);
-		assert.strictEqual(hidden.slots.length, 2);
+		assert.strictEqual(hidden.slots.length, POOL_SIZE);
 		failing = true;
 		const reply = await request(runtime, 'trap', now());
 		assert.strictEqual(reply.ok, false);
 		await sleep(500);
-		assert.strictEqual(hidden.slots.length, 1);
+		assert.strictEqual(hidden.slots.length, POOL_SIZE - 1);
 		failing = false;
-		await vi.waitFor(() => assert.strictEqual(hidden.slots.length, 2), WAIT);
+		await vi.waitFor(() => assert.strictEqual(hidden.slots.length, POOL_SIZE), WAIT);
 		assert.deepStrictEqual([failures.filter(Boolean), hostFailures.length], [[], 1]);
 	}, 40_000);
 
@@ -215,7 +216,7 @@ describe('plugin runtime with real workers: instances that could not be made aga
 		} });
 		await assert.rejects(runtime.start(0), /could not be read/);
 		failing = false;
-		await vi.waitFor(() => assert.strictEqual(hidden.slots.length, 2), WAIT);
+		await vi.waitFor(() => assert.strictEqual(hidden.slots.length, POOL_SIZE), WAIT);
 		assert.deepStrictEqual(failures.filter(Boolean), []);
 		assert.strictEqual((await request(runtime, 'x', now())).ok, true);
 	}, 40_000);

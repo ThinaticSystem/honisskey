@@ -1,13 +1,15 @@
 /*
- * Checks of the plugin host's own limits. Needs `plugins/{mogomogo,probe}` built from results/plugins and
- * two deliberately broken plugin directories (`broken`, `badadmin`). Not part of the 22 mogomogo tests.
+ * Checks of the plugin host's own limits. Needs MISSKEY_PLUGINS_DIR holding the `probe` and `herald` plugins of
+ * plugin-sources/plugins and two deliberately broken plugin directories (`broken`, `badadmin`): scripts/test_plugins.mjs
+ * makes it.
  */
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, test, vi } from 'vitest';
 import { api, connectStream, createAppToken, signup } from '../utils.js';
-import { startFakeSfu } from '../resources/mogomogo-fake-sfu.mjs';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
@@ -16,16 +18,22 @@ describe('plugin host', () => {
 	let root: any;
 	let alice: any;
 	let bob: any;
-	let sfu: any;
+	/** The upstream of `herald` */
+	const bell = createServer((_, response) => response.end('{}'));
+	let bellUrl: string;
 
 	beforeAll(async () => {
 		root = await signup({ username: 'root' });
 		alice = await signup({ username: 'host_alice' });
 		bob = await signup({ username: 'host_bob' });
-		sfu = await startFakeSfu();
+		await new Promise<void>(resolve => bell.listen(0, '127.0.0.1', resolve));
+		bellUrl = `http://127.0.0.1:${(bell.address() as AddressInfo).port}/v1`;
 	}, 1000 * 60 * 2);
 
-	afterAll(() => sfu.close());
+	afterAll(() => {
+		bell.closeAllConnections();
+		bell.close();
+	});
 
 	/** Turns a plugin on the way an admin screen does: with the digest of what it showed */
 	const enable = async (name: string, config?: Record<string, unknown>) => {
@@ -60,7 +68,7 @@ describe('plugin host', () => {
 	});
 
 	test('admin values are layered on the defaults; a secret is only a reference to this plugin\'s variables', async () => {
-		for (const config of [{ token: 'literal-value' }, { token: { env: 'PATH' } }, { token: { env: 'PLUGIN_MOGOMOGO__APP_TOKEN' } }, { greeting: 1 }, { unknown: true }]) {
+		for (const config of [{ token: 'literal-value' }, { token: { env: 'PATH' } }, { token: { env: 'PLUGIN_HERALD__TOKEN' } }, { greeting: 1 }, { unknown: true }]) {
 			const res = await call('admin/plugins/update', { name: 'probe', config }, root);
 			assert.strictEqual(res.body?.error?.code, 'INVALID_CONFIG', JSON.stringify(config));
 		}
@@ -104,43 +112,46 @@ describe('plugin host', () => {
 		assert.deepStrictEqual(await probe('settings-of-caller', alice), { ok: true, value: { color: 'red' } });
 		assert.strictEqual((await call('i/plugin-settings/update', { name: 'probe', value: { junk: 'x' } }, alice)).body.error.code, 'INVALID_SETTINGS');
 		// The settings of a plugin that is not turned on cannot be reached (R-08)
-		const invalid = () => call('i/plugin-settings/update', { name: 'mogomogo', value: { reminderIntervalMinutes: 0 } }, alice);
+		const invalid = () => call('i/plugin-settings/update', { name: 'herald', value: { every: 0 } }, alice);
 		assert.strictEqual((await invalid()).body.error.code, 'NO_SUCH_PLUGIN');
-		assert.strictEqual((await enable('mogomogo')).status, 204);
+		assert.strictEqual((await enable('herald')).status, 204);
 		assert.strictEqual((await invalid()).body.error.code, 'INVALID_SETTINGS');
 	});
 
-	test('a suspension reaches the plugin once', async () => {
-		await enable('mogomogo', { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl } });
-		const carol = await signup({ username: 'host_carol' });
-		assert.strictEqual((await call('mogomogo/speak/start', { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] }, carol)).status, 200);
+	/** A new user who has joined `herald`, and what everyone is told of users who are gone */
+	const joinedAndWatched = async (username: string) => {
+		await enable('herald', { baseUrl: bellUrl });
+		const user = await signup({ username });
+		assert.strictEqual((await call('herald/join', {}, user)).status, 200);
 		const messages: any[] = [];
-		const ws = await connectStream(root, 'mogomogo:mogomogoingUsers' as never, message => messages.push(message));
-		await call('admin/suspend-user', { userId: carol.id }, root);
-		await vi.waitFor(() => assert.ok(messages.some(message => message.type === 'stopped' && message.body.userId === carol.id)));
-		await new Promise(resolve => setTimeout(resolve, 1500));
-		assert.strictEqual(messages.filter(message => message.type === 'stopped').length, 1);
-		ws.close();
+		const ws = await connectStream(root, 'herald:news' as never, message => messages.push(message));
+		const told = () => messages.filter(message => message.type === 'gone' && message.body.userId === user.id).length;
+		const toldOnce = async () => {
+			await vi.waitFor(() => assert.ok(told() > 0));
+			await new Promise(resolve => setTimeout(resolve, 1500));
+			assert.strictEqual(told(), 1);
+			ws.close();
+		};
+		return { user, toldOnce };
+	};
+
+	test('a suspension reaches the plugin once', async () => {
+		const { user, toldOnce } = await joinedAndWatched('host_carol');
+		await call('admin/suspend-user', { userId: user.id }, root);
+		await toldOnce();
 	});
 
 	test('an unreachable upstream is reported as the declared error, not as an internal one', async () => {
-		await call('admin/plugins/update', { name: 'mogomogo', config: { cloudflareRealtime: { appId: 'test-app', baseUrl: 'http://127.0.0.1:1/v1' } } }, root);
-		const res = await call('mogomogo/speak/start', { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] }, alice);
+		await call('admin/plugins/update', { name: 'herald', config: { baseUrl: 'http://127.0.0.1:1/v1' } }, root);
+		const res = await call('herald/join', {}, alice);
 		assert.strictEqual(res.status, 400, JSON.stringify(res.body));
-		assert.strictEqual(res.body.error.code, 'MOGOMOGO_UNAVAILABLE');
+		assert.strictEqual(res.body.error.code, 'HERALD_UNAVAILABLE');
 	});
 
 	test('an account deletion reaches the plugin once', async () => {
-		await enable('mogomogo', { cloudflareRealtime: { appId: 'test-app', baseUrl: sfu.baseUrl } });
-		const dave = await signup({ username: 'host_dave' });
-		assert.strictEqual((await call('mogomogo/speak/start', { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] }, dave)).status, 200);
-		const messages: any[] = [];
-		const ws = await connectStream(root, 'mogomogo:mogomogoingUsers' as never, message => messages.push(message));
-		assert.strictEqual((await call('admin/accounts/delete', { userId: dave.id }, root)).status, 204);
-		await vi.waitFor(() => assert.ok(messages.some(message => message.type === 'stopped' && message.body.userId === dave.id)));
-		await new Promise(resolve => setTimeout(resolve, 1500));
-		assert.strictEqual(messages.filter(message => message.type === 'stopped').length, 1);
-		ws.close();
+		const { user, toldOnce } = await joinedAndWatched('host_dave');
+		assert.strictEqual((await call('admin/accounts/delete', { userId: user.id }, root)).status, 204);
+		await toldOnce();
 	});
 
 	test('an instance that stops answering is replaced, and the next calls work', async () => {

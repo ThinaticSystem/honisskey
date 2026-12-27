@@ -72,7 +72,7 @@ function real(part: string, config: Record<string, unknown>, more: Partial<Sidec
 	return { runner, ...seen };
 }
 
-describe.runIf(REAL !== undefined && PARTS !== undefined)('plugin process: the real executor', () => {
+describe.runIf(REAL !== undefined && PARTS !== undefined)('plugin process: the real executor (skipped without PLUGIN_SIDECAR_REAL, the binary of plugin-sidecar/, and PLUGIN_SIDECAR_PARTS)', () => {
 	test('starts, and three instances pass `init`; `close` leaves no process', async () => {
 		const w = real('sleeper', {});
 		await w.runner.start();
