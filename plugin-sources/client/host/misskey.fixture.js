@@ -4,7 +4,6 @@
  * 本家の画面も、通信も、持たない。メニューを組み立てる・経路を描く、という本家の側の出来事は、テストが、ここの関数を呼んで起こす。
  * Node でも、ブラウザーでも、動く（文書に触れない。置く先の要素は、呼ぶ側が渡す）。
  * 利用者ごとの設定の置き場と、プラグインごとの保存（手元の Map）の口は、プラグインごとに束ねる（portsOf(名前)。host には、選択肢 plugin で名前を言ったときだけ、その分が載る）。
- * 本物のホストの、起動の門（載っているプラグインの一覧を読んで、サーバーで切られていないものを、1 つずつ起こす）と、同じ決まりの関数（launchHosted）も持つ。
  */
 
 /**
@@ -14,7 +13,6 @@
  * @typedef {import('../adapter/misskey.contract.js').MenuEntry} MenuEntry
  * @typedef {import('../adapter/misskey.contract.js').ProvideNoteMenu} ProvideNoteMenu
  * @typedef {import('../adapter/misskey.contract.js').Failure} Failure
- * @typedef {import('../adapter/misskey.contract.js').HostedPlugin} HostedPlugin
  * @typedef {import('../adapter/misskey.js').Following} Following
  */
 
@@ -225,72 +223,4 @@ export function createFakeHost({ origin, user = null, token = null, language = '
     },
     outcomes: () => Promise.all(settling),
   }
-}
-
-/** プラグインの名前の形（英数字と `_`・`.`・`-`） */
-const PLUGIN_NAME = /^[\w.-]+$/
-
-/**
- * @typedef {Omit<HostedPlugin, 'launch' | 'usable'> & { status: 'launched' | 'failed' | 'disabled', error: string | null }} HostedState
- *   載っているプラグイン 1 つと、起動の結果。disabled は、サーバーで切られていて、起こさなかった。error は、起こすのに失敗したわけ
- */
-
-/**
- * サーバーで切られたプラグインの名前を、サーバーの情報（meta）の clientOptions から読む（鍵は interactiveUi.disabled。本物のホストと、同じ読み方）。
- * @param {unknown} clientOptions
- * @returns {string[]} 切られた名前。記録が無いか、名前の並びとして読めなければ、空（どれも有効）
- */
-export function disabledPluginNames(clientOptions) {
-  const record = typeof clientOptions === 'object' && clientOptions !== null && 'interactiveUi' in clientOptions ? clientOptions.interactiveUi : null
-  const disabled = typeof record === 'object' && record !== null && 'disabled' in record ? record.disabled : null
-  return Array.isArray(disabled) && disabled.every((name) => typeof name === 'string') ? disabled : []
-}
-
-/**
- * 本物のホストの、起動の門と、同じ決まり（約束は adapter/misskey.contract.js の「載っているプラグインの一覧」）: 入口のモジュールが出す並びから、切られていないものを、並びの順に、1 つずつ起こして、結果を控える。
- * 1 つが投げても、ほかは起こす。名前の形が違うもの・重なったものは、載せない。古い形（launch だけ）は、名前の無いプラグイン 1 つとして起こし、一覧には、出さない。
- * 「いま、有効にできるか」（usable）は、ここでは、訊かない（訊くのは、管理の画面を開いたとき = unusableReason）。
- * NOTE: 切られたプラグインの path に置く、知らせのページは、持たない（偽のホストは、本家の経路も、本家のページの枠も、持たない。本物のホストのテストが見る）
- * @param {{ plugins?: (language: string) => readonly HostedPlugin[], launch?: (host: MisskeyHost) => Promise<void> }} entry 入口のモジュール（決まった URL のモジュールが出すもの）
- * @param {MisskeyHost} host ホストの口
- * @param {unknown} [clientOptions] サーバーの情報（meta）の clientOptions。省くと、記録なし（どれも有効）
- * @param {(name: string) => Partial<MisskeyHost>} [portsOf] プラグインごとに束ねる口（偽のホストの portsOf）。省くと、host のまま起こす
- * @returns {Promise<HostedState[]>} 載っているプラグインと、起動の結果（並びの順）
- */
-export async function launchHosted(entry, host, clientOptions = null, portsOf = () => ({})) {
-  if (typeof entry.plugins !== 'function') {
-    // NOTE: 古い形の失敗は、本物のホストと同じに、呑む（控える先の、名前が無い）
-    await entry.launch?.(host).catch(() => {})
-    return []
-  }
-  const disabled = disabledPluginNames(clientOptions)
-  /** @type {HostedState[]} */
-  const states = []
-  for (const { launch, usable: _usable, ...about } of entry.plugins(host.language())) {
-    if (!PLUGIN_NAME.test(about.name) || typeof launch !== 'function' || states.some((known) => known.name === about.name)) continue
-    if (disabled.includes(about.name)) {
-      states.push({ ...about, status: 'disabled', error: null })
-      continue
-    }
-    try {
-      await launch({ ...host, ...portsOf(about.name) })
-      states.push({ ...about, status: 'launched', error: null })
-    } catch (error) {
-      states.push({ ...about, status: 'failed', error: error instanceof Error ? error.message : String(error) })
-    }
-  }
-  return states
-}
-
-/**
- * 本物のホストの、プラグインの管理の画面と、同じ決まり: 開いたときに、その名前のプラグインへ、いま、有効にできるかを訊く。
- * @param {{ plugins?: (language: string) => readonly HostedPlugin[] }} entry 入口のモジュール
- * @param {MisskeyHost} host ホストの口
- * @param {string} name プラグインの名前
- * @returns {Promise<string | null>} 有効にできないわけの文（スイッチを、押せない形にして、乗せると出す文）。有効にできる・答えを持たない（usable が無い）・訊いたら投げた・載っていないなら null
- */
-export async function unusableReason(entry, host, name) {
-  const plugin = entry.plugins?.(host.language()).find((listed) => listed.name === name)
-  const answer = await plugin?.usable?.(host).catch(() => null)
-  return answer === undefined || answer === null || answer.usable ? null : answer.reason
 }

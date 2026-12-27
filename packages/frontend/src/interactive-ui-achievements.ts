@@ -9,7 +9,6 @@
 import { shallowRef } from 'vue';
 import { isSafeMode } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
-import { interactiveUiFromServer } from '@/interactive-ui.js';
 import { assetUrl, embeddedList, fetchList } from '@/interactive-ui-clients.js';
 import { fetchPluginTexts, pluginText } from '@/interactive-ui-plugin-words.js';
 import { claimAchievement } from '@/utility/achievements.js';
@@ -71,7 +70,7 @@ async function fetchAchievements(): Promise<PluginAchievement[]> {
 
 /** プラグインの実績を読む。fresh なら読み直す。プラグインのないサーバーでは、要求を増やさない。読めなくても投げない */
 export function loadPluginAchievements(fresh = false): Promise<void> {
-	if (!interactiveUiFromServer || isSafeMode || embeddedList().length === 0) return Promise.resolve();
+	if (isSafeMode || embeddedList().length === 0) return Promise.resolve();
 
 	if (fresh || loading == null) {
 		loading = fetchAchievements().then(list => {

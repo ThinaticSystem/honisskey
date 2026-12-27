@@ -111,7 +111,6 @@ export function fakeServer({ users = [], policies = { 'mogomogo:canMogomogo': tr
     'mogomogo/users': () => server.users,
     'mogomogo/speak/stop': () => undefined,
     'admin/mogomogo/stop': () => ({ wasMogomogoing: true }),
-    'admin/plugins/list': () => [{ name: 'mogomogo', configured: true }],
   }
 
   const server = {

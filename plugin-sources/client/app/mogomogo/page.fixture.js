@@ -1,7 +1,7 @@
 /**
  * モゴモゴのページ（こちらのレンダラーが描いたもの）から、出ている文字と、口（役割と名前）を読む道具と、
  * 元（作者の操作感プレビュー）と同じ歩（walk.fixture.js）を、こちらのページで流す道具、元の控えとの違いを数える道具。
- * plugin.page.test.js（偽のホスト）と real.plugin.test.js（フォーク）が使う。
+ * plugin.page.test.js（偽のホスト）が使う。
  * ブラウザーを開く口は、テストから受け取る（土台の test-browser/harness.js は、型の検査の対象の外なので、ここからは、読み込まない）
  */
 import { asRealComponents } from './shims.fixture.js'
@@ -23,27 +23,6 @@ const GLYPH = /[\uE000-\uF8FF]/gu
 
 /** @param {string} text @returns {string} 絵の字を除いて、空白を詰めたもの */
 const tidy = (text) => text.replace(GLYPH, '').replace(/\s+/g, ' ').trim()
-
-/**
- * 本家の「初期設定」の窓（アカウントを作ったあと、済ませるまで、起動のたびに出る。画面の口を覆う）を、この端末でだけ、出さない。サーバーには、書かない:
- * クライアントが、起動のときに読む、クライアントの保存場所（i/registry/get-all の、scope が client・base の答え）に、済ませた印（accountSetupWizard: -1。画面で済ませたときと、同じ値）を、
- * ページの中で、足して渡す（ページの fetch を包む。要求は、そのまま、サーバーへ届き、答えの、その 1 項目だけを、足す）。サーバーに、済ませた印の無い利用者（管理者）で、画面を開くときに使う。
- * クライアントを開く（goto）前に呼ぶ
- * @param {Page} page
- */
-export async function withoutSetupWizard(page) {
-  await page.addInitScript(() => {
-    const send = globalThis.fetch
-    globalThis.fetch = async (input, init) => {
-      const response = await send(input, init)
-      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input)
-      if (!url.endsWith('/api/i/registry/get-all') || !response.ok || typeof init?.body !== 'string') return response
-      const { scope = [] } = /** @type {{ scope?: unknown[] }} */ (JSON.parse(init.body))
-      if (scope[0] !== 'client' || scope[1] !== 'base') return response
-      return new Response(JSON.stringify({ ...await response.clone().json(), accountSetupWizard: -1 }), { status: response.status, headers: { 'content-type': 'application/json' } })
-    }
-  })
-}
 
 /**
  * その API の答えに、この端末でだけ、項目を重ねる。サーバーには、書かない（ページの fetch を包む。要求は、そのまま、サーバーへ届き、答えの、渡した項目だけを、替える）。

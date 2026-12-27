@@ -4,75 +4,79 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div class="_gaps_m">
-	<MkInfo>{{ i18n.ts._interactiveUiPlugins.restartNote }}</MkInfo>
-	<MkLoading v-if="plugins == null && !failed"/>
-	<MkError v-else-if="plugins == null" @retry="load"/>
-	<!-- 取り直しだけが失敗した時は、前の一覧を残して、古いかもしれないと分かるようにする -->
-	<MkInfo v-if="failed && plugins != null" warn>
-		<div class="_gaps_s">
-			<div role="alert">{{ i18n.ts._interactiveUiPlugins.listRefreshFailed }}</div>
-			<div class="_buttons">
-				<MkButton :disabled="busy" @click="operate(load)">{{ i18n.ts.retry }}</MkButton>
+<PageWithHeader>
+	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
+		<div class="_gaps_m">
+			<MkInfo>{{ i18n.ts._interactiveUiPlugins.restartNote }}</MkInfo>
+			<MkLoading v-if="plugins == null && !failed"/>
+			<MkError v-else-if="plugins == null" @retry="load"/>
+			<!-- 取り直しだけが失敗した時は、前の一覧を残して、古いかもしれないと分かるようにする -->
+			<MkInfo v-if="failed && plugins != null" warn>
+				<div class="_gaps_s">
+					<div role="alert">{{ i18n.ts._interactiveUiPlugins.listRefreshFailed }}</div>
+					<div class="_buttons">
+						<MkButton :disabled="busy" @click="operate(load)">{{ i18n.ts.retry }}</MkButton>
+					</div>
+				</div>
+			</MkInfo>
+			<MkResult v-if="plugins?.length === 0" type="empty"/>
+			<div v-else-if="plugins != null" class="_gaps_s">
+				<MkFolder v-for="row in rows" :key="row.plugin.name" :data-plugin="row.plugin.name" :data-state="row.state" :defaultOpen="row.open">
+					<template #icon><i :class="row.plugin.icon ?? 'ti ti-plug'"></i></template>
+					<template #label>{{ row.title }}<span v-if="row.plugin.version != null" style="margin-left: 1em; opacity: 0.7;">v{{ row.plugin.version }}</span></template>
+					<template #suffix>
+						<i v-if="row.state === 'running'" class="ti ti-circle-check" style="color: var(--MI_THEME-success); margin-right: 4px;"></i>
+						<span :style="row.tone == null ? undefined : { color: `var(--MI_THEME-${row.tone})` }"><i v-if="row.tone != null" class="ti ti-alert-triangle" style="margin-right: 4px;"></i>{{ stateLabel(row.state) }}</span>
+					</template>
+
+					<div class="_gaps">
+						<div v-if="row.description != null">{{ row.description }}</div>
+
+						<MkInfo v-if="row.notice.length > 0" warn>
+							<div v-for="(line, index) in row.notice" :key="index">{{ line }}</div>
+						</MkInfo>
+						<MkInfo v-for="problem in row.plugin.problems" :key="problem.kind + (problem.path ?? '')" warn>
+							<template v-if="problem.kind === 'clientCodeNotAllowed'">{{ i18n.ts._interactiveUiPlugins.clientCodeNotAllowed }}</template>
+							<template v-else-if="problem.kind === 'pagePathTaken'">{{ i18n.tsx._interactiveUiPlugins.pagePathTaken({ path: problem.path ?? '', by: problem.by ?? '' }) }}</template>
+							<template v-else>{{ problem.kind }}</template>
+						</MkInfo>
+
+						<template v-if="row.plugin.declaration != null">
+							<!-- defaultOpen は作る時にしか効かないので、承認が要る状態に変わったら作り直す -->
+							<MkFolder :key="String(row.needsApproval)" :defaultOpen="row.needsApproval">
+								<template #label>{{ i18n.ts._interactiveUiPlugins.reviewTitle }}</template>
+								<div class="_gaps_s">
+									<MkInfo v-if="row.plugin.client != null" warn>{{ i18n.ts._interactiveUiPlugins.whereItRuns }}</MkInfo>
+									<MkKeyValue v-for="item in row.review" :key="item.key">
+										<template #key>{{ item.label }}</template>
+										<template #value><div v-for="(line, index) in item.lines" :key="index">{{ line }}</div></template>
+									</MkKeyValue>
+									<MkFolder>
+										<template #label>{{ i18n.ts._interactiveUiPlugins.fullDeclaration }}</template>
+										<pre style="white-space: pre-wrap; word-break: break-all;">{{ JSON.stringify(row.plugin.declaration, null, 2) }}</pre>
+									</MkFolder>
+								</div>
+							</MkFolder>
+
+							<!-- 宣言が変わったら、欄を作り直す -->
+							<XSettings v-if="row.hasSettings" :key="JSON.stringify(row.plugin.configSchema)" :plugin="row.plugin" :busy="busy" :operate="operate" :save="(config, configDigest) => saveConfig(row.plugin.name, config, configDigest)" :reload="load"/>
+
+							<div class="_buttons">
+								<MkButton v-if="row.plugin.approval?.status !== 'approved'" primary :disabled="busy" data-action="approve" @click="turnOn(row.plugin)">{{ i18n.ts._interactiveUiPlugins.approveAndEnable }}</MkButton>
+								<MkButton v-else-if="!row.plugin.enabled" primary :disabled="busy || row.state === 'missingConfig' || row.state === 'badConfig'" data-action="enable" @click="turnOn(row.plugin)">{{ i18n.ts._interactiveUiPlugins.enable }}</MkButton>
+								<MkButton v-if="row.plugin.enabled" :disabled="busy" data-action="disable" @click="turnOff(row.plugin)">{{ i18n.ts._interactiveUiPlugins.disable }}</MkButton>
+								<MkButton v-if="row.plugin.approval?.status !== 'none'" danger :disabled="busy" data-action="revoke" @click="revoke(row.plugin, row.title)">{{ i18n.ts._interactiveUiPlugins.revoke }}</MkButton>
+							</div>
+							<div v-if="row.plugin.enabled && !row.needsApproval && row.afterTurnOff.length > 0" style="opacity: 0.7; font-size: 0.85em;">
+								{{ i18n.ts._interactiveUiPlugins.afterTurnOff }}: {{ row.afterTurnOff.join(', ') }}
+							</div>
+						</template>
+					</div>
+				</MkFolder>
 			</div>
 		</div>
-	</MkInfo>
-	<MkResult v-if="plugins?.length === 0" type="empty"/>
-	<div v-else-if="plugins != null" class="_gaps_s">
-		<MkFolder v-for="row in rows" :key="row.plugin.name" :data-plugin="row.plugin.name" :data-state="row.state" :defaultOpen="row.open">
-			<template #icon><i :class="row.plugin.icon ?? 'ti ti-plug'"></i></template>
-			<template #label>{{ row.title }}<span v-if="row.plugin.version != null" style="margin-left: 1em; opacity: 0.7;">v{{ row.plugin.version }}</span></template>
-			<template #suffix>
-				<i v-if="row.state === 'running'" class="ti ti-circle-check" style="color: var(--MI_THEME-success); margin-right: 4px;"></i>
-				<span :style="row.tone == null ? undefined : { color: `var(--MI_THEME-${row.tone})` }"><i v-if="row.tone != null" class="ti ti-alert-triangle" style="margin-right: 4px;"></i>{{ stateLabel(row.state) }}</span>
-			</template>
-
-			<div class="_gaps">
-				<div v-if="row.description != null">{{ row.description }}</div>
-
-				<MkInfo v-if="row.notice.length > 0" warn>
-					<div v-for="(line, index) in row.notice" :key="index">{{ line }}</div>
-				</MkInfo>
-				<MkInfo v-for="problem in row.plugin.problems" :key="problem.kind + (problem.path ?? '')" warn>
-					<template v-if="problem.kind === 'clientCodeNotAllowed'">{{ i18n.ts._interactiveUiPlugins.clientCodeNotAllowed }}</template>
-					<template v-else-if="problem.kind === 'pagePathTaken'">{{ i18n.tsx._interactiveUiPlugins.pagePathTaken({ path: problem.path ?? '', by: problem.by ?? '' }) }}</template>
-					<template v-else>{{ problem.kind }}</template>
-				</MkInfo>
-
-				<template v-if="row.plugin.declaration != null">
-					<!-- defaultOpen は作る時にしか効かないので、承認が要る状態に変わったら作り直す -->
-					<MkFolder :key="String(row.needsApproval)" :defaultOpen="row.needsApproval">
-						<template #label>{{ i18n.ts._interactiveUiPlugins.reviewTitle }}</template>
-						<div class="_gaps_s">
-							<MkInfo v-if="row.plugin.client != null" warn>{{ i18n.ts._interactiveUiPlugins.whereItRuns }}</MkInfo>
-							<MkKeyValue v-for="item in row.review" :key="item.key">
-								<template #key>{{ item.label }}</template>
-								<template #value><div v-for="(line, index) in item.lines" :key="index">{{ line }}</div></template>
-							</MkKeyValue>
-							<MkFolder>
-								<template #label>{{ i18n.ts._interactiveUiPlugins.fullDeclaration }}</template>
-								<pre style="white-space: pre-wrap; word-break: break-all;">{{ JSON.stringify(row.plugin.declaration, null, 2) }}</pre>
-							</MkFolder>
-						</div>
-					</MkFolder>
-
-					<!-- 宣言が変わったら、欄を作り直す -->
-					<XSettings v-if="row.hasSettings" :key="JSON.stringify(row.plugin.configSchema)" :plugin="row.plugin" :busy="busy" :operate="operate" :save="(config, configDigest) => saveConfig(row.plugin.name, config, configDigest)" :reload="load"/>
-
-					<div class="_buttons">
-						<MkButton v-if="row.plugin.approval?.status !== 'approved'" primary :disabled="busy" data-action="approve" @click="turnOn(row.plugin)">{{ i18n.ts._interactiveUiPlugins.approveAndEnable }}</MkButton>
-						<MkButton v-else-if="!row.plugin.enabled" primary :disabled="busy || row.state === 'missingConfig' || row.state === 'badConfig'" data-action="enable" @click="turnOn(row.plugin)">{{ i18n.ts._interactiveUiPlugins.enable }}</MkButton>
-						<MkButton v-if="row.plugin.enabled" :disabled="busy" data-action="disable" @click="turnOff(row.plugin)">{{ i18n.ts._interactiveUiPlugins.disable }}</MkButton>
-						<MkButton v-if="row.plugin.approval?.status !== 'none'" danger :disabled="busy" data-action="revoke" @click="revoke(row.plugin, row.title)">{{ i18n.ts._interactiveUiPlugins.revoke }}</MkButton>
-					</div>
-					<div v-if="row.plugin.enabled && !row.needsApproval && row.afterTurnOff.length > 0" style="opacity: 0.7; font-size: 0.85em;">
-						{{ i18n.ts._interactiveUiPlugins.afterTurnOff }}: {{ row.afterTurnOff.join(', ') }}
-					</div>
-				</template>
-			</div>
-		</MkFolder>
 	</div>
-</div>
+</PageWithHeader>
 </template>
 
 <script lang="ts" setup>
@@ -91,6 +95,7 @@ import { fetchInstance } from '@/instance.js';
 import { pluginText } from '@/interactive-ui-plugin-words.js';
 import { tellPluginDisabled } from '@/interactive-ui-ports.js';
 import * as os from '@/os.js';
+import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import bytes from '@/filters/bytes.js';
 
@@ -276,4 +281,9 @@ onUnmounted(() => {
 });
 
 load();
+
+definePage(() => ({
+	title: i18n.ts.plugins,
+	icon: 'ti ti-plug',
+}));
 </script>

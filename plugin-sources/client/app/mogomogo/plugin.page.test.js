@@ -2,7 +2,6 @@
  * モゴモゴを、Misskey のプラグインとして載せたときの、ページの仕様。テスト用のページ（test-browser/page/mogomogoPlugin.js）を、実際のヘッドレス Chromium で開く。幅 390 と 1280、マウスとキーボード。
  * ホストは、ホストの口を持ち、呼ばれたことを控えるだけの偽物（host/misskey.fixture.js）。インフラ層も、偽物（infra.fake.js）。どこへも通信しない。マイクにも、触らない。
  * 置く先の要素の中は、全部、dom アダプターが、要件から選んだ部品（kit/misskey）で描く。偽のホストには、本家の CSS の変数と書体が無いので、色と絵は、ここでは見ない
- * （本家のフォークの上での様子は、real.plugin.test.js が、画像に残す）。
  * 終わりの組は、元（honisskey の feature/mogomogo）の、作者の操作感プレビューを動かして取った控え（plugin-mogomogo/preview/record.json）と、同じ歩（walk.fixture.js）を流して、違いを数える。
  * 比べる相手は、控えを、本家の部品の出方に読み替えたもの（プレビューは、本家の部品の代わりで描いている。shims.fixture.js）。読み替えた所そのものも、わけ d として、数える。
  * 違いは、種類と、わけ（a〜d）を付けて、木の直下の plugin-mogomogo/differences.json に持つ。数えた違いが、その記録と一致しなければ（増えても、減っても）、落ちる。
@@ -212,7 +211,7 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
   })
 
   test('プラグインは起きているのに、サーバーが、モゴモゴを断る（管理の設定で切られた）: ページは、ふつうに出て、始めると、誤りの窓（元の「始められませんでした」と「有効になっていません」）。ナビゲーションの項目は、出たまま', async (t) => {
-    // サーバーで無効のときは、ホストが、プラグインを起こさない（この、偽のホストのページは、起こしたあとの場面だけを見る。起こさないことは、host/misskey.test.js と、real.plugin.test.js）
+    // サーバーで無効のときは、ホストが、プラグインを起こさない（この、偽のホストのページは、起こしたあとの場面だけを見る）
     const opened = await open(t, { fake: { enabled: false } })
     const { page } = opened
     await eventually(() => lines(page), IDLE)

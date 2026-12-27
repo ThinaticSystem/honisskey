@@ -380,23 +380,6 @@ describe('API の誤りの対応（元の api.ts の API_ERRORS）', () => {
   })
 })
 
-describe('サーバーで設定されているか', () => {
-  test('admin/plugins/list の mogomogo の configured', async () => {
-    const { infra, server } = await opened()
-    assert.equal(await infra.configured(), true)
-    server.routes['admin/plugins/list'] = () => [{ name: 'mogomogo', configured: false }]
-    assert.equal(await infra.configured(), false)
-    server.routes['admin/plugins/list'] = () => []
-    assert.equal(await infra.configured(), false)
-  })
-
-  test('読めなければ、わけを投げる', async () => {
-    const { infra, server } = await opened()
-    delete server.routes['admin/plugins/list']
-    await rejectsWith(infra.configured(), 'internal')
-  })
-})
-
 describe('この画面の管理で切られた（ホストの watchDisabled。元の init.ts の watch(mogomogoEnabled)）', () => {
   /** サーバーは、切った後の止める要求を断る */
   const refused = () => { throw { status: 400, error: { code: 'MOGOMOGO_DISABLED', id: 'x' } } }

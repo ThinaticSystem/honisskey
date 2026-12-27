@@ -117,8 +117,5 @@ export const REMINDER_INTERVAL_MINUTES = Object.freeze({ min: 1, max: 1440, init
 /**
  * @typedef {object} MogomogoInfra
  * @property {MogomogoSession} session
- * @property {() => Promise<boolean>} configured
- *   サーバーで、モゴモゴが設定されているか（設定ファイルに、設定が在って、不備が無いか。元の admin/meta の mogomogoConfigured）。偽なら、管理者は、モゴモゴを有効にできない。
- *   読むのは、ホストの、プラグインの管理の画面が開かれたときだけ（起動のときには、読まない。plugin.js の mogomogoUsable へ渡す）。管理者の要求（admin/meta）
  * @property {() => Language} language 表示名の言語
  */

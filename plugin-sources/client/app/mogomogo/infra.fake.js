@@ -29,7 +29,7 @@ import { REMINDER_INTERVAL_MINUTES } from './port.js'
  * @typedef {import('./texts.js').Language} Language
  * @typedef {{ id: string, username: string, name: string, avatarUrl: string | null }} FakeUser
  * @typedef {{ now: () => number, setTimeout: (run: () => void, ms: number) => unknown, clearTimeout: (handle: unknown) => void }} Clock お知らせの時計
- * @typedef {'config' | 'configured' | 'start' | 'stop' | 'selectInputDevice' | 'setChannelMode' | 'broadcasters' | 'listen' | 'unlisten' | 'stopAsModerator' | 'readSettings' | 'writeSettings'} Work ポートの口の名前
+ * @typedef {'config' | 'start' | 'stop' | 'selectInputDevice' | 'setChannelMode' | 'broadcasters' | 'listen' | 'unlisten' | 'stopAsModerator' | 'readSettings' | 'writeSettings'} Work ポートの口の名前
  */
 
 /**
@@ -146,8 +146,6 @@ async function stored(work) {
  * @param {boolean} [options.enabled]
  *   サーバーが、モゴモゴを受けるか。偽なら、始める・聞く要求を、サーバーが断る（MOGOMOGO_DISABLED。プラグインは起きているのに、サーバーの側で切られている。元の endpoints/mogomogo/speak/start.ts・listen/start.ts）。
  *   起動のときの有効・無効では、ない（それは、ホストのプラグインの管理が決めて、無効なら、プラグインを起こさない）
- * @param {boolean} [options.configured]
- *   サーバーで、モゴモゴが設定されているか（元の admin/meta の mogomogoConfigured。設定ファイルの話で、管理の画面からは、変えられない）。偽なら、管理者は、有効にできない。省くと、設定されている
  * @param {Availability} [options.availability] ロールの決まり（モゴモゴ出来るか・聞けるか）。省くと、どちらも出来る
  * @param {readonly string[]} [options.muted] 自分がミュートしている、偽の利用者の id（モゴモゴ中の一覧に出ない。lookUp で分かる）
  * @param {boolean} [options.volumeAdjustable] ブラウザーが音量を変えさせるか（偽なら iOS のように）
@@ -162,7 +160,7 @@ async function stored(work) {
  * @param {Clock} [options.clock] お知らせの時計。省くと、実行環境の時刻とタイマー
  * @returns {MogomogoInfra & { control: FakeControl }}
  */
-export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true, configured: serverConfigured = true, availability = { speak: true, listen: true }, moderator = false, muted = [], volumeAdjustable = true, origin = 'https://honisskey.invalid', hosts = HOSTS, broadcasting = ['yuzu', 'popo'], devices = DEVICES, savedDeviceId = null, listenedBy = 1, wait = () => Promise.resolve(), storage = memoryStorage(), notificationFacts = browserNotificationFacts, clock = systemClock } = {}) {
+export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true, availability = { speak: true, listen: true }, moderator = false, muted = [], volumeAdjustable = true, origin = 'https://honisskey.invalid', hosts = HOSTS, broadcasting = ['yuzu', 'popo'], devices = DEVICES, savedDeviceId = null, listenedBy = 1, wait = () => Promise.resolve(), storage = memoryStorage(), notificationFacts = browserNotificationFacts, clock = systemClock } = {}) {
   /** @type {'idle' | 'starting' | 'live' | 'stopping'} */
   let status = 'idle'
   let listeners = 0
@@ -374,11 +372,6 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
 
   return {
     language,
-    configured: async () => {
-      requests.push('admin/meta')
-      await pass('configured')
-      return serverConfigured
-    },
     session: {
       availability: () => availability,
       own: () => ({ id: me.id, avatarUrl: me.avatarUrl, live: status === 'live' || status === 'stopping', listeners: status === 'live' ? listeners : null, deviceUnavailable, stopping: status === 'stopping', url: `${origin}/mogomogo`, ...CALM, ...troubles.get(null) }),

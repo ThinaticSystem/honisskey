@@ -15,7 +15,7 @@ import { createFakeHost } from '../../host/misskey.fixture.js'
 import { misskeyPlugin } from '../../adapter/misskey.js'
 import { mogomogo, mogomogoSettings } from './app.js'
 import { DEVICES, ME, createFakeInfra } from './infra.fake.js'
-import { mogomogoPlugin, mogomogoUsable } from './plugin.js'
+import { mogomogoPlugin } from './plugin.js'
 import { TEXTS } from './texts.js'
 
 /**
@@ -368,36 +368,13 @@ describe('モデレーターが、モゴモゴ中の人のモゴモゴを止め�
   })
 })
 
-describe('プラグインとしての記述と、「いま、有効にできるか」（plugin.js。ホストの、プラグインの管理の画面が読む）', () => {
+describe('プラグインとしての記述（plugin.js）', () => {
   describe('基本', () => {
     test('記述は、名前・版・絵・表示名・説明と、新しく足すページの経路。経路は、載せ方の設定のページの経路と、同じ', () => {
       const about = mogomogoPlugin('ja')
 
       assert.deepEqual(about, { name: 'mogomogo', version: '0.12.0', icon: 'ti ti-microphone', path: '/mogomogo', title: T.mogomogo, description: T.own.about })
       assert.equal(mogomogoSettings('ja').misskeyPlugin.page.path, about.path)
-    })
-
-    test('サーバーで、設定されていれば、有効にできる。設定されていなければ、できない（わけの文は、元の文言の写し。言語ごと）', async () => {
-      const [configured, missing] = [createFakeInfra(), createFakeInfra({ configured: false })]
-
-      const answers = [mogomogoUsable('ja', await configured.configured()), mogomogoUsable('ja', await missing.configured()), mogomogoUsable('en', await missing.configured())]
-
-      assert.deepEqual(answers, [{ usable: true }, { usable: false, reason: '設定ファイルでモゴモゴが設定されていないか、設定に不備があるため、有効にできません' }, { usable: false, reason: TEXTS.en.notConfigured }])
-    })
-  })
-
-  describe('例外', () => {
-    test('設定されているかは、訊かれるまで、読まない（起動・状態の読み・操作では、読まない）。訊かれたら、管理者の要求（admin/meta）を 1 つ。読めなければ、失敗する', async () => {
-      const { read, run, control } = opened()
-      await read('broadcasters')
-      await run('start', { broadcast: ME.id })
-      assert.equal(control.requests.includes('admin/meta'), false)
-
-      const infra = createFakeInfra({ configured: false, enabled: false })
-      assert.equal(await infra.configured(), false, 'サーバーが、モゴモゴを断っていても、設定されているかは、読める')
-      assert.deepEqual(infra.control.requests, ['admin/meta'])
-      infra.control.failNext('configured', 'unavailable')
-      await assert.rejects(infra.configured())
     })
   })
 })

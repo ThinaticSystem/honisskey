@@ -472,14 +472,5 @@ export async function createRealInfra(host, { language, client, io, visible, clo
     session,
     language,
     close,
-    // 管理者の要求。プラグイン版のサーバーは、設定されているかを、プラグインの一覧で答える
-    configured: async () => {
-      try {
-        const plugins = /** @type {{ name: string, configured?: boolean }[]} */ (await api('admin/plugins/list'))
-        return plugins.find((plugin) => plugin.name === 'mogomogo')?.configured === true
-      } catch (error) {
-        throw failureOf(error)
-      }
-    },
   }
 }

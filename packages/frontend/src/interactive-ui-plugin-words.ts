@@ -10,7 +10,6 @@ import { lang } from '@@/js/config.js';
 import type * as Misskey from 'misskey-js';
 import { iAmAdmin } from '@/i.js';
 import { i18n } from '@/i18n.js';
-import { interactiveUiFromServer } from '@/interactive-ui.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
 export type PluginTexts = Readonly<Record<string, unknown>>;
@@ -79,7 +78,6 @@ export async function fetchPluginTexts(id: string, digest: string): Promise<Plug
 /** 管理者は置いてある全部（admin/plugins/list）。ほかの人は、承認されて一覧（pluginClients）に出ている分 */
 export async function loadPluginWords(): Promise<ReadonlyMap<string, PluginWords>> {
 	const words = new Map<string, PluginWords>();
-	if (!interactiveUiFromServer) return words;
 
 	try {
 		if (iAmAdmin) {
