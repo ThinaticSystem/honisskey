@@ -91,7 +91,8 @@ function ensureOutline(event) {
   svg.setAttribute('aria-hidden', 'true')
   svg.setAttribute('width', '0')
   svg.setAttribute('height', '0')
-  svg.style.position = 'absolute'
+  // 定義を置くだけで、何も描かない（visibility が hidden でも、フィルターは効く）。見えている絵の数に入れない
+  svg.style.cssText = 'position: absolute; visibility: hidden;'
   // drop-shadow を 8 方向に重ねるやり方は、1px 未満だと影のずれが整数に丸められて左上に偏るので、形を太らせる feMorphology で全方向に同じ太さのふちを付ける
   svg.innerHTML = `<filter id="${OUTLINE_ID}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="${OUTLINE_WIDTH}" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
   holder.append(svg)
