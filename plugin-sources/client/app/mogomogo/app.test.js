@@ -7,9 +7,9 @@
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { exclusiveSetsOf, start } from '../../core/index.js'
-import { cli } from '../../adapter/cli.js'
-import { webmcp } from '../../adapter/webmcp.js'
+import { exclusiveSetsOf, start } from 'msie'
+import { cli } from 'msie/adapter/cli.js'
+import { webmcp } from 'msie/adapter/webmcp.js'
 import { install } from '../../host/misskey.js'
 import { createFakeHost } from '../../host/misskey.fixture.js'
 import { misskeyPlugin } from '../../adapter/misskey.js'
@@ -412,7 +412,7 @@ describe('同じ宣言を、ほかのアダプターで出す', () => {
 
   test('webmcp: 状態と操作が、道具として登録される。モゴモゴ中の人（ほかの利用者が決めた名前と絵）は、信頼できない中身の印つき', async () => {
     const { definition } = opened()
-    /** @type {import('../../adapter/webmcp.js').Tool[]} */
+    /** @type {import('msie/adapter/webmcp.js').Tool[]} */
     const tools = []
     const adapter = webmcp({ modelContext: { registerTool: async (tool) => { tools.push(tool) } }, identify: () => ME.id, confirm: () => true })
     await adapter.mount(definition, mogomogoSettings('ja').webmcp)

@@ -28,8 +28,8 @@ import { actionsOf, handOver } from './page.js'
 import { attachTooltip, hostHasTooltip } from './tooltip.js'
 
 /**
- * @typedef {import('../../adapter/dom.contract.js').FormRequirement} FormRequirement
- * @typedef {import('../../adapter/dom.contract.js').ThingRequirement} ThingRequirement
+ * @typedef {import('msie/adapter/dom.contract.js').FormRequirement} FormRequirement
+ * @typedef {import('msie/adapter/dom.contract.js').ThingRequirement} ThingRequirement
  */
 
 /** ホストの置き場所の名前から、見た目のクラスへ。無い名前は、行の口と同じ見た目 */
@@ -47,7 +47,7 @@ const lookOf = (site) => (site !== undefined && Object.hasOwn(LOOKS, site) ? `mk
 const isOn = (thing, action) => action.weight !== 'primary' && (thing.exclusive ?? []).some((set) => set.members.includes(action.atom)
   && thing.actions.some((other) => other.weight === 'primary' && set.members.includes(other.atom)))
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeyAttached = {
   tag: 'honiplug-attached',
   render: (requirement, tools) => {

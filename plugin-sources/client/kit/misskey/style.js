@@ -10,8 +10,8 @@
  * Misskey の語彙（vocabulary.js の絵）は、部品が、要件の extensions から読む（選ぶ条件には、使っていない）。
  * NOTE: 名前（misskey）は仮
  */
-import { standard } from '../../adapter/dom.parts.js'
-import { always, condition, form, item, list, on, part, run, state, style, surface, thing, value } from '../../adapter/dom.style.js'
+import { standard } from 'msie/adapter/dom.parts.js'
+import { always, condition, form, item, list, on, part, run, state, style, surface, thing, value } from 'msie/adapter/dom.style.js'
 import { ATTACHED_CSS, misskeyAttached } from './attached.js'
 import { COURSE_CSS, misskeyAction } from './course.js'
 import { PAGE_CSS, misskeyRow, misskeyRowItem, misskeyRun, misskeySections, misskeySetting } from './page.js'

@@ -6,7 +6,6 @@ import { mogomogo } from '../app.js'
 import { createRealInfra } from './session.js'
 import { TEXTS } from '../texts.js'
 import { createFakeHost } from '../../../host/misskey.fixture.js'
-import { plugins } from '../../../test-browser/page/pluginsHostedReal.js'
 import { misskeyPlugin } from '../../../adapter/misskey.js'
 import { mogomogoSettings } from '../app.js'
 import { ORIGIN, USERS_CHANNEL, fakeClient, fakeScope, fakeServer, fakeTimers, hostPorts, lite, settle } from './server.fixture.js'
@@ -167,37 +166,5 @@ describe('聞く許可の無いモデレーター', () => {
     await settle()
     assert.equal(host.openPlace('admin.user', pointed).length, 1)
     assert.equal((await session.load('broadcasters')).ok, false)
-  })
-})
-
-describe('入口（pluginsHostedReal.js）', () => {
-  test('偽の入口と同じ並びで、起こす口はホストの通信の口で一覧を読み（`i` は呼ばない）、ホストの口へ登録する', async (t) => {
-    const server = fakeServer({ users: [lite('a')] })
-    // NOTE: lit（Node 版）は、読み込む時に document が無ければ、自分の代わりの文書を使う。下の代わりの document より先に読み込む
-    await import('../../../host/misskey.js')
-    const before = { fetch: globalThis.fetch, WebSocket: globalThis.WebSocket, setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval }
-    // 入口は close を持たないので、定期の取り直しのタイマーは偽物にして、プロセスを残さない
-    const timers = fakeTimers()
-    // NOTE: 文書は無いので、import map を足す所だけを受ける。モジュールの名前は、Node が node_modules から解く
-    Object.assign(globalThis, { fetch: server.fetch, WebSocket: server.WebSocket, setInterval: timers.setInterval, clearInterval: timers.clearInterval, document: { createElement: () => ({}), head: { append: () => {} } } })
-    t.after(() => {
-      for (const socket of server.sockets) socket.onclose = null
-      Object.assign(globalThis, before)
-      delete globalThis.document
-      delete globalThis.msie
-    })
-    const list = plugins('ja-JP')
-    assert.deepEqual(list.map((plugin) => plugin.name), ['favorite', 'mogomogo'])
-    const host = createFakeHost({ origin: ORIGIN, plugin: 'mogomogo', user: { id: 'me', username: 'me' }, token: 'test-token' })
-    Object.assign(host.host, hostPorts(server, timers, 'test-token').ports)
-    await list[1].launch(host.host)
-    server.socket.accept()
-    await settle()
-    assert.deepEqual(host.pages.map((page) => page.path), ['/mogomogo'])
-    assert.deepEqual(timers.intervals(), [15000])
-    assert.equal(server.count('i'), 0)
-    assert.equal(server.count('mogomogo/users'), 1)
-    assert.equal(server.sockets.length, 1)
-    assert.deepEqual(await list[1].usable(host.host), { usable: true })
   })
 })

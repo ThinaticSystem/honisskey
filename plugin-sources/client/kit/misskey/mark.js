@@ -4,7 +4,7 @@
  */
 
 /**
- * @typedef {import('../../adapter/dom.lit.js').Tools} Tools
+ * @typedef {import('msie/adapter/dom.lit.js').Tools} Tools
  */
 
 /**

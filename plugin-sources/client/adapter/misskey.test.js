@@ -6,8 +6,8 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
-import { app, caller, derived, keyword, operation, present, refusalKind, refuse, state, vocabulary, weight } from '../core/index.js'
-import { entity, fields, id, ref } from '../schema/zod.js'
+import { app, caller, derived, keyword, operation, present, refusalKind, refuse, state, vocabulary, weight } from 'msie'
+import { entity, fields, id, ref } from 'msie/schema/zod.js'
 import { createFakeHost } from '../host/misskey.fixture.js'
 import { misskeyPlugin } from './misskey.js'
 

@@ -2,9 +2,9 @@
  * モゴモゴを、Misskey のプラグインとして載せたときの、ページの仕様。テスト用のページ（test-browser/page/mogomogoPlugin.js）を、実際のヘッドレス Chromium で開く。幅 390 と 1280、マウスとキーボード。
  * ホストは、ホストの口を持ち、呼ばれたことを控えるだけの偽物（host/misskey.fixture.js）。インフラ層も、偽物（infra.fake.js）。どこへも通信しない。マイクにも、触らない。
  * 置く先の要素の中は、全部、dom アダプターが、要件から選んだ部品（kit/misskey）で描く。偽のホストには、本家の CSS の変数と書体が無いので、色と絵は、ここでは見ない
- * 終わりの組は、元（honisskey の feature/mogomogo）の、作者の操作感プレビューを動かして取った控え（plugin-mogomogo/preview/record.json）と、同じ歩（walk.fixture.js）を流して、違いを数える。
+ * 終わりの組は、元（honisskey の feature/mogomogo）の、作者の操作感プレビューを動かして取った控え（preview.record.json）と、同じ歩（walk.fixture.js）を流して、違いを数える。
  * 比べる相手は、控えを、本家の部品の出方に読み替えたもの（プレビューは、本家の部品の代わりで描いている。shims.fixture.js）。読み替えた所そのものも、わけ d として、数える。
- * 違いは、種類と、わけ（a〜d）を付けて、木の直下の plugin-mogomogo/differences.json に持つ。数えた違いが、その記録と一致しなければ（増えても、減っても）、落ちる。
+ * 違いは、種類と、わけ（a〜d）を付けて、隣の preview.differences.json に持つ。数えた違いが、その記録と一致しなければ（増えても、減っても）、落ちる。
  * 記録を作り直すときは、MOGOMOGO_DIFFERENCES_DUMP=<ファイル> を付けて流し、tools/mogomogo/classify-differences.mjs に渡す（期待の側 = 控えは、書き換えない）
  */
 import { describe, test } from 'node:test'
@@ -29,7 +29,7 @@ const MENU = 'メニュー'
 const TIP = 'ヒントとコツ:'
 const DEVICE_FOLDER = new RegExp(`^${T.inputDevice}`)
 const LISTENERS = (/** @type {number} */ count) => T.listenersCount.replace('{n}', String(count))
-const DIFFERENCES = join(import.meta.dirname, '..', '..', 'plugin-mogomogo', 'differences.json')
+const DIFFERENCES = join(import.meta.dirname, 'preview.differences.json')
 
 /**
  * @param {import('node:test').TestContext} t
@@ -774,7 +774,7 @@ describe('元（honisskey の feature/mogomogo）の、作者の操作感プレ�
     })
   }
 
-  test('数えた違いは、記録（plugin-mogomogo/differences.json）と一致する（増えても、減っても、落ちる）。幅 1280 でも、同じ。どの違いにも、わけ（a〜d）の付いた種類が付いている', () => {
+  test('数えた違いは、記録（preview.differences.json）と一致する（増えても、減っても、落ちる）。幅 1280 でも、同じ。どの違いにも、わけ（a〜d）の付いた種類が付いている', () => {
     const counted = found.get(390) ?? []
     if (process.env.MOGOMOGO_DIFFERENCES_DUMP !== undefined) writeFileSync(process.env.MOGOMOGO_DIFFERENCES_DUMP, `${JSON.stringify(counted, null, 2)}\n`)
     assert.deepEqual(counted, record.differences.map(({ scene, kind, side, text, basis }) => ({ scene, kind, side, text, basis })))

@@ -5,7 +5,7 @@
  * 通信できない・応答の形が違うときと、サーバーの側の誤り（HTTP 500 番台）は、ふつうの例外（コアは、failed として運ぶ）。
  * どの機能から、どのターゲットから呼ばれたかは、知らない。
  */
-import { refusalKind, refuse } from '../../core/index.js'
+import { refusalKind, refuse } from 'msie'
 
 /**
  * @typedef {{ method: 'POST', headers: Record<string, string>, credentials: 'omit', redirect: 'error', body: string }} ApiRequest

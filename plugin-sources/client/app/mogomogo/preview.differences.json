@@ -1,0 +1,2863 @@
+{
+  "比べた相手": "元（honisskey の feature/mogomogo）の、作者の操作感プレビューを動かして取った控え（preview.record.json。取ったコミットは、プレビューが在る最後の d9be77287e2fe239db4bba583af50e7dfc437f9c。そのままでは動かないので、配るときに 2 か所を足した: 控えの「取り方」）。元の先頭（0a570c577）までの、そのあとの変化は、画面には無い。こちらと比べるときは、控えを、本家の部品の出方に読み替える（shims.fixture.js。プレビューは、本家の部品の代わりで描いている）",
+  "比べたもの": "同じ歩（app/mogomogo/walk.fixture.js）で取った、場面（止まっている・機器の一覧を開いた・配信中・だれかが始めた・0 件・無効・聞くだけ・使えない）の文字・口（役割と名前と状態）・絵・ページの外、読み込みの移り変わり、読み上げへの知らせ、Tab の止まる所、キーを押したあとのフォーカス、押したあとの待ちの出し方、誤り（マイクが許可されない）の窓。幅 390（幅 1280 でも、同じ違いになることを、テストが確かめる）",
+  "わけ": {
+    "a": "部品・見た目（レンダラーの仕事）",
+    "b": "宣言の語",
+    "c": "ホストの入口の枠",
+    "d": "元の側の事情（プレビューの代わりの部品・枠と、本家の部品の違い。こちらは、関わらない）"
+  },
+  "basis": {
+    "measured": "こちらと、元。動かして取った控えとも、本家の部品への読み替えとも、違う",
+    "component": "こちらと、元。プレビューの代わりの部品とは同じだが、本家の部品への読み替えとは、違う（ソースの読みで数えた）",
+    "shim": "プレビューの控えと、本家の部品への読み替え（side は、preview = 控えにだけ在る、real = 本家の部品にだけ在る）"
+  },
+  "印": {
+    "usability": "使い勝手に差が出ない違い。文字・口の役割と名前・フォーカスとキーボードの歩が同じで、違うのが、置き場所や寸法だけのもの。種類に usability を書くと、付く（数は、数えたまま）。こちらが、読み上げ・キーボードを良くしている違い（handling が「合わせない」のもの）と、わけ d には、付けない。いま、付いている種類は、無い: 歩は、置き場所と寸法を、取っていない（並びは、取っていて、こちらと、本家の部品への読み替えのあいだに、並びの違いは、無い）。置き場所・寸法だけの違いで、読みで分かっているものは、木の直下の MOGOMOGO.md の「機械では数えていない違い」に、同じ印を付けて、書いてある",
+    "word.verdict": "わけ b の語の見立て。汎用 = どのアプリにも要りそう（コアの属性の候補）。カスタム語彙の候補 = Misskey のレンダラーに、部品を選ばせるためだけ（コアには足さない）。決めるのは、依頼主"
+  },
+  "数": {
+    "全部": 333,
+    "a": 144,
+    "b": 0,
+    "c": 2,
+    "d": 187
+  },
+  "数の内訳": {
+    "動かして数えた（measured）": 79,
+    "読みで数えた（component）": 67,
+    "a のうち、合わせない（こちらのほうが、読み上げ・キーボードに正しい、など。わけは、種類ごと）": 144,
+    "a のうち、合わせる（まだ）": 0,
+    "使い勝手に差が出ない違い（置き場所・寸法だけ）": 0,
+    "b のうち、汎用": 0,
+    "b のうち、カスタム語彙の候補": 0
+  },
+  "違いの種類": {
+    "d-radios": {
+      "reason": "d",
+      "title": "プレビューの代わりの MkRadios は、選択肢を role=\"radio\" で描く（本家は role=\"checkbox\"）",
+      "note": "プレビュー: shims/components/MkRadios.vue の button に role=\"radio\"。本家: components/MkRadios.vue:20 の div に role=\"checkbox\"（中に、名前の無い input type=\"radio\"）",
+      "follows": "本家の部品が正。ただし、こちらは、どちらにも合わせず、本物のラジオボタンの組にしている（わけ a の「送るチャンネルの選択肢の役割」）",
+      "count": 40
+    },
+    "d-radios-disabled": {
+      "reason": "d",
+      "title": "プレビューの代わりの MkRadios は、選択肢を、押せなくしない（本家は、始める・止める途中に、押せなくする）",
+      "note": "プレビュー: shims/components/MkRadios.vue は、選択肢の disabled を受け取らない。本家: components/MkRadios.vue:19 の aria-disabled（ページが、pages/mogomogo.vue:172 で、isInputLocked のあいだ disabled を渡す）",
+      "follows": "本家の部品が正（こちらも、始める・止める途中は、選択肢を、押せなくしている）",
+      "count": 4
+    },
+    "d-button-wait": {
+      "reason": "d",
+      "title": "プレビューの代わりの MkButton は、待ちのあいだ、口の中に、待ちの印を出す（本家は、出さない）",
+      "note": "プレビュー: shims/components/MkButton.vue は、wait のあいだ、ti-loader-2 を出す。本家: components/MkButton.vue は、口を押せなくして、マウスの形を「待ち」にするだけ（本物の honisskey を動かした控えでも、待ちの印は、出ていない）。始める・止めるの口の分は、上の「選択肢を、押せなくしない」と同じ行に出るので、そちらに数えている。ここは、聞く口の分",
+      "follows": "本家の部品が正（こちらも、待ちの印を出さず、口を、薄くして押せなくする。見た目を合わせる回から）",
+      "count": 2
+    },
+    "d-tip": {
+      "reason": "d",
+      "title": "プレビューの代わりの MkTip には、「…」のボタンが無い",
+      "note": "プレビュー: shims/components/MkTip.vue は「わかった」だけ。本家: components/global/MkTip.vue:12 に、名前の無いボタン（ti-dots。押すと「全ての「ヒントとコツ」を非表示」のメニュー）",
+      "follows": "本家の部品に合わせる",
+      "count": 15
+    },
+    "d-folder": {
+      "reason": "d",
+      "title": "プレビューの代わりの MkFolder は、見出しの下の 1 行（いま選んでいる機器）を出さない",
+      "note": "プレビュー: shims/components/MkFolder.vue に caption の置き場所が無い（元のページは、そこへ、選んでいる機器の名前を渡している: pages/mogomogo.vue:33）。本家: components/MkFolder.vue:17 が出し、ボタンの名前にも入る。外側は role=\"group\"",
+      "follows": "本家の部品に合わせる（いま選んでいる機器を出す）。role=\"group\" と、その aria-expanded には、合わせない（わけ a の「折りたたみの、開閉の伝え方」）",
+      "count": 44
+    },
+    "d-avatar": {
+      "reason": "d",
+      "title": "プレビューの代わりの MkAvatar は、リンクにならない",
+      "note": "プレビュー: shims/components/MkAvatar.vue は、いつも span。本家: components/global/MkAvatar.vue:7 は、link が付いていれば（行の絵: MkMogomogoUserRow.vue:9 と、浮いたプレイヤーの、聞いている相手の絵: MkMogomogoPlayer.vue:27）、その利用者のページへのリンク（名前は、利用者名）。乗せると、利用者の小窓",
+      "follows": "本家の部品が正（こちらも、利用者のページへのリンクで、名前は、利用者名 = 項目の役 identifier。乗せたときの小窓は、作っていない）",
+      "count": 68
+    },
+    "d-alert": {
+      "reason": "d",
+      "title": "プレビューの誤りの窓は、本家の MkDialog と、役割・絵・ボタンの文言・フォーカスが違う",
+      "note": "プレビュー: App.vue の、role=\"dialog\" の箱。書体の絵（ti-alert-circle）と「OK」。フォーカスは移さず、Esc でも閉じない。本家: components/MkDialog.vue は、役割の無い箱に、図（MkSystemIcon）と「わかった」（:34）。開くと、そのボタンにフォーカスが移り、Esc で閉じる",
+      "follows": "本家の部品に合わせる（絵・文言・開いたときのフォーカス・Esc は、合っている）。役割は、こちらが alertdialog を付けている（わけ a）",
+      "count": 11
+    },
+    "d-achievement": {
+      "reason": "d",
+      "title": "プレビューの偽のバックエンドは、実績の要求を知らず、プレビューの枠が「エラー: …」と知らせる",
+      "note": "プレビュー: ページが、始めたとき・聞いたときに送る実績（i/claim-achievement）を、fake/backend.ts が、知らない名前として断り（NO_SUCH_ENDPOINT）、プレビューの枠（index.html）が、だれも受けなかった拒否を、読み上げへ知らせる箱に出す。本家: 要求は通り、この文は出ない（utility/achievements.ts）",
+      "follows": "本家の動き（この文は、出ない）。こちらは、実績を送らない（ホストに、実績を届ける口は、ノートのメニューの項目にだけ在る。機械では数えていない違いに書いた）",
+      "count": 2
+    },
+    "d-stream": {
+      "reason": "d",
+      "title": "プレビューのページは、流れてくる更新に繋がない（一覧の並びが、本家と違う）",
+      "note": "プレビュー: shims/store.ts に realtimeMode が無く、ページ（pages/mogomogo.vue:197）は、流れてくる更新なしで始まる。一覧は、60 秒ごとの読み直しで変わり、並びは、サーバーの順。本家（realtimeMode が入）は、始めた人が、すぐ、先頭に入る（utility/mogomogo/index.ts の applyEvent）",
+      "follows": "本家の動きに合わせる（こちらは、始めた人が、すぐ、先頭に入る）",
+      "count": 1
+    },
+    "c-disabled-page": {
+      "reason": "c",
+      "title": "サーバーで無効のとき: 元は、ページに、知らせの箱。こちらは、ホストが、プラグインを起こさないので、ページそのものが無い",
+      "note": "元（プレビュー）: ページの全部が、注意の色の、お知らせの箱 1 つ（「このサーバーではモゴモゴが有効になっていません」）。こちら: サーバーで有効かは、ホストの、プラグインの管理が決め、無効なら、プラグインを起こさない。経路は、ホストの「見つかりません」になる（偽のホストには、その画面が無いので、こちらの控えは、空）。ホストが、その経路に、知らせのページを描く形は、まだ作っていない",
+      "count": 2
+    },
+    "a-newer-source-roles": {
+      "reason": "a",
+      "title": "ロールで制限された人の場面（聞くだけ・使えない）: こちらは、新しい元（9bf26d94d）に合わせた（プレビューは、元の d9be77287 で固定で、その前の作り）",
+      "note": "プレビュー（d9be77287）: 聞くだけの人に、知らせ「このアカウントでは、聞き耳を立てることだけができます」（ⓘ の絵つき）。使えない人に、知らせ「このアカウントでは、モゴモゴを使えません」と、モゴモゴ中の人の節（行に、口は無い）。こちら: 元の 9bf26d94d に合わせて、聞くだけの人には、知らせを出さず、使えない人には、言い直された文「このアカウントではモゴモゴを使えません」の知らせだけ（モゴモゴ中の人の節は、聞ける人にだけ）",
+      "handling": "合わせない。プレビューが在る最後のコミット（d9be77287）のあと、元が、ロールで制限された人に、できないことを伝えなくなり、聞けない人に、モゴモゴ中の人を見せなくなった（ed8b42309 の pages/mogomogo.vue:20-23・55。文の言い直しは 9bf26d94d）。新しい元（本物の honisskey の 9bf26d94d）との比べ（plugin-mogomogo/honisskey/）では、この場面の知らせ・節は、同じ",
+      "count": 15
+    },
+    "a-newer-source": {
+      "reason": "a",
+      "title": "機器の選択肢の丸と、面の音量のまとまり: こちらは、新しい元（ab3aa584f）に合わせた（プレビューは、元の d9be77287 で固定で、その前の作り）",
+      "note": "プレビュー（d9be77287）: 機器の選択肢は、自前のラジオボタンで、丸は、書体の絵（ti-circle-check・ti-circle）。面の音量は、名前の付いた range だけ。こちら: 元の ab3aa584f に合わせて、機器の選択肢を、本家の MkRadios の見た目（丸は、絵でない箱）に、音量を、本家の MkMediaRange の見た目（名前は、まわりの、まとまり = group にも）にした",
+      "handling": "合わせない。プレビューが在る最後のコミット（d9be77287）のあと、元が、この 2 つを替えた（pages/mogomogo.vue:38 の MkRadios、components/MkMogomogoPlayer.vue:41-43 の role=\"group\" と MkMediaRange）。新しい元（本物の honisskey の ab3aa584f）との比べ（plugin-mogomogo/honisskey/）では、丸も、まとまりも、同じ",
+      "count": 5
+    },
+    "a-radio-role": {
+      "reason": "a",
+      "title": "送るチャンネルの選択肢の役割（本家は checkbox、こちらはラジオボタン）",
+      "note": "本家の MkRadios は、選択肢に role=\"checkbox\" を付ける（プレビューの代わりの部品は role=\"radio\"。読みで数えた）。こちらは、本物のラジオボタン（input type=\"radio\"）",
+      "handling": "合わせない。こちらのほうが、読み上げに正しい（1 つだけ選べる組は、ラジオボタン）",
+      "count": 40
+    },
+    "a-radiogroup": {
+      "reason": "a",
+      "title": "送るチャンネルの選択肢を、名前の付いた組（radiogroup）にしている",
+      "note": "元（プレビューも、本家の MkRadios も）は、選択肢を、組にしない（見出しは、ただの文字）。こちらは、role=\"radiogroup\" に、見出しを名前として結ぶ",
+      "handling": "合わせない。こちらのほうが、読み上げに正しい（何の選択肢かが、読まれる）",
+      "count": 5
+    },
+    "a-radio-keyboard": {
+      "reason": "a",
+      "title": "送るチャンネルの選択肢の、キーボードの歩（Tab で 1 つに止まり、矢印で選ぶ）",
+      "note": "元（プレビューの代わりの部品）は、選択肢 4 つに、1 つずつ Tab で止まり、矢印では動かない（Space・Enter で選ぶ）。こちらは、組に 1 回だけ止まり、矢印で選ぶと、すぐ実行される（ラジオボタンの組の、ふつうの歩）。本家の MkRadios の歩は、読みでは決められなかった",
+      "handling": "合わせない。こちらのほうが、キーボードに正しい（ラジオボタンの組の、決まった歩）",
+      "count": 5
+    },
+    "a-sections": {
+      "reason": "a",
+      "title": "節を、見出し（h2）と、名前の付いた区画（region）にしている",
+      "note": "元は、節の題を、ただの文字で出す（div）。こちらは、見出し（h2）と、それを名前にした区画（section）",
+      "handling": "合わせない。こちらのほうが、読み上げに正しい（見出しで、節へ飛べる）",
+      "count": 22
+    },
+    "a-folder-expanded": {
+      "reason": "a",
+      "title": "折りたたみの、開閉の伝え方（本家は外側の group、こちらは見出しのボタンの aria-expanded）",
+      "note": "本家の MkFolder は、外側の div に role=\"group\" と aria-expanded を付ける（読みで数えた）。こちらは、見出しのボタンに aria-expanded と aria-controls を付ける",
+      "handling": "合わせない。こちらのほうが、読み上げに正しい（aria-expanded は、開閉する口に付ける。group には、効かない）",
+      "count": 7
+    },
+    "a-tip-menu": {
+      "reason": "a",
+      "title": "ヒントの箱の「…」のボタンに、読み上げの名前を付けている",
+      "note": "本家の MkTip は、「わかった」の隣に、名前の無い「…」のボタンを出す（押すと「全ての「ヒントとコツ」を非表示」のメニュー。プレビューの代わりの部品には無い。読みで数えた）。こちらも、同じ所に「…」と、同じ項目のメニューを出すが、ボタンに、名前（メニュー）を付けている",
+      "handling": "合わせない。こちらのほうが、読み上げに正しい（名前の無いボタンは、「ボタン」としか読まれない）",
+      "count": 30
+    },
+    "a-loading-first": {
+      "reason": "a",
+      "title": "読み込みの初めの相（待ちの印だけ）が、こちらには無い",
+      "note": "元（プレビュー。d9be77287）: 設定（mogomogo/config）と一覧が読めるまで、待ちの印 1 つだけ。こちら: 起動で、設定を読まなくなった（プラグイン管理の回。サーバーで有効かは、ホストが、起こす前に決める）ので、自分のモゴモゴ（手元で分かる）は、待たずに出て、一覧の節だけが、待ちの印になる。プラグイン管理の回の前は、こちらにも、この相が在った",
+      "handling": "合わせない。待つものの無い節を、待たせない。元の ab3aa584f も、起動で、設定を読まない（utility/mogomogo/config.ts）。そのページは、起動の支度（initMogomogo）が済むまで、何も出さない（pages/mogomogo.vue の loaded）。本物の honisskey との比べでは、この相は、揺れるので、歩から外してある（確かめていない）",
+      "count": 1
+    },
+    "a-loading": {
+      "reason": "a",
+      "title": "読み込みの途中の相（自分のモゴモゴは読めて、一覧は、まだ読んでいる途中）が、こちらにだけ見える",
+      "note": "どの状態も読めていないあいだは、元は、待ちの印 1 つだけ（こちらは、自分のモゴモゴを、待たずに出す: a-loading-first）。こちらは、読めた節から出す（一覧の節に、待ちの印）。元のソースにも、同じ相は在る（pages/mogomogo.vue:74 の MkLoading）が、プレビューでは、設定と一覧が、同じ時に読めるので、見えない",
+      "handling": "合わせない。元のソースにも、同じ相が在る（プレビューの、読める時の事情で、控えに出ていないだけ）",
+      "count": 1
+    },
+    "a-focus-kept": {
+      "reason": "a",
+      "title": "押したあと、フォーカスを失わない（元は、押した口が押せなくなって、フォーカスが文書の頭へ戻る）",
+      "note": "元は、押した口（始める・止める・聞く・機器のラジオボタン）が、待ちのあいだ disabled になり、フォーカスが、どこにも無くなる（body）。こちらは、機器の選択肢では、選んだ口に残し、始める・止める・聞くでは、替わって出た反対の側の口へ移す",
+      "handling": "合わせない。こちらのほうが、キーボードに正しい（続けて操作できる）",
+      "count": 10
+    },
+    "a-alertdialog": {
+      "reason": "a",
+      "title": "誤りの窓に、役割（alertdialog）と名前を付けている",
+      "note": "本家の MkDialog は、窓に、役割を付けない（プレビューの代わりは role=\"dialog\"）。こちらは、alertdialog と、操作の名前",
+      "handling": "合わせない。こちらのほうが、読み上げに正しい（窓が開いたことと、その中身が、読まれる）",
+      "count": 1
+    },
+    "a-dialog-return": {
+      "reason": "a",
+      "title": "誤りの窓を閉じたあと、フォーカスが、押した口へ戻る",
+      "note": "元（プレビュー）は、閉じたあと、フォーカスが、どこにも無い（body）。本家の MkDialog の行き先は、読みでは決められなかった。こちらは、窓を開いた口（始める）へ戻る",
+      "handling": "合わせない。こちらのほうが、キーボードに正しい（もう 1 度、すぐ押せる）",
+      "count": 2
+    }
+  },
+  "differences": [
+    {
+      "scene": "読み込み",
+      "kind": "移り変わり",
+      "side": "source",
+      "text": "待ちの印 1、文字は、まだ無い",
+      "basis": "measured",
+      "group": "a-loading-first"
+    },
+    {
+      "scene": "読み込み",
+      "kind": "移り変わり",
+      "side": "ours",
+      "text": "待ちの印 1、文字は、出ている",
+      "basis": "measured",
+      "group": "a-loading"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "source",
+      "text": "button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "source",
+      "text": "group",
+      "basis": "component",
+      "group": "a-folder-expanded"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴオプション",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴオプション [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "radiogroup 送信するチャンネル",
+      "basis": "measured",
+      "group": "a-radiogroup"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴしているユーザー",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴしているユーザー [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-dots @ button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "ours",
+      "text": "ti-dots @ button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "source",
+      "text": "button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "source",
+      "text": "group",
+      "basis": "component",
+      "group": "a-folder-expanded"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "source",
+      "text": "button 入力デバイス 既定のデバイス",
+      "basis": "component",
+      "group": "a-folder-expanded"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴオプション",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴオプション [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "button 入力デバイス 既定のデバイス [expanded]",
+      "basis": "measured",
+      "group": "a-folder-expanded"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radiogroup 送信するチャンネル",
+      "basis": "measured",
+      "group": "a-radiogroup"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴしているユーザー",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴしているユーザー [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-dots @ button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-circle-check @ label 既定のデバイス",
+      "basis": "measured",
+      "group": "a-newer-source"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-circle @ label テスト音（マイクの代わり）",
+      "basis": "measured",
+      "group": "a-newer-source"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-circle @ label オーディオインターフェース（ローファイ曲）",
+      "basis": "measured",
+      "group": "a-newer-source"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-circle @ label ループバック（シンセ曲）",
+      "basis": "measured",
+      "group": "a-newer-source"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "ours",
+      "text": "ti-dots @ button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "source",
+      "text": "button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "source",
+      "text": "group",
+      "basis": "component",
+      "group": "a-folder-expanded"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴオプション",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴオプション [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "radiogroup 送信するチャンネル",
+      "basis": "measured",
+      "group": "a-radiogroup"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴしているユーザー",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴしているユーザー [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-dots @ button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "ours",
+      "text": "ti-dots @ button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "配信中",
+      "kind": "ページの外",
+      "side": "ours",
+      "text": "group \"ゆずはらの音量\"",
+      "basis": "measured",
+      "group": "a-newer-source"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "source",
+      "text": "button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "source",
+      "text": "group",
+      "basis": "component",
+      "group": "a-folder-expanded"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴオプション",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴオプション [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radiogroup 送信するチャンネル",
+      "basis": "measured",
+      "group": "a-radiogroup"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴしているユーザー",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴしているユーザー [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-dots @ button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "ours",
+      "text": "ti-dots @ button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "source",
+      "text": "button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "source",
+      "text": "group",
+      "basis": "component",
+      "group": "a-folder-expanded"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "source",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴオプション",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴオプション [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "radiogroup 送信するチャンネル",
+      "basis": "measured",
+      "group": "a-radiogroup"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio R",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(モノラル)",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "component",
+      "group": "a-radio-role"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴしているユーザー",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴしているユーザー [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "0 件",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-dots @ button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "0 件",
+      "kind": "絵",
+      "side": "ours",
+      "text": "ti-dots @ button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "source",
+      "text": "button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "source",
+      "text": "radio L",
+      "basis": "measured",
+      "group": "a-radio-keyboard"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "source",
+      "text": "radio R",
+      "basis": "measured",
+      "group": "a-radio-keyboard"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "source",
+      "text": "radio L+R(モノラル)",
+      "basis": "measured",
+      "group": "a-radio-keyboard"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "ours",
+      "text": "button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "source",
+      "text": "機器の、選ばれている口で ↓: body（選ばれている: テスト音（マイクの代わり）・L+R(ステレオ)）",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "source",
+      "text": "チャンネルの、選ばれている口で ←: radio L+R(ステレオ) [選ばれている]（選ばれている: L+R(ステレオ)）",
+      "basis": "measured",
+      "group": "a-radio-keyboard"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "source",
+      "text": "始める口で Enter: body",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "source",
+      "text": "止める口で Space: body",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "source",
+      "text": "聞く口で Enter: body",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "source",
+      "text": "聞くのをやめる口で Enter: body",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "ours",
+      "text": "機器の、選ばれている口で ↓: radio テスト音（マイクの代わり） [選ばれている]（選ばれている: テスト音（マイクの代わり）・L+R(ステレオ)）",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "ours",
+      "text": "チャンネルの、選ばれている口で ←: radio L+R(モノラル) [選ばれている]（選ばれている: L+R(モノラル)）",
+      "basis": "measured",
+      "group": "a-radio-keyboard"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "ours",
+      "text": "始める口で Enter: button モゴモゴをやめる",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "ours",
+      "text": "止める口で Space: button モゴモゴする",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "ours",
+      "text": "聞く口で Enter: button kt(聞き耳を畳む)",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "ours",
+      "text": "聞くのをやめる口で Enter: button KT(聞き耳を立てる)",
+      "basis": "measured",
+      "group": "a-focus-kept"
+    },
+    {
+      "scene": "誤り",
+      "kind": "窓の口",
+      "side": "ours",
+      "text": "alertdialog モゴモゴする",
+      "basis": "measured",
+      "group": "a-alertdialog"
+    },
+    {
+      "scene": "誤り",
+      "kind": "フォーカスと、やり直し",
+      "side": "source",
+      "text": "閉じたあと: body",
+      "basis": "measured",
+      "group": "a-dialog-return"
+    },
+    {
+      "scene": "誤り",
+      "kind": "フォーカスと、やり直し",
+      "side": "ours",
+      "text": "閉じたあと: button モゴモゴする",
+      "basis": "measured",
+      "group": "a-dialog-return"
+    },
+    {
+      "scene": "無効",
+      "kind": "文字",
+      "side": "source",
+      "text": "このサーバーではモゴモゴが有効になっていません",
+      "basis": "measured",
+      "group": "c-disabled-page"
+    },
+    {
+      "scene": "無効",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-alert-triangle",
+      "basis": "measured",
+      "group": "c-disabled-page"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "文字",
+      "side": "source",
+      "text": "このアカウントでは、聞き耳を立てることだけができます",
+      "basis": "measured",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "口",
+      "side": "source",
+      "text": "button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "口",
+      "side": "ours",
+      "text": "button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "口",
+      "side": "ours",
+      "text": "region モゴモゴしているユーザー",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "口",
+      "side": "ours",
+      "text": "heading モゴモゴしているユーザー [level=2]",
+      "basis": "measured",
+      "group": "a-sections"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-dots @ button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-info-circle",
+      "basis": "measured",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "ours",
+      "text": "ti-dots @ button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "使えない",
+      "kind": "文字",
+      "side": "source",
+      "text": "このアカウントでは、モゴモゴを使えません",
+      "basis": "measured",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "文字",
+      "side": "source",
+      "text": "モゴモゴしているユーザー",
+      "basis": "measured",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "文字",
+      "side": "source",
+      "text": "ゆずはら",
+      "basis": "measured",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "文字",
+      "side": "source",
+      "text": "@yuzuhara",
+      "basis": "measured",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "文字",
+      "side": "source",
+      "text": "ぽぽ",
+      "basis": "measured",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "文字",
+      "side": "source",
+      "text": "@popo",
+      "basis": "measured",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "文字",
+      "side": "ours",
+      "text": "このアカウントではモゴモゴを使えません",
+      "basis": "measured",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "口",
+      "side": "source",
+      "text": "button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "使えない",
+      "kind": "口",
+      "side": "source",
+      "text": "link yuzuhara",
+      "basis": "component",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "口",
+      "side": "source",
+      "text": "link popo",
+      "basis": "component",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "口",
+      "side": "ours",
+      "text": "button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "source",
+      "text": "ti-dots @ button",
+      "basis": "component",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "source",
+      "text": "img @ link yuzuhara",
+      "basis": "component",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "source",
+      "text": "飾りの箱 @ link yuzuhara",
+      "basis": "component",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "source",
+      "text": "img @ link popo",
+      "basis": "component",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "source",
+      "text": "飾りの箱 @ link popo",
+      "basis": "component",
+      "group": "a-newer-source-roles"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "ours",
+      "text": "ti-dots @ button メニュー",
+      "basis": "measured",
+      "group": "a-tip-menu"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "文字",
+      "side": "real",
+      "text": "既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "preview",
+      "text": "button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "real",
+      "text": "button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "real",
+      "text": "group",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "real",
+      "text": "button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "real",
+      "text": "link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "口",
+      "side": "real",
+      "text": "link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-microphone @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-chevron-down @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-dots @ button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-microphone @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-chevron-down @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "止まっている",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "文字",
+      "side": "real",
+      "text": "既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "preview",
+      "text": "button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "real",
+      "text": "button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "real",
+      "text": "group",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "real",
+      "text": "button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "real",
+      "text": "link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "口",
+      "side": "real",
+      "text": "link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-microphone @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-chevron-up @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-dots @ button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-microphone @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-chevron-up @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "機器の一覧を開いた",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "待ち",
+      "kind": "始める",
+      "side": "preview",
+      "text": "button モゴモゴする [押せない] [待ちの印]",
+      "basis": "shim",
+      "group": "d-radios-disabled"
+    },
+    {
+      "scene": "待ち",
+      "kind": "始める",
+      "side": "real",
+      "text": "button モゴモゴする [押せない] | 選択肢: 押せない",
+      "basis": "shim",
+      "group": "d-radios-disabled"
+    },
+    {
+      "scene": "待ち",
+      "kind": "聞く",
+      "side": "preview",
+      "text": "button kt(聞き耳を畳む) [押せない] [待ちの印] | button KT(聞き耳を立てる)",
+      "basis": "shim",
+      "group": "d-button-wait"
+    },
+    {
+      "scene": "待ち",
+      "kind": "聞く",
+      "side": "real",
+      "text": "button kt(聞き耳を畳む) [押せない] | button KT(聞き耳を立てる)",
+      "basis": "shim",
+      "group": "d-button-wait"
+    },
+    {
+      "scene": "配信中",
+      "kind": "文字",
+      "side": "real",
+      "text": "既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "preview",
+      "text": "button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "real",
+      "text": "button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "real",
+      "text": "group",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "real",
+      "text": "button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "real",
+      "text": "link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "口",
+      "side": "real",
+      "text": "link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-microphone @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-chevron-down @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-dots @ button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-microphone @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-chevron-down @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "配信中",
+      "kind": "ページの外",
+      "side": "real",
+      "text": "link \"yuzuhara\"",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "待ち",
+      "kind": "止める",
+      "side": "preview",
+      "text": "button モゴモゴをやめる [押せない] [待ちの印]",
+      "basis": "shim",
+      "group": "d-radios-disabled"
+    },
+    {
+      "scene": "待ち",
+      "kind": "止める",
+      "side": "real",
+      "text": "button モゴモゴをやめる [押せない] | 選択肢: 押せない",
+      "basis": "shim",
+      "group": "d-radios-disabled"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "文字",
+      "side": "real",
+      "text": "既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "文字の並び",
+      "side": "both",
+      "text": "元は「ぽぽ」、こちらは「にゃんこDJ」",
+      "basis": "shim",
+      "group": "d-stream"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "preview",
+      "text": "button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "group",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "link nyanko_dj",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "口",
+      "side": "real",
+      "text": "link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-microphone @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-chevron-down @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-dots @ button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-microphone @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-chevron-down @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link nyanko_dj",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link nyanko_dj",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "だれかが始めた",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "0 件",
+      "kind": "文字",
+      "side": "real",
+      "text": "既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "preview",
+      "text": "button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "preview",
+      "text": "radio L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "real",
+      "text": "button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "real",
+      "text": "group",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "real",
+      "text": "button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox R",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(モノラル)",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "0 件",
+      "kind": "口",
+      "side": "real",
+      "text": "checkbox L+R(ステレオ) [checked]",
+      "basis": "shim",
+      "group": "d-radios"
+    },
+    {
+      "scene": "0 件",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-microphone @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "0 件",
+      "kind": "絵",
+      "side": "preview",
+      "text": "ti-chevron-down @ button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "0 件",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-dots @ button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "0 件",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-microphone @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "0 件",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-chevron-down @ button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "読み上げへの知らせ",
+      "kind": "歩の全部",
+      "side": "preview",
+      "text": "エラー: NO_SUCH_ENDPOINT",
+      "basis": "shim",
+      "group": "d-achievement"
+    },
+    {
+      "scene": "読み上げへの知らせ",
+      "kind": "歩の全部",
+      "side": "preview",
+      "text": "エラー: NO_SUCH_ENDPOINT エラー: NO_SUCH_ENDPOINT",
+      "basis": "shim",
+      "group": "d-achievement"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "preview",
+      "text": "button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "real",
+      "text": "button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "real",
+      "text": "button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "real",
+      "text": "link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "Tab の止まる所",
+      "side": "real",
+      "text": "link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "preview",
+      "text": "機器の見出しで Enter: button 入力デバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "キーボード",
+      "kind": "押したあとのフォーカス",
+      "side": "real",
+      "text": "機器の見出しで Enter: button 入力デバイス 既定のデバイス",
+      "basis": "shim",
+      "group": "d-folder"
+    },
+    {
+      "scene": "誤り",
+      "kind": "窓の文字",
+      "side": "preview",
+      "text": "OK",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "窓の文字",
+      "side": "real",
+      "text": "わかった",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "窓の口",
+      "side": "preview",
+      "text": "dialog",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "窓の口",
+      "side": "preview",
+      "text": "button OK",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "窓の口",
+      "side": "real",
+      "text": "button わかった",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "窓の絵",
+      "side": "preview",
+      "text": "ti-alert-circle",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "窓の絵",
+      "side": "real",
+      "text": "svg",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "フォーカスと、やり直し",
+      "side": "preview",
+      "text": "窓が開いたとき: body",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "フォーカスと、やり直し",
+      "side": "preview",
+      "text": "Esc で: 閉じない",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "フォーカスと、やり直し",
+      "side": "real",
+      "text": "窓が開いたとき: button わかった",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "誤り",
+      "kind": "フォーカスと、やり直し",
+      "side": "real",
+      "text": "Esc で: 閉じる",
+      "basis": "shim",
+      "group": "d-alert"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "口",
+      "side": "real",
+      "text": "button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "口",
+      "side": "real",
+      "text": "link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "口",
+      "side": "real",
+      "text": "link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-dots @ button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "聞くだけ",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "口",
+      "side": "real",
+      "text": "button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "使えない",
+      "kind": "口",
+      "side": "real",
+      "text": "link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "口",
+      "side": "real",
+      "text": "link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "preview",
+      "text": "img",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "preview",
+      "text": "飾りの箱",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "real",
+      "text": "ti-dots @ button",
+      "basis": "shim",
+      "group": "d-tip"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link yuzuhara",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "real",
+      "text": "img @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    },
+    {
+      "scene": "使えない",
+      "kind": "絵",
+      "side": "real",
+      "text": "飾りの箱 @ link popo",
+      "basis": "shim",
+      "group": "d-avatar"
+    }
+  ]
+}

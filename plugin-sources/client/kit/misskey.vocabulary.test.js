@@ -5,7 +5,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
-import { app, operation, present, shapeOf, state } from '../core/index.js'
+import { app, operation, present, shapeOf, state } from 'msie'
 import { twemojiPath } from './misskey/mark.js'
 import { AVATAR_MARKS_MAX, avatarMarksOf, spawnPicker } from './misskey/avatar-mark.js'
 import { avatarMarkOf, iconOf, iconsOf, misskey } from './misskey/vocabulary.js'

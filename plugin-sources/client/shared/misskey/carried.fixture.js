@@ -3,11 +3,11 @@
  * コアの語（refuse）で作った断りの、種類と、添えたものは、コアを通したときにだけ見える（投げる値そのものには、文言しか無い）ので、
  * 1つの操作が、その値を投げ直すだけの定義を作って、実行した結果の、最後の要素の error を返す。
  */
-import { app, operation, present } from '../../core/index.js'
+import { app, operation, present } from 'msie'
 
 /**
  * @param {Promise<unknown>} failing 拒否されるはずの Promise
- * @returns {Promise<import('../../core/app.js').ElementError>} コアが運ぶ断り。作者の断りでなければ、種類は failed
+ * @returns {Promise<import('msie/core/app.js').ElementError>} コアが運ぶ断り。作者の断りでなければ、種類は failed
  * @throws 拒否されなかったとき
  */
 export async function carried(failing) {

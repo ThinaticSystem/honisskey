@@ -8,7 +8,7 @@
  * NOTE: 名前（misskey）と、id の URI は、仮（置き場所が、決まっていない）
  */
 import { z } from 'zod'
-import { keyword, vocabulary } from '../../core/index.js'
+import { keyword, vocabulary } from 'msie'
 
 /** 絵の名前。本家の書体（Tabler Icons）のクラスの名前（ti ti-…）か、絵文字 1 つ（本家と同じく、Twemoji の絵にする） */
 const iconName = z.string().regex(/^(ti ti-[a-z0-9-]+|\p{Extended_Pictographic}\uFE0F?)$/u)

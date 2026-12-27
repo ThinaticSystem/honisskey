@@ -19,9 +19,9 @@
  * 音量（setEarsVolume）は、聞いている相手ごとの、範囲のある数の入力。いまの値から始まり、すぐ効く（通信しない）。音量の実際の効き（再生の音の大きさ）は、ポートの向こう
  */
 import { z } from 'zod'
-import { actor, app, caller, derived, operation, present, refuse, refusalKind, state, weight } from '../../core/index.js'
+import { actor, app, caller, derived, operation, present, refuse, refusalKind, state, weight } from 'msie'
 import { misskey } from '../../kit/misskey/vocabulary.js'
-import { fields, ref } from '../../schema/zod.js'
+import { fields, ref } from 'msie/schema/zod.js'
 import { reasonOf } from './failure.js'
 import { DEFAULT_DEVICE, availability as availabilityOf, broadcast as broadcastOf, broadcaster as broadcasterOf, broadcasterList, channelChoice, deviceChoice, ears as earsOf, playback as playbackOf, endedNotice as endedNoticeOf, inputSettings, hearing as hearingOf, language as languageOf, listeningList, moderation as moderationOf, onAir as onAirOf, inputLost as inputLostOf, pointedUser, reminderIntervalInput, reminderNotice as reminderNoticeOf, reminderSettings, reminderSwitch, statusNotice as statusNoticeOf, statusNotificationSettings, statusNotificationSwitch, volumeInput } from './schema.zod.js'
 import { mogomogoPlugin } from './plugin.js'

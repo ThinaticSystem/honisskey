@@ -23,15 +23,15 @@
  *   実行の途中から、途中でなくなった所を見て、窓を替える。前からあった結果や失敗では、窓を開かない
  * NOTE: 名前（misskey…）は仮
  */
-import { ANSWERED, SUBMITTED } from '../../adapter/dom.contract.js'
+import { ANSWERED, SUBMITTED } from 'msie/adapter/dom.contract.js'
 import { announce } from './announce.js'
 import { mark, spinner } from './mark.js'
 import { moves } from './motion.js'
 import { wordsFor } from './words.js'
 
 /**
- * @typedef {import('../../adapter/dom.contract.js').FormRequirement} FormRequirement
- * @typedef {import('../../adapter/dom.lit.js').Tools} Tools
+ * @typedef {import('msie/adapter/dom.contract.js').FormRequirement} FormRequirement
+ * @typedef {import('msie/adapter/dom.lit.js').Tools} Tools
  * @typedef {'waiting' | 'done' | 'failed' | 'asking'} Phase 窓に出しているもの
  * @typedef {'waiting' | 'failed' | 'asking'} Shown 画面に出ている窓。待ちの印と済んだ印は、同じ窓（本家の MkWaitingDialog は、1 つ）
  * @typedef {{ wasBusy: boolean, phase: Phase | null, shown: Shown | null, raise: boolean, dialog: HTMLDialogElement | null }} Course
@@ -265,7 +265,7 @@ export function courseWindow(requirement, tools, { quiet = false, invalid = [] }
         aria-describedby=${talking ? `${requirement.id}-window-text` : nothing} ${ref(sync)} @close=${closed} @cancel=${cancel}>${windowContent(requirement, phase, tools, answered, invalid)}</dialog>`
 }
 
-/** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
+/** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeyAction = {
   tag: 'honiplug-action',
   render: (requirement, tools) => {
