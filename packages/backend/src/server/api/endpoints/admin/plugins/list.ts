@@ -287,15 +287,15 @@ export const meta = {
 					},
 				},
 				configDigest: { type: 'string', optional: false, nullable: true },
-			placement: {
-				type: 'object', optional: false, nullable: true,
-				description: 'What an admin chose among what the manifest offers. Everything else is the default',
-				properties: {
-					pages: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
-					titles: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
+				placement: {
+					type: 'object', optional: false, nullable: true,
+					description: 'What an admin chose among what the manifest offers. Everything else is the default',
+					properties: {
+						pages: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
+						titles: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
+					},
 				},
-			},
-			placementDigest: { type: 'string', optional: false, nullable: true },
+				placementDigest: { type: 'string', optional: false, nullable: true },
 				runtime: {
 					type: 'object',
 					optional: false, nullable: false,
