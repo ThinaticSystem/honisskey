@@ -471,3 +471,92 @@ describe('この画面の管理で切られた（ホストの watchDisabled。�
     assert.equal(session.own().live, true)
   })
 })
+
+describe('失敗の詳細が、開発者ツールに残る（元の utility/mogomogo/logger.ts を呼ぶ所と同じ文）', () => {
+  const speakStart = () => ({ sessionId: 'mine', sessionDescription: { type: 'answer', sdp: 'answer' } })
+  const listenStart = ({ userId }) => ({ sessionId: `ear-${userId}`, tracks: [], requiresImmediateRenegotiation: false })
+  const routes = { 'mogomogo/config': () => ({ iceServers: [], maxBitrate: 128_000, keepAliveIntervalSec: 20 }), 'mogomogo/speak/start': speakStart, 'mogomogo/listen/start': listenStart, 'mogomogo/listen/stop': () => undefined }
+  const webRtc = () => Object.assign(new Error('connect: ICE failed'), { code: 'WEB_RTC_ERROR', reason: 'connectionFailed' })
+
+  /** @returns {[string, string, unknown][]} [console の口, 文, 添えた値] */
+  function capture(t) {
+    const lines = []
+    for (const method of ['error', 'warn']) t.mock.method(console, method, (text, error) => { lines.push([method, text, error]) })
+    return lines
+  }
+  const told = (lines) => lines.map(([method, text, error]) => [method, text, error?.message])
+
+  test('始められなかった', async (t) => {
+    const lines = capture(t)
+    const client = fakeClient()
+    const { session } = await opened({ routes, client })
+    client.state.failStart = webRtc()
+    await rejectsWith(session.start(), 'connectionFailed')
+    assert.deepEqual(told(lines), [['error', '[mogomogo] Failed to start mogomogo', 'connect: ICE failed']])
+  })
+
+  test('配信中: 届かない・つなぎ直し・失敗で終わった', async (t) => {
+    const lines = capture(t)
+    const client = fakeClient()
+    const { session } = await opened({ routes, client })
+    await session.start()
+    const mine = client.sessions[0]
+    mine.emit('backendReachable', false, new Error('timed out'))
+    mine.emit('backendReachable', true)
+    mine.emit('reconnecting')
+    mine.emit('end', 'connectionFailed', webRtc())
+    assert.deepEqual(told(lines), [
+      ['warn', '[mogomogo] The keep-alive of mogomogo failed. Retrying', 'timed out'],
+      ['warn', '[mogomogo] The connection of mogomogo was lost. Reconnecting', undefined],
+      ['error', '[mogomogo] Failed to keep mogomogo-ing (connectionFailed)', 'connect: ICE failed'],
+    ])
+  })
+
+  test('聞き耳: ふつうに起きる断りは警告、ほかは誤り。つながった後の乱れと終わりも', async (t) => {
+    const lines = capture(t)
+    const client = fakeClient()
+    const { session, server } = await opened({ users: [lite('a'), lite('b'), lite('c')], routes, client })
+    server.routes['mogomogo/listen/start'] = () => { throw { status: 400, error: { code: 'MOGOMOGO_LISTEN_NOT_ALLOWED', id: 'x' } } }
+    await rejectsWith(session.listen('a'), 'listenNotAllowed')
+    server.routes['mogomogo/listen/start'] = () => { throw { status: 500, error: { code: 'INTERNAL_ERROR', id: 'x' } } }
+    await rejectsWith(session.listen('b'), 'internal')
+    server.routes['mogomogo/listen/start'] = listenStart
+    await session.listen('c')
+    const ear = client.sessions.at(-1)
+    ear.emit('backendReachable', false, new Error('timed out'))
+    ear.emit('reconnecting')
+    ear.emit('end', 'connectionFailed', webRtc())
+    assert.deepEqual(told(lines).map(([method, text]) => [method, text]), [
+      ['warn', '[mogomogo] Could not prick ears to a (MOGOMOGO_LISTEN_NOT_ALLOWED)'],
+      ['error', '[mogomogo] Failed to prick ears'],
+      ['warn', '[mogomogo] The keep-alive of the ears to c failed. Retrying'],
+      ['warn', '[mogomogo] The connection of the ears to c was lost. Reconnecting'],
+      ['error', '[mogomogo] Failed to keep the ears to c (connectionFailed)'],
+    ])
+    assert.equal(lines[1][2].code, 'INTERNAL_ERROR')
+  })
+
+  test('機器の一覧・機器の切り替え・チャンネルの切り替え・既定の機器への切り替え', async (t) => {
+    const lines = capture(t)
+    const client = fakeClient()
+    const list = client.listAudioInputDevices
+    client.listAudioInputDevices = async () => { throw new Error('enumerate failed') }
+    const { session } = await opened({ routes, client })
+    client.listAudioInputDevices = list
+    await session.start()
+    const mine = client.sessions[0]
+    mine.switchInputDevice = async () => { throw new Error('switch failed') }
+    await assert.rejects(session.selectInputDevice('mic-b'))
+    mine.setChannelMode = async () => { throw new Error('mode failed') }
+    await assert.rejects(session.setChannelMode('left'))
+    mine.emit('inputEnded')
+    await assert.rejects(session.switchToDefaultInput())
+    await settle()
+    assert.deepEqual(told(lines), [
+      ['error', '[mogomogo] Failed to list the input devices', 'enumerate failed'],
+      ['error', '[mogomogo] Failed to switch the input device', 'switch failed'],
+      ['error', '[mogomogo] Failed to change the channel mode', 'mode failed'],
+      ['error', '[mogomogo] Failed to switch to the default input device', 'switch failed'],
+    ])
+  })
+})

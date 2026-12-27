@@ -3,7 +3,7 @@
  * 元と違う所: 始め直した相手への聞き直しに失敗したら、誤りの文ではなく、終わりの知らせ（わけ）で知らせる。
  * ブラウザーが自動再生を止めたら blocked にする（画面が「タップして再生」を出す。勝手には再生し直さない）
  */
-import { apiCodeOf, failureOf } from './errors.js'
+import { apiCodeOf, failureOf, logError, logWarning } from './errors.js'
 import { failed, reasonOf } from '../failure.js'
 
 /**
@@ -12,6 +12,9 @@ import { failed, reasonOf } from '../failure.js'
  * @typedef {{ id: string, username: string, name?: string | null, host?: string | null, avatarUrl?: string | null }} UserLite
  * @typedef {{ host: UserLite, listeners: number, volume: number, reachable: boolean, reconnecting: boolean, blocked: boolean, session: any, controller: AbortController }} Ear
  */
+
+/** 聞き耳を立てるのに失敗しても、ふつうに起きるもの（ログは警告にする。元の EXPECTED_PRICK_EARS_ERRORS） */
+const EXPECTED_ERRORS = new Set(['NOT_MOGOMOGOING', 'MOGOMOGO_LISTEN_NOT_ALLOWED'])
 
 /** @param {UserLite} user */
 const nameOf = (user) => user.name || user.username
@@ -52,14 +55,16 @@ export function createEars({ client, transport, loadOptions, changed, ended, cla
       ear.blocked = blocked
       changed()
     })
-    session.on('backendReachable', (/** @type {boolean} */ reachable) => {
+    session.on('backendReachable', (/** @type {boolean} */ reachable, /** @type {unknown} */ error) => {
       if (!current()) return
       ear.reachable = reachable
+      if (!reachable) logWarning(`The keep-alive of the ears to ${host.id} failed. Retrying`, error)
       changed()
     })
     session.on('reconnecting', () => {
       if (!current()) return
       ear.reconnecting = true
+      logWarning(`The connection of the ears to ${host.id} was lost. Reconnecting`)
       changed()
     })
     session.on('reconnected', () => {
@@ -67,9 +72,10 @@ export function createEars({ client, transport, loadOptions, changed, ended, cla
       ear.reconnecting = false
       changed()
     })
-    session.on('end', (/** @type {EndReason | 'stopped'} */ reason) => {
+    session.on('end', (/** @type {EndReason | 'stopped'} */ reason, /** @type {unknown} */ error) => {
       if (!current()) return
       release(host.id)
+      if (error !== undefined) logError(`keep the ears to ${host.id} (${reason})`, error)
       if (reason === 'sessionLost') gone(host.id)
       if (reason === 'stopped') changed()
       else ended(reason, nameOf(host))
@@ -92,8 +98,11 @@ export function createEars({ client, transport, loadOptions, changed, ended, cla
       // 繋いでいる間に、聞くのをやめた
       if (ears.get(host.id) !== ear) return
       release(host.id)
+      const code = apiCodeOf(error)
+      if (code !== null && EXPECTED_ERRORS.has(code)) logWarning(`Could not prick ears to ${host.id} (${code})`)
+      else logError('prick ears', error)
       // 一覧が古く、もうやめていた
-      if (apiCodeOf(error) === 'NOT_MOGOMOGOING') gone(host.id)
+      if (code === 'NOT_MOGOMOGOING') gone(host.id)
       changed()
       throw failureOf(error)
     }

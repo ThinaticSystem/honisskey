@@ -2,7 +2,7 @@
  * モゴモゴする（自分の音声を配る）。1 つの画面で 1 つだけ。元は utility/mogomogo/muttering.ts（順番と条件も同じ）。AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）
  * 機器が抜けた時は、勝手には切り替えず、問い（inputLost）を出す（答える前は無音のまま配信が続く。元の askToSwitchInputDevice）
  */
-import { failureOf } from './errors.js'
+import { failureOf, logError, logWarning } from './errors.js'
 import { failed } from '../failure.js'
 
 /**
@@ -65,7 +65,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
     try {
       found = await client.listAudioInputDevices()
     } catch (error) {
-      console.error('mogomogo: 入力の機器の一覧を取れない', error)
+      logError('list the input devices', error)
       return
     }
     devices = found.filter((/** @type {MediaDeviceInfo} */ device) => device.deviceId !== '').map((/** @type {MediaDeviceInfo} */ device) => ({ id: device.deviceId, label: device.label }))
@@ -108,14 +108,16 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       changed()
     })
     mine.on('tappersCount', (/** @type {number} */ count) => { if (current()) setListeners(count) })
-    mine.on('backendReachable', (/** @type {boolean} */ answered) => {
+    mine.on('backendReachable', (/** @type {boolean} */ answered, /** @type {unknown} */ error) => {
       if (!current()) return
       reachable = answered
+      if (!answered) logWarning('The keep-alive of mogomogo failed. Retrying', error)
       changed()
     })
     mine.on('reconnecting', () => {
       if (!current()) return
       reconnecting = true
+      logWarning('The connection of mogomogo was lost. Reconnecting')
       changed()
     })
     mine.on('reconnected', () => {
@@ -129,8 +131,9 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       changed()
       loadDevices()
     })
-    mine.on('end', (/** @type {EndReason | 'stopped'} */ reason) => {
+    mine.on('end', (/** @type {EndReason | 'stopped'} */ reason, /** @type {unknown} */ error) => {
       if (!current()) return
+      if (error !== undefined) logError(`keep mogomogo-ing (${reason})`, error)
       idle()
       if (reason === 'stopped') changed()
       else ended(reason)
@@ -163,6 +166,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       await mine?.stop().catch(() => {})
       idle()
       changed()
+      logError('start mogomogo', error)
       throw failureOf(error)
     }
     session = mine
@@ -209,9 +213,10 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
 
   /**
    * 入力の設定を変える。始める・止める途中なら終わるのを待ち、続けて呼ばれても、順に 1 つずつ変える
+   * @param {string} action 失敗した時のログに添える、していたこと
    * @param {() => Promise<void>} change
    */
-  const changeInput = (change) => {
+  const changeInput = (action, change) => {
     const result = inputChange.then(async () => {
       changingInput = true
       changed()
@@ -219,6 +224,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
         while (transition !== null) await transition.catch(() => {})
         await change()
       } catch (error) {
+        logError(action, error)
         throw failureOf(error)
       } finally {
         changingInput = false
@@ -243,7 +249,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       const mine = session
       if (asked === null) return
       try {
-        await changeInput(async () => {
+        await changeInput('switch to the default input device', async () => {
           if (session !== mine) return
           await mine.switchInputDevice(undefined)
           await mine.setChannelMode(channelModeOf(null))
@@ -266,7 +272,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       ended('moderator')
     },
     /** @param {string | null} chosen */
-    selectInputDevice: (chosen) => changeInput(async () => {
+    selectInputDevice: (chosen) => changeInput('switch the input device', async () => {
       const mode = channelModeOf(chosen)
       const mine = session
       if (status === 'live' && mine !== null) {
@@ -281,7 +287,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       transport.device.set('inputDevice', saved)
     }),
     /** @param {ChannelMode} mode */
-    setChannelMode: (mode) => changeInput(async () => {
+    setChannelMode: (mode) => changeInput('change the channel mode', async () => {
       if (status === 'live' && session !== null) await session.setChannelMode(mode)
       channelMode = mode
       transport.device.set('channelModes', { ...transport.device.get('channelModes'), [deviceId ?? '']: mode })
