@@ -589,3 +589,57 @@ describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同�
     assert.deepEqual([...said].sort(), [T.announceStopped, folded('A')].sort())
   })
 })
+
+describe('入力の機器の欄を開いた時の許可（元の pages/mogomogo.vue の loadDevices(true)）', () => {
+  /** 許可の前は id も名前も空で、求められると、答え（granted）に従う偽のライブラリ */
+  function gated({ granted = true, devices = [{ deviceId: 'mic-a', label: 'A' }] } = {}) {
+    const client = fakeClient({ devices })
+    /** @type {boolean[]} 一覧を取るたびに、許可を求めたか */
+    const asked = []
+    let permitted = false
+    client.listAudioInputDevices = async ({ requestPermission = false } = {}) => {
+      asked.push(requestPermission)
+      if (requestPermission && !permitted) {
+        if (!granted) throw Object.assign(new Error('Audio input failed: Permission denied'), { code: 'MEDIA_INPUT_ERROR', reason: 'notAllowed' })
+        permitted = true
+      }
+      return permitted ? client.state.devices : [{ kind: 'audioinput', deviceId: '', label: '' }]
+    }
+    return { client, asked }
+  }
+
+  test('開いただけでは求めない。開いた時に求めて、機器を選べるようになる', async () => {
+    const { client, asked } = gated()
+    const { session } = await opened({ client })
+    assert.deepEqual([asked, session.inputs().devices], [[false], []])
+    await session.loadDevices({ requestPermission: true })
+    assert.deepEqual([asked, session.inputs().devices], [[false, true], [{ id: 'mic-a', label: 'A' }]])
+  })
+
+  test('断られたら、元と同じ「マイクの使用が許可されていません」のわけで失敗し、ログに残る', async (t) => {
+    const logged = []
+    t.mock.method(console, 'error', (text) => { logged.push(text) })
+    const { client } = gated({ granted: false })
+    const { session } = await opened({ client })
+    await rejectsWith(session.loadDevices({ requestPermission: true }), 'micNotAllowed')
+    assert.deepEqual(logged, ['[mogomogo] Failed to list the input devices'])
+    assert.deepEqual(session.inputs().devices, [])
+  })
+
+  test('前に選んだ機器が無ければ、開くたびに読み上げる', async () => {
+    const scope = fakeScope()
+    const said = []
+    scope.document.addEventListener('honicube:announce', (event) => { said.push(event.detail) })
+    const { client } = gated()
+    const { session } = await opened({ client, scope, saved: { inputDevice: { id: 'gone', label: 'G' } } })
+    assert.deepEqual(said, [], '許可の前は、判断しない')
+    await session.loadDevices({ requestPermission: true })
+    await session.loadDevices({ requestPermission: true })
+    assert.deepEqual(said, [TEXTS.ja.deviceUnavailable, TEXTS.ja.deviceUnavailable])
+  })
+
+  test('通話のライブラリの無い入口では、「このブラウザーではマイクを使えません」', async () => {
+    const { session } = await opened({ client: null })
+    await rejectsWith(session.loadDevices({ requestPermission: true }), 'micNotSupported')
+  })
+})

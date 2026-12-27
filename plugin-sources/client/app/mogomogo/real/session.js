@@ -361,6 +361,11 @@ export function createSession({
       await muttering.start()
     },
     stop: muttering.stop,
+    loadDevices: async (options) => {
+      if (me === null) return
+      begin()
+      await muttering.loadDevices(options)
+    },
     selectInputDevice: muttering.selectInputDevice,
     setChannelMode: muttering.setChannelMode,
     broadcasters: async () => {

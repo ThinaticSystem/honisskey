@@ -29,7 +29,7 @@ import { REMINDER_INTERVAL_MINUTES } from './port.js'
  * @typedef {import('./texts.js').Language} Language
  * @typedef {{ id: string, username: string, name: string, avatarUrl: string | null }} FakeUser
  * @typedef {{ now: () => number, setTimeout: (run: () => void, ms: number) => unknown, clearTimeout: (handle: unknown) => void }} Clock お知らせの時計
- * @typedef {'config' | 'configured' | 'start' | 'stop' | 'selectInputDevice' | 'setChannelMode' | 'broadcasters' | 'listen' | 'unlisten' | 'stopAsModerator' | 'readSettings' | 'writeSettings'} Work ポートの口の名前
+ * @typedef {'config' | 'configured' | 'start' | 'stop' | 'loadDevices' | 'selectInputDevice' | 'setChannelMode' | 'broadcasters' | 'listen' | 'unlisten' | 'stopAsModerator' | 'readSettings' | 'writeSettings'} Work ポートの口の名前
  */
 
 /**
@@ -432,6 +432,10 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
         status = 'idle'
         listeners = 0
         changed()
+      },
+      // 偽の機器は、初めから名前を持つので、許可を求める所は、仕込まれた失敗だけ
+      loadDevices: async ({ requestPermission = false } = {}) => {
+        if (requestPermission) await pass('loadDevices')
       },
       selectInputDevice: async (chosen) => {
         changingInput = true

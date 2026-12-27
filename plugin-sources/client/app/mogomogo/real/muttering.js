@@ -60,13 +60,23 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
   /** @type {Promise<unknown>} */
   let inputChange = Promise.resolve()
 
-  const loadDevices = async () => {
-    if (client === null) return
+  /**
+   * 入力の機器の一覧を取り直す。
+   * @param {object} [options]
+   * @param {boolean} [options.requestPermission] 利用者が機器の欄を開いた: 許可の前は名前も id も取れないので、先にマイクの許可を求め、取れなければ失敗にする
+   *   （元の pages/mogomogo.vue の loadDevices(true)）。偽なら、求めず、取れなくても何もしない（開いただけ・抜き差し・始めた後）
+   */
+  const loadDevices = async ({ requestPermission = false } = {}) => {
+    if (client === null) {
+      if (requestPermission) throw failed('micNotSupported')
+      return
+    }
     let found
     try {
-      found = await client.listAudioInputDevices()
+      found = await client.listAudioInputDevices({ requestPermission })
     } catch (error) {
       logError('list the input devices', error)
+      if (requestPermission) throw failureOf(error)
       return
     }
     devices = found.filter((/** @type {MediaDeviceInfo} */ device) => device.deviceId !== '').map((/** @type {MediaDeviceInfo} */ device) => ({ id: device.deviceId, label: device.label }))
@@ -75,8 +85,8 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       const known = deviceUnavailable
       deviceUnavailable = !devices.some((device) => device.id === saved?.id)
       if (deviceUnavailable) {
-        // 抜き差しのたびには、繰り返さない
-        if (!known) say('deviceUnavailable')
+        // 欄を開いた時は、毎回言う。抜き差しのたびには、繰り返さない
+        if (!known || requestPermission) say('deviceUnavailable')
         deviceId = null
         channelMode = channelModeOf(null)
       }
