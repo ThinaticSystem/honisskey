@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { transformSync } from 'rolldown/utils';
+import { BUDGET } from '@/core/honiplug/plugin-budget.js';
 import { permitOf, type Permit } from '@/core/honiplug/plugin-permit.js';
 import { PluginNotRun } from '@/core/honiplug/plugin-runner.js';
 import { PluginRuntime, POOL_SIZE, type Supervision } from '@/core/honiplug/plugin-runtime.js';
@@ -241,6 +242,65 @@ describe('plugin runtime with real workers: instances that could not be made aga
 });
 
 const notRun = (why: PluginNotRun['why']) => (err: unknown) => err instanceof PluginNotRun && err.why === why;
+
+describe('plugin runtime with real workers: more calls than instances', () => {
+	/** Every instance at work for `ms`, as with calls that wait for a slow server behind a plugin */
+	const occupy = (runtime: PluginRuntime<string>, ms: number) => Array.from({ length: POOL_SIZE }, () => request(runtime, `spin:${ms}`));
+	const waitingFor = (runtime: PluginRuntime<string>, what: string, kind: 'user' | 'moderator' | 'event' | 'timer', waitMs?: number) =>
+		runtime.call(kind === 'event' ? 'onEvent' : kind === 'timer' ? 'onTimer' : 'handleRequest', [what, undefined, '{}'], 'caller', { kind, waitMs });
+
+	test.each(['user', 'moderator'] as const)('a %s who has waited `waitMs` for an instance is told it is busy, and nothing of the call runs', async kind => {
+		const { runtime } = make();
+		await runtime.start(0);
+		const busy = occupy(runtime, 1_500);
+		const began = performance.now();
+		await assert.rejects(waitingFor(runtime, 'waited', kind, 200), notRun('busy'));
+		assert.ok(performance.now() - began < 1_000, `${performance.now() - began}`);
+		await Promise.all(busy);
+		assert.strictEqual((await request(runtime, 'after')).ok, true);
+		assert.deepStrictEqual(starts().filter(line => line === 'request waited'), []);
+	}, 30_000);
+
+	test('without `waitMs` a user waits no longer than the server\'s own limit', async () => {
+		const { runtime } = make();
+		await runtime.start(0);
+		const busy = occupy(runtime, BUDGET.runner.call.waitMs + 1_500);
+		await assert.rejects(request(runtime, 'waited'), notRun('busy'));
+		await Promise.all(busy);
+	}, 30_000);
+
+	test('a user who finds as many waiting as may wait is told at once, and those waiting are answered', async () => {
+		const { runtime } = make();
+		await runtime.start(0);
+		const busy = occupy(runtime, 800);
+		const waiting = Array.from({ length: BUDGET.runner.call.maxWaiting }, () => waitingFor(runtime, 'queued', 'user', 10_000));
+		const began = performance.now();
+		await assert.rejects(waitingFor(runtime, 'one too many', 'user', 10_000), notRun('busy'));
+		assert.ok(performance.now() - began < 200, `${performance.now() - began}`);
+		assert.ok((await Promise.all([...busy, ...waiting])).every(reply => reply.ok));
+	}, 30_000);
+
+	test.each(['event', 'timer'] as const)('an %s waits however long, also behind a full queue: what it cleans up is not left out', async kind => {
+		const { runtime } = make();
+		await runtime.start(0);
+		const busy = occupy(runtime, 800);
+		const waiting = Array.from({ length: BUDGET.runner.call.maxWaiting }, () => waitingFor(runtime, 'queued', 'user', 10_000));
+		assert.strictEqual((await waitingFor(runtime, 'clean', kind, 50)).ok, true);
+		await Promise.all([...busy, ...waiting]);
+	}, 30_000);
+
+	test('a user who waits is told the plugin was stopped, not that it is busy', async () => {
+		const { runtime } = make();
+		await runtime.start(0);
+		const busy = occupy(runtime, 800);
+		const waited = assert.rejects(waitingFor(runtime, 'waited', 'user', 300), notRun('revoked'));
+		// Once it waits in line
+		await sleep(50);
+		runtime.stop();
+		await waited;
+		await Promise.all(busy);
+	}, 30_000);
+});
 
 describe('plugin runtime: halting', () => {
 	afterEach(() => fs.rmSync(FAIL, { force: true }));
