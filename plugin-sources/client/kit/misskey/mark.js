@@ -74,6 +74,30 @@ export function twemojiPath(emoji) {
   return `/twemoji/${(codes.includes('200d') ? codes : codes.filter((code) => code !== 'fe0f')).join('-')}.svg`
 }
 
+/** 絵文字の絵の白いふち取りの太さ（CSS の px。元の MkMogomogoIcon.vue の OUTLINE_WIDTH） */
+const OUTLINE_WIDTH = 0.25
+const OUTLINE_ID = 'mk-emoji-outline'
+
+/**
+ * 絵を描いた木に、ふち取りの SVG フィルターを 1 つだけ置く（元の ensureOutlineFilter と同じ中身）。
+ * NOTE: `url(#…)` は、同じ木の中しか引けないので、文書ではなく、影の木ごとに置く（絵が読み込まれた時に。面の影の木は、外からは、分からない）
+ * @param {Event} event 絵の load
+ */
+function ensureOutline(event) {
+  const root = /** @type {Document | ShadowRoot} */ (/** @type {Node} */ (event.target).getRootNode())
+  const holder = root instanceof Document ? root.body : root
+  if (holder.querySelector(`#${OUTLINE_ID}`) !== null) return
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('width', '0')
+  svg.setAttribute('height', '0')
+  // 定義を置くだけで、何も描かない（visibility が hidden でも、フィルターは効く）。見えている絵の数に入れない
+  svg.style.cssText = 'position: absolute; visibility: hidden;'
+  // drop-shadow を 8 方向に重ねるやり方は、1px 未満だと影のずれが整数に丸められて左上に偏るので、形を太らせる feMorphology で全方向に同じ太さのふちを付ける
+  svg.innerHTML = `<filter id="${OUTLINE_ID}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="${OUTLINE_WIDTH}" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
+  holder.append(svg)
+}
+
 /**
  * Misskey の語彙の絵（kit/misskey/vocabulary.js の icon の値）。本家の書体の絵の名前（ti ti-…）か、絵文字 1 つ（本家と同じく、Twemoji の絵にする）。
  * 飾りなので、支援技術からは隠す（意味は、隣の文字か、口の名前が持つ）。
@@ -82,7 +106,8 @@ export function twemojiPath(emoji) {
  * @returns {unknown}
  */
 export function icon(name, { html }) {
-  if (!name.startsWith('ti ')) return html`<img class="mk-emoji" src=${twemojiPath(name)} alt="" decoding="async" draggable="false" aria-hidden="true">`
+  // 緑のボタンの上でも見分けられるよう、絵文字の絵には白いふち取りを付ける
+  if (!name.startsWith('ti ')) return html`<img class="mk-emoji" src=${twemojiPath(name)} alt="" decoding="async" draggable="false" aria-hidden="true" @load=${ensureOutline}>`
   const glyph = glyphOf(name.slice(3))
   // 字が分かれば、その字を置く。分からなければ（文書に、書体の CSS が無い）、名前だけを持つ、空の箱（字 1 つ分の幅を取る）
   return html`<i class="${name} mk-glyph" style=${glyph === '' ? '' : `--mk-glyph: ${glyph}`} aria-hidden="true"></i>`
@@ -120,7 +145,7 @@ button.mk-button:focus-visible, .mk-thing-actions button:focus-visible { outline
 .ti::before { font-size: 128%; }
 .mk-glyph::before { content: var(--mk-glyph, ""); }
 .mk-glyph:not([style*="--mk-glyph"]) { display: inline-block; }
-.mk-emoji { block-size: 1.25em; vertical-align: -0.25em; pointer-events: none; user-select: none; }
+.mk-emoji { block-size: 1.25em; vertical-align: -0.25em; pointer-events: none; user-select: none; -webkit-user-select: none; filter: url(#${OUTLINE_ID}); }
 .ti-check::before { content: "\\ea5e"; }
 .ti-refresh::before { content: "\\eb13"; }
 .ti-alert-triangle::before { content: "\\ea06"; }

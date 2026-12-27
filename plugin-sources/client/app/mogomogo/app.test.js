@@ -63,6 +63,23 @@ const runCli = async (definition, argv) => {
   return result
 }
 
+describe('始めた時の読み上げの文（元の muttering.ts の start の announce）', () => {
+  /** @param {ReturnType<typeof opened>['session']} session */
+  const done = (session) => session.describe().find((view) => view.name === 'start')?.text.done
+
+  test('ふつうは「始めました」', async () => {
+    const { session, run } = opened()
+    await run('start', { broadcast: ME.id })
+    assert.equal(done(session), T.announceStarted)
+  })
+
+  test('前に選んだ機器が使えず、既定の機器で始めたら、そのことも続けて言う', async () => {
+    const { session, run } = opened({ savedDeviceId: 'gone' })
+    await run('start', { broadcast: ME.id })
+    assert.equal(done(session), `${T.announceStarted} ${T.deviceUnavailable}`)
+  })
+})
+
 describe('モゴモゴの宣言が言うこと', () => {
   test('見えるのは、状態 14（自分のモゴモゴ・モゴモゴ中の人・聞いているか・配信中の自分のモゴモゴ・聞いている相手・通知の設定 2 つ・配信中のお知らせ・終わりの知らせ・続いていること・調べた人・機器の問い・聞けないモデレーターが止める指す先）と、操作 15。表示名は、元の文言（元に、文字の無いものは、足した語）', () => {
     const { session } = opened()

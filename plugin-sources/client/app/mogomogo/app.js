@@ -110,6 +110,8 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
   const texts = () => TEXTS[language()]
   /** ログインしていること。元は、ログインしていないと、ページも、ナビゲーションの項目も出さない */
   const signedIn = derived([caller], ([who]) => who.identity !== null)
+  // だれにも present しない。始めた時の読み上げの文（derived）の依存先
+  const fellBack = state('fellBack', z.boolean(), { read: () => session.own().deviceUnavailable })
 
   /**
    * ポートの呼び出しを待ち、失敗を、コアの断り（か、ふつうの失敗）にして投げ直す。
@@ -431,7 +433,11 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
   present(broadcast, { name: localized((t) => t.options), purpose: localized((t) => `${t.tip}\n${t.tipHeadphones}`) })
   present(selectInputDevice, { name: localized((t) => t.inputDevice), ...misskey.icon('ti ti-microphone') })
   present(setChannelMode, { name: localized((t) => t.channelMode) })
-  present(start, { name: localized((t) => t.start), weight: weight.primary, done: localized((t) => t.announceStarted), ...misskey.icon('ti ti-microphone') })
+  present(start, { name: localized((t) => t.start), weight: weight.primary, done: derived([displayLanguage, fellBack], ([chosen, unavailable]) => {
+    const t = TEXTS[/** @type {Language} */ (chosen)]
+    // 前に選んだ機器が使えず、既定の機器で始めた時は、続けて言う（元の muttering.ts の start の announce）
+    return unavailable === true ? `${t.announceStarted} ${t.deviceUnavailable}` : t.announceStarted
+  }), ...misskey.icon('ti ti-microphone') })
   present(stop, { name: localized((t) => t.stop), weight: weight.danger, done: localized((t) => t.announceStopped), ...misskey.icon('🤐') })
   present(broadcasters, { name: localized((t) => t.mogomogoingUsers), empty: localized((t) => t.noMogomogoingUsers) })
   present(ears, { name: localized((t) => t.statusPrickingEarsTitle) })

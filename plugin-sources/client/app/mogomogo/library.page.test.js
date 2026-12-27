@@ -100,7 +100,12 @@ describe('通話のライブラリを持たない入口で「話す」「聞く�
       await window.getByRole('button', { name: 'わかった' }).click()
       await window.waitFor({ state: 'hidden' })
       assert.equal(await page.evaluate(() => globalThis.requested.length), sent)
-      assert.deepEqual({ pageErrors: opened.pageErrors, consoleErrors: opened.consoleErrors }, { pageErrors: [], consoleErrors: [] })
+      // 失敗は、元と同じ文で、開発者ツールに 1 件だけ出る（元の logMogomogoError）
+      const logged = label === '話す' ? 'start mogomogo' : 'prick ears'
+      assert.deepEqual(
+        { pageErrors: opened.pageErrors, consoleErrors: opened.consoleErrors.map((text) => text.split(' Error: ')[0]) },
+        { pageErrors: [], consoleErrors: [`[mogomogo] Failed to ${logged}`] },
+      )
     })
   }
 })

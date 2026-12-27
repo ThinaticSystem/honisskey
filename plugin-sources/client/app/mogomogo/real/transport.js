@@ -1,5 +1,5 @@
 /**
- * ブラウザーの外への口（閉じる時の送信、端末ごとの保存、ページの離脱・機器の抜き差し、通知の事実）。通話のマイクと接続は、通話のライブラリ。
+ * ブラウザーの外への口（閉じる時の送信、端末ごとの保存、ページの離脱・機器の抜き差し、通知の事実、読み上げの依頼）。通話のマイクと接続は、通話のライブラリ。
  * API と知らせは、ここに無い: ホストの口（api・stream。本家の misskeyApi と、本体の WebSocket 1 本）を、session.js がそのまま使う。
  */
 
@@ -12,6 +12,7 @@
  * @property {(run: () => void) => () => void} onLeave ページが閉じる・離れる時に呼ぶ
  * @property {(run: () => void) => () => void} onDeviceChange 入力の機器が抜き差しされたら呼ぶ
  * @property {() => { supported: boolean, limited: boolean }} notificationFacts この端末の、通知の事実（元の isStatusNotificationSupported・isReminderLimitedToForeground）
+ * @property {(text: string) => void} announce 画面のライブラリの読み上げの区画へ、文を頼む（出来事 interactive-ui:announce。受けるのは kit/misskey/announce.js）
  * @typedef {Transport & { api: (endpoint: string, params?: Record<string, unknown>) => Promise<any> }} Reaching ホストの api を足したもの（配信・聞き耳・設定が使う）
  */
 
@@ -30,6 +31,7 @@ export function createTransport({ origin, token, scope = globalThis }) {
   }
 
   return Object.freeze({
+    announce: (/** @type {string} */ text) => { scope.document?.dispatchEvent(new CustomEvent('interactive-ui:announce', { detail: text })) },
     beacon: (/** @type {string} */ endpoint, /** @type {Record<string, unknown>} */ params) => {
       const body = JSON.stringify(token === null ? params : { ...params, i: token })
       scope.navigator?.sendBeacon?.(`${origin}/api/${endpoint}`, new Blob([body], { type: 'application/json' }))

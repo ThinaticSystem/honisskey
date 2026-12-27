@@ -233,6 +233,8 @@ export function fakeScope({ notification = undefined } = {}) {
   const beacons = []
   return {
     ...target,
+    /** 読み上げの依頼（interactive-ui:announce）の出し先 */
+    document: new EventTarget(),
     stored,
     beacons,
     fire: (/** @type {string} */ type) => { for (const run of [...(listeners.get(type) ?? [])]) run() },

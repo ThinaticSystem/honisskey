@@ -66,6 +66,9 @@ export const REMINDER_INTERVAL_MINUTES = Object.freeze({ min: 1, max: 1440, init
  * @property {(changed: () => void) => () => void} subscribe own か inputs が変わるたびに呼ぶ。返るのは、止める関数
  * @property {() => Promise<void>} start 始める（マイクを取り、繋ぐ）。配信中になったら、解決する。サーバーが断ったら（管理の設定で切られた）、わけ disabled で失敗する
  * @property {() => Promise<void>} stop 止める
+ * @property {(options?: { requestPermission?: boolean }) => Promise<void>} loadDevices
+ *   入力の機器の一覧を取り直す（inputs の devices）。requestPermission は、利用者が機器の欄を開いた時: 許可の前なら、先にマイクの許可を求め（元の pages/mogomogo.vue の
+ *   loadDevices(true)）、断られたら、わけ micNotAllowed などで失敗する。偽（既定）なら、求めず、失敗もしない
  * @property {(deviceId: string | null) => Promise<void>} selectInputDevice 入力の機器を選ぶ（null は、既定の機器）。配信中なら、途切れずに替える
  * @property {(mode: ChannelMode) => Promise<void>} setChannelMode 送るチャンネルを替える
  * @property {() => Promise<Broadcaster[]>} broadcasters モゴモゴ中の人（mogomogo/users。新しく始めた順）。見ている相手（watchBroadcasters）がいるあいだは、通信を分け合ってよい

@@ -287,6 +287,27 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     assert.equal(await page.locator('interactive-ui-surface .mk-row-fact .ti-ear').count(), 1, '人数の文の手前に、耳の絵')
   })
 
+  test('絵文字の絵には、元の MkMogomogoIcon と同じ 0.25px の白いふち取り。絵を描いた影の木ごとに、フィルターが 1 つ', async (t) => {
+    const { page } = await open(t)
+    await eventually(() => lines(page), IDLE)
+    await row(page, 'ぽぽ').getByRole('button', { name: T.prickEars }).click()
+    await button(page, T.start).click()
+    await button(page, T.stop).waitFor()
+    /** @returns {Promise<{ filter: string, radius: string | null | undefined, filters: number }[]>} 全部の影の木の、絵文字の絵 */
+    const pictures = () => page.evaluate(() => {
+      /** @param {Document | ShadowRoot} root @returns {(Document | ShadowRoot)[]} */
+      const roots = (root) => [root, ...[...root.querySelectorAll('*')].flatMap((element) => (element.shadowRoot === null ? [] : roots(element.shadowRoot)))]
+      return roots(document).flatMap((root) => [...root.querySelectorAll('img.mk-emoji')].map((img) => ({
+        filter: getComputedStyle(img).filter,
+        radius: root.querySelector('filter#mk-emoji-outline > feMorphology')?.getAttribute('radius'),
+        filters: root.querySelectorAll('filter#mk-emoji-outline').length,
+      })))
+    })
+    const expected = { filter: 'url("#mk-emoji-outline")', radius: '0.25', filters: 1 }
+    await eventually(async () => [...new Set((await pictures()).map((picture) => JSON.stringify(picture)))], [JSON.stringify(expected)])
+    assert.ok((await pictures()).length >= 3, '行の 🐶・自分の 🤐・どのページにも残る面')
+  })
+
   test('待ちのあいだは、口が、薄くなって、押せない（本家の MkButton の wait と同じ。待ちの印も、窓も、出ない）。済んだことは、読み上げへ、作者の文で知らせる', async (t) => {
     const { page } = await open(t, { latencyInMs: 400 })
     await eventually(() => lines(page), IDLE)
@@ -309,6 +330,17 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     await eventually(() => live.innerText(), T.announceFoldedEars.replace('{name}', 'ゆずはら'))
     await button(page, T.stop).click()
     await eventually(() => live.innerText(), T.announceStopped)
+  })
+
+  test('前に選んだ機器が使えないまま始めたら、そのことも続けて読み上げる（元の muttering.ts の start の announce）。プラグインの依頼（interactive-ui:announce）も、同じ 1 つの区画で読む', async (t) => {
+    const { page } = await open(t, { fake: { savedDeviceId: 'gone' } })
+    await button(page, T.start).waitFor()
+    const live = page.locator('body > [aria-live="polite"]')
+    await button(page, T.start).click()
+    await eventually(() => live.innerText(), `${T.announceStarted} ${T.deviceUnavailable}`)
+    await page.evaluate((text) => { document.dispatchEvent(new CustomEvent('interactive-ui:announce', { detail: text })) }, T.announceStopped)
+    await eventually(() => live.innerText(), T.announceStopped)
+    assert.equal(await live.count(), 1)
   })
 
   test('行の絵は、利用者のページへのリンク（名前は、見分ける名。元と同じく、頭の @ は、付かない）。押すと、ページを読み込み直さずに、ホストの口で移る', async (t) => {

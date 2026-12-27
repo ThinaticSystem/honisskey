@@ -3,6 +3,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRealInfra } from './session.js'
 import { reasonOf } from '../failure.js'
+import { TEXTS } from '../texts.js'
 import { ORIGIN, USERS_CHANNEL, fakeClient, fakeScope, fakeServer, fakeTimers, hostPorts, lite, settle } from './server.fixture.js'
 
 const CONFIG = { iceServers: [{ urls: 'stun:x' }], keepAliveIntervalSec: 20, maxBitrate: 128000 }
@@ -508,5 +509,137 @@ describe('ライブラリを持たない入口', () => {
     await rejectsWith(session.start(), 'micNotSupported')
     await rejectsWith(session.listen('a'), 'micNotSupported')
     assert.ok(!names().some((name) => name.startsWith('mogomogo/speak') || name.startsWith('mogomogo/listen') || name === 'mogomogo/config'))
+  })
+})
+
+describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同じ文）', () => {
+  const T = TEXTS.ja
+  const folded = (name) => T.announceFoldedEars.replace('{name}', name)
+  /** 読み上げの依頼を控える偽の端末 */
+  function listening() {
+    const scope = fakeScope()
+    /** @type {string[]} */
+    const said = []
+    scope.document.addEventListener('interactive-ui:announce', (event) => { said.push(event.detail) })
+    return { scope, said }
+  }
+
+  test('前に選んだ機器が無い: 気付いた時に 1 回。抜き差しでは、繰り返さない', async () => {
+    const { scope, said } = listening()
+    await opened({ scope, saved: { inputDevice: { id: 'gone', label: 'G' } } })
+    assert.deepEqual(said, [T.deviceUnavailable])
+    scope.fire('devicechange')
+    await settle()
+    assert.deepEqual(said, [T.deviceUnavailable])
+  })
+
+  test('前に選んだ機器が在れば、言わない', async () => {
+    const { scope, said } = listening()
+    await opened({ scope, saved: { inputDevice: { id: 'mic-b', label: 'B' } } })
+    assert.deepEqual(said, [])
+  })
+
+  test('止める（画面の口も、端末の通知のボタンも）: やめました', async () => {
+    const { scope, said } = listening()
+    const { session } = await opened({ scope })
+    await session.start()
+    await session.stop()
+    assert.deepEqual(said, [T.announceStopped])
+  })
+
+  test('モデレーターに止められた: やめましたを先に言い、終わりの知らせ（トーストが読み上げる）が後から来る', async () => {
+    const { scope, said } = listening()
+    const { session, server } = await opened({ scope })
+    await session.start()
+    /** @type {unknown[]} 言った時の、終わりの知らせ */
+    const endedWhenSaid = []
+    scope.document.addEventListener('interactive-ui:announce', () => { endedWhenSaid.push(session.ended()) })
+    server.socket.emit('main', 'mogomogo:mogomogoStoppedByModerator', {})
+    await settle()
+    assert.deepEqual(said, [T.announceStopped])
+    assert.deepEqual(endedWhenSaid, [null])
+    assert.equal(session.ended().reason, 'moderator')
+  })
+
+  test('ひとりでに終わった時は、終わりの知らせの文だけ（やめましたは言わない）', async () => {
+    const { scope, said } = listening()
+    const { session, client } = await opened({ scope })
+    await session.start()
+    await client.sessions[0].end('replaced')
+    assert.deepEqual(said, [])
+  })
+
+  test('聞き耳を全部畳む（端末の通知のボタン）: 相手ごとに言う。聞いていない相手は言わない', async () => {
+    const { scope, said } = listening()
+    const { session } = await opened({ scope })
+    await session.listen('a')
+    await session.listen('b')
+    await session.unlistenAll()
+    await session.unlisten('a')
+    assert.deepEqual(said, [folded('A'), folded('B')])
+  })
+
+  test('管理の設定で切られた: 配信と聞き耳の両方', async () => {
+    const { scope, said } = listening()
+    const { session, host } = await opened({ scope })
+    await session.start()
+    await session.listen('a')
+    host.disable()
+    await settle()
+    assert.deepEqual([...said].sort(), [T.announceStopped, folded('A')].sort())
+  })
+})
+
+describe('入力の機器の欄を開いた時の許可（元の pages/mogomogo.vue の loadDevices(true)）', () => {
+  /** 許可の前は id も名前も空で、求められると、答え（granted）に従う偽のライブラリ */
+  function gated({ granted = true, devices = [{ deviceId: 'mic-a', label: 'A' }] } = {}) {
+    const client = fakeClient({ devices })
+    /** @type {boolean[]} 一覧を取るたびに、許可を求めたか */
+    const asked = []
+    let permitted = false
+    client.listAudioInputDevices = async ({ requestPermission = false } = {}) => {
+      asked.push(requestPermission)
+      if (requestPermission && !permitted) {
+        if (!granted) throw Object.assign(new Error('Audio input failed: Permission denied'), { code: 'MEDIA_INPUT_ERROR', reason: 'notAllowed' })
+        permitted = true
+      }
+      return permitted ? client.state.devices : [{ kind: 'audioinput', deviceId: '', label: '' }]
+    }
+    return { client, asked }
+  }
+
+  test('開いただけでは求めない。開いた時に求めて、機器を選べるようになる', async () => {
+    const { client, asked } = gated()
+    const { session } = await opened({ client })
+    assert.deepEqual([asked, session.inputs().devices], [[false], []])
+    await session.loadDevices({ requestPermission: true })
+    assert.deepEqual([asked, session.inputs().devices], [[false, true], [{ id: 'mic-a', label: 'A' }]])
+  })
+
+  test('断られたら、元と同じ「マイクの使用が許可されていません」のわけで失敗し、ログに残る', async (t) => {
+    const logged = []
+    t.mock.method(console, 'error', (text) => { logged.push(text) })
+    const { client } = gated({ granted: false })
+    const { session } = await opened({ client })
+    await rejectsWith(session.loadDevices({ requestPermission: true }), 'micNotAllowed')
+    assert.deepEqual(logged, ['[mogomogo] Failed to list the input devices'])
+    assert.deepEqual(session.inputs().devices, [])
+  })
+
+  test('前に選んだ機器が無ければ、開くたびに読み上げる', async () => {
+    const scope = fakeScope()
+    const said = []
+    scope.document.addEventListener('interactive-ui:announce', (event) => { said.push(event.detail) })
+    const { client } = gated()
+    const { session } = await opened({ client, scope, saved: { inputDevice: { id: 'gone', label: 'G' } } })
+    assert.deepEqual(said, [], '許可の前は、判断しない')
+    await session.loadDevices({ requestPermission: true })
+    await session.loadDevices({ requestPermission: true })
+    assert.deepEqual(said, [TEXTS.ja.deviceUnavailable, TEXTS.ja.deviceUnavailable])
+  })
+
+  test('通話のライブラリの無い入口では、「このブラウザーではマイクを使えません」', async () => {
+    const { session } = await opened({ client: null })
+    await rejectsWith(session.loadDevices({ requestPermission: true }), 'micNotSupported')
   })
 })
