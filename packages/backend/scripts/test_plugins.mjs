@@ -45,6 +45,7 @@ const servers = (root) => {
 		{ dir: 'package', files: ['zz-plugin-package'], env: { K1_WASM_PLUGIN: probe } },
 		{ dir: 'achievements', files: ['zz-plugin-achievements'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
 		{ dir: 'twins', files: ['zz-plugin-twins'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
+		{ dir: 'permissions', files: ['zz-plugin-permissions'], env: { HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token() } },
 	];
 };
 
@@ -66,6 +67,12 @@ async function makePlugins(root) {
 	manifest.config.properties.keepAliveIntervalSec = { type: 'number' };
 	manifest.timers.cleanup.intervalSec = 1;
 	writeFileSync(loadManifest, JSON.stringify(manifest));
+
+	// zz-plugin-permissions: mogomogo, and `probe` with words that try to pass for something else
+	for (const name of ['mogomogo', 'probe']) cpSync(join(built, name), join(root, 'permissions', name), { recursive: true });
+	for (const [language, description] of [['en-US', `Read\u202E your\naccount ${'a'.repeat(300)}`], ['ja-JP', '一行目\r\n\u2066二行目']]) {
+		writeFileSync(join(root, 'permissions/probe', `locale.${language}.json`), JSON.stringify({ _manifest: { title: 'Misskey\n<b>core</b> $[x2 big]', permissions: { 'write:plugin:probe': description } } }));
+	}
 
 	// Two plugins that the host has to refuse to run
 	for (const [name, manifest] of [

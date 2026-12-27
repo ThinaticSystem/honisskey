@@ -2126,6 +2126,8 @@ declare namespace entities {
         PagesUpdateRequest,
         PingResponse,
         PinnedUsersResponse,
+        PluginsPermissionsRequest,
+        PluginsPermissionsResponse,
         PromoReadRequest,
         RenoteMuteCreateRequest,
         RenoteMuteDeleteRequest,
@@ -3245,6 +3247,12 @@ type PingResponse = operations['ping']['responses']['200']['content']['applicati
 
 // @public (undocumented)
 type PinnedUsersResponse = operations['pinned-users']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type PluginsPermissionsRequest = operations['plugins___permissions']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type PluginsPermissionsResponse = operations['plugins___permissions']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
 type PromoReadRequest = operations['promo___read']['requestBody']['content']['application/json'];
