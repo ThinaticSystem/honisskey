@@ -74,6 +74,9 @@ import type {
 	AdminInviteListRequest,
 	AdminInviteListResponse,
 	AdminMetaResponse,
+	AdminPluginsExecutorResponse,
+	AdminPluginsListResponse,
+	AdminPluginsUpdateRequest,
 	AdminPromoCreateRequest,
 	AdminQueueClearRequest,
 	AdminQueueDeliverDelayedResponse,
@@ -446,6 +449,9 @@ import type {
 	IPagesResponse,
 	IPinRequest,
 	IPinResponse,
+	IPluginSettingsShowRequest,
+	IPluginSettingsShowResponse,
+	IPluginSettingsUpdateRequest,
 	IReadAnnouncementRequest,
 	IRegenerateTokenRequest,
 	IRegistryGetRequest,
@@ -721,6 +727,9 @@ export type Endpoints = {
 	'admin/invite/create': { req: AdminInviteCreateRequest; res: AdminInviteCreateResponse };
 	'admin/invite/list': { req: AdminInviteListRequest; res: AdminInviteListResponse };
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
+	'admin/plugins/executor': { req: EmptyRequest; res: AdminPluginsExecutorResponse };
+	'admin/plugins/list': { req: EmptyRequest; res: AdminPluginsListResponse };
+	'admin/plugins/update': { req: AdminPluginsUpdateRequest; res: EmptyResponse };
 	'admin/promo/create': { req: AdminPromoCreateRequest; res: EmptyResponse };
 	'admin/queue/clear': { req: AdminQueueClearRequest; res: EmptyResponse };
 	'admin/queue/deliver-delayed': { req: EmptyRequest; res: AdminQueueDeliverDelayedResponse };
@@ -964,6 +973,8 @@ export type Endpoints = {
 	'i/page-likes': { req: IPageLikesRequest; res: IPageLikesResponse };
 	'i/pages': { req: IPagesRequest; res: IPagesResponse };
 	'i/pin': { req: IPinRequest; res: IPinResponse };
+	'i/plugin-settings/show': { req: IPluginSettingsShowRequest; res: IPluginSettingsShowResponse };
+	'i/plugin-settings/update': { req: IPluginSettingsUpdateRequest; res: EmptyResponse };
 	'i/read-announcement': { req: IReadAnnouncementRequest; res: EmptyResponse };
 	'i/regenerate-token': { req: IRegenerateTokenRequest; res: EmptyResponse };
 	'i/registry/get': { req: IRegistryGetRequest; res: IRegistryGetResponse };

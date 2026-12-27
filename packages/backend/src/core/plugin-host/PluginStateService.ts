@@ -11,8 +11,9 @@ import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
 import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/models/_.js';
+import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
-import { approvalSubject, bootEntryOf, changedFiles, changedParts, clientCodeAllowed, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginBootEntry, type PluginClient, type PluginManifest } from './plugin-registry.js';
+import { approvalSubject, bootEntryOf, changedFiles, changedParts, clientCodeAllowed, componentHash, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginBootEntry, type PluginClient, type PluginManifest } from './plugin-registry.js';
 import { configDigestOf, resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { inputProblem } from './plugin-budget.js';
@@ -36,6 +37,9 @@ export type ReplacedState = { enabled: boolean; approvedDigest: string | null; c
 /** Not written: `revoked` since the review, or the stored config is not the one the request was made over */
 export type StateWritten = { ok: true; before: ReplacedState } | { ok: false; why: 'revoked' | 'config' };
 
+/** A plugin that is not run because it kept failing */
+export type Halt = { at: Date; reason: string };
+
 export type PluginStatus = {
 	/** The admin's switch */
 	enabled: boolean;
@@ -57,10 +61,14 @@ export type PluginStatus = {
 	revocations: number;
 	/** `process.hrtime.bigint()` when the reading of this began: what the permit of it is counted from */
 	readAt: bigint;
-	/** Why this process could not run the plugin, or null */
+	/** Why the plugin cannot run, or null: because it is halted, or because this process could not run it */
 	failure: string | null;
+	/** Halted for every process, or for this one until it can be stored */
+	halted: Halt | null;
 	/** Why the last start of this process failed while it is still tried again, or null. Nothing is refused for it */
 	trouble: string | null;
+	/** Since when this process has `failure` or `trouble`, or null */
+	since: Date | null;
 	/** This process is starting the plugin: not yet known whether it can run */
 	preparing: boolean;
 	/** Active, configured and not known to fail: requests are accepted (and wait while it is preparing) */
@@ -72,6 +80,9 @@ export class PluginStateService {
 	private failures = new Map<string, string>();
 	private preparing = new Set<string>();
 	private troubles = new Map<string, string>();
+	private sinces = new Map<string, Date>();
+	/** Halts of this process that are not stored yet */
+	private unstored = new Map<string, Halt & { key: string }>();
 	private activeCache: { at: number; ids: Promise<ReadonlySet<string>> } | null = null;
 
 	constructor(
@@ -80,6 +91,9 @@ export class PluginStateService {
 
 		@Inject(DI.pluginUserSettingsRepository)
 		private pluginUserSettingsRepository: PluginUserSettingsRepository,
+
+		@Inject(DI.config)
+		private config?: Config,
 	) {
 		setActivePluginProvider(this.activePluginIds);
 	}
@@ -112,9 +126,17 @@ export class PluginStateService {
 		const config: ResolvedConfig = approved ? resolvePluginConfig(manifest, state?.config) : { ok: false, error: 'not approved' };
 		const active = enabled && approved;
 		const configured = config.ok && config.missing.length === 0;
-		const failure = this.failures.get(manifest.id) ?? null;
+		// Only of what was installed when it was halted
+		const key = manifest.component == null ? null : this.haltKey(manifest);
+		const unstored = this.unstored.get(manifest.id);
+		const halted: Halt | null = key === null ? null
+			: state?.haltedAt != null && state.haltedKey === key ? { at: state.haltedAt, reason: state.haltedReason ?? '' }
+			: unstored?.key === key ? { at: unstored.at, reason: unstored.reason }
+			: null;
+		const failure = halted !== null ? `halted after repeated failures: ${halted.reason}` : this.failures.get(manifest.id) ?? null;
 		return {
-			enabled, approval, approved, active, config, configured, failure,
+			enabled, approval, approved, active, config, configured, failure, halted,
+			since: halted?.at ?? this.sinces.get(manifest.id) ?? null,
 			revocations: state?.revocations ?? 0,
 			readAt,
 			trouble: this.troubles.get(manifest.id) ?? null,
@@ -183,7 +205,8 @@ export class PluginStateService {
 		const [before]: (ReplacedState & { revocations: number })[] = await this.pluginStatesRepository.query(`
 			WITH "before" AS (SELECT * FROM "plugin_state" WHERE "name" = $1 FOR UPDATE),
 			"written" AS (
-				UPDATE "plugin_state" AS "state" SET "enabled" = false, "approvedDigest" = NULL, "approvedDeclaration" = NULL, "revocations" = "state"."revocations" + 1
+				UPDATE "plugin_state" AS "state" SET "enabled" = false, "approvedDigest" = NULL, "approvedDeclaration" = NULL, "revocations" = "state"."revocations" + 1,
+					"haltedAt" = NULL, "haltedReason" = NULL, "haltedKey" = NULL
 				FROM "before"
 				WHERE "state"."name" = "before"."name"
 				RETURNING "before"."enabled", "before"."approvedDigest", "state"."revocations"
@@ -197,6 +220,77 @@ export class PluginStateService {
 	@bindThis
 	public async revocations(name: string): Promise<number> {
 		return (await this.readState(name))?.revocations ?? 0;
+	}
+
+	/** What a halt is of: the component, the version of the plugin and the version of the server */
+	private haltKey(manifest: PluginManifest): string {
+		return createHash('sha256').update(`${componentHash(manifest)}\n${manifest.version}\n${this.config?.version ?? ''}`).digest('hex');
+	}
+
+	/** Halts in this process at once. `storeHalt` then tells the others */
+	@bindThis
+	public holdHalt(manifest: PluginManifest, reason: string): void {
+		this.unstored.set(manifest.id, { at: new Date(), reason, key: this.haltKey(manifest) });
+	}
+
+	/** Whether a halt of this process still waits to be stored */
+	@bindThis
+	public haltWaits(name: string): boolean {
+		return this.unstored.has(name);
+	}
+
+	/**
+	 * Stores what `holdHalt` holds, in one statement that writes only while nothing is stored yet: true for the one
+	 * process that did. Rejects when the database cannot be written, and then it is still held
+	 */
+	@bindThis
+	public async storeHalt(name: string): Promise<boolean> {
+		const halt = this.unstored.get(name);
+		if (halt === undefined) return false;
+		await this.ensureRow(name);
+		const written: unknown[] = await this.pluginStatesRepository.query(`
+			WITH "written" AS (
+				UPDATE "plugin_state" SET "haltedAt" = $2, "haltedReason" = $3, "haltedKey" = $4
+				WHERE "name" = $1 AND "approvedDigest" IS NOT NULL AND ("haltedAt" IS NULL OR "haltedKey" IS DISTINCT FROM $4)
+				RETURNING "name"
+			)
+			SELECT * FROM "written"
+		`, [name, halt.at, halt.reason, halt.key]);
+		// Unless it was forgotten meanwhile, or held again for something else
+		if (this.unstored.get(name) === halt) this.unstored.delete(name);
+		return written.length > 0;
+	}
+
+	/** Forgets a halt, stored or held: true when there was one */
+	@bindThis
+	public async clearHalt(name: string): Promise<boolean> {
+		const held = this.unstored.delete(name);
+		const cleared: unknown[] = await this.pluginStatesRepository.query(`
+			WITH "written" AS (
+				UPDATE "plugin_state" SET "haltedAt" = NULL, "haltedReason" = NULL, "haltedKey" = NULL
+				WHERE "name" = $1 AND "haltedAt" IS NOT NULL
+				RETURNING "name"
+			)
+			SELECT * FROM "written"
+		`, [name]);
+		return held || cleared.length > 0;
+	}
+
+	/** Drops a halt that was only held, when the database has its own answer */
+	@bindThis
+	public dropHeldHalt(name: string): void {
+		this.unstored.delete(name);
+	}
+
+	/** Asks the database for one short answer */
+	@bindThis
+	public async probe(): Promise<void> {
+		const runner = this.pluginStatesRepository.manager.connection.createQueryRunner('master');
+		try {
+			await runner.query('SELECT 1');
+		} finally {
+			await runner.release();
+		}
 	}
 
 	/** Whether the admin's switch or approval of any process is stored for this name */
@@ -215,12 +309,20 @@ export class PluginStateService {
 	public setFailure(name: string, reason: string | null): void {
 		if (reason == null) this.failures.delete(name);
 		else this.failures.set(name, reason);
+		this.mark(name);
+	}
+
+	/** Keeps since when something is wrong, over the tries of which each has a reason of its own */
+	private mark(name: string): void {
+		if (!this.failures.has(name) && !this.troubles.has(name)) this.sinces.delete(name);
+		else if (!this.sinces.has(name)) this.sinces.set(name, new Date());
 	}
 
 	@bindThis
 	public setTrouble(name: string, reason: string | null): void {
 		if (reason == null) this.troubles.delete(name);
 		else this.troubles.set(name, reason);
+		this.mark(name);
 	}
 
 	/** Approved and turned on */

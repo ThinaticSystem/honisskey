@@ -3038,6 +3038,8 @@ _notification:
   renotedBySomeUsers: "{n}人がリノートしました"
   followedBySomeUsers: "{n}人にフォローされました"
   flushNotification: "通知の履歴をリセットする"
+  pluginHaltedHeader: "プラグインを止めました"
+  pluginHaltedBody: "プラグイン「{name}」は失敗が続いたので止めました。理由: {reason} 直した後、管理画面から試し直せます。"
   exportOfXCompleted: "{x}のエクスポートが完了しました"
   login: "ログインがありました"
   createToken: "アクセストークンが作成されました"
