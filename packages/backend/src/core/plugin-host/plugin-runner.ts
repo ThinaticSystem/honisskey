@@ -4,8 +4,7 @@
  */
 
 // How `PluginHostService` runs the component of one plugin, so that what runs it can be replaced without
-// touching what decides whether it may run. `PluginRuntime` (worker threads of this process) does it unless
-// `MISSKEY_PLUGIN_RUNNER=sidecar` picks `SidecarRunner` (a process of its own, sidecar/supervisor.ts).
+// touching what decides whether it may run. `PluginRuntime` (worker threads of this process) does it.
 
 import type { Permit } from './plugin-permit.js';
 

@@ -604,6 +604,13 @@ export function pluginsDir(): string {
 	return resolve(repositoryDir(), 'plugins');
 }
 
+/** The directory of the cache: the one `MISSKEY_PLUGIN_CACHE_DIR` names, else one beside the plugins */
+export function pluginCacheRoot(pluginsDir: string): string {
+	const named = process.env.MISSKEY_PLUGIN_CACHE_DIR;
+	// An empty value names nothing
+	return resolve(named != null && named !== '' ? named : `${dirname(pluginsDir)}/.plugin-cache`);
+}
+
 /** Ids that would read as part of the server itself */
 const RESERVED_IDS = ['admin', 'api', 'core', 'i', 'meta', 'plugin', 'plugins', 'system'];
 let coreNames: ReadonlySet<string> = new Set();

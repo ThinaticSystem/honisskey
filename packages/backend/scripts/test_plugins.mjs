@@ -84,8 +84,6 @@ const failed = [];
 try {
 	await makePlugins(root);
 	const base = { ...process.env, MISSKEY_PLUGIN_CACHE_DIR: join(root, 'cache') };
-	// The tests are of the default runner: worker threads
-	delete base.MISSKEY_PLUGIN_RUNNER;
 	for (const { dir, files, env } of servers(root)) {
 		const run = files.filter(wanted);
 		if (run.length === 0) continue;

@@ -189,7 +189,7 @@ jobs:
         run: cp .github/misskey/test.yml .config
       - name: Build
         run: pnpm build
-      # Builds the plugins from plugin-sources and sets what each test needs. The tests of `plugin-sidecar/` are not run here
+      # Builds the plugins from plugin-sources and sets what each test needs
       - name: Test
         run: pnpm --filter backend test:plugins ${{ matrix.args }}
 

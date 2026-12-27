@@ -4,5 +4,3 @@
  */
 
 declare const _SUMMALY_VERSION_: string;
-/** Put in by the build: see lib/plugin-wit.ts */
-declare const _PLUGIN_WIT_SHA256_: string;

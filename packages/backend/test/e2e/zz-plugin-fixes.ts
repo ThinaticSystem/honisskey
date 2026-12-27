@@ -1,4 +1,9 @@
 /*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+/*
  * Regression tests for the findings of the independent review of the plugin host (R-01, R-02, R-04, R-06, R-07,
  * R-08, R-11). Run with MISSKEY_PLUGINS_DIR pointing at the output of `hosttest/make-fix-plugins.mjs` and
  * PLUGIN_RPROBE__TOKEN set. Each test describes the behaviour after the fix. R-03, private addresses, the proxy,

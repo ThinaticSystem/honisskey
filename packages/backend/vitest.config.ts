@@ -1,14 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
-import { pluginWitSha256 } from './lib/plugin-wit.ts';
 
 // Raise the global EventEmitter listener limit before Vitest wires CLI listeners.
 EventEmitter.defaultMaxListeners = 20;
 
 export const baseConfig = defineConfig({
-	// As the build of the server puts it in (rolldown.config.ts)
-	define: { _PLUGIN_WIT_SHA256_: JSON.stringify(pluginWitSha256()) },
 	test: {
 		dir: import.meta.dirname,
 		exclude: ['node_modules', 'dist'],

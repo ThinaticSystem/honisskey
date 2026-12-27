@@ -263,9 +263,6 @@ type AdminInviteListResponse = operations['admin___invite___list']['responses'][
 type AdminMetaResponse = operations['admin___meta']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type AdminPluginsExecutorResponse = operations['admin___plugins___executor']['responses']['200']['content']['application/json'];
-
-// @public (undocumented)
 type AdminPluginsListResponse = operations['admin___plugins___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
@@ -1629,7 +1626,6 @@ declare namespace entities {
         AdminInviteListRequest,
         AdminInviteListResponse,
         AdminMetaResponse,
-        AdminPluginsExecutorResponse,
         AdminPluginsListResponse,
         AdminPluginsUpdateRequest,
         AdminPromoCreateRequest,

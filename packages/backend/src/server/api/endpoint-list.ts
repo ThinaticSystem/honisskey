@@ -63,7 +63,6 @@ export * as 'admin/get-user-ips' from './endpoints/admin/get-user-ips.js';
 export * as 'admin/invite/create' from './endpoints/admin/invite/create.js';
 export * as 'admin/invite/list' from './endpoints/admin/invite/list.js';
 export * as 'admin/meta' from './endpoints/admin/meta.js';
-export * as 'admin/plugins/executor' from './endpoints/admin/plugins/executor.js';
 export * as 'admin/plugins/list' from './endpoints/admin/plugins/list.js';
 export * as 'admin/plugins/update' from './endpoints/admin/plugins/update.js';
 export * as 'admin/promo/create' from './endpoints/admin/promo/create.js';

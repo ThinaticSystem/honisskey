@@ -163,129 +163,16 @@ export const BUDGET = {
 		takeEveryMs: 5_000,
 	},
 	/**
-	 * Limits of the executor that runs a component in a process of its own (`plugin-sidecar/frames.md`).
-	 * Only the runner of `MISSKEY_PLUGIN_RUNNER=sidecar` reads it, but for the pauses of `supervision` before what
-	 * the server's side kept from starting is tried again: `PluginRuntime` keeps numbers of its own (instances of
-	 * 256 MiB, 30s for a call, no limit on waiting)
+	 * Of running a component (plugin-runtime.ts, which also keeps numbers of its own: instances of 256 MiB, 30s for
+	 * a call, no limit on waiting for a free instance)
 	 */
 	runner: {
-		/** One process of the executor, which runs the instances of one plugin */
-		process: { dataMiB: 512, loadDataMiB: 1024, baseMiB: 60, threads: 2, tickMs: 10, frameKiB: 4 * KIB },
-		instance: {
-			/** The largest a plugin may have, and what it has when it says nothing */
-			memoryMiB: 128,
-			minMemoryMiB: 32,
-			/** Time the plugin's own code may run in one call */
-			runMs: 1000,
-			hostCopyKiB: 4 * KIB,
-			handles: 10_000,
-			tableElements: 100_000,
-			randomBytes: 64 * KIB,
-			logLines: 50,
-			/** Where the executor cuts a message and the attributes; the server then cuts to the characters below */
-			logTextBytes: 12 * KIB,
-			logMessageChars: 2000,
-			logAttributeChars: 4000,
-			recycleAfterCalls: 500,
-		},
-		/** One request */
 		call: {
-			/** For a free instance: when all are busy, the call is refused at once */
-			waitMs: 0,
-			/** For the plugin to be ready (its code made and its instances started), for a call that does not wait */
+			/** How long a request waits while the instances are tried again, unless the caller says */
 			prepareWaitMs: 5_000,
-			hostCalls: 100_000,
-			/**
-			 * All frames of one request, and all replies to it: what goes over ends that request only. The runner that
-			 * runs a plugin in the server's own process has no such limit, so ordinary use must not come near it
-			 */
-			sentKiB: 32 * KIB,
-			replyKiB: 32 * KIB,
 		},
-		/** Time on the clock that the server gives one `create`, `init` or call, whatever it waits for */
-		elapsedMs: { create: 60_000, init: 10_000, call: 30_000 },
-		/** Making the machine code of a component ahead of running it (sidecar/machine-code.ts) */
-		compile: {
-			/** Of one `compile`, from when it has the queue; the wait for the queue has no limit */
-			deadlineMs: 300_000,
-			/** Of memory that has to be available for `compile` to start its work (a peak of about 460 MiB) */
-			availableMiB: 600,
-			/** Of the process of `compile` */
-			nice: 10,
-			/** From the start of the `serve` that checks the code to its `ready` */
-			checkDeadlineMs: 30_000,
-			/** Half-written files older than this are removed */
-			temporaryMs: 24 * 60 * 60 * 1000,
-			/** A directory of another version not used, and the code of a component not installed, this long are removed */
-			unusedMs: 7 * 24 * 60 * 60 * 1000,
-			/** Of the reason a process writes to its standard error */
-			stderrBytes: 8 * KIB,
-			/** Of a record */
-			recordBytes: 8 * KIB,
-		},
-		/**
-		 * The server's thread that one process may take: how much comes back in a second, and what each thing it
-		 * does costs, in microseconds, measured with the real PostgreSQL and Valkey. One that owes is not read from
-		 * until it does not, and is not ended; an estimate that is off only moves the share it gets
-		 */
-		wallet: {
-			/** 15% of the thread; at most one second's worth is saved */
-			threadUsPerSecond: 150_000,
-			/** Of reading one frame */
-			frameUs: 2,
-			/** A call that reads the settings (`config.*`): about 40 to 50 */
-			lightCallUs: 50,
-			/** Any other call, and a line of log: kv, index and policies take 65 to 165 */
-			callUs: 150,
-			/**
-			 * A call that asks the database or sends an event (`events.*`, `users.*`, `userSettings.*`,
-			 * `moderation.*`): 250 to 1,100, and 2,500 for an event of 60 KiB (the server takes its own event in again).
-			 * A request to the outside (`httpOut.send`) is two of these
-			 */
-			heavyCallUs: 1200,
-			/** Of each item of a list that is an argument or the answer, and of each value of a JSON text a call carries */
-			itemUs: 2,
-			/**
-			 * Of each user an answer of `users.*` has, beside what the items take: read from the database (about 17 with the
-			 * rest, for 1,024 different ids) or also packed (`users.getLite`, about 42). An id that is out of the scope is
-			 * only asked of Valkey, which `itemUs` covers
-			 */
-			foundUserUs: 15,
-			packedUserUs: 35,
-			/** Of each KiB received, each KiB answered and each KiB an event carries: 3 (one long string) to 13 (many short ones) */
-			kiBUs: 13,
-		},
-		/** What the server takes from the executor, which it does not trust. Over any of these the process is ended */
-		receive: {
-			/** Frames about calls that are over (late answers of a call that was given up) */
-			staleFramesPerSecond: 1_000,
-			/** Of the standard error: the executor says nothing there while it works */
-			stderrBytesPerSecond: 2 * KIB * KIB,
-			/** Reads of the channel that end no frame */
-			fragmentsPerSecond: 4_000,
-			jsonDepth: 32,
-			jsonValues: 270_000,
-			/** Of one host call */
-			arguments: 16,
-			/** Of the reason a failure carries */
-			errorChars: 4 * KIB,
-			/** Of the name a failure or a refused import carries */
-			nameChars: 128,
-			/** Of the standard error, what a reason quotes */
-			reasonChars: 1_000,
-			/** Kept of the standard error, which is read to its end */
-			stderrBytes: 8 * KIB,
-			/** At least these, whatever the number of instances (see `pendingLimits`) */
-			pendingHostCalls: 32,
-			pendingWriteBytes: 32 * KIB * KIB,
-			/** Beside one largest frame for each instance, what may be written and not yet taken */
-			pendingWriteSlackBytes: 4 * KIB * KIB,
-		},
-		/** The life of the process of one plugin */
+		/** When the instances do not start */
 		supervision: {
-			readyMs: 60_000,
-			pingEveryMs: 1_000,
-			pingTimeoutMs: 3_000,
 			/** Before it is started again after a failure; the last one is used from then on */
 			backoffMs: [100, 400, 1_600],
 			/** This many failures within the window, or this many without a successful call in between, and it is given up */
@@ -294,22 +181,12 @@ export const BUDGET = {
 			failuresWithoutSuccess: 5,
 			/**
 			 * Before it is tried again when the machine, not the plugin, is to blame: the first pause, doubled with each try
-			 * in a row up to the largest. Not counted
+			 * in a row up to the largest. Not counted. A core event that did not start waits the same way (plugin-events.ts)
 			 */
 			environmentFirstPauseMs: 1_000,
 			environmentPauseMs: 30_000,
-			/** For what `init` is given (read from the database); one that does not come is the machine's */
+			/** For the approval and what `init` is given (read from the database); one that does not come is the machine's */
 			contextMs: 10_000,
-			/**
-			 * Of the clock for one `create` and one `init`, the time in which the process was not read from included.
-			 * `elapsedMs` leaves that time out; one that ends here instead is not counted
-			 */
-			createWholeMs: 120_000,
-			initWholeMs: 60_000,
-			/** `create` that was not answered this often by one process ends it */
-			createTimeouts: 2,
-			/** How often the code that a running process uses is marked as used */
-			markUsedMs: 24 * 60 * 60 * 1000,
 			/** This many counted failures within `dayMs`, and it is given up: one that answers but always fails later */
 			failuresPerDay: 20,
 			dayMs: 24 * 60 * 60 * 1000,
@@ -318,75 +195,6 @@ export const BUDGET = {
 } as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-//#region Executor
-
-/** What may wait for the executor or be waiting from it, by the number of its instances */
-export function pendingLimits(instances: number): { hostCalls: number; writeBytes: number } {
-	const { receive, process: limit } = BUDGET.runner;
-	return {
-		hostCalls: Math.max(receive.pendingHostCalls, instances),
-		writeBytes: Math.max(receive.pendingWriteBytes, instances * limit.frameKiB * KIB + receive.pendingWriteSlackBytes),
-	};
-}
-
-export type InstanceCount = { ok: true; instances: number } | { ok: false; problem: string };
-
-/**
- * How many instances one plugin's process may hold: the largest n with n × `instanceMiB` + what the process takes
- * itself not above `processMiB`. A value out of range is refused, never rounded into it.
- */
-export function instanceCount(instanceMiB: number, processMiB: number): InstanceCount {
-	const { instance, process: limit } = BUDGET.runner;
-	if (!Number.isInteger(instanceMiB) || instanceMiB < instance.minMemoryMiB || instanceMiB > instance.memoryMiB) {
-		return { ok: false, problem: `an instance takes ${instance.minMemoryMiB} to ${instance.memoryMiB} MiB, not ${instanceMiB}` };
-	}
-	if (!Number.isInteger(processMiB) || processMiB > limit.dataMiB) {
-		return { ok: false, problem: `the process of a plugin takes at most ${limit.dataMiB} MiB, not ${processMiB}` };
-	}
-	const instances = Math.floor((processMiB - limit.baseMiB) / instanceMiB);
-	if (instances >= 1) return { ok: true, instances };
-	return { ok: false, problem: `no instance of ${instanceMiB} MiB fits a process of ${processMiB} MiB, which takes ${limit.baseMiB} MiB itself` };
-}
-
-/** The limit arguments of `plugin-sidecar serve`: every one it requires except `--fd`, `--code-fd` and `--code-sha256` */
-export function sidecarLimitArguments(
-	instanceMiB: number = BUDGET.runner.instance.memoryMiB,
-	processMiB: number = BUDGET.runner.process.dataMiB,
-): { ok: true; args: string[] } | { ok: false; problem: string } {
-	const count = instanceCount(instanceMiB, processMiB);
-	if (!count.ok) return count;
-	const { process: limit, instance, call } = BUDGET.runner;
-	const values = {
-		'--threads': limit.threads,
-		'--tick-ms': limit.tickMs,
-		'--instances': count.instances,
-		'--max-memory-mib': instanceMiB,
-		'--run-limit-ms': instance.runMs,
-		'--memory-limit-mib': processMiB,
-		'--load-limit-mib': limit.loadDataMiB,
-		'--max-frame-kib': limit.frameKiB,
-		'--host-copy-kib': instance.hostCopyKiB,
-		'--max-handles': instance.handles,
-		'--table-elements': instance.tableElements,
-		'--max-random-bytes': instance.randomBytes,
-		'--max-log-lines': instance.logLines,
-		'--max-log-text-bytes': instance.logTextBytes,
-		'--max-request-sent-kib': call.sentKiB,
-		'--max-request-reply-kib': call.replyKiB,
-	};
-	return { ok: true, args: Object.entries(values).flatMap(([name, value]) => [name, String(value)]) };
-}
-
-/**
- * The limit arguments of `plugin-sidecar compile`: every one it requires except `--fd`, `--component-fd`,
- * `--output-fd` and `--lock-fd`. Half of `cores` compile, at least one, and the server keeps the rest.
- */
-export function sidecarCompileArguments(cores: number): string[] {
-	return ['--compile-threads', String(Math.max(1, Math.floor(cores / 2))), '--load-limit-mib', String(BUDGET.runner.process.loadDataMiB)];
-}
-
-//#endregion
 
 //#region Declaration
 
