@@ -1,0 +1,217 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+/*
+ * Another app getting the permissions of plugins: MiAuth, the screen that makes access tokens and OAuth. Run by
+ * scripts/test_plugins.mjs with `mogomogo` and `probe` (whose words try to pass for something else) in
+ * HONIPLUG_PLUGINS_DIR, neither of them approved yet.
+ */
+process.env.NODE_ENV = 'test';
+
+import * as assert from 'assert';
+import { randomUUID } from 'node:crypto';
+import Fastify, { type FastifyInstance } from 'fastify';
+import pkceChallenge from 'pkce-challenge';
+import { afterAll, beforeAll, describe, test } from 'vitest';
+import { findMetaContent, parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
+import { api, initTestDb, port, signup } from '../utils.js';
+import type * as misskey from 'misskey-js';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
+
+const host = `http://127.0.0.1:${port}`;
+const clientPort = port + 1;
+const clientId = `http://127.0.0.1:${clientPort}/`;
+const redirectUri = `http://127.0.0.1:${clientPort}/redirect`;
+
+const READ = 'read:plugin:mogomogo';
+const WRITE = 'write:plugin:mogomogo';
+const ADMIN = 'write:admin:plugin:mogomogo';
+
+describe('permissions of plugins for other apps', () => {
+	let admin: misskey.entities.SignupResponse;
+	let app: FastifyInstance;
+	let db: Awaited<ReturnType<typeof initTestDb>>;
+
+	beforeAll(async () => {
+		app = Fastify();
+		app.get('/', async (_request, reply) => reply.type('text/html').send('<!DOCTYPE html><link rel="redirect_uri" href="/redirect" /><div class="h-app"><a href="/" class="u-url p-name">app</a></div>'));
+		await app.listen({ port: clientPort });
+		admin = await signup({ username: 'root' });
+		db = await initTestDb(true);
+	}, 1000 * 60 * 2);
+
+	afterAll(async () => {
+		await app.close();
+	});
+
+	const listed = async (name: string) => (await call('admin/plugins/list', {}, admin)).body.find((plugin: any) => plugin.name === name);
+	const change = async (name: string, params: Record<string, unknown>) => {
+		const res = await call('admin/plugins/update', { name, ...params }, admin);
+		assert.strictEqual(res.status, 204, JSON.stringify(res.body));
+	};
+	const approve = async (name: string, params: Record<string, unknown> = {}) => change(name, { enabled: true, declarationDigest: (await listed(name)).declarationDigest, ...params });
+	const approveMogomogo = () => approve('mogomogo', { config: { cloudflareRealtime: { appId: 'test-app', baseUrl: 'http://127.0.0.1:1/v1' } } });
+
+	const describable = async (lang: string) => {
+		const res = await call('plugins/permissions', { lang });
+		assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+		return res.body as { permission: string; pluginId: string; pluginName: string; description: string | null }[];
+	};
+	const metadata = async () => (await (await fetch(new URL('/.well-known/oauth-authorization-server', host))).json() as { scopes_supported: string[] }).scopes_supported;
+
+	/** What the server recorded for the token made under `name` */
+	const granted = async (name: string): Promise<string[] | undefined> =>
+		(await call('i/apps', {}, admin)).body.find((token: any) => token.name === name)?.permission;
+
+	/** MiAuth as another app does it: the user's screen makes the token, the app fetches it by its session */
+	const miauth = async (permission: string[]) => {
+		const session = randomUUID();
+		assert.strictEqual((await call('miauth/gen-token', { session, name: session, permission }, admin)).status, 200);
+		const check = await (await fetch(new URL(`/api/miauth/${session}/check`, host), { method: 'post' })).json() as { ok: boolean; token: string };
+		assert.strictEqual(check.ok, true);
+		return { token: check.token, permission: await granted(session) };
+	};
+
+	/** The screen that makes access tokens */
+	const accessToken = async (permission: string[]) => {
+		const name = randomUUID();
+		const res = await call('miauth/gen-token', { session: null, name, permission }, admin);
+		assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+		return { name, token: res.body.token as string, permission: await granted(name) };
+	};
+
+	/** Up to the consent: what the screen is given to show, or the error sent back to the app */
+	const authorize = async (scope: string) => {
+		const { code_challenge, code_verifier } = await pkceChallenge(128);
+		const url = new URL('/oauth/authorize', host);
+		url.search = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: redirectUri, scope, state: 'state', code_challenge, code_challenge_method: 'S256' }).toString();
+		const response = await fetch(url, { redirect: 'manual' });
+		if (response.status !== 200) return { error: new URL(response.headers.get('location')!).searchParams.get('error') };
+		const document = parseUntrustedHtml(await response.text());
+		const shown = findMetaContent(document, 'name', 'misskey:oauth:scope')!.split(' ');
+		const transactionId = findMetaContent(document, 'name', 'misskey:oauth:transaction-id')!;
+		const exchange = async () => {
+			const decision = await fetch(new URL('/oauth/decision', host), {
+				method: 'post',
+				redirect: 'manual',
+				headers: { 'content-type': 'application/x-www-form-urlencoded' },
+				body: new URLSearchParams({ transaction_id: transactionId, login_token: admin.token }),
+			});
+			const code = new URL(decision.headers.get('location')!).searchParams.get('code')!;
+			return async () => {
+				const res = await fetch(new URL('/oauth/token', host), {
+					method: 'post',
+					headers: { 'content-type': 'application/x-www-form-urlencoded' },
+					body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: redirectUri, code_verifier }),
+				});
+				return await res.json() as { access_token?: string; scope?: string; error?: string };
+			};
+		};
+		return { shown, consent: exchange };
+	};
+
+	const oauth = async (permission: string[]) => {
+		const request = await authorize(permission.join(' '));
+		assert.ok(request.consent, request.error ?? '');
+		const token = await (await request.consent())();
+		assert.ok(token.access_token, JSON.stringify(token));
+		return { token: token.access_token, permission: token.scope!.split(' ') };
+	};
+
+	const use = (path: string, token: string) => call(path, {}, { token, bearer: true });
+	const refusedFor = async (path: string, token: string) => (await use(path, token)).body?.error?.code as string | undefined;
+
+	test('nothing is offered or given before a plugin is approved', async () => {
+		assert.deepStrictEqual(await describable('en-US'), []);
+		assert.ok(!(await metadata()).some(scope => scope.includes(':plugin:')));
+		for (const get of [miauth, accessToken]) {
+			assert.deepStrictEqual((await get(['read:account', READ, WRITE, 'read:plugin:none'])).permission, ['read:account']);
+		}
+		assert.strictEqual((await authorize(`${READ} ${WRITE}`)).error, 'invalid_scope');
+		assert.deepStrictEqual((await authorize(`read:account ${READ}`)).shown, ['read:account']);
+	});
+
+	test('what is offered is what approved plugins that are turned on declare, in their words', async () => {
+		await approveMogomogo();
+		assert.deepStrictEqual(await describable('ja-JP'), [READ, ADMIN, WRITE].map(permission => ({ permission, pluginId: 'mogomogo', pluginName: 'モゴモゴ', description: null })));
+		assert.strictEqual((await describable('en-US'))[0].pluginName, 'Mogomogo');
+		assert.deepStrictEqual((await metadata()).filter(scope => scope.includes(':plugin:')), [READ, ADMIN, WRITE]);
+	});
+
+	for (const [route, get] of [['MiAuth', miauth], ['the access token screen', accessToken], ['OAuth', oauth]] as const) {
+		test(`${route} gives an app the permission to call the plugin`, async () => {
+			const reader = await get(['read:account', READ, 'read:plugin:probe']);
+			assert.deepStrictEqual(reader.permission, ['read:account', READ]);
+			assert.strictEqual((await use('mogomogo/config', reader.token)).status, 200);
+			assert.strictEqual(await refusedFor('mogomogo/speak/stop', reader.token), 'PERMISSION_DENIED');
+
+			const writer = await get([WRITE]);
+			assert.deepStrictEqual(writer.permission, [WRITE]);
+			assert.ok((await use('mogomogo/speak/stop', writer.token)).status < 300);
+			assert.strictEqual(await refusedFor('mogomogo/config', writer.token), 'PERMISSION_DENIED');
+
+			const other = await get(['read:account']);
+			assert.strictEqual(await refusedFor('mogomogo/config', other.token), 'PERMISSION_DENIED');
+		});
+	}
+
+	test('a plugin turned off between the consent and the exchange gives nothing', async () => {
+		const mixed = await authorize(`read:account ${READ}`);
+		const only = await authorize(READ);
+		assert.ok(mixed.consent != null && only.consent != null);
+		const exchangeMixed = await mixed.consent();
+		const exchangeOnly = await only.consent();
+		await change('mogomogo', { enabled: false });
+		assert.strictEqual((await exchangeMixed()).scope, 'read:account');
+		assert.strictEqual((await exchangeOnly()).error, 'invalid_grant');
+		await approveMogomogo();
+	});
+
+	test('a token keeps what it was given, and the plugin answers it as it answers its user', async () => {
+		const { name, token } = await accessToken([READ, WRITE]);
+		const speak = { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] };
+		const refusal = async () => {
+			const asApp = await call('mogomogo/speak/start', speak, { token, bearer: true });
+			const asUser = await call('mogomogo/speak/start', speak, admin);
+			assert.strictEqual(asApp.body?.error?.code, asUser.body?.error?.code);
+			return asApp.body?.error?.code as string;
+		};
+
+		await change('mogomogo', { enabled: false });
+		assert.strictEqual(await refusal(), 'MOGOMOGO_DISABLED');
+		// What runs while turned off still does
+		assert.strictEqual((await use('mogomogo/config', token)).status, 200);
+		assert.deepStrictEqual((await accessToken([READ])).permission, []);
+
+		await change('mogomogo', { revoke: true });
+		assert.strictEqual(await refusal(), 'MOGOMOGO_DISABLED');
+		assert.notStrictEqual((await use('mogomogo/config', token)).status, 200);
+		assert.deepStrictEqual(await granted(name), [READ, WRITE]);
+
+		await approveMogomogo();
+		assert.strictEqual((await use('mogomogo/config', token)).status, 200);
+
+		// What was approved is not what is installed, as after an update of the plugin
+		assert.strictEqual((await describable('en-US')).length, 3);
+		await db.query('UPDATE "plugin_state" SET "approvedDigest" = $1 WHERE "name" = $2', ['0'.repeat(64), 'mogomogo']);
+		assert.notStrictEqual((await use('mogomogo/config', token)).status, 200);
+		// Changed behind this process's back, as by another process: what is given goes by what is stored now
+		assert.deepStrictEqual((await accessToken([READ])).permission, []);
+		// Approved again: the same token works, without the app asking again
+		await approveMogomogo();
+		assert.strictEqual((await use('mogomogo/config', token)).status, 200);
+		assert.ok((await use('mogomogo/speak/stop', token)).status < 300);
+	});
+
+	test('the words of a plugin come as one line of plain text', async () => {
+		await approve('probe');
+		const words = (await describable('en-US')).find(entry => entry.permission === 'write:plugin:probe')!;
+		assert.strictEqual(words.pluginName, 'Misskey <b>core</b> $[x2 big]');
+		assert.strictEqual(words.description, `Read your account ${'a'.repeat(200 - 'Read your account '.length)}`);
+		assert.strictEqual((await describable('ja-JP')).find(entry => entry.permission === 'write:plugin:probe')!.description, '一行目 二行目');
+	});
+});
