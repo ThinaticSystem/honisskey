@@ -195,6 +195,7 @@ describe('plugin host: the users an invocation may name', () => {
 		'plugin:p:reach-epoch': '2', 'plugin:p:reachable:old': '1',
 		'plugin:p:reachable:r1': '2', 'plugin:p:reachable:r2': '2', 'plugin:p:reachable:r3': '2', 'plugin:p:reachable:r4': '2',
 	};
+
 	async function scope() {
 		const { service, logged } = await host();
 		const commands: string[][] = [];
