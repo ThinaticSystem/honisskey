@@ -99,6 +99,7 @@ type Hidden = {
 function make(options: { read?: () => Promise<Permit | null>; context?: () => Promise<string>; supervision?: Supervision; hostCall?: () => Promise<unknown>; onHostFailure?: (error: unknown) => void } = {}) {
 	fs.rmSync(LOG, { force: true });
 	const halted: string[] = [];
+	const preparing: boolean[] = [];
 	const failures: (string | null)[] = [];
 	const hostFailures: string[] = [];
 	const runtime = new PluginRuntime<string>(
@@ -111,7 +112,7 @@ function make(options: { read?: () => Promise<Permit | null>; context?: () => Pr
 			failures.push(reason);
 			if (limit !== undefined) halted.push(limit);
 		},
-		() => {},
+		busy => { preparing.push(busy); },
 		(method, error) => {
 			hostFailures.push(method);
 			options.onHostFailure?.(error);
@@ -121,7 +122,7 @@ function make(options: { read?: () => Promise<Permit | null>; context?: () => Pr
 	);
 	runtimes.push(runtime);
 	const hidden = runtime as unknown as Hidden;
-	return { runtime, hidden, failures, hostFailures, halted };
+	return { runtime, hidden, failures, hostFailures, halted, preparing };
 }
 
 const request = (runtime: PluginRuntime<string>, what: string, permit?: Permit) =>
@@ -292,6 +293,26 @@ describe('plugin runtime: halting', () => {
 		for (let i = 0; i < 8; i++) assert.strictEqual((await request(runtime, 'trap', now())).ok, false);
 		assert.strictEqual((await request(runtime, 'x', now())).ok, true);
 		assert.deepStrictEqual([halted, failures.filter(Boolean)], [[], []]);
+	}, 40_000);
+
+	test('a request waits while it is tried again, and it counts as being prepared until then', async () => {
+		const { runtime, preparing } = make({ supervision: supervision(async () => true) });
+		fs.writeFileSync(FAIL, 'refuse');
+		await assert.rejects(runtime.start(0), /refused/);
+		const answer = request(runtime, 'x', now());
+		await sleep(200);
+		assert.strictEqual(preparing.at(-1), true);
+		fs.rmSync(FAIL);
+		assert.strictEqual((await answer).ok, true);
+		assert.strictEqual(preparing.at(-1), false);
+	}, 40_000);
+
+	test('a request made while it keeps failing is answered when it is given up', async () => {
+		const { runtime, halted, preparing } = make({ supervision: supervision(async () => false) });
+		fs.writeFileSync(FAIL, 'refuse');
+		await assert.rejects(runtime.start(0), /refused/);
+		await assert.rejects(request(runtime, 'x', now()), notRun('unavailable'));
+		assert.deepStrictEqual([halted.length, preparing.at(-1)], [1, false]);
 	}, 40_000);
 
 	test('an event waits while it is tried again', async () => {

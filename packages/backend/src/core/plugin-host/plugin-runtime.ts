@@ -121,6 +121,8 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	private readonly tally: FailureTally;
 	/** Failures of the machine in a row since it last started */
 	private machineFailures = 0;
+	/** Between a failure to start instances and the success or giving up: it counts as being prepared */
+	private retrying = false;
 	/** How often the approval had been revoked when code was first started in this generation; null before that */
 	private bound: number | null = null;
 
@@ -289,7 +291,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 					}
 					throw err;
 				} finally {
-					this.onPreparing(false);
+					if (!this.retrying) this.onPreparing(false);
 				}
 			})();
 			this.starting.catch(() => {});
@@ -300,11 +302,20 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	private fail(error: Error): void {
 		if (this.closed) return;
 		if (this.supervision === undefined || error instanceof Unfit) return this.giveUp(error);
+		this.retrying = true;
 		this.endSlots(error);
 		void this.recover(error, this.generation);
 	}
 
+	/** Ends the preparing that lasted over the tries */
+	private settled(): void {
+		if (!this.retrying) return;
+		this.retrying = false;
+		this.onPreparing(false);
+	}
+
 	private giveUp(error: Error, halted?: string): void {
+		this.settled();
 		this.failed = true;
 		this.onFailure(error.message, halted);
 		this.endSlots(error);
@@ -318,6 +329,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 
 	private started(): void {
 		this.machineFailures = 0;
+		this.settled();
 		this.supervision?.onTrouble(null);
 	}
 
@@ -387,6 +399,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		this.failed = false;
 		this.tally.forget();
 		this.machineFailures = 0;
+		this.settled();
 		this.supervision?.onTrouble(null);
 		const stopped = new Error('the plugin was stopped');
 		for (const waiter of this.waiting.splice(0)) waiter.reject(stopped);
@@ -547,6 +560,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		const notRun = (err: unknown) => new PluginNotRun(
 			generation !== this.generation ? 'revoked' : err instanceof NoPermit ? err.why : 'unavailable',
 			err instanceof Error ? err.message : String(err), { cause: err });
+		const asked = performance.now();
 		for (let round = 1; ; round++) {
 			let slot: Slot<TContext>;
 			let waited = round > 1;
@@ -560,10 +574,12 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 				// An event and a timer that are tried again go first
 				slot = free ?? await new Promise<Slot<TContext>>((resolve, reject) => this.waiting[round > 1 ? 'unshift' : 'push']({ resolve, reject }));
 			} catch (err) {
-				// An event and a timer are not lost while the instances are tried again
-				if (!urgent && this.supervision !== undefined && !(err instanceof NoPermit) && !this.failed && !this.closed && generation === this.generation
-					&& (options.until === undefined || performance.now() < options.until)) {
-					await this.rest(round);
+				// While the instances are tried again, a request waits as long as for a plugin that is being prepared, and
+				// an event and a timer are not lost
+				const until = urgent ? asked + (options.prepareWaitMs ?? BUDGET.runner.call.prepareWaitMs) : options.until;
+				if (this.supervision !== undefined && !(err instanceof NoPermit) && !this.failed && !this.closed && generation === this.generation
+					&& (until === undefined || performance.now() < until)) {
+					await (urgent ? this.pause(BUDGET.runner.supervision.backoffMs[0]) : this.rest(round));
 					if (generation !== this.generation) throw new PluginNotRun('revoked', 'the plugin was stopped');
 					continue;
 				}
