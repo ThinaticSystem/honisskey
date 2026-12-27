@@ -1,4 +1,4 @@
-// 入れ物の試験。使い方: sh test/run.sh（画面の木の写しを作ってから、ここを流す）
+// 入れ物の試験。使い方: sh test/run.sh <サーバー側の manifest.json と WASM がある所>（画面の木の写しを作ってから、ここを流す）
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -10,6 +10,7 @@ import { libraryFrom } from './library-of.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const tree = process.env.TREE_COPY ?? join(root, '../work/tree')
+const server = /** @type {string} */ (process.env.SERVER_DIR)
 const out = join(root, 'dist/mogomogo')
 const bundle = join(out, 'client/index.js')
 const node = (/** @type {string[]} */ ...args) => JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))
@@ -17,10 +18,11 @@ const read = (/** @type {string} */ path) => JSON.parse(readFileSync(path, 'utf8
 const sha256 = (/** @type {string} */ path) => createHash('sha256').update(readFileSync(path)).digest('hex')
 const libraryOf = () => libraryFrom(tree)
 
-const first = node(join(root, 'build.mjs'), tree)
+const build = () => node(join(root, 'build.mjs'), tree, server, out)
+const first = build()
 
 test('2 回作っても同じ中身', () => {
-  assert.deepEqual(node(join(root, 'build.mjs'), tree).files, first.files)
+  assert.deepEqual(build().files, first.files)
 })
 
 test('画面の file は、サーバーが載せる拡張子と名前だけ', () => {
@@ -30,10 +32,10 @@ test('画面の file は、サーバーが載せる拡張子と名前だけ', ()
   for (const name of names) assert.match(name, /^client(\/[A-Za-z0-9._-]+)+\.(js|json|svg|png|webp|woff2|wasm)$/)
 })
 
-test('束に入るのは app/・shared/・取り次ぎ・通話のライブラリの client だけで、zod・lit・画面のライブラリは入らない', () => {
-  for (const input of first.inputs) assert.match(input, /^(app\/(mogomogo|misskey)\/|shared\/|client\/entry\.js$|tools\/plugin-library\/shim\.js$|mogomogo\/(client\/|util\/|error\.ts$))/)
+test('束に入るのは app/mogomogo/・取り次ぎ・通話のライブラリの client だけで、zod・lit・画面のライブラリは入らない', () => {
+  for (const input of first.inputs) assert.match(input, /^(app\/mogomogo\/|client\/entry\.js$|tools\/plugin-library\/shim\.js$|mogomogo\/(client\/|util\/|error\.js$))/)
   assert.doesNotMatch(readFileSync(bundle, 'utf8'), /Invalid input|LitElement|customElements|interactive-ui-surface|from\s*["']|import\(/)
-  assert.ok(first.inputs.includes('mogomogo/client/session.ts'))
+  assert.ok(first.inputs.includes('mogomogo/client/session.js'))
   assert.match(readFileSync(bundle, 'utf8'), /MIT License\. Copyright \(c\) ThinaticSystem\n \* Permission is hereby granted/)
 })
 
@@ -49,12 +51,11 @@ test('束が読み込みの時にライブラリから読む名前は、ライ�
   assert.deepEqual([...read_].filter((name) => !(name in placed)), [])
 })
 
-test('manifest は、サーバー側の宣言と WASM を変えず、client・icon・version を足し、説明を訳語へ移す', () => {
-  const base = read(join(root, 'server/manifest.json'))
-  const { client, icon, version, achievements, ...rest } = read(join(out, 'manifest.json'))
-  const { description, version: baseVersion, ...expected } = base
+test('manifest は、サーバー側の宣言（版も）と WASM を変えず、client・icon を足し、説明を訳語へ移す', () => {
+  const base = read(join(server, 'manifest.json'))
+  const { client, icon, achievements, ...rest } = read(join(out, 'manifest.json'))
+  const { description, ...expected } = base
   assert.deepEqual(rest, expected)
-  assert.notEqual(version, baseVersion)
   assert.equal(icon, 'ti ti-microphone')
   // 実績は 3 つ。絵・色・枠は、元の ACHIEVEMENT_BADGES のまま
   assert.deepEqual(achievements.map((/** @type {{ name: string, image: string, background: string[], frame: string }} */ { name, image, background, frame }) => [name, image, ...background, frame]), [
@@ -65,7 +66,7 @@ test('manifest は、サーバー側の宣言と WASM を変えず、client・ic
   assert.equal(typeof description, 'string')
   assert.deepEqual({ apiVersion: client.apiVersion, entry: client.entry, pages: client.pages, coreApi: client.coreApi }, { apiVersion: 1, entry: 'client/index.js', pages: [{ path: '/mogomogo' }], coreApi: ['i/plugin-settings/update'] })
   assert.deepEqual(client.uses, ['page', 'navigation', 'widget', 'persistent', 'place:avatar', 'place:user.header', 'place:user.popup', 'place:admin.user', 'api', 'stream', 'policies', 'deviceStore', 'userSettings', 'onLeave', 'notifications', 'microphone', 'webrtc', 'audioPlayback'])
-  assert.equal(sha256(join(out, 'plugin.component.wasm')), sha256(join(root, 'server/plugin.component.wasm')))
+  assert.equal(sha256(join(out, 'plugin.component.wasm')), sha256(join(server, 'plugin.component.wasm')))
 })
 
 /** @param {unknown} value @returns {Record<string, string>} 語の道筋から、型へ */

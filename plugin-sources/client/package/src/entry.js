@@ -4,7 +4,7 @@
  * 通話のライブラリ mogomogo/client は束に入れて、本物のインフラ層へ渡す。
  * install などの画面のライブラリの名前は、束に入れない: ホストが置く globalThis.interactiveUiLibrary から読む（画面の木の tools/plugin-library/）。
  */
-import { MutteringSession, TappingSession, isAudioInputPermitted, isVolumeAdjustable, listAudioInputDevices } from '../mogomogo/client/index.ts'
+import { MutteringSession, TappingSession, isAudioInputPermitted, isVolumeAdjustable, listAudioInputDevices } from '../mogomogo/client/index.js'
 import { mogomogo, mogomogoSettings } from '../app/mogomogo/app.js'
 import { createRealInfra } from '../app/mogomogo/real/session.js'
 import { install } from '../host/misskey.js'

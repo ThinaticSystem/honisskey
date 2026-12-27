@@ -1,7 +1,7 @@
 /**
  * プラグインの束を esbuild で作るときの置き換えの表。束に入れないライブラリ（下の LIBRARY_MODULES と zod）の読み込みは、取り次ぎ（shim.js）へ向ける。
  * ほかのライブラリの file と、npm の package（lit など）を読んでいたら、束は作らずに失敗させる（ライブラリの写しが束に入ると、core の見分けが壊れる）。
- * 束に入るのは、プラグインの app/ と、そこが使う app/misskey/・shared/ だけ
+ * 束に入るのは、プラグインの app/ だけ
  */
 import { join, relative, resolve, sep } from 'node:path'
 

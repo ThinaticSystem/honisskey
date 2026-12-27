@@ -4,6 +4,13 @@
   "type": "module",
   "dependencies": {
     "@bytecodealliance/componentize-js": "0.25.1",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "mogomogo": "git+https://github.com/ThinaticSystem/mogomogo.git#f31733b9b02d2f46a52170ad89b401532b363b98"
+  },
+  "engines": {
+    "node": "^24.24.0 || ^26.15.1"
+  },
+  "devDependencies": {
+    "@bytecodealliance/jco": "1.44.0"
   }
 }

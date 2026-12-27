@@ -10,9 +10,9 @@ import { getOfCaller } from 'honi:plugin-host/policies@0.2.0';
 import { log as moderationLog } from 'honi:plugin-host/moderation@0.2.0';
 import { send } from 'honi:plugin-host/http-out@0.2.0';
 import { write } from 'honi:plugin-host/logger@0.2.0';
-import { isMogomogoNotFoundError, isMogomogoSessionNotFoundError, Mogomogo } from '../../../lib/src/index.ts';
-import { CfRealtimeWebRtcServerProvider } from '../../../lib/src/server/web-rtc-server-provider/provider/cf-realtime/index.ts';
-import { RedisStorageProvider } from '../../../lib/src/server/storage-provider/provider/redis/index.ts';
+import { isMogomogoNotFoundError, isMogomogoSessionNotFoundError, Mogomogo } from 'mogomogo';
+import { CfRealtimeWebRtcServerProvider } from 'mogomogo/cf-realtime';
+import { RedisStorageProvider } from 'mogomogo/redis';
 import { createHostRedisClient } from './redis-over-kv.ts';
 
 const CHANNEL = 'mogomogoingUsers';

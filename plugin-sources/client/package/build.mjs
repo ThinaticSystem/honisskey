@@ -1,16 +1,15 @@
-#!/usr/bin/env node
-// モゴモゴの入れ物（dist/mogomogo/）を作る。使い方: node build.mjs <画面の木の根>
-// 画面の木は読むだけ。esbuild は NODE_MODULES（既定は画面の木）を読むだけで、install はしない。zod・lit・画面のライブラリは束に入れない:
-// 画面の木の取り次ぎと置き換えの表（tools/plugin-library/）で、ホストが置く globalThis.interactiveUiLibrary を読む。
-// 通話のライブラリ mogomogo の client（MIT。MOGOMOGO_LIB、既定は ../lib/mogomogo。読むだけ）は、束に入れる。
+// モゴモゴの画面側を足して、入れ物（manifest.json・WASM・client/・訳語）にする。`plugin-sources/build.mjs` が呼ぶ。
+// 画面の木（plugin-sources/client）は読むだけ。esbuild と通話のライブラリは、plugin-sources/plugins に入れた物（node_modules）を読み、install はしない。
+// zod・lit・画面のライブラリは束に入れない: 画面の木の取り次ぎと置き換えの表（tools/plugin-library/）で、ホストが置く globalThis.interactiveUiLibrary を読む。
+// 通話のライブラリ mogomogo の client（MIT。組み立て済みの dist）は、束に入れる。
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { basename, join, relative, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
-const VERSION = '0.12.0'
 const LANGUAGES = { 'ja-JP': 'ja', 'en-US': 'en' }
 /** 実績（manifest の achievements）。絵・色・枠は、元の utility/achievements.ts の ACHIEVEMENT_BADGES のまま（色は #rrggbb にした） */
 const ACHIEVEMENTS = [
@@ -80,25 +79,24 @@ const licenseOf = (/** @type {{ name: string, version: string, author: string, l
 }
 
 const here = fileURLToPath(new URL('.', import.meta.url))
-const NODE_MODULES = process.env.NODE_MODULES ?? '../node_modules'
-const LIBRARY = resolve(process.env.MOGOMOGO_LIB ?? join(here, '../lib/mogomogo'))
-const esbuild = createRequire(join(NODE_MODULES, 'x.js'))('esbuild')
+const NODE_MODULES = join(here, '../../plugins/node_modules')
+/** 通話のライブラリ。package.json の版に固定した依存（`dist/` は install の時にできる） */
+const LIBRARY = join(NODE_MODULES, 'mogomogo')
 const sha256 = (/** @type {Buffer | string} */ content) => createHash('sha256').update(content).digest('hex')
 const json = (/** @type {unknown} */ value) => `${JSON.stringify(value, null, '\t')}\n`
 
 /** @param {string} tree 画面の木の根 @param {string} stage 束ねる前の写しを作る場所 */
 function gather(tree, stage) {
-  rmSync(stage, { recursive: true, force: true })
   // 束に入れてよい物と、取り次ぎ・置き換えの表だけを写す。ほかを読んでいたら、置き換えの表か、解決できずに失敗する
-  for (const part of ['app/mogomogo', 'app/misskey', 'shared', 'tools/plugin-library']) cpSync(join(tree, part), join(stage, part), { recursive: true })
+  for (const part of ['app/mogomogo', 'tools/plugin-library']) cpSync(join(tree, part), join(stage, part), { recursive: true })
   cpSync(join(here, 'src'), join(stage, 'client'), { recursive: true })
-  // 試験の file（*.spec.ts）は束に入らない
-  for (const part of ['client', 'util', 'error.ts']) cpSync(join(LIBRARY, 'src', part), join(stage, 'mogomogo', part), { recursive: true })
+  for (const part of ['client', 'util', 'error.js']) cpSync(join(LIBRARY, 'dist', part), join(stage, 'mogomogo', part), { recursive: true })
   writeFileSync(join(stage, 'package.json'), '{"type":"module"}\n')
 }
 
 /** @param {string} stage @param {string} outfile */
 async function bundle(stage, outfile) {
+  const esbuild = createRequire(join(NODE_MODULES, 'x.js'))('esbuild')
   const { libraryReplacement } = await import(`${pathToFileURL(join(stage, 'tools/plugin-library/replace.mjs')).href}?t=${Date.now()}`)
   const { metafile } = await esbuild.build({
     absWorkingDir: stage,
@@ -126,24 +124,34 @@ async function locales(stage) {
   return Object.fromEntries(Object.entries(LANGUAGES).map(([name, short]) => [name, { _manifest: { title: TEXTS[short].mogomogo, description: TEXTS[short].own.about, ...MANIFEST_NAMES[short], config: CONFIG[short] }, ...TEXTS[short] }]))
 }
 
-/** @param {string} tree 画面の木の根 */
-export async function buildPackage(tree) {
-  const out = join(here, 'dist/mogomogo')
-  const stage = join(here, '.build')
+/** 画面側の記述（plugin.js）も版を持つので、manifest の版と同じでなければ止める @param {string} stage @param {string} version */
+async function checkVersion(stage, version) {
+  const { mogomogoPlugin } = await import(`${pathToFileURL(join(stage, 'app/mogomogo/plugin.js')).href}?t=${Date.now()}`)
+  const screen = mogomogoPlugin('ja').version
+  if (screen !== version) throw new Error(`版が合わない: manifest.json は ${version}、app/mogomogo/plugin.js は ${screen}`)
+}
+
+/**
+ * @param {string} tree 画面の木の根
+ * @param {string} server サーバー側の manifest.json と plugin.component.wasm がある所
+ * @param {string} out 入れ物を書く所（中身は作り直す）
+ */
+export async function buildPackage(tree, server, out) {
+  const stage = realpathSync(mkdtempSync(join(tmpdir(), 'mogomogo-screen-')))
   try {
     gather(resolve(tree), stage)
+    const { description: _inLocaleFiles, ...manifest } = JSON.parse(readFileSync(join(server, 'manifest.json'), 'utf8'))
+    await checkVersion(stage, manifest.version)
     rmSync(out, { recursive: true, force: true })
     mkdirSync(join(out, 'client'), { recursive: true })
     const inputs = await bundle(stage, join(out, 'client/index.js'))
-    const { description: _inLocaleFiles, ...server } = JSON.parse(readFileSync(join(here, 'server/manifest.json'), 'utf8'))
     writeFileSync(join(out, 'manifest.json'), json({
-      ...server,
-      version: VERSION,
+      ...manifest,
       icon: 'ti ti-microphone',
       achievements: ACHIEVEMENTS,
       client: { apiVersion: 1, entry: 'client/index.js', pages: [{ path: '/mogomogo' }], uses: USES, coreApi: CORE_API },
     }))
-    cpSync(join(here, 'server/plugin.component.wasm'), join(out, 'plugin.component.wasm'))
+    cpSync(join(server, 'plugin.component.wasm'), join(out, 'plugin.component.wasm'))
     for (const [language, words] of Object.entries(await locales(stage))) writeFileSync(join(out, `locale.${language}.json`), json(words))
     const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
       .map((entry) => relative(out, join(entry.parentPath, entry.name))).sort()
@@ -162,10 +170,10 @@ export async function buildPackage(tree) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [tree] = process.argv.slice(2)
-  if (tree === undefined) {
-    console.error(`使い方: node ${basename(process.argv[1])} <画面の木の根>`)
+  const [tree, server, out] = process.argv.slice(2)
+  if (out === undefined) {
+    console.error('使い方: node build.mjs <画面の木の根> <サーバー側の manifest.json と WASM がある所> <入れ物を書く所>（ふつうは ../../build.mjs から）')
     process.exit(2)
   }
-  console.log(JSON.stringify(await buildPackage(tree), null, 2))
+  console.log(JSON.stringify(await buildPackage(tree, server, out), null, 2))
 }
