@@ -23,6 +23,8 @@ export type ValueSchema = {
 	nullable?: boolean;
 	/** A config field that only ever holds a reference to an environment variable */
 	secret?: boolean;
+	/** A secret whose value the code of the plugin is given. Without this it only sees the reference */
+	readable?: boolean;
 	minLength?: number;
 	maxLength?: number;
 	minItems?: number;
@@ -39,7 +41,7 @@ const isScalar = (value: unknown): boolean => value === null || ['string', 'numb
 //#region Shape of a schema
 
 const KEYWORDS: Record<NonNullable<ValueSchema['type']>, string[]> = {
-	object: ['properties', 'required', 'additionalProperties', 'secret'],
+	object: ['properties', 'required', 'additionalProperties', 'secret', 'readable'],
 	array: ['items', 'minItems', 'maxItems'],
 	string: ['enum', 'minLength', 'maxLength', 'format'],
 	integer: ['enum', 'minimum', 'maximum'],
@@ -53,8 +55,6 @@ type Place = {
 	kind: SchemaKind;
 	/** Inside the items of an array: a default there would be copied once per item of a request */
 	inItems: boolean;
-	/** Reached from the root through `properties` only, where a secret field may be */
-	named: boolean;
 };
 
 function nodeProblem(schema: unknown, place: Place): string | null {
@@ -74,10 +74,11 @@ function nodeProblem(schema: unknown, place: Place): string | null {
 		// NOTE: an id in a param lets the plugin name that user, so the caller has to choose it, not the manifest
 		if (schema.default !== undefined || schema.enum !== undefined) return 'a user id param cannot have a `default` or an `enum`';
 	}
-	if (type === 'array') return nodeProblem(schema.items, { ...place, inItems: true, named: false });
+	if (type === 'array') return nodeProblem(schema.items, { ...place, inItems: true });
 	if (type !== 'object') return null;
+	if (schema.readable !== undefined && (schema.readable !== true || schema.secret === undefined)) return '`readable` can only be true, on a secret field';
 	if (schema.secret !== undefined) {
-		if (schema.secret !== true || place.kind !== 'config' || !place.named) return '`secret` is only for config fields reached through `properties`';
+		if (schema.secret !== true || place.kind !== 'config') return '`secret` is only for config fields';
 		return ['properties', 'required', 'additionalProperties'].some(key => schema[key] !== undefined) ? 'a secret field has no properties' : null;
 	}
 	if (schema.additionalProperties !== undefined && (schema.additionalProperties !== false || place.kind === 'params')) return '`additionalProperties` can only be false, and not in params: undeclared values are dropped';
@@ -107,10 +108,32 @@ function anyOfProblem(schema: Record<string, unknown>, place: Place): string | n
 export function schemaProblem(schema: unknown, kind: SchemaKind): string | null {
 	if (!isObject(schema) || schema.type !== 'object' || schema.nullable !== undefined || schema.secret !== undefined) return 'must be an object schema';
 	if (kind === 'params' && isObject(schema.properties) && Object.hasOwn(schema.properties, 'i')) return 'a param cannot be named "i": that is the field of the login token';
-	return nodeProblem(schema, { kind, inItems: false, named: true });
+	return nodeProblem(schema, { kind, inItems: false });
 }
 
 //#endregion
+
+/** The secret fields below `schema`; an item of a list is written `[]` */
+export function secretFields(schema: ValueSchema, path = ''): { path: string; default: unknown; readable?: true }[] {
+	if (schema.secret) return [{ path, default: schema.default ?? null, ...(schema.readable ? { readable: true as const } : {}) }];
+	if (schema.items) return secretFields(schema.items, `${path}[]`);
+	return Object.entries(schema.properties ?? {}).flatMap(([key, field]) => secretFields(field, path === '' ? key : `${path}.${key}`));
+}
+
+/**
+ * A copy of `value` with what stands where `schema` has a secret field replaced, also in the items of lists (their
+ * path has the index). Where `replace` gives undefined, the property is left out.
+ */
+export function mapSecrets(schema: ValueSchema, value: unknown, replace: (value: unknown, path: string, field: ValueSchema) => unknown, path = ''): unknown {
+	if (schema.secret) return replace(value, path, schema);
+	const below = (key: string | number) => path === '' ? String(key) : `${path}.${key}`;
+	if (schema.items && Array.isArray(value)) return value.map((item, i) => mapSecrets(schema.items!, item, replace, below(i)));
+	if (!schema.properties || !isObject(value)) return value;
+	return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => {
+		const next = Object.hasOwn(schema.properties!, key) ? mapSecrets(schema.properties![key], item, replace, below(key)) : item;
+		return next === undefined ? [] : [[key, next]];
+	}));
+}
 
 /** The part of `value` that `schema` declares. Everything else is left out, at every depth */
 export function pickDeclared(schema: ValueSchema, value: unknown): unknown {

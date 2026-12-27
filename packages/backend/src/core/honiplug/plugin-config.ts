@@ -4,11 +4,12 @@
  */
 
 // The `config` of a manifest: field definitions and defaults, with the admin's values layered on top.
-// Secret fields (`"secret": true`) only ever hold a reference to an environment variable.
+// Secret fields (`"secret": true`), also in the items of lists, only ever hold a reference to an environment
+// variable. The code of a plugin is given the value of one only where the manifest also says `"readable": true`.
 
 import { createHash } from 'node:crypto';
 import { inputProblem } from './plugin-budget.js';
-import { canonicalJson, hasUndeclared, isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
+import { canonicalJson, hasUndeclared, isObject, mapSecrets, pickDeclared, secretFields, type ValueSchema } from './plugin-schema.js';
 import { validationErrors, validatorsOf } from './plugin-validators.js';
 import { isPlainHttpUrl, type PluginManifest } from './plugin-registry.js';
 
@@ -18,6 +19,8 @@ export type ResolvedConfig =
 	| {
 		ok: true;
 		value: Record<string, unknown>;
+		/** `value` with the values of the `readable` secrets in place of their references, for the plugin's code */
+		forPlugin: () => Record<string, unknown>;
 		isSet: (path: string) => boolean;
 		secret: (path: string) => string | null;
 		missing: string[];
@@ -40,11 +43,6 @@ function defaultsOf(schema: Schema): unknown {
 	return Object.fromEntries(entries);
 }
 
-function secretPaths(schema: Schema, prefix = ''): string[] {
-	return Object.entries(schema.properties ?? {}).flatMap(([key, field]) =>
-		field.secret ? [`${prefix}${key}`] : secretPaths(field, `${prefix}${key}.`));
-}
-
 const valueAt = (object: unknown, path: string): unknown =>
 	path.split('.').reduce<unknown>((value, key) => isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined, object);
 
@@ -63,19 +61,36 @@ const hasValue = (value: unknown): boolean => value !== undefined && value !== n
 export type Requirement = { path: string; required: boolean; isSet: boolean; env: string | null };
 
 /**
+ * The admin's values without what is typed where a secret field is: an earlier version of a manifest may have had
+ * a plain value there. It becomes `{"env": ""}`, which is refused until the admin names a variable.
+ */
+export function withoutSecretValues(manifest: PluginManifest, adminValue: Record<string, unknown>): Record<string, unknown> {
+	return mapSecrets(schemaOf(manifest), adminValue, value => {
+		if (value === null || value === '') return undefined;
+		return isObject(value) && typeof value.env === 'string' && Object.keys(value).length === 1 ? value : { env: '' };
+	}) as Record<string, unknown>;
+}
+
+/**
  * What an admin has to fill in: the fields of `requires` and every secret, in the order the config declares
- * them. Nothing is compiled or validated, so this also answers for a plugin nobody has approved. Of a secret
- * it says which variable is read and whether that has a value, never the value.
+ * them; of the secrets in lists, those that the items name. Nothing is compiled or validated, so this also
+ * answers for a plugin nobody has approved. Of a secret it says which variable is read and whether that has a
+ * value, never the value.
  */
 export function requirementsOf(manifest: PluginManifest, adminValue: unknown, env: NodeJS.ProcessEnv = process.env): Requirement[] {
 	const value = effectiveConfig(manifest, adminValue);
 	const required = new Set(manifest.requires ?? []);
+	const secretAt = (path: string, reference: unknown): Requirement => {
+		const variable = variableOf(manifest, reference);
+		return { path, required: required.has(path), isSet: hasValue(variable == null ? null : env[variable]), env: variable };
+	};
 	const walk = (schema: Schema, prefix: string): Requirement[] => Object.entries(schema.properties ?? {}).flatMap(([key, field]) => {
 		const path = `${prefix}${key}`;
-		const variable = field.secret ? variableOf(manifest, valueAt(value, path)) : null;
-		const found = field.secret ? (variable == null ? null : env[variable]) : valueAt(value, path);
-		const own = field.secret || required.has(path) ? [{ path, required: required.has(path), isSet: hasValue(found), env: variable }] : [];
-		return field.secret ? own : [...own, ...walk(field, `${path}.`)];
+		if (field.secret) return [secretAt(path, valueAt(value, path))];
+		const own = required.has(path) ? [{ path, required: true, isSet: hasValue(valueAt(value, path)), env: null }] : [];
+		const inItems: Requirement[] = [];
+		if (field.items) mapSecrets(field, valueAt(value, path), (reference, at) => inItems.push(secretAt(at, reference)), path);
+		return [...own, ...walk(field, `${path}.`), ...inItems];
 	});
 	return walk(schemaOf(manifest), '');
 }
@@ -123,13 +138,13 @@ export function resolvePluginConfig(manifest: PluginManifest, adminValue: unknow
 	const validate = built.validators.config;
 	if (!validate(value)) return { ok: false, error: `invalid config: ${validationErrors(validate)}` };
 
-	const secrets = new Set(secretPaths(schema));
-	for (const path of secrets) {
-		const reference = valueAt(value, path);
-		if (reference !== undefined && variableOf(manifest, reference) == null) {
-			return { ok: false, error: `invalid config: ${path} must be {"env": "${variablePrefix(manifest)}..."}` };
-		}
-	}
+	const secrets = new Set(secretFields(schema).map(field => field.path));
+	const notReferences: string[] = [];
+	mapSecrets(schema, value, (reference, path) => {
+		if (variableOf(manifest, reference) == null) notReferences.push(path);
+		return reference;
+	});
+	if (notReferences.length > 0) return { ok: false, error: `invalid config: ${notReferences[0]} must be {"env": "${variablePrefix(manifest)}..."}` };
 
 	for (const { name, baseUrlConfig } of manifest.upstreams ?? []) {
 		const url = baseUrlConfig == null ? undefined : valueAt(value, baseUrlConfig);
@@ -143,5 +158,10 @@ export function resolvePluginConfig(manifest: PluginManifest, adminValue: unknow
 	};
 	const isSet = (path: string): boolean => hasValue(secrets.has(path) ? secret(path) : valueAt(value, path));
 
-	return { ok: true, value, isSet, secret, missing: (manifest.requires ?? []).filter(path => !isSet(path)) };
+	const forPlugin = (): Record<string, unknown> => mapSecrets(schema, value, (reference, _, field) => {
+		if (field.readable !== true) return reference;
+		return env[variableOf(manifest, reference)!] || undefined;
+	}) as Record<string, unknown>;
+
+	return { ok: true, value, forPlugin, isSet, secret, missing: (manifest.requires ?? []).filter(path => !isSet(path)) };
 }

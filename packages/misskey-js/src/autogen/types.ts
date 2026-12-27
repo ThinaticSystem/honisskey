@@ -9868,6 +9868,8 @@ export interface operations {
                             secrets: {
                                 path: string;
                                 default?: unknown;
+                                /** @description The code of the plugin is given the value */
+                                readable?: boolean;
                             }[];
                             permissions: string[];
                             endpoints: {

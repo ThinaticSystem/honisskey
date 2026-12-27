@@ -111,7 +111,7 @@ test('設定の欄の見出しと説明（_manifest.config）は、宣言の設�
     'cloudflareRealtime.appId': { title: 'App ID' },
     'cloudflareRealtime.appToken': { title: 'App Token' },
     'cloudflareRealtime.baseUrl': { title: 'API の URL', description: '通常は変更する必要はありません。' },
-    iceServers: { title: 'ICE サーバー', description: 'ブラウザーに渡す STUN/TURN サーバーの一覧です。ここに書いた値は、モゴモゴを使う人のブラウザーに送られます。' },
+    iceServers: { title: 'ICE サーバー', description: 'ブラウザーに渡す STUN/TURN サーバーの一覧です。ここに書いた値は、モゴモゴを使う人のブラウザーに送られます。TURN のパスワード（credential）は値を書かず、サーバーの環境変数を {"env": "HONIPLUG_PLUGIN_MOGOMOGO__TURN_PASSWORD"} の形で指定します。' },
     audio: { title: '音声' },
     'audio.maxBitrate': { title: '最大ビットレート（bps）', description: '32000〜510000 の範囲で指定します。範囲の外の値は、近い方の端の値になります。' },
   })

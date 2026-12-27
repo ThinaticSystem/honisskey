@@ -18,6 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template #value>
 		<div v-if="field.env != null">{{ i18n.tsx._honiplug.secretFromEnv({ name: field.env }) }}</div>
 		<div :style="field.isSet ? undefined : { color: 'var(--MI_THEME-warn)' }">{{ field.isSet ? i18n.ts._honiplug.secretSet : i18n.ts._honiplug.secretNotSet }}</div>
+		<div v-if="field.readable" :class="$style.note">{{ i18n.ts._honiplug.secretReadByPlugin }}</div>
 		<div v-if="description != null" :class="$style.note">{{ description }}</div>
 	</template>
 </MkKeyValue>
@@ -55,6 +56,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</component>
 	<MkLoading v-else/>
 
+	<!-- 秘密の項目は、値ではなく環境変数の名前を書く。保存してある項目ごとに、値が在るかを出す -->
+	<div v-if="secrets != null" :class="$style.note" data-secrets>
+		<div>{{ i18n.tsx._honiplug.secretInList({ names: secrets.names.join(', '), example: SECRET_EXAMPLE }) }}</div>
+		<div v-if="secrets.readable">{{ i18n.ts._honiplug.secretReadByPlugin }}</div>
+		<div v-for="item in secrets.items" :key="item.path" :data-secret="item.path" :style="item.isSet ? undefined : { color: 'var(--MI_THEME-warn)' }">
+			{{ item.path }}: <template v-if="item.env != null">{{ i18n.tsx._honiplug.secretFromEnv({ name: item.env }) }} — </template>{{ item.isSet ? i18n.ts._honiplug.secretSet : i18n.ts._honiplug.secretNotSet }}
+		</div>
+	</div>
+
 	<div v-if="problemText != null" role="alert" :class="$style.error">{{ problemText }}</div>
 	<button v-if="resettable" type="button" class="_textButton" :class="$style.reset" :disabled="disabled" data-action="reset" @click="set(defaultValueOf(field))">{{ i18n.ts._honiplug.resetToDefault }}</button>
 </div>
@@ -82,6 +92,9 @@ import type { PluginTexts } from '@/honiplug-plugin-words.js';
 // MkCodeEditor は、色付けの定義を外（esm.sh）から読む。取れないサーバーで管理の画面ごと開けなくならないように、JSON の欄がある時だけ読む
 const EDITOR_WAIT_IN_MS = 5_000;
 
+/** サーバーが受け付ける、秘密の項目の書き方（名前の頭は、プラグインごとに決まっている） */
+const SECRET_EXAMPLE = '{ "env": "HONIPLUG_PLUGIN_<ID>__<NAME>" }';
+
 async function loadCodeEditor(): Promise<Component> {
 	const [editor, highlighter] = await Promise.all([import('@/components/MkCodeEditor.vue'), import('@/utility/code-highlighter.js')]);
 	// 値の字は色付けの側が描くので、その用意が済むまでは、読めたことにしない
@@ -105,6 +118,7 @@ const selected = computed(() => value.value as string | number | null);
 const options = computed(() => props.field.kind === 'select' ? props.field.options.map(x => ({ value: x, label: String(x) })) : []);
 const modified = computed(() => props.form.modifiedStates[props.field.path]);
 const leaf = computed(() => props.field.kind === 'group' || props.field.kind === 'secret' ? null : props.field);
+const secrets = computed(() => props.field.kind === 'json' ? props.field.secrets ?? null : null);
 /** JSON の欄の部品。読んでいる間は null、読めない（待っても読めない）時は 'plain' */
 const jsonEditor = shallowRef<Component | 'plain' | null>(null);
 if (props.field.kind === 'json') {

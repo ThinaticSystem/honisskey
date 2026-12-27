@@ -42,9 +42,9 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import type { IEndpoint } from '@/server/api/endpoints.js';
 import { afterTurnOffOf, approvalSubject, clientCodeAllowed, clientSummaryOf, componentHash, installedPlugins, isPluginId, outboundOf, pluginCacheRoot, pluginFiles, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
-import { configDigestOf, effectiveConfig, requirementsOf } from './plugin-config.js';
+import { configDigestOf, effectiveConfig, requirementsOf, withoutSecretValues } from './plugin-config.js';
 import { effectivePlacement, placementDigestOf } from './plugin-placement.js';
-import { isObject, pickDeclared, type ValueSchema } from './plugin-schema.js';
+import { canonicalJson, isObject, pickDeclared, secretFields, type ValueSchema } from './plugin-schema.js';
 import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
 import { rangeWithin } from './plugin-index.js';
 import { prepareValidators, validatorsOf } from './plugin-validators.js';
@@ -301,11 +301,29 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 
 	// NOTE: apart from `onModuleInit` on purpose, which only what runs plugins may change
 	@bindThis
-	public onApplicationBootstrap(): void {
+	public async onApplicationBootstrap(): Promise<void> {
 		this.unsubscribes.push(onCoreEvent('blockingDeleted', payload => this.notify('blockingDeleted', payload)));
 		this.watchRevocations();
 		// A test server starts no daemons: a test of what the timers do asks for them
 		if (process.env.NODE_ENV === 'test' && process.env.HONIPLUG_TEST_TIMERS === '1') this.startTimers();
+		// Before the server answers anything
+		await Promise.all(installedPlugins().map(async ({ manifest }) => {
+			if (manifest?.config != null && secretFields(manifest.config as ValueSchema).length > 0) await this.forgetSecretValues(manifest);
+		}));
+	}
+
+	/** Takes out of the database what was typed where the manifest has a secret field (an earlier version may not have) */
+	private async forgetSecretValues(manifest: PluginManifest): Promise<void> {
+		try {
+			const { adminConfig } = await this.pluginStateService.status(manifest);
+			const kept = withoutSecretValues(manifest, adminConfig);
+			if (canonicalJson(kept) === canonicalJson(adminConfig)) return;
+			const written = await this.pluginStateService.update(manifest.id, { config: kept, configDigest: configDigestOf(adminConfig) });
+			if (written.ok) this.logger.warn(`Plugin "${manifest.id}": a value stored where a secret is read from the environment was removed. An admin has to name the variable in its settings`);
+		} catch (err) {
+			// The list and the plugin still never get the value
+			this.logger.error(`Plugin "${manifest.id}": stored values of secret settings could not be removed: ${err instanceof Error ? err.message : String(err)}`);
+		}
 	}
 
 	/**
@@ -911,7 +929,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				runs,
 				afterTurnOff,
 				configSchema: manifest.config ?? null,
-				config: status.adminConfig,
+				config: withoutSecretValues(manifest, status.adminConfig),
 				requirements: requirementsOf(manifest, status.adminConfig),
 				configDigest: configDigestOf(status.adminConfig),
 				placement: effectivePlacement(manifest, status.storedPlacement),
@@ -1150,7 +1168,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				return JSON.stringify(policies[`${pluginId}:${args[0]}`]);
 			}
 
-			case 'config.get': return JSON.stringify(config().value);
+			case 'config.get': return JSON.stringify(config().forPlugin());
 			case 'config.isSet': return config().isSet(args[0]);
 			case 'config.isEnabled': return status.usable;
 

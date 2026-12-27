@@ -29,13 +29,20 @@ const SHARED = ['probe', 'herald', 'relay', 'crier', 'ixprobe'];
 
 const token = () => randomBytes(24).toString('hex');
 
+/** Variables of a server that runs the built mogomogo; the password is told apart from anything else in a log */
+const mogomogo = () => ({ HONIPLUG_ALLOW_CLIENT_CODE: '1', HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token(), HONIPLUG_PLUGIN_MOGOMOGO__TURN_PASSWORD: `turn-password-${token()}` });
+/** Of mogomogo built with the adapter of another call server (hosttest/fixtures/call-server-rooms) */
+const rooms = () => ({ ...mogomogo(), MOGOMOGO_E2E_CALL_SERVER: 'rooms', HONIPLUG_PLUGIN_MOGOMOGO__API_KEY: token() });
+
 /** What one server needs: the files that run on it, its plugin directory (below the temporary one) and its variables */
 const servers = (root) => {
 	const probe = join(root, 'shared/probe');
 	return [
 		{ dir: 'shared', files: ['zz-honiplug', 'zz-plugin-budget', 'zz-plugin-settings', 'zz-plugin-index', 'zz-plugin-events', 'zz-plugin-revoke'] },
-		{ dir: 'mogomogo', files: ['mogomogo'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1', HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token() } },
-		{ dir: 'load', files: ['zz-plugin-mogomogo-load'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1', HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token(), HONIPLUG_TEST_TIMERS: '1' } },
+		{ dir: 'mogomogo', files: ['mogomogo'], env: mogomogo() },
+		{ dir: 'load', files: ['zz-plugin-mogomogo-load'], env: { ...mogomogo(), HONIPLUG_TEST_TIMERS: '1' } },
+		{ dir: 'rooms', files: ['mogomogo'], env: rooms() },
+		{ dir: 'rooms-load', files: ['zz-plugin-mogomogo-load'], env: { ...rooms(), HONIPLUG_TEST_TIMERS: '1' } },
 		{ dir: 'fixes', files: ['zz-plugin-fixes'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
 		{ dir: 'halt', files: ['zz-plugin-halt'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
 		{ dir: 'processes', files: ['zz-plugin-processes'] },
@@ -59,13 +66,19 @@ async function makePlugins(root) {
 	cpSync(join(built, 'mogomogo'), join(root, 'mogomogo/mogomogo'), { recursive: true });
 	for (const name of SHARED) cpSync(join(built, name), join(root, 'shared', name), { recursive: true });
 
+	const otherServer = join(root, 'built-rooms');
+	node(sources, 'build.mjs', '--out', otherServer, '--adapter', `mogomogo=${join(fixtures, 'call-server-rooms')}`, 'mogomogo');
+	cpSync(join(otherServer, 'mogomogo'), join(root, 'rooms/mogomogo'), { recursive: true });
+
 	// zz-plugin-mogomogo-load: mogomogo with a keep-alive interval that the test can set, and a clean-up every second
-	cpSync(join(built, 'mogomogo'), join(root, 'load/mogomogo'), { recursive: true });
-	const loadManifest = join(root, 'load/mogomogo/manifest.json');
-	const manifest = JSON.parse(readFileSync(loadManifest, 'utf8'));
-	manifest.config.properties.keepAliveIntervalSec = { type: 'number' };
-	manifest.timers.cleanup.intervalSec = 1;
-	writeFileSync(loadManifest, JSON.stringify(manifest));
+	for (const [from, dir] of [[built, 'load'], [otherServer, 'rooms-load']]) {
+		cpSync(join(from, 'mogomogo'), join(root, dir, 'mogomogo'), { recursive: true });
+		const loadManifest = join(root, dir, 'mogomogo/manifest.json');
+		const manifest = JSON.parse(readFileSync(loadManifest, 'utf8'));
+		manifest.config.properties.keepAliveIntervalSec = { type: 'number' };
+		manifest.timers.cleanup.intervalSec = 1;
+		writeFileSync(loadManifest, JSON.stringify(manifest));
+	}
 
 	// Two plugins that the host has to refuse to run
 	for (const [name, manifest] of [
