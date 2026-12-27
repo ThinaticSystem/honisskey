@@ -133,6 +133,15 @@ describe('plugin runner: the host knows only the interface', () => {
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
 	});
 
+	test('a request reads the approval once', async () => {
+		const { request, state, done } = await host();
+		const read = state.status;
+		let reads = 0;
+		state.status = async () => { reads++; return await read(); };
+		await request('p/plain');
+		assert.deepStrictEqual([reads, done.map(([fn]) => fn)], [1, ['handleRequest']]);
+	});
+
 	test('a revocation stops and tells the other processes before it waits, and answers once every permit has ended', async () => {
 		const { service, done, events } = await host();
 		const began = performance.now();

@@ -718,8 +718,8 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		}
 		return [...this.plugins.values()].flatMap(plugin => Object.entries(plugin.manifest.endpoints ?? {}).map(([name, declared]) => {
 			const meta = this.endpointMeta(plugin.manifest.id, declared);
-			const endpoint = new PluginEndpoint(meta, structuredClone(declared.params) as never, (async (params: Record<string, unknown>, me: MiLocalUser | null) =>
-				this.handleRequest(plugin, name, declared, meta, params, me)) as never, () => {
+			// Only checks the params, and gives back what it checked: what answers is `handleRequest` below
+			const endpoint = new PluginEndpoint(meta, structuredClone(declared.params) as never, (async (params: Record<string, unknown>) => params) as never, () => {
 				const built = validatorsOf(plugin.manifest);
 				if (!built.ok) throw new Error(built.error);
 				return built.validators.params.get(name)!;
@@ -728,11 +728,13 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 			const exec: Endpoint<any, any>['exec'] = async (...args) => {
 				// Core keeps the request's body for its error log: the login token does not stay in it
 				if (isObject(args[0])) delete args[0].i;
-				if (!(await this.pluginStateService.status(plugin.manifest)).approved) throw unavailable(declared, meta.errors);
+				// Read once for the whole request: a permit of it still ends in time after a revocation (plugin-permit.ts)
+				const status = await this.pluginStateService.status(plugin.manifest);
+				if (!status.approved) throw unavailable(declared, meta.errors);
 				// Before the validator reads the body: a visitor chooses its size, the plugin what checking it costs
 				const problem = inputProblem(args[0]);
 				if (problem != null) throw tooLarge(problem);
-				return endpoint.exec(...args);
+				return this.handleRequest(plugin, name, declared, meta, status, await endpoint.exec(...args), args[1]);
 			};
 			return { name, meta, params: declared.params as never, exec } as never;
 		}));
@@ -750,12 +752,11 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		};
 	}
 
-	private async handleRequest(plugin: Plugin, name: string, declared: PluginEndpointDeclaration, meta: ReturnType<HoniPlugService['endpointMeta']>, body: Record<string, unknown>, me: MiLocalUser | null): Promise<unknown> {
+	private async handleRequest(plugin: Plugin, name: string, declared: PluginEndpointDeclaration, meta: ReturnType<HoniPlugService['endpointMeta']>, status: PluginStatus, body: Record<string, unknown>, me: MiLocalUser | null): Promise<unknown> {
 		const pluginId = plugin.manifest.id;
 		const declaredError = (code: string) => Object.hasOwn(meta.errors, code) ? meta.errors[code] : null;
 		// NOTE: `body` is the request's body: it holds the login token (`i`) and whatever else a client sent
 		const params = pickDeclared(declared.params as ValueSchema, body) as Record<string, unknown>;
-		const status = await this.pluginStateService.status(plugin.manifest);
 		const mode = declared.whenDisabled ?? 'reject';
 		// `whenDisabled` is about a plugin that an admin turned on once: before that, nothing of it runs
 		if (!status.approved || status.failure != null || (mode === 'reject' && !status.usable) || (mode === 'run-if-configured' && !status.configured)) {
