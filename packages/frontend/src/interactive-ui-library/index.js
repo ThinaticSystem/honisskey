@@ -25850,8 +25850,11 @@ function misskeyPlugin(host, assembly = {}) {
       const watch = watcherOf(definition, person());
       const surfaced = askingFirst(views, notification?.ask, assembly.notifier);
       const buttons = (notification?.status?.operations ?? []).filter((name) => views.some((view) => view.type === "operation" && view.name === name && subjectOf(view) === null));
-      const notified = [...[notification?.alert?.state, notification?.status?.state, notification?.toast?.state].flatMap((name) => name === void 0 ? [] : [name]), ...buttons];
-      const apart = [...persistent2?.states ?? [], ...notified, ...settings === void 0 ? [] : settingsOf(definition, views, settings, person, assembly, host)];
+      const asked = notification?.question;
+      const unseen = [userActions?.seen, adminUserActions?.seen].flatMap((seen) => seen === void 0 ? [] : [seen.operation, seen.state]);
+      const answers = asked === void 0 ? [] : [asked.accept, asked.decline].filter((name) => views.some((view) => view.type === "operation" && view.name === name && subjectOf(view) === null));
+      const notified = [...[notification?.alert?.state, notification?.status?.state, notification?.toast?.state, asked?.state].flatMap((name) => name === void 0 ? [] : [name]), ...buttons, ...answers, ...unseen];
+      const apart = [...persistent2?.states ?? [], ...persistent2?.only ?? [], ...notified, ...settings === void 0 ? [] : settingsOf(definition, views, settings, person, assembly, host)];
       const shown = page === void 0 ? null : pageOf(definition, views, page, () => person().identity, assembly, host.navigate, apart, surfaced);
       if (persistent2 !== void 0) persistentOf(definition, views, persistent2, person, assembly, host, surfaced);
       const notifier = assembly.notifier;
@@ -25867,6 +25870,7 @@ function misskeyPlugin(host, assembly = {}) {
         }));
       }
       if (notification?.status !== void 0) watchPinned(definition, views, notification.status, person(), watch, assembly.notifier);
+      if (asked !== void 0) watchQuestion(definition, views, asked, person(), watch, assembly.notifier);
       if (shown !== null) host.page(shown);
       if (noteMenu !== void 0) host.noteMenu(noteMenuOf(definition, views, noteMenu, host, person, course));
       if (navigation !== void 0) {
@@ -25877,10 +25881,11 @@ function misskeyPlugin(host, assembly = {}) {
         watchNavigation(definition, views, { indicated: navigation.indicated ?? {}, operations: navigation.operations ?? [], drawn: drawn3 }, person(), handle2, watch);
       }
       if (avatarMark !== void 0) watchAvatarMarks(definition, views, avatarMark, person(), watch, markAvatars);
-      if (userActions !== void 0) userActionsOf(definition, views, userActions, person(), watch, assembly, host, shown, USER_SITES);
-      if (adminUserActions !== void 0) userActionsOf(definition, views, adminUserActions, person(), watch, assembly, host, shown, ADMIN_USER_SITES);
+      const looked = /* @__PURE__ */ new WeakSet();
+      if (userActions !== void 0) userActionsOf(definition, views, userActions, person(), watch, assembly, host, shown, USER_SITES, looked);
+      if (adminUserActions !== void 0) userActionsOf(definition, views, adminUserActions, person(), watch, assembly, host, shown, ADMIN_USER_SITES, looked);
       if (widget2 !== void 0) {
-        const handle2 = host.widget(widgetOf(definition, views, widget2, () => person().identity, assembly, host.navigate, shown, surfaced));
+        const handle2 = host.widget(widgetOf(definition, views, widget2, () => person().identity, assembly, host.navigate, shown, surfaced, persistent2?.only ?? []));
         watchWidget(widget2, person(), handle2, watch);
       }
     }
@@ -25927,10 +25932,10 @@ function pageOf(definition, views, { path, state: stateName, title: written, ico
     }
   };
 }
-function widgetOf(definition, views, { state: stateName, icon: icon2 }, identify, { style: style2 }, navigate, shown, surfaced) {
+function widgetOf(definition, views, { state: stateName, icon: icon2 }, identify, { style: style2 }, navigate, shown, surfaced, apart) {
   const view = views.find((candidate) => candidate.type === "state" && candidate.name === stateName);
   if (view === void 0) throw new Error(`設定 widget.state の ${stateName} という状態が、定義 ${definition.name} にありません`);
-  const narrowed = narrowedTo(definition, (all) => regionOf(all, [stateName]));
+  const narrowed = narrowedTo(definition, (all) => regionOf(all, [stateName]).filter((view2) => !apart.includes(view2.name)));
   return {
     name: `${definition.name}.${stateName}`,
     // NOTE: shortcut: 題は、登録のときの言語の表示名のまま（ページの題と、同じ扱い。pageOf の NOTE）
@@ -26090,19 +26095,12 @@ function watchPinned(definition, views, { state: stateName, operations }, who, w
   });
   if (notifier === void 0) return;
   const holders = buttons.flatMap(({ subject }) => subject === null ? [] : holdersOf(views, subject.entity).map((holder) => holder.state));
-  const pointed = ({ name, subject }) => {
-    if (subject === null) return {};
-    const candidates = session.candidates(name, subject.field).filter((id2) => session.can(name, { [subject.field]: id2 }));
-    return candidates.length === 1 ? { [subject.field]: candidates[0] } : null;
-  };
+  const pointed = (button) => pointedBy2(session, button);
   const act = (action) => {
     const button = buttons.find((candidate) => candidate.name === action);
     const refs = button === void 0 ? null : pointed(button);
     if (refs === null) return;
-    void (async () => {
-      for await (const _element of session.invoke(action, refs)) {
-      }
-    })();
+    void performed(session, action, refs);
   };
   const { set: set2 } = notifier.pin(definition.name, `${definition.name}.${stateName}`, act);
   const reading = /* @__PURE__ */ new Set();
@@ -26133,6 +26131,50 @@ function watchPinned(definition, views, { state: stateName, operations }, who, w
   };
   const session = watch([.../* @__PURE__ */ new Set([stateName, ...holders])], update);
   update();
+}
+function pointedBy2(session, { name, subject }) {
+  if (subject === null) return {};
+  const candidates = session.candidates(name, subject.field).filter((id2) => session.can(name, { [subject.field]: id2 }));
+  return candidates.length === 1 ? { [subject.field]: candidates[0] } : null;
+}
+async function performed(session, name, input2) {
+  let failed = null;
+  for await (const element of session.invoke(name, input2)) if ("error" in element) failed = element.error.message;
+  return failed;
+}
+function watchQuestion(definition, views, { state: stateName, accept, decline }, who, watch, notifier) {
+  if (who.identity === null) return;
+  const noticed = noticeOf(definition, views, "notification.question", stateName);
+  const [agree, refuse2] = [accept, decline].map((name) => {
+    const view = views.find((candidate) => candidate.type === "operation" && candidate.name === name);
+    if (view?.type !== "operation") throw new Error(`設定 notification.question の ${name} という操作が、定義 ${definition.name} にありません`);
+    return { name, title: view.text.name, subject: subjectOf(view) };
+  });
+  if (notifier === void 0) return;
+  const holders = [agree, refuse2].flatMap(({ subject }) => subject === null ? [] : holdersOf(views, subject.entity).map((holder) => holder.state));
+  let told2 = null;
+  let open2 = null;
+  const answered = async (agreed) => {
+    open2 = null;
+    const button = agreed ? agree : refuse2;
+    for (const name of holders) if (session.loaded(name).stale) await session.load(name);
+    const refs = pointedBy2(session, button);
+    if (refs === null) return;
+    const failed = await performed(session, button.name, refs);
+    if (failed !== null) notifier.fail(failed);
+  };
+  const update = () => {
+    const notice2 = noticed(session);
+    if ((notice2?.id ?? null) === told2) return;
+    told2 = notice2?.id ?? null;
+    open2?.close();
+    open2 = null;
+    if (notice2 === null || notice2.title === null) return;
+    open2 = notifier.question({ title: notice2.title, body: notice2.body, ok: agree.title, cancel: refuse2.title, answered: (agreed) => {
+      void answered(agreed);
+    } });
+  };
+  const session = watch([.../* @__PURE__ */ new Set([stateName, ...holders])], update);
 }
 function noticeOf(definition, views, key, stateName) {
   const view = views.find((candidate) => candidate.type === "state" && candidate.name === stateName);
@@ -26337,7 +26379,11 @@ var ADMIN_USER_SITES = Object.freeze({ key: "adminUserActions", places: Object.f
   /** @type {const} */
   ["admin.user", false]
 )]) });
-function userActionsOf(definition, views, { operations = [], page: linked }, who, watch, { style: style2, pageLink }, host, shown, { key, places }) {
+function userActionsOf(definition, views, { operations = [], page: linked, seen }, who, watch, { style: style2, pageLink }, host, shown, { key, places }, looked) {
+  if (seen !== void 0) {
+    if (!views.some((view) => view.type === "operation" && view.name === seen.operation)) throw new Error(`設定 ${key}.seen の ${seen.operation} という操作が、定義 ${definition.name} にありません`);
+    if (!views.some((view) => view.type === "state" && view.name === seen.state)) throw new Error(`設定 ${key}.seen の ${seen.state} という状態が、定義 ${definition.name} にありません`);
+  }
   const subjects = operations.map((name) => {
     const view = views.find((candidate) => candidate.type === "operation" && candidate.name === name);
     const subject = view?.type === "operation" ? subjectOf(view) : null;
@@ -26376,11 +26422,22 @@ function userActionsOf(definition, views, { operations = [], page: linked }, who
     told2 = telling;
     for (const listener of [...listeners]) listener();
   };
-  const session = watch([...holders, ...link === null ? [] : [link.name]], refresh);
+  const session = watch([.../* @__PURE__ */ new Set([...holders, ...seen === void 0 ? [] : [seen.state], ...link === null ? [] : [link.name]])], refresh);
+  const look = (pointed) => {
+    if (seen === void 0 || looked.has(pointed)) return;
+    looked.add(pointed);
+    queueMicrotask(() => {
+      void performed(session, seen.operation, { [seen.input]: pointed });
+    });
+  };
   const pointing = narrowedSession(session, (all) => regionOf(all, holders).filter((view) => view.type === "state" || operations.includes(view.name)).sort((one, other) => (one.type === "state" ? -1 : operations.indexOf(one.name)) - (other.type === "state" ? -1 : operations.indexOf(other.name))));
   const register2 = (site, withLink) => {
     host.place(site, {
-      wants: ({ id: id2 }) => acting2.has(id2) || held.has(id2) || withLink && linking.has(id2),
+      wants: (pointed) => {
+        look(pointed);
+        const { id: id2 } = pointed;
+        return acting2.has(id2) || held.has(id2) || withLink && linking.has(id2);
+      },
       mount: (container, { id: id2 }) => {
         const holder = document.createElement("div");
         container.append(holder);
@@ -27860,6 +27917,7 @@ function placePageLink(container, { site, path, title, icon: picture, hint }) {
 
 // kit/misskey/notification.js
 init_lit();
+var LEAVE_IN_MS2 = 200;
 var BADGE = "/static-assets/tabler-badges/bell.png";
 var TOAST_SHOWN_IN_MS = 4e3;
 var TOAST_LEAVE_IN_MS = 300;
@@ -27909,11 +27967,11 @@ function workers() {
     return null;
   }
 }
-function surface2() {
+function surface2(css = "") {
   const box = document.createElement("div");
   const root = box.attachShadow({ mode: "open" });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`${MARK_CSS}${CSS2}`);
+  sheet.replaceSync(`${MARK_CSS}${css}${CSS2}`);
   root.adoptedStyleSheets = [sheet];
   document.body.append(box);
   return { box, root };
@@ -27931,6 +27989,48 @@ function toast(text) {
 function tell(text) {
   toast(text);
   announce(text);
+}
+function windowed(type, title, body, buttons, answered) {
+  const { box, root } = surface2(COURSE_CSS);
+  let settled = false;
+  D(b2`<dialog class="mk-window mk-window-talk" role=${type === "error" ? "alertdialog" : A} aria-label=${title ?? body} aria-describedby="text">
+      ${mark(type, { html: b2 })}
+      <div class="mk-window-text" id="text">${title === null ? A : b2`<div class="mk-window-title">${title}</div>`}<div>${body}</div></div>
+      <form method="dialog" class="mk-window-buttons">${buttons(wordsFor(box)).map(([name, agrees], index) => b2`<button class=${agrees ? "mk-button mk-primary" : "mk-button"} value=${agrees ? "agreed" : ""} ?autofocus=${index === 0}>${name}</button>`)}</form>
+    </dialog>`, root);
+  const dialog = (
+    /** @type {HTMLDialogElement} */
+    root.querySelector("dialog")
+  );
+  const remove = () => {
+    if (!moves()) return box.remove();
+    box.inert = true;
+    dialog.classList.add("mk-window-leaving");
+    setTimeout(() => {
+      box.remove();
+    }, LEAVE_IN_MS2);
+  };
+  const settle2 = (agreed) => {
+    if (settled) return;
+    settled = true;
+    remove();
+    if (agreed !== null) answered(agreed);
+  };
+  dialog.addEventListener("close", () => {
+    settle2(dialog.returnValue === "agreed");
+  });
+  dialog.addEventListener("click", (event) => {
+    if (event.target !== dialog) return;
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close();
+  });
+  dialog.showModal();
+  if (moves()) dialog.setAttribute("data-enter", "");
+  return {
+    close: () => {
+      settle2(null);
+    }
+  };
 }
 var registering = null;
 function libraryWorker() {
@@ -28127,6 +28227,14 @@ function misskeyNotifications(navigate) {
       void alert(notice2);
     },
     tell,
+    question: ({ title, body, ok, cancel, answered }) => {
+      announce(title);
+      return windowed("warn", title, body, () => [[ok, true], [cancel, false]], answered);
+    },
+    fail: (message) => {
+      windowed("error", null, message, (words) => [[words.gotIt, true]], () => {
+      });
+    },
     askable,
     pin: (group2, name, act) => {
       listen();
@@ -28181,6 +28289,10 @@ function factsOf2(content, named2, tools) {
     }
   );
 }
+function idle({ fields: fields2 }) {
+  const [only, more] = fields2;
+  return only !== void 0 && more === void 0 && only.control.form === "line" && only.control.min !== null && only.control.max !== null && only.control.initial === null;
+}
 function row(shown, tools) {
   const { html, nothing, repeat, draw } = tools;
   const { name, content } = shown;
@@ -28188,7 +28300,8 @@ function row(shown, tools) {
   const lines = [...name === void 0 ? [] : [html`<span>${name}</span>`], ...factsOf2(content, name !== void 0, tools)];
   const text = html`${lines.length === 0 ? nothing : html`<div class="mk-persistent-title">${lines[0]}</div>`}${lines.slice(1).map((line2) => html`<div class="mk-persistent-sub">${line2}</div>`)}`;
   const named2 = face.identifier !== null || name !== void 0;
-  const actions = shown.actions.filter((action) => action.run.refusal?.code !== "not_permitted");
+  const paired = new Set((shown.exclusive ?? []).flatMap((set2) => set2.members));
+  const actions = shown.actions.filter((action) => action.run.refusal?.code !== "not_permitted" && (paired.has(action.atom) || (action.run.refusal?.unmet.length ?? 0) === 0) && !idle(action));
   const away = new Set((shown.exclusive ?? []).flatMap((set2) => set2.current === null ? [] : set2.members.filter((member) => member !== set2.current)));
   const waiting = hasWaitingFact(content);
   const settled = (action) => waiting && action.fields.length === 0 && !action.run.busy ? { ...action, run: { ...action.run, busy: true } } : action;
