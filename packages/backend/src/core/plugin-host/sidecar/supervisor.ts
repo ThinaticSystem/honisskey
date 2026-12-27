@@ -862,6 +862,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			if (!(err instanceof PluginHostError)) this.tell(() => this.plugin.onHostFailure(message.method, err));
 			ok = false;
 			value = err instanceof PluginHostError ? err.message : 'the host could not do this';
+			// What was asked of the servers behind it was done, so it costs what the answer would have
+			const asAnswered = err instanceof PluginHostError ? err.asAnswered : undefined;
+			if (asAnswered !== undefined) this.spend(session, this.times.itemUs * asAnswered.items + this.times.kiBUs * asAnswered.bytes / 1024);
 		}
 		session.answering.delete(message.call);
 		// The server read, and for `getLite` packed, each user that the answer has

@@ -52,6 +52,7 @@ interface users {
   /// and (on request) users the caller mutes. Ids outside the context's scope are dropped too.
   visible-to-caller: func(user-ids: list<string>, exclude-muted: bool) -> result<list<string>, string>;
   /// JSON (UserLite) per non-suspended user in scope, packed for the caller, in the order asked.
+  /// At most 100 ids in one call: a call with more is refused.
   get-lite: func(user-ids: list<string>) -> result<list<string>, string>;
 }
 

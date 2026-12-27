@@ -133,6 +133,8 @@ export const BUDGET = {
 	 * Only the runner of `MISSKEY_PLUGIN_RUNNER=sidecar` reads it: `PluginRuntime` keeps numbers of its own
 	 * (instances of 256 MiB, 30s for a call, no limit on waiting)
 	 */
+	/** The most users one `users.get-lite` may ask for, as a list endpoint of the server gives at most */
+	getLiteUsers: 100,
 	runner: {
 		/** One process of the executor, which runs the instances of one plugin */
 		process: { dataMiB: 512, loadDataMiB: 1024, baseMiB: 60, threads: 2, tickMs: 10, frameKiB: 4 * KIB },

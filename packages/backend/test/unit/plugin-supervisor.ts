@@ -966,3 +966,13 @@ describe('plugin process: the arguments of a host call', () => {
 		assert.strictEqual(check(frame, 1, limits).ok, false);
 	});
 });
+
+describe('plugin process: a refusal that came after the work', () => {
+	test('a refused `index.range` is paid like the largest answer, so that it cannot be repeated without rest', async () => {
+		const w = world({ times: { threadUsPerSecond: 10_000 } });
+		w.answers.set('index.range', async () => { throw new PluginHostError('more than 10000 members', { items: 10_000, bytes: 1024 * 1024 }); });
+		await w.runner.start();
+		await request(w, 'echo:index.range', JSON.stringify(['k', { tag: 'unbounded' }, { tag: 'unbounded' }, false, 0, null]));
+		assert.ok(w.warned.includes('the plugin takes more of the server than its share: its process is read more slowly'), w.warned.join('; '));
+	}, 30_000);
+});

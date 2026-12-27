@@ -698,6 +698,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	}
 
 	private async getLite(invocation: Invocation, userIds: string[]): Promise<string[]> {
+		if (userIds.length > BUDGET.getLiteUsers) throw new PluginHostError(`at most ${BUDGET.getLiteUsers} users at once`);
 		const ids = await this.inScope(invocation, userIds);
 		if (ids.length === 0) return [];
 		const users = await this.usersRepository.findBy({ id: In(ids), isSuspended: false });
@@ -743,10 +744,12 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const most = budget.arrayItems;
 				const [from, to] = descending ? [redisBound(max, 'max'), redisBound(min, 'min')] : [redisBound(min, 'min'), redisBound(max, 'max')];
 				const found = await rangeWithin(this.redisClient, key(name), { command: descending ? 'zrevrangebyscore' : 'zrangebyscore', from, to, offset, count: Math.min(limit ?? most + 1, most + 1) }, budget.bytes, most);
-				if (found === 'bytes') throw new PluginHostError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`);
-				if (found === 'members') throw new PluginHostError(`more than ${most} members: ask with a limit`);
+				// A refusal is paid like the largest answer: what was asked for was read before it was refused
+				const largest = { items: most, bytes: budget.bytes };
+				if (found === 'bytes') throw new PluginHostError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`, largest);
+				if (found === 'members') throw new PluginHostError(`more than ${most} members: ask with a limit`, largest);
 				const problem = inputProblem(found, budget);
-				if (problem != null) throw new PluginHostError(problem);
+				if (problem != null) throw new PluginHostError(problem, largest);
 				return found;
 			}
 			case 'index.removeRange': return await this.redisClient.zremrangebyscore(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));

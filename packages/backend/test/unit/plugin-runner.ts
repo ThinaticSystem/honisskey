@@ -212,6 +212,17 @@ describe('plugin host: the users an invocation may name', () => {
 		assert.deepStrictEqual(logged.filter(line => line.includes('outside the scope')), ['Plugin "p" named 3 user(s) outside the scope of the request']);
 	});
 
+	test('of which `users.get-lite` takes 100 at once, and refuses the call that names more', async () => {
+		const { hidden, invocation, commands } = await scope();
+		const lite = hidden as unknown as { getLite: (invocation: unknown, ids: string[]) => Promise<string[]> };
+		(hidden as unknown as { usersRepository: unknown }).usersRepository = { findBy: async () => [] };
+		(hidden as unknown as { userEntityService: unknown }).userEntityService = { packMany: async () => [] };
+		(hidden as unknown as { meta: unknown }).meta = { ugcVisibilityForVisitor: 'all' };
+		assert.deepStrictEqual(await lite.getLite(invocation, Array(100).fill('me')), []);
+		await assert.rejects(lite.getLite(invocation, Array(101).fill('x')), /at most 100 users at once/);
+		assert.strictEqual(commands.length, 0);
+	});
+
 	test('that only name the caller and the subjects ask Valkey nothing', async () => {
 		const { hidden, invocation, commands } = await scope();
 		assert.deepStrictEqual(await hidden.inScope(invocation, ['me', 's', 'me']), ['me', 's', 'me']);

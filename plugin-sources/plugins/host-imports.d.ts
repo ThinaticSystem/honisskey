@@ -22,6 +22,7 @@ declare module 'honi:plugin-host/events@0.2.0' {
 declare module 'honi:plugin-host/users@0.2.0' {
 	export function exists(userId: string): boolean;
 	export function visibleToCaller(userIds: string[], excludeMuted: boolean): string[];
+	/** At most 100 ids in one call: a call with more throws */
 	export function getLite(userIds: string[]): string[];
 }
 declare module 'honi:plugin-host/policies@0.2.0' {
