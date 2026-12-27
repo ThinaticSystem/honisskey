@@ -168,11 +168,11 @@ describe('plugin package: what runs', () => {
 		const start = vi.spyOn(PluginRuntime.prototype, 'start').mockImplementation(async function(this: PluginRuntime<unknown>) { started.push(this); });
 		const logger = { error: () => {}, warn: () => {}, info: () => {}, write: () => {} };
 		const approved = { approved: true, active: true, enabled: true, config: { ok: true, missing: [] } };
-		const state = { status: async () => approved, setFailure: () => {}, setPreparing: () => {} };
+		const state = { status: async () => approved, setFailure: () => {}, setPreparing: () => {}, clearHalt: async () => false, dropHeldHalt: () => {} };
 		// In the order of the constructor: only what these calls use is there
 		const none = {} as never;
 		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
-			none, none, none, none, none, state as never, none, none, none, none, none, none, { getLogger: () => logger } as never);
+			none, none, none, none, none, state as never, none, none, { publishInternalEvent: () => {} } as never, none, none, none, { getLogger: () => logger } as never);
 		try {
 			await service.onModuleInit();
 			const plugins = (service as unknown as { plugins: Map<string, { runtime: unknown }> }).plugins;

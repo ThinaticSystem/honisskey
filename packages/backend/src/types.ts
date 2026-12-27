@@ -407,7 +407,7 @@ export type ModerationLogPayloads = {
 		pluginName: string;
 		/** Null for a plugin that no longer loads */
 		version: string | null;
-		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config')[];
+		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'retry')[];
 		/** The names of the settings that changed. Never their values */
 		configPaths?: string[];
 	};

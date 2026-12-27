@@ -9930,6 +9930,14 @@ export interface operations {
                             env: string | null;
                         }[] | null;
                         configDigest: string | null;
+                        /** @description How the running of the plugin stands, as the process that answers sees it */
+                        runtime: {
+                            /** @description `off`, `starting`, `running`, `retrying`, `unavailable`, `halted`, or another one added later */
+                            state: string;
+                            /** Format: date-time */
+                            since: string | null;
+                            reason: string | null;
+                        };
                     }[];
                 };
             };
@@ -9992,6 +10000,7 @@ export interface operations {
                     declarationDigest?: string;
                     revoke?: boolean;
                     configDigest?: string;
+                    retry?: boolean;
                 };
             };
         };

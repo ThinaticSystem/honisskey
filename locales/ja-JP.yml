@@ -1498,6 +1498,7 @@ _interactiveUiPlugins:
     disable: "プラグインを無効化"
     revoke: "プラグインの承認を取り消し"
     config: "プラグインの設定を変更"
+    retry: "プラグインを試し直し"
   _coreEvents:
     userSuspended: "ユーザーの凍結（凍結されたユーザーの ID）"
     userDeleted: "ユーザーの削除（削除されたユーザーの ID）"
@@ -3038,6 +3039,8 @@ _notification:
   renotedBySomeUsers: "{n}人がリノートしました"
   followedBySomeUsers: "{n}人にフォローされました"
   flushNotification: "通知の履歴をリセットする"
+  pluginHaltedHeader: "プラグインを止めました"
+  pluginHaltedBody: "プラグイン「{name}」は失敗が続いたので止めました。理由: {reason} 直した後、管理画面から試し直せます。"
   exportOfXCompleted: "{x}のエクスポートが完了しました"
   login: "ログインがありました"
   createToken: "アクセストークンが作成されました"

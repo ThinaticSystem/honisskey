@@ -74,6 +74,8 @@ export const paramDef = {
 		revoke: { type: 'boolean' },
 		/** `configDigest` of the list. Nothing is written when the stored config is another one now */
 		configDigest: { type: 'string' },
+		/** Tries a plugin again that was halted or could not be run. Changes neither its approval nor its settings */
+		retry: { type: 'boolean' },
 	},
 	required: ['name'],
 } as const;
@@ -134,6 +136,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					configPaths.push(...changedConfigPaths(manifest, before.config, config));
 					if (configPaths.length > 0) changes.push('config');
 				}
+				if (ps.retry === true) changes.push('retry');
 				await this.pluginHostService.applyChanges(ps.name);
 			} finally {
 				if (changes.length > 0) {

@@ -34,7 +34,7 @@ export type Scenario = {
 	/** Goes on after its channel is closed and after SIGTERM: only SIGKILL ends it */
 	stubborn?: boolean;
 	/** What `init` gets */
-	init?: 'ok' | 'fail' | 'never' | 'host';
+	init?: 'ok' | 'fail' | 'never' | 'host' | 'host-strict';
 	/** Whether `ping` is answered */
 	ping?: 'ok' | 'never';
 	/** And after how long */
@@ -205,6 +205,7 @@ channel.on('data', piece => {
 				} else if (message.fn === 'init') {
 					if (scenario.init === 'fail') failed(message.id, 'answer', 'no config');
 					else if (scenario.init === 'host') host(message, 'config.get', [], () => done(message.id, {}));
+					else if (scenario.init === 'host-strict') host(message, 'kv.get', ['k'], reply => reply.ok ? done(message.id, {}) : failed(message.id, 'answer', reply.value));
 					else if (scenario.init !== 'never') done(message.id, {});
 				} else if (message.fn === 'handleRequest') {
 					handle(message);

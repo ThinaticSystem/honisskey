@@ -36,6 +36,7 @@ const servers = (root) => {
 		{ dir: 'shared', files: ['zz-plugin-host', 'zz-plugin-budget', 'zz-plugin-settings', 'zz-plugin-index', 'zz-plugin-events', 'zz-plugin-revoke'] },
 		{ dir: 'mogomogo', files: ['mogomogo'], env: { MISSKEY_PLUGIN_ALLOW_CLIENT_CODE: '1', PLUGIN_MOGOMOGO__APP_TOKEN: token() } },
 		{ dir: 'fixes', files: ['zz-plugin-fixes'], env: { PLUGIN_RPROBE__TOKEN: token() } },
+		{ dir: 'halt', files: ['zz-plugin-halt'], env: { PLUGIN_RPROBE__TOKEN: token() } },
 		// These fill their directory themselves
 		{ dir: 'admin', files: ['zz-plugin-admin'], env: { K1_WASM_PLUGIN: probe, PLUGIN_PROBE__PRESENT: token() } },
 		{ dir: 'client', files: ['zz-plugin-client'], env: { K1_WASM_PLUGIN: probe, MISSKEY_PLUGIN_ALLOW_CLIENT_CODE: '1' } },
@@ -68,6 +69,10 @@ async function makePlugins(root) {
 	writeFileSync(join(root, 'rprobe.wasm'), await component(join(fixtures, 'fixprobe/guest/plugin.ts'), { bundle: join(root, 'rprobe.js') }));
 	node(sources, join(fixtures, 'build-netraw.mjs'), join(root, 'netraw'));
 	node(sources, join(sources, 'hosttest/make-fix-plugins.mjs'), join(root, 'rprobe.wasm'), join(root, 'netraw/plugin.component.wasm'), join(root, 'fixes'));
+
+	// zz-plugin-halt: two of those, and `probe`
+	for (const name of ['initfail', 'rprobe']) cpSync(join(root, 'fixes', name), join(root, 'halt', name), { recursive: true });
+	cpSync(join(built, 'probe'), join(root, 'halt/probe'), { recursive: true });
 }
 
 const wanted = (file) => (positionals.length === 0 || positionals.includes(file)) && !values.except.includes(file);

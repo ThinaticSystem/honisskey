@@ -137,6 +137,20 @@ export const BUDGET = {
 	revocationCheckMs: 5_000,
 	/** The most users one `users.get-lite` may ask for, as a list endpoint of the server gives at most */
 	getLiteUsers: 100,
+	/** Whether the database or Valkey is what failed, asked by the host itself after a failure of a plugin */
+	health: {
+		probeMs: 1_000,
+		/** A failure of a server this long before counts the same as one that does not answer now */
+		troubleWindowMs: 5_000,
+	},
+	halt: {
+		/** Of the reason that is kept and shown; a plugin chooses a part of it */
+		reasonChars: 1_000,
+		/** Of the reason inside the notification */
+		noticeChars: 300,
+		/** Administrators are told of one plugin at most once in this time */
+		noticeEveryMs: 60 * 60 * 1000,
+	},
 	/** Core events on their way to a plugin (plugin-events.ts) */
 	events: {
 		/** Waiting in one process for one plugin; over it the oldest is thrown away */
@@ -296,6 +310,9 @@ export const BUDGET = {
 			createTimeouts: 2,
 			/** How often the code that a running process uses is marked as used */
 			markUsedMs: 24 * 60 * 60 * 1000,
+			/** This many counted failures within `dayMs`, and it is given up: one that answers but always fails later */
+			failuresPerDay: 20,
+			dayMs: 24 * 60 * 60 * 1000,
 		},
 	},
 } as const;

@@ -17,6 +17,7 @@ import { type ChildProcess } from 'node:child_process';
 import type { Duplex } from 'node:stream';
 import { BUDGET, pendingLimits, sidecarLimitArguments } from '../plugin-budget.js';
 import { PluginHostError } from '../plugin-error.js';
+import { FailureTally } from '../plugin-failures.js';
 import { PluginNotRun, type CallKind, type CallOptions, type PluginFunction, type PluginReply, type PluginRunner } from '../plugin-runner.js';
 import { shownText } from './binary.js';
 import { argumentValues, budget, callPrice, check, encode, jsonValues, shapeProblem, wallet, type Budget, type ExecutorMessage, type Wallet } from './intake.js';
@@ -49,8 +50,15 @@ export type SidecarPlugin<TContext> = {
 	readPermit: PermitRead;
 	hostCall: (context: TContext, method: string, args: unknown[]) => Promise<unknown>;
 	guestLog: (context: TContext, level: string, message: string, attributes: string | undefined) => void;
-	/** Why the plugin is given up, or null when it may be tried again */
-	onFailure: (reason: string | null) => void;
+	/**
+	 * Why the plugin is given up, or null when it may be tried again. `halted`: given up for what it does itself,
+	 * in words which limit was reached. Without it, only this process gives up
+	 */
+	onFailure: (reason: string | null, halted?: string) => void;
+	/** Asked after a failure that would be counted: true when this server's side is to blame, and then it is not */
+	serverTrouble?: () => Promise<boolean>;
+	/** The process is read more slowly. Without this it is told to `warn` */
+	onSlowed?: () => void;
 	/** Why the last start failed while it is still being tried, or null. Calls are not refused because of it */
 	onTrouble: (reason: string | null) => void;
 	/** Told when the first start begins and ends */
@@ -153,10 +161,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	private restart: NodeJS.Timeout | undefined;
 	private queue: Waiter[] = [];
 	private starters: { resolve: () => void; reject: (error: Error) => void }[] = [];
-	/** When a counted failure happened, newest last, only inside the window */
-	private failures: number[] = [];
-	/** Counted failures since the last call that was answered; time does not wear this away */
-	private sinceSuccess = 0;
+	private readonly tally: FailureTally;
 	/** Failures of the machine in a row since the process last ran */
 	private environmentFailures = 0;
 	private reason = '';
@@ -175,6 +180,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			hostCallsPerRequest: BUDGET.runner.call.hostCalls,
 			...plugin.times,
 		};
+		this.tally = new FailureTally(this.times);
 	}
 
 	//#region The interface
@@ -416,7 +422,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (ready.compatibility !== session.code.compatibility) throw new NotMade('environment', 'it reads code of another compatibility than the code was made for');
 		if (ready.refused.length > 0) {
 			// As the other runner: what asks for what the host does not give is not run
-			this.giveUp(shownText(`the component cannot be instantiated with what the host provides: ${ready.refused.join(', ')}`));
+			this.giveUp(shownText(`the component cannot be instantiated with what the host provides: ${ready.refused.join(', ')}`), 'it cannot be instantiated');
 			return;
 		}
 		if (ready.vmDataKiB !== null && ready.vmDataKiB > BUDGET.runner.process.baseMiB * 1024) {
@@ -464,23 +470,28 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	}
 
 	private forgetFailures(): void {
-		this.failures = [];
-		this.sinceSuccess = 0;
+		this.tally.forget();
 		this.environmentFailures = 0;
 	}
 
-	/** Counts a failure that is the plugin's or the process's; true when there are too many */
-	private tooMany(reason: string): boolean {
-		const now = performance.now();
-		this.failures = [...this.failures.filter(at => now - at < this.times.failureWindowMs), now];
-		this.sinceSuccess++;
+	/** Counts a failure that is the plugin's or the process's; which limit is reached when there are too many */
+	private tooMany(reason: string): string | null {
 		this.tell(() => this.plugin.onTrouble(reason));
-		return this.failures.length >= this.times.failures || this.sinceSuccess >= this.times.failuresWithoutSuccess;
+		return this.tally.add();
 	}
 
 	private backoff(): number {
 		const { backoffMs } = this.times;
-		return backoffMs[Math.min(Math.max(this.failures.length, this.sinceSuccess), backoffMs.length) - 1] ?? 0;
+		return backoffMs[Math.min(this.tally.streak(), backoffMs.length) - 1] ?? 0;
+	}
+
+	/** Whose fault a failure is that would be counted. That it cannot be asked is not the plugin's */
+	private async blame(): Promise<Blame> {
+		try {
+			return await this.plugin.serverTrouble?.() === true ? 'environment' : 'counted';
+		} catch {
+			return 'environment';
+		}
 	}
 
 	/** The process is gone or not to be used: it is started again, unless it is given up */
@@ -488,11 +499,24 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		if (this.state === 'closed' || this.state === 'failed' || this.state === 'idle') return;
 		const shown = shownText(reason);
 		for (const starter of this.starters.splice(0)) starter.reject(new Error(shown));
+		if (blame === 'environment' || this.plugin.serverTrouble === undefined) return this.settle(blame, shown);
+		// Nothing is started again before it is known whose fault this was
+		this.state = 'pausing';
+		this.tell(() => this.plugin.onTrouble(shown));
+		const generation = this.generation;
+		void this.blame().then(found => {
+			if (generation === this.generation && this.state === 'pausing') this.settle(found, shown);
+		});
+	}
+
+	/** Counts a failure or not, and starts again or gives up */
+	private settle(blame: Blame, shown: string): void {
 		let pause: number;
 		if (blame === 'counted') {
 			this.environmentFailures = 0;
-			if (this.tooMany(shown)) {
-				this.giveUp(shown);
+			const limit = this.tooMany(shown);
+			if (limit !== null) {
+				this.giveUp(shown, limit);
 				return;
 			}
 			pause = this.backoff();
@@ -521,7 +545,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		this.restart.unref();
 	}
 
-	private giveUp(reason: string): void {
+	private giveUp(reason: string, halted?: string): void {
 		if (this.state === 'closed' || this.state === 'failed') return;
 		this.state = 'failed';
 		this.reason = shownText(reason);
@@ -530,7 +554,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		for (const waiter of this.queue.splice(0)) waiter.fail('unavailable', this.reason);
 		for (const starter of this.starters.splice(0)) starter.reject(new Error(this.reason));
 		this.tell(() => this.plugin.onTrouble(null));
-		this.tell(() => this.plugin.onFailure(this.reason));
+		this.tell(() => this.plugin.onFailure(this.reason, halted));
 		this.tell(() => this.plugin.onPreparing(false));
 	}
 
@@ -619,8 +643,8 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 		const reason = shownText(`the plugin process ended ${signal === null ? `with status ${exit}` : `by ${signal}`}: ${said}`);
 		const loading = !session.saidReady;
 		this.end(session, reason);
-		if (signal === 'SIGKILL' || (exit === null && signal === null)) {
-			// Killed from outside, mostly for memory; or never started
+		if (signal === 'SIGKILL' || signal === 'SIGTERM' || signal === 'SIGINT' || signal === 'SIGHUP' || (exit === null && signal === null)) {
+			// Killed from outside, mostly for memory or as the server is ended (a component cannot send itself these); or never started
 			this.failed('environment', reason);
 		} else if (loading && exit === 1) {
 			const generation = this.generation;
@@ -672,8 +696,13 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 	private watch(session: Session<TContext>): void {
 		// While it is not read from, it is this server that keeps the answer waiting
 		const overdue = () => session.restingSince === null && session.ping !== null && performance.now() - session.ping.sentAt > this.times.pingTimeoutMs;
+		let looked = performance.now();
 		const timer = setInterval(() => {
 			if (!session.alive) return;
+			// A look that comes late says that this server did not run: that is not time in which the process did not answer
+			const now = performance.now();
+			if (session.ping !== null) session.ping.sentAt = Math.min(now, session.ping.sentAt + Math.max(0, now - looked - this.times.pingEveryMs));
+			looked = now;
 			if (overdue()) {
 				// Answers that arrived while this event loop was busy are read first
 				setImmediate(() => setImmediate(() => {
@@ -731,7 +760,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				session.channel.pause();
 				if (now - this.restSaidAt >= 60_000) {
 					this.restSaidAt = now;
-					this.tell(() => this.plugin.warn('the plugin takes more of the server than its share: its process is read more slowly'));
+					this.tell(() => this.plugin.onSlowed === undefined
+						? this.plugin.warn('the plugin takes more of the server than its share: its process is read more slowly')
+						: this.plugin.onSlowed());
 				}
 			}
 			const timer = setTimeout(() => {
@@ -1151,7 +1182,7 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				ran = true;
 				trapped = !reply.ok && reply.trap;
 				// NOTE: only a call the plugin answered says that it works: the calls of `init` do not
-				if (!trapped) this.sinceSuccess = 0;
+				if (!trapped) this.tally.success();
 				return reply;
 			}
 			return 'outdated';
@@ -1172,22 +1203,31 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 				if (!session.alive || generation !== this.generation) return;
 				// Revoked in the database and not told of it here: not a failure of anything
 				if (err instanceof NoPermit) return this.stop();
-				// With other instances left the process goes on with fewer, and tries again
 				const counted = err instanceof NotMade && err.blame === 'counted';
-				if (counted && this.tooMany(messageOf(err))) return this.giveUp(messageOf(err));
-				if (session.instances.size === 0) {
-					this.end(session, messageOf(err));
-					// NOTE: a counted failure was counted just above: `failed` would count it a second time
-					if (!counted) return this.failed('environment', messageOf(err));
-					return this.startAgain(this.backoff());
-				}
-				const timer = setTimeout(() => {
-					session.timers.delete(timer);
-					if (session.alive && generation === this.generation) this.replace(session, counted ? 1 : tries + 1);
-				}, counted ? this.backoff() : this.environmentPause(tries));
-				timer.unref();
-				session.timers.add(timer);
+				if (!counted || this.plugin.serverTrouble === undefined) return this.notReplaced(session, err, counted, tries);
+				void this.blame().then(found => {
+					if (session.alive && generation === this.generation) this.notReplaced(session, err, found === 'counted', tries);
+				});
 			});
+	}
+
+	/** With other instances left the process goes on with fewer, and tries again */
+	private notReplaced(session: Session<TContext>, err: unknown, counted: boolean, tries: number): void {
+		const generation = this.generation;
+		const limit = counted ? this.tooMany(messageOf(err)) : null;
+		if (limit !== null) return this.giveUp(messageOf(err), limit);
+		if (session.instances.size === 0) {
+			this.end(session, messageOf(err));
+			// NOTE: a counted failure was counted just above: `failed` would count it a second time
+			if (!counted) return this.failed('environment', messageOf(err));
+			return this.startAgain(this.backoff());
+		}
+		const timer = setTimeout(() => {
+			session.timers.delete(timer);
+			if (session.alive && generation === this.generation) this.replace(session, counted ? 1 : tries + 1);
+		}, counted ? this.backoff() : this.environmentPause(tries));
+		timer.unref();
+		session.timers.add(timer);
 	}
 
 	//#endregion

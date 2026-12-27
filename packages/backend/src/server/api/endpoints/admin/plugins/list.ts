@@ -272,6 +272,17 @@ export const meta = {
 					},
 				},
 				configDigest: { type: 'string', optional: false, nullable: true },
+				runtime: {
+					type: 'object',
+					optional: false, nullable: false,
+					description: 'How the running of the plugin stands, as the process that answers sees it',
+					properties: {
+						// Not an `enum`: more states may be added, and a client shows the reason of one it does not know
+						state: { type: 'string', optional: false, nullable: false, description: '`off`, `starting`, `running`, `retrying`, `unavailable`, `halted`, or another one added later' },
+						since: { type: 'string', optional: false, nullable: true, format: 'date-time' },
+						reason: { type: 'string', optional: false, nullable: true },
+					},
+				},
 			},
 		},
 	},

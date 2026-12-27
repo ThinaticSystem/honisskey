@@ -16,7 +16,8 @@ import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { transformSync } from 'rolldown/utils';
 import { permitOf, type Permit } from '@/core/plugin-host/plugin-permit.js';
 import { PluginNotRun } from '@/core/plugin-host/plugin-runner.js';
-import { PluginRuntime, POOL_SIZE } from '@/core/plugin-host/plugin-runtime.js';
+import { PluginRuntime, POOL_SIZE, type Supervision } from '@/core/plugin-host/plugin-runtime.js';
+import { isServerSide, ServerHealth } from '@/core/plugin-host/plugin-failures.js';
 
 const workerHolder = vi.hoisted(() => ({ url: null as URL | null }));
 
@@ -56,14 +57,22 @@ fs.writeFileSync(componentPath, bytes);
 const transpiled = join(root, 'cache', 'jco-transpile-0.25.0', sha);
 fs.mkdirSync(transpiled, { recursive: true });
 fs.writeFileSync(join(transpiled, 'package.json'), '{"type":"module"}');
+/** While this file is there, \`init\` fails: \`refuse\` in it by itself, \`host\` because a host function fails */
+const FAIL = join(root, 'fail-init');
+
 fs.writeFileSync(join(transpiled, 'component.js'), `
 import fs from 'node:fs';
 const say = what => fs.appendFileSync(${JSON.stringify(LOG)}, what + '\\n');
 const spin = ms => { const end = performance.now() + ms; while (performance.now() < end); };
-export async function instantiate() {
+export async function instantiate(_, imports) {
 	say('create');
 	return { handler: {
-		init() { say('init'); },
+		init() {
+			say('init');
+			if (!fs.existsSync(${JSON.stringify(FAIL)})) return;
+			if (fs.readFileSync(${JSON.stringify(FAIL)}, 'utf8') === 'host') imports['honi:plugin-host/kv'].get('k');
+			else throw new Error('refused');
+		},
 		onEvent(name) { say('event ' + name); },
 		onTimer(name) { say('timer ' + name); },
 		handleRequest(what) {
@@ -87,24 +96,33 @@ type Hidden = {
 	run: (slot: Slot, fn: string, args: unknown[], context: string, timeoutMs: number, permit: Permit) => Promise<unknown>;
 };
 
-function make(options: { read?: () => Promise<Permit | null>; context?: () => Promise<string> } = {}) {
+function make(options: { read?: () => Promise<Permit | null>; context?: () => Promise<string>; supervision?: Supervision; hostCall?: () => Promise<unknown>; onHostFailure?: (error: unknown) => void } = {}) {
 	fs.rmSync(LOG, { force: true });
+	const halted: string[] = [];
+	const preparing: boolean[] = [];
 	const failures: (string | null)[] = [];
 	const hostFailures: string[] = [];
 	const runtime = new PluginRuntime<string>(
 		{ componentPath, componentSha256: sha, cacheRoot: join(root, 'cache'), pluginsDir: join(root, 'plugins') },
 		{ prepareTimeoutMs: 30_000, initTimeoutMs: 10_000, memoryBytes: 1 << 28 },
 		options.context ?? (async () => 'system'),
-		async () => undefined,
+		options.hostCall ?? (async () => undefined),
 		() => {},
-		reason => { failures.push(reason); },
-		() => {},
-		method => { hostFailures.push(method); },
+		(reason, limit) => {
+			failures.push(reason);
+			if (limit !== undefined) halted.push(limit);
+		},
+		busy => { preparing.push(busy); },
+		(method, error) => {
+			hostFailures.push(method);
+			options.onHostFailure?.(error);
+		},
 		options.read ?? (async () => now()),
+		options.supervision,
 	);
 	runtimes.push(runtime);
 	const hidden = runtime as unknown as Hidden;
-	return { runtime, hidden, failures, hostFailures };
+	return { runtime, hidden, failures, hostFailures, halted, preparing };
 }
 
 const request = (runtime: PluginRuntime<string>, what: string, permit?: Permit) =>
@@ -219,5 +237,92 @@ describe('plugin runtime with real workers: instances that could not be made aga
 		await vi.waitFor(() => assert.strictEqual(hidden.slots.length, POOL_SIZE), WAIT);
 		assert.deepStrictEqual(failures.filter(Boolean), []);
 		assert.strictEqual((await request(runtime, 'x', now())).ok, true);
+	}, 40_000);
+});
+
+const notRun = (why: PluginNotRun['why']) => (err: unknown) => err instanceof PluginNotRun && err.why === why;
+
+describe('plugin runtime: halting', () => {
+	afterEach(() => fs.rmSync(FAIL, { force: true }));
+	const inits = () => starts().filter(line => line === 'init').length;
+	const supervision = (serverTrouble: () => Promise<boolean>): Supervision & { troubles: (string | null)[] } => {
+		const troubles: (string | null)[] = [];
+		return { troubles, serverTrouble, onTrouble: reason => { troubles.push(reason); } };
+	};
+
+	test('what keeps failing is tried again by itself, then given up with the limit it reached', async () => {
+		const watched = supervision(async () => false);
+		const { runtime, halted, failures } = make({ supervision: watched });
+		fs.writeFileSync(FAIL, 'refuse');
+		await assert.rejects(runtime.start(0), /refused/);
+		assert.match(watched.troubles.find(Boolean)!, /refused/);
+		await vi.waitFor(() => assert.deepStrictEqual(halted, ['3 failures within 60s']), WAIT);
+		await sleep(1_000);
+		assert.deepStrictEqual([inits(), failures.filter(Boolean).length], [3, 1]);
+		await assert.rejects(request(runtime, 'x', now()), notRun('unavailable'));
+		// An admin has it tried again
+		fs.rmSync(FAIL);
+		runtime.reset();
+		assert.strictEqual((await request(runtime, 'x', now())).ok, true);
+	}, 40_000);
+
+	test('while this server\'s side is to blame nothing is counted, and it comes back by itself', async () => {
+		const { runtime, halted, failures } = make({ supervision: supervision(async () => true) });
+		fs.writeFileSync(FAIL, 'refuse');
+		await assert.rejects(runtime.start(0), /refused/);
+		await vi.waitFor(() => assert.ok(inits() >= 3), WAIT);
+		assert.deepStrictEqual([halted, failures.filter(Boolean)], [[], []]);
+		fs.rmSync(FAIL);
+		await vi.waitFor(async () => assert.strictEqual((await request(runtime, 'x', now())).ok, true), WAIT);
+	}, 40_000);
+
+	test('a host function that the component makes fail counts, unless a server behind it is what failed', async () => {
+		const server = new ServerHealth([async () => {}]);
+		const { runtime, halted } = make({
+			supervision: supervision(() => server.troubled()),
+			hostCall: async () => { throw Object.assign(new Error('WRONGTYPE Operation against a key holding the wrong kind of value'), { name: 'ReplyError' }); },
+			onHostFailure: error => { if (isServerSide(error)) server.note(); },
+		});
+		fs.writeFileSync(FAIL, 'host');
+		await assert.rejects(runtime.start(0));
+		await vi.waitFor(() => assert.strictEqual(halted.length, 1), WAIT);
+	}, 40_000);
+
+	test('requests that trap an instance count for nothing', async () => {
+		const { runtime, halted, failures } = make({ supervision: supervision(async () => false) });
+		await runtime.start(0);
+		for (let i = 0; i < 8; i++) assert.strictEqual((await request(runtime, 'trap', now())).ok, false);
+		assert.strictEqual((await request(runtime, 'x', now())).ok, true);
+		assert.deepStrictEqual([halted, failures.filter(Boolean)], [[], []]);
+	}, 40_000);
+
+	test('a request waits while it is tried again, and it counts as being prepared until then', async () => {
+		const { runtime, preparing } = make({ supervision: supervision(async () => true) });
+		fs.writeFileSync(FAIL, 'refuse');
+		await assert.rejects(runtime.start(0), /refused/);
+		const answer = request(runtime, 'x', now());
+		await sleep(200);
+		assert.strictEqual(preparing.at(-1), true);
+		fs.rmSync(FAIL);
+		assert.strictEqual((await answer).ok, true);
+		assert.strictEqual(preparing.at(-1), false);
+	}, 40_000);
+
+	test('a request made while it keeps failing is answered when it is given up', async () => {
+		const { runtime, halted, preparing } = make({ supervision: supervision(async () => false) });
+		fs.writeFileSync(FAIL, 'refuse');
+		await assert.rejects(runtime.start(0), /refused/);
+		await assert.rejects(request(runtime, 'x', now()), notRun('unavailable'));
+		assert.deepStrictEqual([halted.length, preparing.at(-1)], [1, false]);
+	}, 40_000);
+
+	test('an event waits while it is tried again', async () => {
+		const { runtime } = make({ supervision: supervision(async () => true) });
+		fs.writeFileSync(FAIL, 'refuse');
+		await assert.rejects(runtime.start(0), /refused/);
+		const event = runtime.call('onEvent', ['userDeleted', '{}'], 'system', { kind: 'event', permit: now() });
+		await sleep(100);
+		fs.rmSync(FAIL);
+		assert.strictEqual((await event).ok, true);
 	}, 40_000);
 });

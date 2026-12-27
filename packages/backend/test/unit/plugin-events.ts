@@ -95,13 +95,14 @@ async function host(options: {
 	const logged: string[] = [];
 	const log = (message: string) => { logged.push(message); };
 	const logger = { error: log, warn: log, info: log, write: ({ message }: { message: string }) => log(message) };
-	const database = { approved: true, revocations: 0, broken: false, reads: 0, revocationReads: 0 };
+	const database = { approved: true, revocations: 0, broken: false, reads: 0, revocationReads: 0, halted: false };
 	const state = {
 		status: async () => {
 			database.reads++;
 			if (database.broken) throw new Error('Connection terminated');
 			const { approved, revocations } = database;
-			return { approved, active: approved, enabled: true, configured: true, usable: approved, failure: null, config: { ok: true, missing: [] }, revocations, readAt: process.hrtime.bigint() };
+			const halted = database.halted ? { at: new Date(), reason: 'it kept failing' } : null;
+			return { approved, active: approved, enabled: true, configured: true, usable: approved && halted === null, halted, failure: halted?.reason ?? null, config: { ok: true, missing: [] }, revocations, readAt: process.hrtime.bigint() };
 		},
 		revocations: async () => { database.revocationReads++; return database.revocations; },
 		setFailure: () => {},
@@ -226,6 +227,16 @@ describe('plugin events: a list for each plugin', () => {
 		database.broken = false;
 		await vi.waitFor(() => assert.ok(logged.some(line => line.includes('revoked after it happened')), logged.join('\n')), WAIT);
 		assert.deepStrictEqual(users(given), ['u1']);
+	}, 20_000);
+
+	test('what a halted plugin would clean up after waits until it is tried again', async () => {
+		const { given, database } = await host();
+		database.halted = true;
+		suspended('u1');
+		await sleep(300);
+		assert.deepStrictEqual(users(given), []);
+		database.halted = false;
+		await vi.waitFor(() => assert.deepStrictEqual(users(given), ['u1']), WAIT);
 	}, 20_000);
 
 	test('what happens while the plugin is not approved is not given later', async () => {

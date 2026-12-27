@@ -1498,6 +1498,7 @@ _interactiveUiPlugins:
     disable: "Plugin disabled"
     revoke: "Plugin approval revoked"
     config: "Plugin settings changed"
+    retry: "Plugin retried"
   _coreEvents:
     userSuspended: "User suspended (ID of the suspended user)"
     userDeleted: "User deleted (ID of the deleted user)"

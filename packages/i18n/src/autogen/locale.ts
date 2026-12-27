@@ -6003,6 +6003,10 @@ export interface Locale extends ILocale {
              * プラグインの設定を変更
              */
             "config": string;
+            /**
+             * プラグインを試し直し
+             */
+            "retry": string;
         };
         "_coreEvents": {
             /**
@@ -11514,6 +11518,14 @@ export interface Locale extends ILocale {
          * 通知の履歴をリセットする
          */
         "flushNotification": string;
+        /**
+         * プラグインを止めました
+         */
+        "pluginHaltedHeader": string;
+        /**
+         * プラグイン「{name}」は失敗が続いたので止めました。理由: {reason} 直した後、管理画面から試し直せます。
+         */
+        "pluginHaltedBody": ParameterizedString<"name" | "reason">;
         /**
          * {x}のエクスポートが完了しました
          */

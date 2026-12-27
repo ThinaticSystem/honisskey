@@ -238,6 +238,10 @@ type UndefinedAsNullAll<T> = {
 export interface InternalEventTypes {
 	/** The approval of a plugin was revoked: the other processes end what they run of it */
 	pluginChanged: { name: string; revocations: number; };
+	/** A plugin kept failing and is not run any more: the other processes end what they run of it */
+	pluginHalted: { name: string; };
+	/** An admin has a plugin tried again: the processes forget what they gave up */
+	pluginRetried: { name: string; };
 	/** A process that only works on jobs has written core events for the processes that run plugins */
 	pluginEventsForwarded: { name: string; };
 	userChangeSuspendedState: { id: MiUser['id']; isSuspended: MiUser['isSuspended']; };

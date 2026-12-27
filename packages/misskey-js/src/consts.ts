@@ -542,7 +542,7 @@ export type ModerationLogPayloads = {
 	updatePlugin: {
 		pluginName: string;
 		version: string | null;
-		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config')[];
+		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'retry')[];
 		configPaths?: string[];
 	}
 };
