@@ -742,9 +742,9 @@ export function pluginRolePolicies(pluginIds: ReadonlySet<string>): PluginRolePo
 // NOTE: core policy names never contain `:`, plugin ones are `<id>:<name>`
 const isShown = (key: string, shown: readonly PluginRolePolicy[]) => !key.includes(':') || shown.some(policy => policy.key === key);
 
-/** Stored policy values without those of plugins that are not active */
-export function withoutHiddenPolicies<T>(stored: Record<string, T>, shown: readonly PluginRolePolicy[]): Record<string, T> {
-	return Object.fromEntries(Object.entries(stored).filter(([key]) => isShown(key, shown)));
+/** Stored policy values without those of plugins that are not active. Where nothing is stored, there is nothing to leave out */
+export function withoutHiddenPolicies<T>(stored: Record<string, T> | undefined, shown: readonly PluginRolePolicy[]): Record<string, T> | undefined {
+	return stored && Object.fromEntries(Object.entries(stored).filter(([key]) => isShown(key, shown)));
 }
 
 /** The server's base policies as shown to clients and admins: with those of active plugins only */
