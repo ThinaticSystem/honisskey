@@ -65,7 +65,7 @@ type ChosenPlacement = Readonly<{ pages?: Readonly<Record<string, string>>; titl
 
 /** 選び直しで変わった物ごとに、何を選んだか。選んでいない側は「デフォルト」 */
 function placementChangesOf({ before, after }: Readonly<{ before: ChosenPlacement; after: ChosenPlacement; }>, texts: PluginTexts | undefined): string[] {
-		const changed = (group: keyof ChosenPlacement) => [...new Set([...Object.keys(before[group] ?? {}), ...Object.keys(after[group] ?? {})])]
+	const changed = (group: keyof ChosenPlacement) => [...new Set([...Object.keys(before[group] ?? {}), ...Object.keys(after[group] ?? {})])]
 		.map(key => ({ key, from: before[group]?.[key], to: after[group]?.[key] }))
 		.filter(x => x.from !== x.to);
 	const word = (key: string | undefined) => key === undefined ? i18n.ts.default : pluginText(texts, ['names', key]) ?? key;

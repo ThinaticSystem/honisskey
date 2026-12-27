@@ -55,13 +55,13 @@ const titleOfName = (name: string): string => pluginText(props.plugins.find(x =>
 const wordOf = (plugin: AdminPlugin, key: string): string | null => pluginText(plugin.texts, ['names', key]);
 
 function labelOf(field: PlacementField): string {
-		if (field.kind === 'path') return i18n.tsx._honiplug.pathOfPage({ path: field.target });
+	if (field.kind === 'path') return i18n.tsx._honiplug.pathOfPage({ path: field.target });
 	return field.kind === 'pageName' ? i18n.tsx._honiplug.nameOfPage({ path: field.target }) : i18n.tsx._honiplug.nameOfWidget({ name: field.target });
 }
 
 /** 選べる物と、今の物。ほかのプラグインや本体が持っている経路は、今の物である時だけ、わけを添えて出す */
 function optionsOf(field: PlacementField): { value: string; label: string; }[] {
-		const blocked = field.kind === 'path' ? blockedPathsOf(props.plugins, props.plugin.name, field, isCorePath) : null;
+	const blocked = field.kind === 'path' ? blockedPathsOf(props.plugins, props.plugin.name, field, isCorePath) : null;
 	return field.choices.flatMap((choice, index) => {
 		let text = field.kind === 'path' ? choice : wordOf(props.plugin, choice) ?? choice;
 		const why = blocked?.(choice) ?? null;

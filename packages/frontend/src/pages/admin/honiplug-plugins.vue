@@ -267,7 +267,7 @@ function toneOf(state: PluginState): 'error' | 'warn' | null {
 
 /** 重なりの 1 件を、どのプラグインの何が重なっているかの文にする */
 function conflictLine(plugin: AdminPlugin, conflict: Conflict): string {
-		const titleOf = (name: string) => pluginText(plugins.value?.find(x => x.name === name)?.texts, ['title']) ?? name;
+	const titleOf = (name: string) => pluginText(plugins.value?.find(x => x.name === name)?.texts, ['title']) ?? name;
 	/** ページの今の題。引けなければ path */
 	const pageName = (path: string) => {
 		const page = plugin.client?.pages.find(x => x.path === path);
