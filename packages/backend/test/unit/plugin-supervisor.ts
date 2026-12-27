@@ -411,7 +411,7 @@ describe('plugin process: how much of the server a process may take in a second'
 
 describe('plugin process: one that takes more of the server than its share is made to wait, not ended', () => {
 	/** A tenth of a second of the thread in a second, and nothing has a price but what a test gives one */
-	const FREE: Partial<SupervisorTimes> = { threadUsPerSecond: 100_000, frameUs: 0, lightCallUs: 0, callUs: 0, heavyCallUs: 0, itemUs: 0, kiBUs: 0 };
+	const FREE: Partial<SupervisorTimes> = { threadUsPerSecond: 100_000, frameUs: 0, lightCallUs: 0, callUs: 0, heavyCallUs: 0, itemUs: 0, foundUserUs: 0, packedUserUs: 0, kiBUs: 0 };
 	const rests = (w: World) => w.warned.filter(message => /read more slowly/.test(message)).length;
 	test('calls over the share are answered later, all of them, in the order they came; nothing is counted and it is said once', async () => {
 		// No ping meanwhile: nothing new is written by the process, so what was held has to be taken up by the rest's end
@@ -444,6 +444,8 @@ describe('plugin process: one that takes more of the server than its share is ma
 		['each value of the JSON of the moderation log', { itemUs: 200 }, w => request(w, 'echo:moderation.log', JSON.stringify(['m', null, jsonOf(1_000)]))],
 		['each value of the JSON a request answers', { itemUs: 200 }, w => request(w, 'ok', jsonOf(1_000))],
 		['each value of the JSON of the attributes of a log line', { itemUs: 200 }, w => request(w, 'log-values:1000')],
+		['each user an answer of `visibleToCaller` has', { foundUserUs: 200 }, w => { w.answers.set('users.visibleToCaller', async () => list(1_000)); return request(w, 'echo:users.visibleToCaller', '[[],false]'); }],
+		['each user an answer of `getLite` has', { packedUserUs: 200 }, w => { w.answers.set('users.getLite', async () => list(1_000)); return request(w, 'echo:users.getLite', '[[]]'); }],
 		['an answer too large to be sent, as the largest frame', { kiBUs: 100 }, w => { w.answers.set('config.get', async () => 'x'.repeat(5 * 1024 * 1024)); return request(w, 'calls:2'); }],
 	])('%s is paid for', async (_, price, use) => {
 		const w = world({ times: { ...FREE, ...price, failures: 1 } });

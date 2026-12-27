@@ -208,8 +208,15 @@ export const BUDGET = {
 			 * A request to the outside (`httpOut.send`) is two of these
 			 */
 			heavyCallUs: 1200,
-			/** Of each item of a list that is an argument or the answer: 1 (keys, members) to 10 (users) */
+			/** Of each item of a list that is an argument or the answer, and of each value of a JSON text a call carries */
 			itemUs: 2,
+			/**
+			 * Of each user an answer of `users.*` has, beside what the items take: read from the database (about 17 with the
+			 * rest, for 1,024 different ids) or also packed (`users.getLite`, about 42). An id that is out of the scope is
+			 * only asked of Valkey, which `itemUs` covers
+			 */
+			foundUserUs: 15,
+			packedUserUs: 35,
 			/** Of each KiB received, each KiB answered and each KiB an event carries: 3 (one long string) to 13 (many short ones) */
 			kiBUs: 13,
 		},

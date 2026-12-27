@@ -864,6 +864,9 @@ export class SidecarRunner<TContext> implements PluginRunner<TContext> {
 			value = err instanceof PluginHostError ? err.message : 'the host could not do this';
 		}
 		session.answering.delete(message.call);
+		// The server read, and for `getLite` packed, each user that the answer has
+		const userUs = message.method === 'users.getLite' ? this.times.packedUserUs : message.method === 'users.visibleToCaller' ? this.times.foundUserUs : 0;
+		if (ok && userUs > 0 && Array.isArray(value)) this.spend(session, userUs * value.length);
 		if (!this.send(session, { t: 'hostReply', call: message.call, ok, value })) {
 			this.send(session, { t: 'hostReply', call: message.call, ok: false, value: 'the answer of the host is too large' });
 		}
