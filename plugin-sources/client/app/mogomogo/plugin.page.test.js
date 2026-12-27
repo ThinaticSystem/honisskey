@@ -288,6 +288,27 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     assert.equal(await page.locator('interactive-ui-surface .mk-row-fact .ti-ear').count(), 1, '人数の文の手前に、耳の絵')
   })
 
+  test('絵文字の絵には、元の MkMogomogoIcon と同じ 0.25px の白いふち取り。絵を描いた影の木ごとに、フィルターが 1 つ', async (t) => {
+    const { page } = await open(t)
+    await eventually(() => lines(page), IDLE)
+    await row(page, 'ぽぽ').getByRole('button', { name: T.prickEars }).click()
+    await button(page, T.start).click()
+    await button(page, T.stop).waitFor()
+    /** @returns {Promise<{ filter: string, radius: string | null | undefined, filters: number }[]>} 全部の影の木の、絵文字の絵 */
+    const pictures = () => page.evaluate(() => {
+      /** @param {Document | ShadowRoot} root @returns {(Document | ShadowRoot)[]} */
+      const roots = (root) => [root, ...[...root.querySelectorAll('*')].flatMap((element) => (element.shadowRoot === null ? [] : roots(element.shadowRoot)))]
+      return roots(document).flatMap((root) => [...root.querySelectorAll('img.mk-emoji')].map((img) => ({
+        filter: getComputedStyle(img).filter,
+        radius: root.querySelector('filter#mk-emoji-outline > feMorphology')?.getAttribute('radius'),
+        filters: root.querySelectorAll('filter#mk-emoji-outline').length,
+      })))
+    })
+    const expected = { filter: 'url("#mk-emoji-outline")', radius: '0.25', filters: 1 }
+    await eventually(async () => [...new Set((await pictures()).map((picture) => JSON.stringify(picture)))], [JSON.stringify(expected)])
+    assert.ok((await pictures()).length >= 3, '行の 🐶・自分の 🤐・どのページにも残る面')
+  })
+
   test('待ちのあいだは、口が、薄くなって、押せない（本家の MkButton の wait と同じ。待ちの印も、窓も、出ない）。済んだことは、読み上げへ、作者の文で知らせる', async (t) => {
     const { page } = await open(t, { latencyInMs: 400 })
     await eventually(() => lines(page), IDLE)
