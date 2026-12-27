@@ -5732,6 +5732,425 @@ export interface Locale extends ILocale {
      * ピクセルアート拡大モード
      */
     "pixelatedZoom": string;
+    /**
+     * このサーバーでは{name}が有効になっていません
+     */
+    "interactiveUiPluginNotEnabled": ParameterizedString<"name">;
+    "_interactiveUiPlugins": {
+        /**
+         * プラグインの追加や更新は、サーバーを再起動すると反映されます。
+         */
+        "restartNote": string;
+        /**
+         * 承認待ち
+         */
+        "statusPending": string;
+        /**
+         * 再承認が必要
+         */
+        "statusChanged": string;
+        /**
+         * 動作中
+         */
+        "statusRunning": string;
+        /**
+         * 無効
+         */
+        "statusOff": string;
+        /**
+         * 準備中
+         */
+        "statusPreparing": string;
+        /**
+         * 設定が足りません
+         */
+        "statusMissingConfig": string;
+        /**
+         * 設定が正しくありません
+         */
+        "statusBadConfig": string;
+        /**
+         * 起動に失敗しました
+         */
+        "statusFailed": string;
+        /**
+         * manifest.json を読み込めません
+         */
+        "statusInvalid": string;
+        /**
+         * 足りない設定: {names}
+         */
+        "missingSettings": ParameterizedString<"names">;
+        /**
+         * 承認し直すまで、このプラグインは動きません。後片付けも止まり、その間に起きたことは、あとから届きません。
+         */
+        "changedNotice": string;
+        /**
+         * 前回の承認から変わったもの
+         */
+        "changedParts": string;
+        /**
+         * 変わったファイル
+         */
+        "changedFiles": string;
+        /**
+         * できることの宣言は、前回と同じです。
+         */
+        "declarationSame": string;
+        /**
+         * このサーバーでは、プラグインの画面側のコードが許可されていません。許可するには、サーバーの環境変数 MISSKEY_PLUGIN_ALLOW_CLIENT_CODE を 1 にして再起動します。
+         */
+        "clientCodeNotAllowed": string;
+        /**
+         * {path} は、すでに {by} が使っています
+         */
+        "pagePathTaken": ParameterizedString<"path" | "by">;
+        /**
+         * このプラグインができること
+         */
+        "reviewTitle": string;
+        /**
+         * 宣言の全文
+         */
+        "fullDeclaration": string;
+        /**
+         * 承認して有効にする
+         */
+        "approveAndEnable": string;
+        /**
+         * 有効にする
+         */
+        "enable": string;
+        /**
+         * 無効にする
+         */
+        "disable": string;
+        /**
+         * 承認を取り消す
+         */
+        "revoke": string;
+        /**
+         * {name}の承認を取り消しますか？
+         * プラグインは止まります。すでに開いているタブでは、ページを読み込み直すまで、画面側のコードが動き続けます。
+         */
+        "revokeConfirm": ParameterizedString<"name">;
+        /**
+         * 表示していた内容が、サーバーに置かれているプラグインと違っていました。内容をもう一度確認してください。
+         */
+        "declarationChanged": string;
+        /**
+         * 内容のハッシュ値
+         */
+        "digest": string;
+        /**
+         * 画面側のコード
+         */
+        "screenCode": string;
+        /**
+         * {count} 個のファイル（{size}）
+         */
+        "files": ParameterizedString<"count" | "size">;
+        /**
+         * 画面側のコードは、Misskey のページの中で動きます。ページを開いた人のアカウントで、その人と同じ操作ができます。
+         */
+        "whereItRuns": string;
+        /**
+         * 追加するページ
+         */
+        "pages": string;
+        /**
+         * 置き換える Misskey のページ
+         */
+        "replacedPages": string;
+        /**
+         * 表示する場所と使う機能（プラグインの申告）
+         */
+        "uses": string;
+        /**
+         * 画面側から呼び出す Misskey の API（プラグインの申告）
+         */
+        "coreApi": string;
+        /**
+         * 外部への通信
+         */
+        "outbound": string;
+        /**
+         * 一緒に送る秘密の設定: {names}
+         */
+        "secretsSent": ParameterizedString<"names">;
+        /**
+         * 追加する API
+         */
+        "endpoints": string;
+        /**
+         * ログインが必要
+         */
+        "loginRequired": string;
+        /**
+         * ログイン不要
+         */
+        "noLogin": string;
+        /**
+         * モデレーターのみ
+         */
+        "moderatorOnly": string;
+        /**
+         * 管理者のみ
+         */
+        "adminOnly": string;
+        /**
+         * 本人の画面へ送るイベント
+         */
+        "userEvents": string;
+        /**
+         * アプリ連携に追加する権限
+         */
+        "permissions": string;
+        /**
+         * モデログに記録する操作
+         */
+        "moderationLogTypes": string;
+        /**
+         * 追加する実績
+         */
+        "achievements": string;
+        /**
+         * Misskey から受け取るイベント
+         */
+        "coreEvents": string;
+        /**
+         * 無効にした後も動くもの
+         */
+        "afterTurnOff": string;
+        /**
+         * {n}秒ごと
+         */
+        "everySeconds": ParameterizedString<"n">;
+        /**
+         * 必須
+         */
+        "required": string;
+        /**
+         * 既定値に戻す
+         */
+        "resetToDefault": string;
+        /**
+         * 環境変数 {name} から読み込みます
+         */
+        "secretFromEnv": ParameterizedString<"name">;
+        /**
+         * 設定済み
+         */
+        "secretSet": string;
+        /**
+         * 未設定。サーバーの環境変数に設定して、再起動してください
+         */
+        "secretNotSet": string;
+        /**
+         * JSON の形が正しくありません
+         */
+        "invalidJson": string;
+        /**
+         * ほかの管理者が、先に設定を変更しました
+         */
+        "configChanged": string;
+        /**
+         * サーバーからのメッセージ: {message}
+         */
+        "serverMessage": ParameterizedString<"message">;
+        /**
+         * {min} 以上の数を入力してください
+         */
+        "numberTooSmall": ParameterizedString<"min">;
+        /**
+         * {max} 以下の数を入力してください
+         */
+        "numberTooLarge": ParameterizedString<"max">;
+        /**
+         * 整数を入力してください
+         */
+        "notInteger": string;
+        /**
+         * 一覧を更新できませんでした。表示が古い可能性があります。
+         */
+        "listRefreshFailed": string;
+        /**
+         * {name}（{names}）
+         */
+        "pluginChange": ParameterizedString<"name" | "names">;
+        "_changes": {
+            /**
+             * プラグインを承認して有効化
+             */
+            "approveAndEnable": string;
+            /**
+             * プラグインを承認
+             */
+            "approve": string;
+            /**
+             * プラグインを有効化
+             */
+            "enable": string;
+            /**
+             * プラグインを無効化
+             */
+            "disable": string;
+            /**
+             * プラグインの承認を取り消し
+             */
+            "revoke": string;
+            /**
+             * プラグインの設定を変更
+             */
+            "config": string;
+        };
+        "_coreEvents": {
+            /**
+             * ユーザーの凍結（凍結されたユーザーの ID）
+             */
+            "userSuspended": string;
+            /**
+             * ユーザーの削除（削除されたユーザーの ID）
+             */
+            "userDeleted": string;
+            /**
+             * ブロックの解除（解除した人と、解除された人の ID）
+             */
+            "blockingDeleted": string;
+        };
+        "_parts": {
+            /**
+             * 版
+             */
+            "version": string;
+            /**
+             * 画面側のファイル
+             */
+            "files": string;
+            /**
+             * サーバー側のコード
+             */
+            "componentSha256": string;
+            /**
+             * 画面側の宣言
+             */
+            "client": string;
+            /**
+             * 追加する API
+             */
+            "endpoints": string;
+            /**
+             * 権限
+             */
+            "permissions": string;
+            /**
+             * ロールの許可
+             */
+            "policies": string;
+            /**
+             * 外部への通信
+             */
+            "upstreams": string;
+            /**
+             * 設定
+             */
+            "config": string;
+            /**
+             * 設定
+             */
+            "requires": string;
+            /**
+             * Misskey から受け取るイベント
+             */
+            "subscribes": string;
+            /**
+             * 追加する実績
+             */
+            "achievements": string;
+        };
+        /**
+         * 、
+         */
+        "listSeparator": string;
+        "_uses": {
+            /**
+             * 専用のページ
+             */
+            "page": string;
+            /**
+             * ナビゲーションバー
+             */
+            "navigation": string;
+            /**
+             * ウィジェット
+             */
+            "widget": string;
+            /**
+             * ページを移動しても残る表示
+             */
+            "persistent": string;
+            /**
+             * ノートのメニュー
+             */
+            "noteMenu": string;
+            /**
+             * ユーザーのアイコン
+             */
+            "place_avatar": string;
+            /**
+             * ユーザーページの上部
+             */
+            "place_user_header": string;
+            /**
+             * ユーザーのポップアップ
+             */
+            "place_user_popup": string;
+            /**
+             * 管理画面のユーザーページ
+             */
+            "place_admin_user": string;
+            /**
+             * API の呼び出し
+             */
+            "api": string;
+            /**
+             * リアルタイムの更新
+             */
+            "stream": string;
+            /**
+             * ロールの許可の確認
+             */
+            "policies": string;
+            /**
+             * 端末への保存
+             */
+            "deviceStore": string;
+            /**
+             * ユーザーごとの設定
+             */
+            "userSettings": string;
+            /**
+             * ページを閉じる時の処理
+             */
+            "onLeave": string;
+            /**
+             * 端末への通知
+             */
+            "notifications": string;
+            /**
+             * マイク
+             */
+            "microphone": string;
+            /**
+             * 音声や映像の通信（WebRTC）
+             */
+            "webrtc": string;
+            /**
+             * 音の再生
+             */
+            "audioPlayback": string;
+        };
+    };
     "_imageEditing": {
         "_vars": {
             /**
@@ -11771,6 +12190,10 @@ export interface Locale extends ILocale {
          * プロキシアカウントの説明を更新
          */
         "updateProxyAccountDescription": string;
+        /**
+         * プラグインの変更
+         */
+        "updatePlugin": string;
     };
     "_fileViewer": {
         /**

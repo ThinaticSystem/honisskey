@@ -25,6 +25,7 @@ import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { globalEvents } from '@/events.js';
+import { noteMenuItems } from '@/interactive-ui.js';
 
 const isInBrowserTranslationAvailable = (
 	'LanguageDetector' in window &&
@@ -418,7 +419,7 @@ export function getNoteMenu(props: {
 
 		menuItems.push({ type: 'divider' });
 
-		menuItems.push(statePromise.then(state => state.isFavorited ? {
+		menuItems.push(...noteMenuItems(appearNote, statePromise) ?? [statePromise.then(state => state.isFavorited ? {
 			icon: 'ti ti-star-off',
 			text: i18n.ts.unfavorite,
 			action: () => toggleFavorite(false),
@@ -426,7 +427,7 @@ export function getNoteMenu(props: {
 			icon: 'ti ti-star',
 			text: i18n.ts.favorite,
 			action: () => toggleFavorite(true),
-		}));
+		})]);
 
 		menuItems.push({
 			type: 'parent',

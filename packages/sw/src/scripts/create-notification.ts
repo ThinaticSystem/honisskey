@@ -12,6 +12,7 @@ import { cli } from '@/scripts/operations.js';
 import { getAccountFromId } from '@/scripts/get-account-from-id.js';
 import { swLang } from '@/scripts/lang.js';
 import { getUserName } from '@/scripts/get-user-name.js';
+import { achievementTitle } from '@/scripts/achievement-title.js';
 
 const closeNotificationsByTags = async (tags: string[]): Promise<void> => {
 	for (const n of (await Promise.all(tags.map(tag => globalThis.registration.getNotifications({ tag })))).flat()) {
@@ -202,13 +203,15 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 						data,
 					}];
 
-				case 'achievementEarned':
+				case 'achievementEarned': {
+					const title = await achievementTitle(i18n, data.body.achievement);
 					return [i18n.ts._notification.achievementEarned, {
-						body: i18n.ts._achievements._types[`_${data.body.achievement}`].title,
+						...(title == null ? {} : { body: title }),
 						badge: iconUrl('medal'),
 						data,
 						tag: `achievement:${data.body.achievement}`,
 					}];
+				}
 
 				case 'login':
 					return [i18n.ts._notification.login, {

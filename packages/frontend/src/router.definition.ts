@@ -495,6 +495,10 @@ export const ROUTE_DEF = [{
 		name: 'performance',
 		component: page(() => import('@/pages/admin/performance.vue')),
 	}, {
+		path: '/plugins',
+		name: 'plugins',
+		component: page(() => import('@/pages/admin/interactive-ui-plugins.vue')),
+	}, {
 		path: '/invites',
 		name: 'invites',
 		component: page(() => import('@/pages/admin/invites.vue')),

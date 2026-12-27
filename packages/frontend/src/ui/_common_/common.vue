@@ -301,12 +301,12 @@ if ($i) {
 	}
 
 	&.notificationsPosition_leftBottom {
-		bottom: calc(var(--MI-minBottomSpacing) + var(--MI-margin));
+		bottom: calc(var(--MI-minBottomSpacing) + var(--MI-interactiveUiPersistentInsetLeft, 0px) + var(--MI-margin));
 		left: 0;
 	}
 
 	&.notificationsPosition_rightBottom {
-		bottom: calc(var(--MI-minBottomSpacing) + var(--MI-margin));
+		bottom: calc(var(--MI-minBottomSpacing) + var(--MI-interactiveUiPersistentInsetRight, 0px) + var(--MI-margin));
 		right: 0;
 	}
 
