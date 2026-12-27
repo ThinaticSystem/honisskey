@@ -263,6 +263,15 @@ type AdminInviteListResponse = operations['admin___invite___list']['responses'][
 type AdminMetaResponse = operations['admin___meta']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminPluginsExecutorResponse = operations['admin___plugins___executor']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminPluginsListResponse = operations['admin___plugins___list']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type AdminPluginsUpdateRequest = operations['admin___plugins___update']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type AdminPromoCreateRequest = operations['admin___promo___create']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1620,6 +1629,9 @@ declare namespace entities {
         AdminInviteListRequest,
         AdminInviteListResponse,
         AdminMetaResponse,
+        AdminPluginsExecutorResponse,
+        AdminPluginsListResponse,
+        AdminPluginsUpdateRequest,
         AdminPromoCreateRequest,
         AdminQueueClearRequest,
         AdminQueueDeliverDelayedResponse,
@@ -1990,6 +2002,9 @@ declare namespace entities {
         IPagesResponse,
         IPinRequest,
         IPinResponse,
+        IPluginSettingsShowRequest,
+        IPluginSettingsShowResponse,
+        IPluginSettingsUpdateRequest,
         IReadAnnouncementRequest,
         IRegenerateTokenRequest,
         IRegistryGetRequest,
@@ -2724,6 +2739,15 @@ type IPinRequest = operations['i___pin']['requestBody']['content']['application/
 
 // @public (undocumented)
 type IPinResponse = operations['i___pin']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type IPluginSettingsShowRequest = operations['i___plugin-settings___show']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
+type IPluginSettingsShowResponse = operations['i___plugin-settings___show']['responses']['200']['content']['application/json'];
+
+// @public (undocumented)
+type IPluginSettingsUpdateRequest = operations['i___plugin-settings___update']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type IReadAnnouncementRequest = operations['i___read-announcement']['requestBody']['content']['application/json'];
