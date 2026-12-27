@@ -30,6 +30,8 @@ COPY --link ["packages/sw/package.json", "./packages/sw/"]
 COPY --link ["packages/misskey-js/package.json", "./packages/misskey-js/"]
 COPY --link ["packages/misskey-reversi/package.json", "./packages/misskey-reversi/"]
 COPY --link ["packages/misskey-bubble-game/package.json", "./packages/misskey-bubble-game/"]
+COPY --link ["plugin-sources/client", "./plugin-sources/client"]
+COPY --link ["plugin-sources/msie", "./plugin-sources/msie"]
 
 ARG NODE_ENV=production
 
