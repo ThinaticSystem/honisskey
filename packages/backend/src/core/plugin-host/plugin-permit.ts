@@ -20,7 +20,10 @@ export type PermitRead = () => Promise<Permit | null>;
 /** How often a permit that was already over when it came is read again */
 export const PERMIT_TRIES = 3;
 
-/** Why no permit was given: `revoked`, the approval is not there; `host`, it could not be read in time */
+/**
+ * Why no code is started: `revoked`, the approval is not there; `host`, it, or what else the server has to read
+ * before code starts, could not be read in time
+ */
 export class NoPermit extends Error {
 	constructor(public readonly why: 'revoked' | 'host', message: string) {
 		super(message);
@@ -28,7 +31,11 @@ export class NoPermit extends Error {
 	}
 }
 
-/** How long a permit starts code, from when its reading began. A test can set a shorter time for the server */
+/**
+ * How long a permit starts code, from when its reading began. A test can set a shorter time for the server.
+ * Every process of the server has to have the same value: a revocation is answered after the time of the process
+ * that answers it, and a permit of a process with a longer one would still start code then
+ */
 export function permitMs(): number {
 	const set = Number(process.env.MISSKEY_PLUGIN_PERMIT_MS);
 	return set > 0 ? Math.min(set, BUDGET.permit.ms) : BUDGET.permit.ms;

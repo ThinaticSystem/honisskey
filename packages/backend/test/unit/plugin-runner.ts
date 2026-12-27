@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
+import { BUDGET } from '@/core/plugin-host/plugin-budget.js';
 import { emitCoreEvent } from '@/core/plugin-host/core-events.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from '@/core/plugin-host/plugin-runner.js';
@@ -55,14 +56,15 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 	const log = (message: string) => { logged.push(message); };
 	const logger = { error: log, warn: log, info: log, write: ({ message }: { message: string }) => log(message) };
 	const status = { approved: true, active: true, enabled: true, configured: true, usable: true, failure: null, config: { ok: true, missing: [] }, revocations: 0, readAt: process.hrtime.bigint() };
-	const state = { status: async () => status, setFailure: () => {}, setPreparing: () => {} };
-	const redis = { set: async () => 'OK', incr: async () => 1 };
+	const state = { status: async () => status, revocations: async () => status.revocations, setFailure: () => {}, setPreparing: () => {} };
+	const redis = { set: async () => 'OK', incr: async (): Promise<number> => 1 };
 	const told_: unknown[][] = [];
 	const events = { publishInternalEvent: (type: string, body: unknown) => { told_.push([type, body]); } };
 	const none = {} as never;
+	const sub = { on: () => {}, off: () => {} };
 	// In the order of the constructor: only what these calls use is there
 	const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
-		none, redis as never, none, none, none, state as never, none, none, events as never, none, none, none, { getLogger: () => logger } as never);
+		none, redis as never, none, none, none, state as never, none, none, events as never, none, none, none, { getLogger: () => logger } as never, sub as never);
 	await service.onModuleInit();
 	hosts.push(service);
 
@@ -82,7 +84,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 
 	const endpoints = service.endpoints([]);
 	const request = (name: string) => endpoints.find(endpoint => endpoint.name === name)!.exec({}, null as never, null) as Promise<unknown>;
-	return { service, request, done, logged, redis, events: told_ };
+	return { service, request, done, logged, redis, state, events: told_ };
 }
 
 const NOT_RUN = ['busy', 'preparing', 'unavailable', 'revoked', 'host'] as const;
@@ -125,22 +127,39 @@ describe('plugin runner: the host knows only the interface', () => {
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
 	});
 
-	test('a revocation stops before it waits for Valkey, tells the other processes, and answers once every permit has ended', async () => {
-		const { service, done, events, redis } = await host();
-		let stoppedFirst = false;
-		redis.incr = async () => { stoppedFirst = done.some(([what]) => what === 'stop'); return 1; };
+	test('a revocation stops and tells the other processes before it waits, and answers once every permit has ended', async () => {
+		const { service, done, events } = await host();
 		const began = performance.now();
-		await service.revoke('p', 4);
+		const revoked = service.revoke('p', 4);
+		assert.deepStrictEqual([done, events], [[['stop']], [['pluginChanged', { name: 'p', revocations: 4 }]]]);
+		await revoked;
 		assert.ok(performance.now() - began >= 1_490, `${performance.now() - began}`);
-		assert.deepStrictEqual([stoppedFirst, events], [true, [['pluginChanged', { name: 'p', revocations: 4 }]]]);
 	});
 
-	test('a revocation does not answer before Valkey has forgotten who used the plugin', async () => {
+	test.each(['refuses at once', 'never answers'])('a revocation is answered once every permit has ended, also when Valkey %s', async how => {
 		const { service, redis } = await host();
-		let forgotten = false;
-		redis.incr = async () => { await new Promise(done => setTimeout(done, 1_800)); forgotten = true; return 1; };
+		redis.incr = how === 'refuses at once'
+			? async () => { throw new Error('OOM command not allowed'); }
+			: () => new Promise<number>(() => {});
+		const began = performance.now();
 		await service.revoke('p', 1);
-		assert.strictEqual(forgotten, true);
+		const took = performance.now() - began;
+		assert.ok(took >= 1_490 && took < 3_000, `${took}`);
+	}, 10_000);
+
+	test('a revocation is looked for in the database by one reading of a plugin at a time', async () => {
+		const { service, state } = await host();
+		let reads = 0;
+		state.revocations = () => { reads++; return new Promise<number>(() => {}); };
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		try {
+			service.onApplicationBootstrap();
+			await vi.advanceTimersByTimeAsync(BUDGET.revocationCheckMs * 4);
+			assert.strictEqual(reads, 1);
+		} finally {
+			await service.onApplicationShutdown();
+			vi.useRealTimers();
+		}
 	});
 
 	test('the runner is told who waits: a user, a moderator, a timer and a core event', async () => {
@@ -228,7 +247,7 @@ describe('plugin host: the users an invocation may name', () => {
 	};
 	/** `r1` to `r4` were reached after the last revocation, `old` before it */
 	const stored: Record<string, string> = {
-		'plugin:p:reach-epoch': '2', 'plugin:p:reachable:old': '1',
+		'plugin:p:reachable:old': '1',
 		'plugin:p:reachable:r1': '2', 'plugin:p:reachable:r2': '2', 'plugin:p:reachable:r3': '2', 'plugin:p:reachable:r4': '2',
 	};
 
@@ -237,7 +256,7 @@ describe('plugin host: the users an invocation may name', () => {
 		const commands: string[][] = [];
 		const hidden = service as unknown as Hidden;
 		hidden.redisClient = { mget: async (...keys: string[]) => { commands.push(keys); return keys.map(key => stored[key] ?? null); } };
-		const invocation = { manifest: { id: 'p' }, caller: { id: 'me' }, subjects: new Set(['s']) };
+		const invocation = { manifest: { id: 'p' }, status: { revocations: 2 }, caller: { id: 'me' }, subjects: new Set(['s']) };
 		return { hidden, invocation, commands, logged };
 	}
 

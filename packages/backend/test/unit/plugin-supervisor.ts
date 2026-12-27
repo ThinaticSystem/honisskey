@@ -501,7 +501,7 @@ describe('plugin process: one that takes more of the server than its share is ma
 
 	test('a frame that takes longer to open than it was estimated is paid by the time it took', async () => {
 		// Nothing has a price: only the time of the frame of many keys is left to owe
-		const w = world({ times: { ...FREE, threadUsPerSecond: 10_000, failures: 1 } });
+		const w = world({ times: { ...FREE, threadUsPerSecond: 50_000, failures: 1 } });
 		await w.runner.start();
 		assert.strictEqual((await request(w, 'keys')).ok, true);
 		await vi.waitFor(() => assert.strictEqual(rests(w), 1), WAIT);

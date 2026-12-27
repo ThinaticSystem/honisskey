@@ -296,12 +296,16 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		};
 		this.redisForSub.on('message', onMessage);
 		this.unsubscribes.push(() => this.redisForSub.off('message', onMessage));
+		/** A reading that has not come back is not asked for again */
+		const reading = new Set<Plugin>();
 		this.revocationChecks = setInterval(() => {
 			for (const plugin of this.plugins.values()) {
-				if (plugin.runtime == null) continue;
+				if (plugin.runtime == null || reading.has(plugin)) continue;
+				reading.add(plugin);
 				void this.pluginStateService.revocations(plugin.manifest.id)
 					.then(revocations => plugin.runtime!.stop(revocations))
-					.catch((err: unknown) => this.logger.warn(`The revocations of plugin "${plugin.manifest.id}" could not be read: ${err instanceof Error ? err.message : String(err)}`));
+					.catch((err: unknown) => this.logger.warn(`The revocations of plugin "${plugin.manifest.id}" could not be read: ${err instanceof Error ? err.message : String(err)}`))
+					.finally(() => reading.delete(plugin));
 			}
 		}, BUDGET.revocationCheckMs);
 		this.revocationChecks.unref();
@@ -384,10 +388,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		// Before anything that waits for another server
 		this.plugins.get(pluginId)?.runtime?.stop(revocations);
 		this.globalEventService.publishInternalEvent('pluginChanged', { name: pluginId, revocations });
-		// Every permit that was read before the database had the revocation ends within this
-		const ended = new Promise<void>(resolve => setTimeout(resolve, revocationWaitMs()));
-		// Who used the plugin before is not reachable by it after a new approval
-		await Promise.all([ended, this.redisClient.incr(this.reachEpochKey(pluginId))]);
+		// Every permit that was read before the database had the revocation ends within this. Nothing of Valkey is
+		// waited for, which may be down: who used the plugin is stored with the number of revocations of then, so
+		// the plugin does not reach them after a new approval
+		await new Promise<void>(resolve => setTimeout(resolve, revocationWaitMs()));
 	}
 
 	/** Runs the manifests' timers. Called under the same conditions as the core daemons. */
@@ -526,8 +530,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		}
 
 		if (me != null && declared.reachableForSec != null) {
-			const epoch = await this.redisClient.get(this.reachEpochKey(pluginId)) ?? '0';
-			await this.redisClient.set(this.reachableKey(pluginId, me.id), epoch, 'EX', declared.reachableForSec);
+			await this.redisClient.set(this.reachableKey(pluginId, me.id), String(status.revocations), 'EX', declared.reachableForSec);
 		}
 
 		let reply: PluginReply;
@@ -670,19 +673,17 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		return `plugin:${pluginId}:reachable:${userId}`;
 	}
 
-	/** Raised by a revocation, which makes what was stored before it void */
-	private reachEpochKey(pluginId: string): string {
-		return `plugin:${pluginId}:reach-epoch`;
-	}
+	// NOTE: stored of who used the plugin is the number of revocations of then, so what was stored before a
+	// revocation does not count after it
 
-	private async isReachable(pluginId: string, userId: string): Promise<boolean> {
-		const [stored, epoch] = await this.redisClient.mget(this.reachableKey(pluginId, userId), this.reachEpochKey(pluginId));
-		return stored != null && stored === (epoch ?? '0');
+	private async isReachable(invocation: Invocation, userId: string): Promise<boolean> {
+		return await this.redisClient.get(this.reachableKey(invocation.manifest.id, userId)) === String(invocation.status.revocations);
 	}
 
 	/** An instance may still be running when the approval is revoked: nothing of it leaves the server then */
-	private async requireStillApproved(manifest: PluginManifest): Promise<void> {
-		if (!(await this.pluginStateService.status(manifest)).approved) throw new PluginHostError('the plugin is not approved any more');
+	private async requireStillApproved({ manifest, status }: Invocation): Promise<void> {
+		const now = await this.pluginStateService.status(manifest);
+		if (!now.approved || now.revocations !== status.revocations) throw new PluginHostError('the plugin is not approved any more');
 	}
 
 	/** The ids among `userIds` this invocation may name */
@@ -693,9 +694,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		const reachable = new Set<string>();
 		if (asked.length > 0) {
 			const pluginId = invocation.manifest.id;
-			const [epoch, ...stored] = await this.redisClient.mget(this.reachEpochKey(pluginId), ...asked.map(id => this.reachableKey(pluginId, id)));
+			const stored = await this.redisClient.mget(...asked.map(id => this.reachableKey(pluginId, id)));
+			const current = String(invocation.status.revocations);
 			for (const [i, id] of asked.entries()) {
-				if (stored[i] != null && stored[i] === (epoch ?? '0')) reachable.add(id);
+				if (stored[i] === current) reachable.add(id);
 			}
 		}
 		const allowed = userIds.map(id => named(id) || reachable.has(id));
@@ -706,7 +708,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 
 	private async recipientAllowed(invocation: Invocation, userId: string, to: ('caller' | 'reachable')[]): Promise<boolean> {
 		if (to.includes('caller') && userId === invocation.caller?.id) return true;
-		return to.includes('reachable') && await this.isReachable(invocation.manifest.id, userId);
+		return to.includes('reachable') && await this.isReachable(invocation, userId);
 	}
 
 	/** Who a message on a channel can be for (and, for a filtered one, about) when it is for one user */
@@ -807,7 +809,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const [userId, type, body] = args as [string, string, string];
 				const declared = Object.hasOwn(manifest.userEvents ?? {}, type) ? manifest.userEvents![type] : null;
 				if (declared == null) throw new PluginHostError(`undeclared user event: ${type}`);
-				await this.requireStillApproved(manifest);
+				await this.requireStillApproved(invocation);
 				if (!await this.recipientAllowed(invocation, userId, declared.to)) throw new PluginHostError('recipient is outside the declared scope');
 				// Dropped without telling the component, which would otherwise learn who blocks whom.
 				// A moderator's action reaches its target whatever they block.
@@ -820,7 +822,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const events = Object.hasOwn(manifest.channels ?? {}, channel) ? manifest.channels![channel].events : {};
 				const declared = Object.hasOwn(events, type) ? events[type] : null;
 				if (declared == null) throw new PluginHostError(`undeclared channel event: ${channel}/${type}`);
-				await this.requireStillApproved(manifest);
+				await this.requireStillApproved(invocation);
 				if (declared.filter === 'subject' && (subject === undefined || !await this.recipientAllowed(invocation, subject, ['caller', 'reachable']))) {
 					throw new PluginHostError('a filtered event needs the caller or a reachable user as its subject');
 				}
@@ -839,7 +841,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				if (declared == null) throw new PluginHostError(`undeclared channel event: ${channel}/${type}`);
 				// The admin approves which events can be addressed to one user
 				if (declared.toOne !== true) throw new PluginHostError(`channel event not declared for one user (toOne): ${channel}/${type}`);
-				await this.requireStillApproved(manifest);
+				await this.requireStillApproved(invocation);
 				if (!await this.directPartyAllowed(invocation, userId)) throw new PluginHostError('recipient is outside the scope of the request');
 				if (declared.filter === 'subject' && (subject === undefined || !await this.directPartyAllowed(invocation, subject))) {
 					throw new PluginHostError('a filtered event needs a user in the scope of the request as its subject');
@@ -879,7 +881,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const [type, targetUserId, info] = args as [string, string | undefined, string];
 				if (!manifest.moderationLogTypes?.includes(type)) throw new PluginHostError(`undeclared moderation log type: ${type}`);
 				if (!invocation.asModerator || caller == null) throw new PluginHostError('only a moderator endpoint can write the moderation log');
-				await this.requireStillApproved(manifest);
+				await this.requireStillApproved(invocation);
 				const target = targetUserId === undefined ? null : await this.usersRepository.findOneByOrFail({ id: (await this.inScope(invocation, [targetUserId]))[0] ?? '' });
 				// Who was acted on is filled in by the host, never taken from the plugin
 				const { userId: _id, userUsername: _username, userHost: _host, ...rest } = messageFrom(info) as Record<string, unknown>;
@@ -892,7 +894,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 
 			case 'httpOut.send': {
 				const [requestMethod, url, headers, body] = args as [string, string, PluginHttpRequest['headers'], string | undefined];
-				await this.requireStillApproved(manifest);
+				await this.requireStillApproved(invocation);
 				return sendPluginHttp(manifest, config(), { method: requestMethod, url, headers, body }, { httpRequestService: this.httpRequestService, config: this.config });
 			}
 
