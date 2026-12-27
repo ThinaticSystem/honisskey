@@ -240,8 +240,11 @@ export interface InternalEventTypes {
 	pluginChanged: { name: string; revocations: number; };
 	/** A plugin kept failing and is not run any more: the other processes end what they run of it */
 	pluginHalted: { name: string; };
-	/** An admin has a plugin tried again: the processes forget what they gave up */
-	pluginRetried: { name: string; };
+	/**
+	 * An admin changed a plugin or has it tried again: the other processes forget what they gave up of it and start
+	 * it. `from` says which one did it, as that one has done both itself
+	 */
+	pluginRetried: { name: string; from: string; };
 	/** A process that only works on jobs has written core events for the processes that run plugins */
 	pluginEventsForwarded: { name: string; };
 	userChangeSuspendedState: { id: MiUser['id']; isSuspended: MiUser['isSuspended']; };

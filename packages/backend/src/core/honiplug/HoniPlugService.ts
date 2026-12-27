@@ -19,6 +19,7 @@
 // it off leaves only what the manifest declares for that state (`whenDisabled`, timers, core events).
 // Revoking the approval leaves nothing.
 
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
 import { In } from 'typeorm';
@@ -194,6 +195,8 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	private health: ServerHealth;
 	/** The plugins that this process has halted and that it has not yet seen being tried again */
 	private haltedHere = new Set<string>();
+	/** Tells its own words apart from those of the other processes */
+	private readonly processMark = randomUUID();
 
 	constructor(
 		@Inject(DI.config)
@@ -317,7 +320,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	 */
 	private watchRevocations(): void {
 		const onMessage = (_: string, data: string): void => {
-			const obj = JSON.parse(data) as { channel?: string; message?: { type?: string; body?: { name: string; revocations: number } } };
+			const obj = JSON.parse(data) as { channel?: string; message?: { type?: string; body?: { name: string; revocations: number; from: string } } };
 			if (obj.channel !== 'internal') return;
 			if (obj.message?.type === 'pluginChanged') {
 				const { name, revocations } = obj.message.body!;
@@ -326,7 +329,8 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 			} else if (obj.message?.type === 'pluginHalted') {
 				this.plugins.get(obj.message.body!.name)?.runtime?.stop();
 			} else if (obj.message?.type === 'pluginRetried') {
-				this.tryAgain(obj.message.body!.name);
+				const { name, from } = obj.message.body!;
+				if (from !== this.processMark) void this.followChange(name);
 			} else if (obj.message?.type === 'pluginEventsForwarded' && this.takesEvents) {
 				const plugin = this.plugins.get(obj.message.body!.name);
 				if (plugin !== undefined) this.eventsOf(plugin).look();
@@ -427,6 +431,26 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		this.plugins.get(pluginId)?.runtime?.reset();
 	}
 
+	/** After another process changed a plugin: this one does as that one did */
+	private async followChange(pluginId: string): Promise<void> {
+		const plugin = this.plugins.get(pluginId);
+		if (plugin === undefined) return;
+		this.tryAgain(pluginId);
+		// One that runs no plugin starts none
+		if (!this.takesEvents) return;
+		try {
+			await this.startIfActive(plugin);
+		} catch (err) {
+			this.pluginLog(pluginId, 'warn', `Plugin "${pluginId}": it could not be started after a change: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	private async startIfActive(plugin: Plugin): Promise<void> {
+		const status = await this.pluginStateService.status(plugin.manifest);
+		// Not awaited: the reason of a failure is shown in the list
+		if (status.active) void this.start(plugin, status.revocations).catch(() => {});
+	}
+
 	@bindThis
 	public async onApplicationShutdown(): Promise<void> {
 		for (const timer of this.timers) clearInterval(timer);
@@ -495,10 +519,8 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		if (plugin == null) return;
 		await this.pluginStateService.clearHalt(pluginId);
 		this.tryAgain(pluginId);
-		this.globalEventService.publishInternalEvent('pluginRetried', { name: pluginId });
-		const status = await this.pluginStateService.status(plugin.manifest);
-		// Not awaited: the reason of a failure is shown in the list
-		if (status.active) void this.start(plugin, status.revocations).catch(() => {});
+		this.globalEventService.publishInternalEvent('pluginRetried', { name: pluginId, from: this.processMark });
+		await this.startIfActive(plugin);
 	}
 
 	/**

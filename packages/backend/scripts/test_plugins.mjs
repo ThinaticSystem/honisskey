@@ -37,6 +37,7 @@ const servers = (root) => {
 		{ dir: 'mogomogo', files: ['mogomogo'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1', HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token() } },
 		{ dir: 'fixes', files: ['zz-plugin-fixes'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
 		{ dir: 'halt', files: ['zz-plugin-halt'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
+		{ dir: 'processes', files: ['zz-plugin-processes'] },
 		// These fill their directory themselves
 		{ dir: 'admin', files: ['zz-plugin-admin'], env: { K1_WASM_PLUGIN: probe, HONIPLUG_PLUGIN_PROBE__PRESENT: token() } },
 		{ dir: 'client', files: ['zz-plugin-client'], env: { K1_WASM_PLUGIN: probe, HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
@@ -74,6 +75,10 @@ async function makePlugins(root) {
 	// zz-plugin-halt: two of those, and `probe`
 	for (const name of ['initfail', 'rprobe']) cpSync(join(root, 'fixes', name), join(root, 'halt', name), { recursive: true });
 	cpSync(join(built, 'probe'), join(root, 'halt/probe'), { recursive: true });
+
+	// zz-plugin-processes: one that fails to start, and `probe`
+	cpSync(join(root, 'fixes/initfail'), join(root, 'processes/initfail'), { recursive: true });
+	cpSync(join(built, 'probe'), join(root, 'processes/probe'), { recursive: true });
 
 	// zz-plugin-twins: two plugins with only a screen, which need no build
 	for (const name of ['twin-a', 'twin-b']) cpSync(join(fixtures, name), join(root, 'twins', name), { recursive: true });
