@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Which failures of a plugin are counted, and when there are too many. Both runners count the same way. What this
-// server's side is to blame for is not counted, and the host finds that out by itself: never by what a plugin says.
+// Which failures of a plugin are counted, and when there are too many. What this server's side is to blame for is
+// not counted, and the host finds that out by itself: never by what a plugin says.
 
 import { BUDGET } from './plugin-budget.js';
 

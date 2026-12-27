@@ -15,6 +15,7 @@ import { emitCoreEvent } from '@/core/plugin-host/core-events.js';
 import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from '@/core/plugin-host/plugin-runner.js';
 import { PluginRuntime } from '@/core/plugin-host/plugin-runtime.js';
+import { pluginCacheRoot } from '@/core/plugin-host/plugin-registry.js';
 import { install, withComponent, type Change } from '../resources/plugin-package.js';
 
 const GONE = { id: '8d0c4ac4-8c0e-4f6e-9d1a-1c6a9f2a7b01', message: 'Gone.' };
@@ -67,6 +68,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 		none, redis as never, none, none, none, state as never, none, none, events as never, none, none, none, { getLogger: () => logger } as never, sub as never);
 	await service.onModuleInit();
 	hosts.push(service);
+	const chosen = (service as unknown as { plugins: Map<string, { runtime: unknown }> }).plugins.get('p')!.runtime;
 
 	const done: unknown[][] = [];
 	const runner: PluginRunner<unknown> = {
@@ -84,12 +86,16 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 
 	const endpoints = service.endpoints([]);
 	const request = (name: string) => endpoints.find(endpoint => endpoint.name === name)!.exec({}, null as never, null) as Promise<unknown>;
-	return { service, request, done, logged, redis, state, events: told_ };
+	return { service, chosen, request, done, logged, redis, state, events: told_ };
 }
 
 const NOT_RUN = ['busy', 'preparing', 'unavailable', 'revoked', 'host'] as const;
 
 describe('plugin runner: the host knows only the interface', () => {
+	test('a component is run by the threads of this process', async () => {
+		assert.ok((await host()).chosen instanceof PluginRuntime);
+	});
+
 	test('a request, a timer and a core event go to the runner, and what an admin does too', async () => {
 		const { service, request, done } = await host(async () => ({ ok: true, value: '{"a":1}' }));
 		assert.deepStrictEqual(await request('p/plain'), { a: 1 });
@@ -234,6 +240,17 @@ describe('plugin runner: what the runtime of worker threads rejects with', () =>
 		const call = stopped.call('onTimer', ['tick'], null);
 		stopped.stop();
 		await assert.rejects(call, (err: unknown) => err instanceof PluginNotRun && err.why === 'revoked');
+	});
+});
+
+describe('plugin host: the directory of the cache', () => {
+	test('an empty `MISSKEY_PLUGIN_CACHE_DIR` names nothing', () => {
+		vi.stubEnv('MISSKEY_PLUGIN_CACHE_DIR', '');
+		try {
+			assert.strictEqual(pluginCacheRoot('/a/plugins'), '/a/.plugin-cache');
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });
 
