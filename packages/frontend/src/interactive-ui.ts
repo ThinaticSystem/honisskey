@@ -25,6 +25,7 @@ import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { registerPlace } from '@/interactive-ui-place.js';
 import { popup } from '@/os.js';
+import { UserPreview } from '@/directives/user-preview.js';
 import { isTouchUsing } from '@/utility/touch.js';
 import { registerMissingWidgets, registerWidget } from '@/interactive-ui-widget.js';
 import { launchPluginClients, preparePluginClients } from '@/interactive-ui-clients.js';
@@ -131,6 +132,8 @@ export type Host = {
 	animation: () => boolean;
 	/** 要素に本家の吹き出し（v-tooltip と同じ箱・同じ間）を付ける。文は出すたびに読み、null なら出さない */
 	tooltip: (element: HTMLElement, text: () => string | null) => void;
+	/** 要素に本家の利用者の紹介の窓（v-user-preview と同じ）を付ける。返るのは、外す関数。タッチの端末では出さない */
+	userPreview: (element: HTMLElement, userId: string) => () => void;
 	claimAchievement: (name: string) => void;
 	/** クライアント内のパスへ、ページを読み込み直さずに移る */
 	navigate: (path: string) => void;
@@ -314,6 +317,13 @@ function addRoute(path: string, component: Component): () => void {
 	};
 }
 
+/** 本家の v-user-preview（directives/user-preview.ts）の mounted と同じ: タッチの端末では付けない */
+function attachUserPreview(element: HTMLElement, userId: string): () => void {
+	if (isTouchUsing) return () => {};
+	const preview = new UserPreview(element, userId);
+	return () => preview.dispose();
+}
+
 /**
  * 本家の v-tooltip と同じ箱（MkTooltip）・同じ間・同じ触り方を、要素に付ける。要素が文書から外れたら、出ている吹き出しは閉じる
  * （v-tooltip の directive は document.body.contains で確かめるので、プラグインの影の木の中の要素には出ない）
@@ -416,6 +426,7 @@ const createHost = (app: App): Host => ({
 	widget: (widget) => registerWidget(app, widget),
 	animation: () => prefer.s.animation,
 	tooltip: attachTooltip,
+	userPreview: attachUserPreview,
 	claimAchievement: (name) => {
 		const type = ACHIEVEMENT_TYPES.find(x => x === name);
 		if (type != null) claimAchievement(type);

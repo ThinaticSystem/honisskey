@@ -69,6 +69,7 @@ export declare const target: any;
 export declare const tone: any;
 export declare const unitText: any;
 export declare const unwrap: any;
+export declare const userPreviewOf: any;
 export declare const valueText: any;
 export declare const vocabulary: any;
 export declare const waitOf: any;
