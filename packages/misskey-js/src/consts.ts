@@ -126,6 +126,8 @@ export const permissions = [
 	'read:admin:drive',
 	'write:admin:ad',
 	'read:admin:ad',
+	'read:admin:plugins',
+	'write:admin:plugins',
 	'write:invite-codes',
 	'read:invite-codes',
 	'write:clip-favorite',
@@ -542,7 +544,7 @@ export type ModerationLogPayloads = {
 	updatePlugin: {
 		pluginName: string;
 		version: string | null;
-		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'placement' | 'retry')[];
+		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'placement' | 'retry' | 'deleteData')[];
 		configPaths?: string[];
 		/** What was chosen before and after, when that changed */
 		placement?: {

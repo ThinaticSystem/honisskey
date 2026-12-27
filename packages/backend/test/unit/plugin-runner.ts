@@ -62,7 +62,10 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 	const told_: unknown[][] = [];
 	const events = { publishInternalEvent: (type: string, body: unknown) => { told_.push([type, body]); } };
 	const none = {} as never;
-	const sub = { on: () => {}, off: () => {} };
+	let heard: (channel: string, data: string) => void = () => {};
+	const sub = { on: (_: string, listener: typeof heard) => { heard = listener; }, off: () => {} };
+	/** A word of a process, as every process gets it */
+	const hear = (type: string, body: unknown) => heard('', JSON.stringify({ channel: 'internal', message: { type, body } }));
 	// In the order of the constructor: only what these calls use is there
 	const service = new (HoniPlugService as unknown as new (...args: never[]) => HoniPlugService)(
 		none, redis as never, none, none, none, state as never, none, none, events as never, none, none, none, { getLogger: () => logger } as never, sub as never);
@@ -86,7 +89,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 
 	const endpoints = service.endpoints([]);
 	const request = (name: string) => endpoints.find(endpoint => endpoint.name === name)!.exec({}, null as never, null) as Promise<unknown>;
-	return { service, chosen, request, done, logged, redis, state, events: told_ };
+	return { service, chosen, request, done, logged, redis, state, events: told_, hear };
 }
 
 const NOT_RUN = ['busy', 'preparing', 'unavailable', 'revoked', 'host'] as const;
@@ -131,6 +134,41 @@ describe('plugin runner: the host knows only the interface', () => {
 			await assert.rejects(request(name), { code: 'PLUGIN_BUSY', kind: 'server', httpStatusCode: 503 });
 		}
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
+	});
+
+	test('what another process changed is tried again and started here, what this one changed is not done twice', async () => {
+		const [one, other] = [await host(), await host()];
+		for (const process of [one, other]) {
+			process.service.onApplicationBootstrap();
+			await process.service.warmUp();
+			process.done.length = 0;
+		}
+		await one.service.applyChanges('p');
+		for (const [type, body] of one.events) {
+			one.hear(type as string, body);
+			other.hear(type as string, body);
+		}
+		await vi.waitFor(() => assert.strictEqual(other.done.length, 2));
+		assert.deepStrictEqual([one.done, other.done], [[['reset'], ['start']], [['reset'], ['start']]]);
+	});
+
+	test('a process that runs no plugin forgets what it gave up and starts nothing', async () => {
+		const { service, done, hear } = await host();
+		service.onApplicationBootstrap();
+		service.forwardOnly();
+		done.length = 0;
+		hear('pluginRetried', { name: 'p', from: 'another' });
+		await new Promise(resolve => setTimeout(resolve, 20));
+		assert.deepStrictEqual(done, [['reset']]);
+	});
+
+	test('a request reads the approval once', async () => {
+		const { request, state, done } = await host();
+		const read = state.status;
+		let reads = 0;
+		state.status = async () => { reads++; return await read(); };
+		await request('p/plain');
+		assert.deepStrictEqual([reads, done.map(([fn]) => fn)], [1, ['handleRequest']]);
 	});
 
 	test('a revocation stops and tells the other processes before it waits, and answers once every permit has ended', async () => {

@@ -64,11 +64,6 @@
           }
         }
       },
-      "sessionTimeoutSec": {
-        "type": "number",
-        "minimum": 10,
-        "default": 60
-      },
       "audio": {
         "type": "object",
         "additionalProperties": false,

@@ -18,6 +18,7 @@ import { canonicalJson, isObject, schemaProblem, type ValueSchema } from './plug
 import { readPluginFiles, type PluginFiles } from './plugin-files.js';
 import { CORE_EVENTS, type CoreEventName } from './core-events.js';
 import { bootPageOf, bootWidgetOf, longestPlacement, pathsOf, type PluginPlacement } from './plugin-placement.js';
+import { rangesFor } from './plugin-scope.js';
 
 const Ajv = _Ajv.default;
 
@@ -102,7 +103,8 @@ export type PluginManifest = {
 	endpoints?: Record<string, PluginEndpointDeclaration>;
 	/** `toOne`: the plugin may also send this event to a single user (`events.publish-to`) */
 	channels?: Record<string, { requireCredential?: boolean; events: Record<string, { filter: 'none' | 'subject'; toOne?: boolean }> }>;
-	userEvents?: Record<string, { to: ('caller' | 'reachable')[] }>;
+	/** `to`: names of ranges of users (plugin-scope.ts) */
+	userEvents?: Record<string, { to: string[] }>;
 	policies?: Record<string, { type: 'boolean' | 'integer'; default: boolean | number; aggregate: 'any' | 'all' | 'max' | 'min' }>;
 	moderationLogTypes?: string[];
 	/** In the order they are shown */
@@ -151,6 +153,11 @@ export type PluginDeclaration = {
 /** The host adds or removes these itself */
 export const FORBIDDEN_HEADERS = new Set(['host', 'connection', 'content-length', 'transfer-encoding', 'cookie', 'proxy-authorization', 'upgrade']);
 
+const PLUGIN_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const MAX_ID_LENGTH = 32;
+/** Whether `name` can be the id of a plugin, and so of stored data of one */
+export const isPluginId = (name: string): boolean => name.length <= MAX_ID_LENGTH && PLUGIN_ID.test(name);
+
 const localName = '^[A-Za-z][A-Za-z0-9-]{0,63}$';
 /** C0, DEL and C1 */
 const CONTROL_CHARACTER = /\p{Cc}/u;
@@ -168,7 +175,7 @@ const manifestSchema = {
 	properties: {
 		apiVersion: { const: 1 },
 		// No `_`, `:` or `--`: the id becomes a prefix of names, keys and environment variables
-		id: { type: 'string', maxLength: 32, pattern: '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' },
+		id: { type: 'string', maxLength: MAX_ID_LENGTH, pattern: PLUGIN_ID.source },
 		version: { type: 'string', maxLength: 32 },
 		description: { type: 'string', maxLength: 512 },
 		icon: { type: 'string', maxLength: 64 },
@@ -272,7 +279,7 @@ const manifestSchema = {
 		userEvents: objectOf({
 			type: 'object',
 			required: ['to'],
-			properties: { to: { type: 'array', items: { enum: ['caller', 'reachable'] } } },
+			properties: { to: { type: 'array', items: { enum: rangesFor('address') } } },
 		}),
 		policies: objectOf({
 			type: 'object',

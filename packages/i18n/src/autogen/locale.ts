@@ -6083,6 +6083,10 @@ export interface Locale extends ILocale {
              * プラグインを試し直し
              */
             "retry": string;
+            /**
+             * プラグインのデータを削除
+             */
+            "deleteData": string;
         };
         "_coreEvents": {
             /**
@@ -10348,6 +10352,14 @@ export interface Locale extends ILocale {
          * 広告を見る
          */
         "read:admin:ad": string;
+        /**
+         * サーバーのプラグインを見る
+         */
+        "read:admin:plugins": string;
+        /**
+         * サーバーのプラグインを操作する
+         */
+        "write:admin:plugins": string;
         /**
          * 招待コードを作成する
          */

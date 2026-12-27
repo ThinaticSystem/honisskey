@@ -12,7 +12,7 @@ export const meta = {
 
 	requireCredential: true,
 	requireAdmin: true,
-	kind: 'read:admin:meta',
+	kind: 'read:admin:plugins',
 
 	res: {
 		type: 'array',
@@ -22,6 +22,7 @@ export const meta = {
 			optional: false, nullable: false,
 			properties: {
 				name: { type: 'string', optional: false, nullable: false },
+				installed: { type: 'boolean', optional: false, nullable: false, description: 'False: its files are not there, only stored data is left of it' },
 				version: { type: 'string', optional: false, nullable: true },
 				description: { type: 'string', optional: false, nullable: true },
 				icon: { type: 'string', optional: false, nullable: true },

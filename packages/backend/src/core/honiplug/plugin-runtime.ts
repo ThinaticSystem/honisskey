@@ -90,6 +90,8 @@ type Slot<TContext> = {
 	calls: number;
 };
 
+type Waiter<TContext> = { resolve: (slot: Slot<TContext>) => void; reject: (error: Error) => void };
+
 async function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
 	let timer: NodeJS.Timeout | undefined;
 	const late = new Promise<never>((_, reject) => timer = setTimeout(() => reject(new Error(`${what} did not finish within ${ms}ms`)), ms));
@@ -107,7 +109,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	private slots: Slot<TContext>[] = [];
 	private idle: Slot<TContext>[] = [];
 	private workers = new Set<Worker>();
-	private waiting: { resolve: (slot: Slot<TContext>) => void; reject: (error: Error) => void }[] = [];
+	private waiting: Waiter<TContext>[] = [];
 	/** A permit of fewer revocations than this starts nothing: what `stop` was last told */
 	private level = 0;
 	/** Calls that rest before they are tried again, woken when this generation ends */
@@ -525,6 +527,34 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		this.release(slot);
 	}
 
+	/**
+	 * The next instance that becomes free. With `waitMs` this is for someone who is waiting for an answer: rejects
+	 * with `busy` after that time, and at once when too many wait already. An event and a timer have no `waitMs`:
+	 * nobody would try them again, so they wait however long it takes
+	 */
+	private nextFree(ahead: boolean, waitMs: number | null): Promise<Slot<TContext>> {
+		if (waitMs !== null && this.waiting.length >= BUDGET.runner.call.maxWaiting) {
+			return Promise.reject(new PluginNotRun('busy', 'too many calls already wait for an instance'));
+		}
+		return new Promise((resolve, reject) => {
+			const waiter: Waiter<TContext> = {
+				resolve: slot => {
+					clearTimeout(timer);
+					resolve(slot);
+				},
+				reject: error => {
+					clearTimeout(timer);
+					reject(error);
+				},
+			};
+			this.waiting[ahead ? 'unshift' : 'push'](waiter);
+			const timer = waitMs === null ? undefined : setTimeout(() => {
+				this.waiting.splice(this.waiting.indexOf(waiter), 1);
+				reject(new PluginNotRun('busy', `no instance became free within ${waitMs}ms`));
+			}, waitMs);
+		});
+	}
+
 	private release(slot: Slot<TContext>): void {
 		const next = this.waiting.shift();
 		if (next) next.resolve(slot);
@@ -547,8 +577,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		return reply;
 	}
 
-	// NOTE: of the `options` only `kind` and `permit` are read: a call waits for a free instance without limit and
-	// then has `CALL_TIMEOUT_MS`. So `busy` and `preparing` never happen here
+	// NOTE: `runMs` is not read: a call has `CALL_TIMEOUT_MS`. `preparing` never happens here
 	public async call(fn: PluginFunction, args: unknown[], context: TContext, options: CallOptions = {}): Promise<PluginReply> {
 		const { permit } = options;
 		// What was started before a revocation that this call was made after ends first
@@ -573,8 +602,10 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 				const free = this.idle.pop();
 				waited ||= free === undefined;
 				// An event and a timer that are tried again go first
-				slot = free ?? await new Promise<Slot<TContext>>((resolve, reject) => this.waiting[round > 1 ? 'unshift' : 'push']({ resolve, reject }));
+				slot = free ?? await this.nextFree(round > 1, urgent ? options.waitMs ?? BUDGET.runner.call.waitMs : null);
 			} catch (err) {
+				// Refused, not failed: there is nothing to try again here
+				if (err instanceof PluginNotRun) throw err;
 				// While the instances are tried again, a request waits as long as for a plugin that is being prepared, and
 				// an event and a timer are not lost
 				const until = urgent ? asked + (options.prepareWaitMs ?? BUDGET.runner.call.prepareWaitMs) : options.until;

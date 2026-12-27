@@ -32,6 +32,9 @@ export const reviewDigest = (declarationDigest: string, revocations: number): st
 /** Role policies are resolved very often; another process sees a change within this time */
 const ACTIVE_CACHE_MS = 2000;
 
+/** What a revocation replaced, and how often the approval has been revoked with it */
+export type Revoked = Pick<ReplacedState, 'enabled' | 'approvedDigest'> & { revocations: number };
+
 /** What a write replaced, read under the same lock as the write: each change is seen by one request only */
 export type ReplacedState = { enabled: boolean; approvedDigest: string | null; config: Record<string, unknown>; placement: Record<string, unknown> };
 
@@ -207,7 +210,8 @@ export class PluginStateService {
 					"config" = COALESCE($3::jsonb, "state"."config"),
 					"approvedDigest" = COALESCE($4, "state"."approvedDigest"),
 					"approvedDeclaration" = COALESCE($5::jsonb, "state"."approvedDeclaration"),
-					"placement" = COALESCE($8::jsonb, "state"."placement")
+					"placement" = COALESCE($8::jsonb, "state"."placement"),
+					"dataDeleted" = false
 				FROM "before"
 				WHERE "state"."name" = "before"."name"
 					AND ($6::integer IS NULL OR "before"."revocations" = $6::integer)
@@ -228,24 +232,50 @@ export class PluginStateService {
 		return { ok: false, why: 'config' };
 	}
 
-	/** Turns the plugin off and forgets the approval: nothing of it runs until an admin approves it again */
+	/**
+	 * Turns the plugin off and forgets the approval: nothing of it runs until an admin approves it again.
+	 * `onlyIfOff`: writes nothing and gives nothing while the admin's switch is on
+	 */
+	public async revoke(name: string): Promise<Revoked>;
+	public async revoke(name: string, onlyIfOff: boolean): Promise<Revoked | undefined>;
 	@bindThis
-	public async revoke(name: string): Promise<Pick<ReplacedState, 'enabled' | 'approvedDigest'> & { revocations: number }> {
+	public async revoke(name: string, onlyIfOff = false): Promise<Revoked | undefined> {
 		// Also without a stored state, so that an approval on its way is refused
 		await this.ensureRow(name);
-		const [before]: (ReplacedState & { revocations: number })[] = await this.pluginStatesRepository.query(`
+		const [before]: Revoked[] = await this.pluginStatesRepository.query(`
 			WITH "before" AS (SELECT * FROM "plugin_state" WHERE "name" = $1 FOR UPDATE),
 			"written" AS (
 				UPDATE "plugin_state" AS "state" SET "enabled" = false, "approvedDigest" = NULL, "approvedDeclaration" = NULL, "revocations" = "state"."revocations" + 1,
-					"haltedAt" = NULL, "haltedReason" = NULL, "haltedKey" = NULL
+					"haltedAt" = NULL, "haltedReason" = NULL, "haltedKey" = NULL, "dataDeleted" = false
 				FROM "before"
-				WHERE "state"."name" = "before"."name"
+				WHERE "state"."name" = "before"."name" AND NOT ($2::boolean AND "before"."enabled")
 				RETURNING "before"."enabled", "before"."approvedDigest", "state"."revocations"
 			)
 			SELECT * FROM "written"
-		`, [name]);
+		`, [name, onlyIfOff]);
 		this.activeCache = null;
 		return before;
+	}
+
+	/** The names that anything is stored for, installed or not */
+	@bindThis
+	public async namesWithData(): Promise<string[]> {
+		const rows: { name: string }[] = await this.pluginStatesRepository.query('SELECT "name" FROM "plugin_state" WHERE NOT "dataDeleted" UNION SELECT "plugin" FROM "plugin_user_setting" ORDER BY "name"');
+		return rows.map(row => row.name);
+	}
+
+	/**
+	 * Forgets what is stored of a plugin that was just revoked (`revocations`): its settings, choices and users'
+	 * settings. The row stays, as the processes that run the plugin compare with its number of revocations. A row
+	 * that was approved meanwhile is left as it is
+	 */
+	@bindThis
+	public async deleteData(name: string, revocations: number): Promise<void> {
+		await this.pluginUserSettingsRepository.delete({ plugin: name });
+		await this.pluginStatesRepository.query(
+			'UPDATE "plugin_state" SET "config" = \'{}\', "placement" = \'{}\', "dataDeleted" = true WHERE "name" = $1 AND "revocations" = $2 AND "approvedDigest" IS NULL',
+			[name, revocations]);
+		this.activeCache = null;
 	}
 
 	@bindThis

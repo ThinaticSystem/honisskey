@@ -14,7 +14,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -35,8 +35,10 @@ const servers = (root) => {
 	return [
 		{ dir: 'shared', files: ['zz-honiplug', 'zz-plugin-budget', 'zz-plugin-settings', 'zz-plugin-index', 'zz-plugin-events', 'zz-plugin-revoke'] },
 		{ dir: 'mogomogo', files: ['mogomogo'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1', HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token() } },
+		{ dir: 'load', files: ['zz-plugin-mogomogo-load'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1', HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token(), HONIPLUG_TEST_TIMERS: '1' } },
 		{ dir: 'fixes', files: ['zz-plugin-fixes'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
 		{ dir: 'halt', files: ['zz-plugin-halt'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
+		{ dir: 'processes', files: ['zz-plugin-processes'] },
 		// These fill their directory themselves
 		{ dir: 'admin', files: ['zz-plugin-admin'], env: { K1_WASM_PLUGIN: probe, HONIPLUG_PLUGIN_PROBE__PRESENT: token() } },
 		{ dir: 'client', files: ['zz-plugin-client'], env: { K1_WASM_PLUGIN: probe, HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
@@ -57,6 +59,14 @@ async function makePlugins(root) {
 	cpSync(join(built, 'mogomogo'), join(root, 'mogomogo/mogomogo'), { recursive: true });
 	for (const name of SHARED) cpSync(join(built, name), join(root, 'shared', name), { recursive: true });
 
+	// zz-plugin-mogomogo-load: mogomogo with a keep-alive interval that the test can set, and a clean-up every second
+	cpSync(join(built, 'mogomogo'), join(root, 'load/mogomogo'), { recursive: true });
+	const loadManifest = join(root, 'load/mogomogo/manifest.json');
+	const manifest = JSON.parse(readFileSync(loadManifest, 'utf8'));
+	manifest.config.properties.keepAliveIntervalSec = { type: 'number' };
+	manifest.timers.cleanup.intervalSec = 1;
+	writeFileSync(loadManifest, JSON.stringify(manifest));
+
 	// Two plugins that the host has to refuse to run
 	for (const [name, manifest] of [
 		['broken', '{"apiVersion":1,"id":"other"'],
@@ -74,6 +84,10 @@ async function makePlugins(root) {
 	// zz-plugin-halt: two of those, and `probe`
 	for (const name of ['initfail', 'rprobe']) cpSync(join(root, 'fixes', name), join(root, 'halt', name), { recursive: true });
 	cpSync(join(built, 'probe'), join(root, 'halt/probe'), { recursive: true });
+
+	// zz-plugin-processes: one that fails to start, and `probe`
+	cpSync(join(root, 'fixes/initfail'), join(root, 'processes/initfail'), { recursive: true });
+	cpSync(join(built, 'probe'), join(root, 'processes/probe'), { recursive: true });
 
 	// zz-plugin-twins: two plugins with only a screen, which need no build
 	for (const name of ['twin-a', 'twin-b']) cpSync(join(fixtures, name), join(root, 'twins', name), { recursive: true });

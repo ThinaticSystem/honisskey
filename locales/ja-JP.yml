@@ -1518,6 +1518,7 @@ _honiplug:
     config: "プラグインの設定を変更"
     placement: "プラグインの経路と名前の選び直し"
     retry: "プラグインを試し直し"
+    deleteData: "プラグインのデータを削除"
   _coreEvents:
     userSuspended: "ユーザーの凍結（凍結されたユーザーの ID）"
     userDeleted: "ユーザーの削除（削除されたユーザーの ID）"
@@ -2713,6 +2714,8 @@ _permissions:
   "read:admin:stream": "管理者用のWebsocket APIを使う"
   "write:admin:ad": "広告を操作する"
   "read:admin:ad": "広告を見る"
+  "read:admin:plugins": "サーバーのプラグインを見る"
+  "write:admin:plugins": "サーバーのプラグインを操作する"
   "write:invite-codes": "招待コードを作成する"
   "read:invite-codes": "招待コードを取得する"
   "write:clip-favorite": "クリップのいいねを操作する"
