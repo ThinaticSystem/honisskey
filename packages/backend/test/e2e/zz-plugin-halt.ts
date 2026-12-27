@@ -5,7 +5,7 @@
 
 /*
  * A plugin that keeps failing. Run with MISSKEY_PLUGINS_DIR pointing at `initfail` (its `init` fails while the
- * config value `failInit` is on) and `rprobe` of `hosttest/make-fix-plugins.mjs`, and PLUGIN_RPROBE__TOKEN set.
+ * config value `failInit` is on), `rprobe` of `hosttest/make-fix-plugins.mjs` and `probe`, and PLUGIN_RPROBE__TOKEN set.
  */
 process.env.NODE_ENV = 'test';
 
@@ -77,6 +77,20 @@ describe('plugin host: a plugin that keeps failing', () => {
 		const logged = (await call('admin/show-moderation-logs', { type: 'updatePlugin' }, root)).body.map((log: any) => log.info.changes);
 		assert.deepStrictEqual(logged.filter((changes: string[]) => changes.includes('retry')), [['retry']]);
 	}, 60_000);
+
+	test('odd requests to a plugin that is right only fail: it is not halted', async () => {
+		assert.strictEqual((await enable('probe')).status, 204);
+		const odd = [
+			// More in a row than the failures without a success that halt; each is cut at its time limit (30 s)
+			...Array.from({ length: 6 }, () => ({ op: 'spin' })),
+			{ op: 'nothing-of-the-kind' }, { op: 'kv', target: 'x'.repeat(100_000) },
+		];
+		for (const params of odd) await call('probe/run', params, alice);
+		await sleep(1_000);
+		assert.strictEqual((await listed('probe')).runtime.state, 'running');
+		assert.strictEqual((await call('probe/run', { op: 'me' }, alice)).body?.ok, true);
+		assert.strictEqual((await notices(root)).length, 1);
+	}, 260_000);
 
 	test('once what made it fail is gone, saving the settings brings it back', async () => {
 		assert.strictEqual((await update('initfail', { config: { failInit: false } })).status, 204);
