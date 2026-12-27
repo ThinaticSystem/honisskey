@@ -18,6 +18,7 @@ import { canonicalJson, isObject, schemaProblem, type ValueSchema } from './plug
 import { readPluginFiles, type PluginFiles } from './plugin-files.js';
 import { CORE_EVENTS, type CoreEventName } from './core-events.js';
 import { bootPageOf, bootWidgetOf, longestPlacement, pathsOf, type PluginPlacement } from './plugin-placement.js';
+import { rangesFor } from './plugin-scope.js';
 
 const Ajv = _Ajv.default;
 
@@ -102,7 +103,8 @@ export type PluginManifest = {
 	endpoints?: Record<string, PluginEndpointDeclaration>;
 	/** `toOne`: the plugin may also send this event to a single user (`events.publish-to`) */
 	channels?: Record<string, { requireCredential?: boolean; events: Record<string, { filter: 'none' | 'subject'; toOne?: boolean }> }>;
-	userEvents?: Record<string, { to: ('caller' | 'reachable')[] }>;
+	/** `to`: names of ranges of users (plugin-scope.ts) */
+	userEvents?: Record<string, { to: string[] }>;
 	policies?: Record<string, { type: 'boolean' | 'integer'; default: boolean | number; aggregate: 'any' | 'all' | 'max' | 'min' }>;
 	moderationLogTypes?: string[];
 	/** In the order they are shown */
@@ -272,7 +274,7 @@ const manifestSchema = {
 		userEvents: objectOf({
 			type: 'object',
 			required: ['to'],
-			properties: { to: { type: 'array', items: { enum: ['caller', 'reachable'] } } },
+			properties: { to: { type: 'array', items: { enum: rangesFor('address') } } },
 		}),
 		policies: objectOf({
 			type: 'object',

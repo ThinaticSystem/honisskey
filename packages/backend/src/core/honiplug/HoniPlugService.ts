@@ -55,6 +55,7 @@ import { haltNotice, haltReason } from './plugin-halt.js';
 import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
 import { PluginRuntime } from './plugin-runtime.js';
 import { permitOf, revocationWaitMs, type PermitRead } from './plugin-permit.js';
+import { rangesFor, usersInRanges, type RangeContext } from './plugin-scope.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
 import { EventList, eventListKey, pauseMs, readEvent, writeEvent, type PluginEvent } from './plugin-events.js';
@@ -926,10 +927,6 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		return `plugin:${pluginId}:reachable:${userId}`;
 	}
 
-	private async isReachable(invocation: Invocation, userId: string): Promise<boolean> {
-		return (await this.reachableAmongStored(invocation, [userId])).has(userId);
-	}
-
 	/**
 	 * Stored of who used a plugin is the number of revocations of then, so what was stored before a revocation does
 	 * not count after it. A server of before stored the number Valkey counted them with (`reach-epoch`), which need
@@ -947,28 +944,33 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		if (!now.approved || now.revocations !== status.revocations) throw new HoniPlugError('the plugin is not approved any more');
 	}
 
-	/** The ids among `userIds` this invocation may name */
-	private async inScope(invocation: Invocation, userIds: string[]): Promise<string[]> {
-		const named = (id: string) => id === invocation.caller?.id || invocation.subjects.has(id);
-		// As `isReachable`, all of them in one command: one for each would take the thread by the number of ids
-		const asked = userIds.filter(id => !named(id));
-		const reachable = asked.length > 0 ? await this.reachableAmongStored(invocation, asked) : new Set<string>();
-
-		const allowed = userIds.map(id => named(id) || reachable.has(id));
-		const dropped = allowed.filter(ok => !ok).length;
-		if (dropped > 0) this.pluginLog(invocation.manifest.id, 'warn', `Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
-		return userIds.filter((_, i) => allowed[i]);
+	/** What of an invocation the ranges of users are decided by (plugin-scope.ts) */
+	private rangeContext(invocation: Invocation): RangeContext {
+		return {
+			callerId: invocation.caller?.id ?? null,
+			subjects: invocation.subjects,
+			reachable: userIds => this.reachableAmongStored(invocation, userIds),
+		};
 	}
 
-	private async recipientAllowed(invocation: Invocation, userId: string, to: ('caller' | 'reachable')[]): Promise<boolean> {
-		if (to.includes('caller') && userId === invocation.caller?.id) return true;
-		return to.includes('reachable') && await this.isReachable(invocation, userId);
+	/** The ids among `userIds` this invocation may name */
+	private async inScope(invocation: Invocation, userIds: string[]): Promise<string[]> {
+		// As `reachableAmongStored`, all of them in one command: one for each would take the thread by the number of ids
+		const found = await usersInRanges(this.rangeContext(invocation), userIds, rangesFor('name'));
+		const allowed = userIds.filter(id => found.has(id));
+		const dropped = userIds.length - allowed.length;
+		if (dropped > 0) this.pluginLog(invocation.manifest.id, 'warn', `Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
+		return allowed;
+	}
+
+	/** Whether the user is in one of the ranges named */
+	private async inRanges(invocation: Invocation, userId: string, ranges: readonly string[]): Promise<boolean> {
+		return (await usersInRanges(this.rangeContext(invocation), [userId], ranges)).has(userId);
 	}
 
 	/** Who a message on a channel can be for (and, for a filtered one, about) when it is for one user */
 	private async directPartyAllowed(invocation: Invocation, userId: string): Promise<boolean> {
-		if (invocation.event != null) return invocation.subjects.has(userId);
-		return this.recipientAllowed(invocation, userId, ['caller', 'reachable']);
+		return this.inRanges(invocation, userId, rangesFor(invocation.event != null ? 'addressInEvent' : 'address'));
 	}
 
 	/** Whether `blockerId` blocks `blockeeId` at this moment, asked of the database: caches can be a minute old */
@@ -1064,7 +1066,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				const declared = Object.hasOwn(manifest.userEvents ?? {}, type) ? manifest.userEvents![type] : null;
 				if (declared == null) throw new HoniPlugError(`undeclared user event: ${type}`);
 				await this.requireStillApproved(invocation);
-				if (!await this.recipientAllowed(invocation, userId, declared.to)) throw new HoniPlugError('recipient is outside the declared scope');
+				if (!await this.inRanges(invocation, userId, declared.to)) throw new HoniPlugError('recipient is outside the declared scope');
 				// Dropped without telling the component, which would otherwise learn who blocks whom.
 				// A moderator's action reaches its target whatever they block.
 				if (caller != null && caller.id !== userId && !invocation.asModerator && await this.blockBetween(userId, caller.id)) return undefined;
@@ -1077,7 +1079,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				const declared = Object.hasOwn(events, type) ? events[type] : null;
 				if (declared == null) throw new HoniPlugError(`undeclared channel event: ${channel}/${type}`);
 				await this.requireStillApproved(invocation);
-				if (declared.filter === 'subject' && (subject === undefined || !await this.recipientAllowed(invocation, subject, ['caller', 'reachable']))) {
+				if (declared.filter === 'subject' && (subject === undefined || !await this.inRanges(invocation, subject, rangesFor('address')))) {
 					throw new HoniPlugError('a filtered event needs the caller or a reachable user as its subject');
 				}
 				this.globalEventService.publishPluginStream(`${pluginId}:${channel}`, type, {
@@ -1127,7 +1129,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 
 			case 'userSettings.get': {
 				// Stricter than the other `users` calls: an id the caller merely put in a param is not enough
-				if (!await this.recipientAllowed(invocation, args[0], ['caller', 'reachable'])) throw new HoniPlugError('user is outside the scope of the request');
+				if (!await this.inRanges(invocation, args[0], rangesFor('address'))) throw new HoniPlugError('user is outside the scope of the request');
 				return JSON.stringify(await this.pluginStateService.userSettings(args[0], manifest));
 			}
 
