@@ -45,7 +45,7 @@ const shadowFieldBody = (requirement, tools, { report, submitOnEnter }) => {
 
 /** 影の木を持つ入力。手当てをしない。入力欄は、外のフォームに加わらない */
 export const bareShadowField = part(field, {
-  tag: 'iu-bare-shadow-field',
+  tag: 'msie-bare-shadow-field',
   shadow: true,
   css: SHADOW_FIELD_CSS,
   render: (requirement, tools) => shadowFieldBody(requirement, tools, { report: null, submitOnEnter: null }),
@@ -56,7 +56,7 @@ export const bareShadowField = part(field, {
  * 値は、入力のたびに、項目名でフォームへ出す。Enter は、フォームの送信を求める。空に戻されたら、入力欄も空にする
  */
 export const shadowField = part(field, {
-  tag: 'iu-shadow-field',
+  tag: 'msie-shadow-field',
   shadow: true,
   formAssociated: true,
   css: SHADOW_FIELD_CSS,
@@ -89,7 +89,7 @@ button { min-block-size: 2.75rem; padding: 0.5rem 1rem; border: 1px solid var(--
 
 /** 影の木を持つ実行。手当てをしない。ボタンは、外のフォームに属さず、説明の参照（id）は、影の木の外を指せない */
 export const bareShadowRun = part(run, {
-  tag: 'iu-bare-shadow-run',
+  tag: 'msie-bare-shadow-run',
   shadow: true,
   css: SHADOW_RUN_CSS,
   render: (requirement, { html, nothing }) => html`<button ?disabled=${!requirement.enabled} title=${requirement.purpose ?? nothing}
@@ -101,7 +101,7 @@ export const bareShadowRun = part(run, {
  * 説明は、id ではなく、要素そのものを指す（ariaDescribedByElements）。影の木の中から、外の木の要素は指せる
  */
 export const shadowRun = part(run, {
-  tag: 'iu-shadow-run',
+  tag: 'msie-shadow-run',
   shadow: true,
   css: SHADOW_RUN_CSS,
   render: (requirement, { html, nothing, host }) => {
@@ -115,7 +115,7 @@ export const shadowRun = part(run, {
 
 /** 影の木を持つフォーム。描き方は既定のフォームと同じ。中の入力と実行は、既定の（影の木を持たない）部品のまま、この影の木の中に入る */
 export const shadowForm = part(form, {
-  tag: 'iu-shadow-form',
+  tag: 'msie-shadow-form',
   shadow: true,
   css: 'form { display: grid; gap: 0.75rem; justify-items: start; }',
   render: drawForm,
@@ -125,8 +125,8 @@ export const shadowForm = part(form, {
 const REACH_CSS = `
 :host { --probe-field-background: rgb(255, 250, 205); }
 label { text-decoration: underline; }
-iu-field, iu-shadow-field { outline: 1px dashed rgb(0, 0, 255); }
-iu-shadow-field::part(label) { color: rgb(0, 128, 0); }
+msie-field, msie-shadow-field { outline: 1px dashed rgb(0, 0, 255); }
+msie-shadow-field::part(label) { color: rgb(0, 128, 0); }
 `
 
 /** 入力と実行を、影の木を持つ部品（手当てなし）にしたスタイル */
@@ -143,7 +143,7 @@ export const reach = style({ base: standard, choose: [], css: REACH_CSS })
 
 /** アンチパターンの実演に使う部品。横いっぱいのボタン */
 export const bannerRun = part(run, {
-  tag: 'iu-banner-run',
+  tag: 'msie-banner-run',
   css: '.banner-run { inline-size: 100%; border-style: double; border-width: 4px; }',
   render: (requirement, { html, nothing }) => html`<button class="banner-run" ?disabled=${!requirement.enabled} title=${requirement.purpose ?? nothing}>${requirement.name}</button>`,
 })

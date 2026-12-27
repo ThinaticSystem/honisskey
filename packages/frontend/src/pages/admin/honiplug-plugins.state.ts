@@ -5,7 +5,7 @@
 
 // admin/plugins/list の 1 件から、行に出す状態を決める（サーバーの problems はまだ 2 種類なので、残りはほかの欄から決める）
 
-import type { Requirement } from './interactive-ui-plugins.config.js';
+import type { Requirement } from './honiplug-plugins.config.js';
 
 export type AdminPlugin = Readonly<{
 	name: string;

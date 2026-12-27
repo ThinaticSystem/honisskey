@@ -189,7 +189,7 @@ export function misskeyPlugin(host, assembly = {}) {
       if (persistent !== undefined) persistentOf(definition, views, persistent, person, assembly, host, surfaced)
       const notifier = assembly.notifier
       if (notification?.alert !== undefined) {
-        const tag = `interactive-ui:${definition.name}.${notification.alert.state}`
+        const tag = `honiplug:${definition.name}.${notification.alert.state}`
         watchNotice(definition, views, 'alert', notification.alert, person(), watch, notifier && ((content) => { notifier.alert({ tag, group: definition.name, ...content }) }))
       }
       if (notification?.toast !== undefined) {

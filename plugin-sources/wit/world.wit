@@ -1,6 +1,6 @@
-package honi:plugin-host@0.2.0;
+package honiplug:host@0.2.0;
 
-// Generic host interfaces of the Misskey backend plugin host.
+// Generic host interfaces of HoniPlug, the Misskey backend plugins.
 // Nothing here names a particular feature. Every call that concerns a user is bound by the host to the
 // context of the current invocation (the caller, the user ids in the validated params, and users who
 // recently used this plugin); a component cannot name an arbitrary user.

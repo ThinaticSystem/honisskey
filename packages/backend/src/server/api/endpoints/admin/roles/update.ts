@@ -9,7 +9,7 @@ import type { RolesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { RoleService } from '@/core/RoleService.js';
-import { keepHiddenPolicies } from '@/core/plugin-host/plugin-registry.js';
+import { keepHiddenPolicies } from '@/core/honiplug/plugin-registry.js';
 
 export const meta = {
 	tags: ['admin', 'role'],

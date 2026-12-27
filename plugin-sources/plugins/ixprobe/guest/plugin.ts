@@ -1,5 +1,5 @@
 // Test plugin of the host: fills an index with members of a chosen length and reads it back in one call.
-import * as index from 'honi:plugin-host/scored-index@0.2.0';
+import * as index from 'honiplug:host/scored-index@0.2.0';
 
 type Params = { index: string; from?: number; count?: number; size?: number; char?: string; descending?: boolean; offset?: number; limit?: number };
 

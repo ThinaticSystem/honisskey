@@ -6,7 +6,7 @@
 import { MessageChannel, Worker } from 'node:worker_threads';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test } from 'vitest';
-import { waitForAnswer } from '@/core/plugin-host/plugin-worker.js';
+import { waitForAnswer } from '@/core/honiplug/plugin-worker.js';
 
 // The wait runs as its source text in a thread of its own, followed by the read that a host call does next
 const WAITER = `

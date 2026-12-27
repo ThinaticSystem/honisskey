@@ -184,7 +184,7 @@ export function drawFileControl({ id, key, fileKey }, { html, nothing }, labelId
 
 /** 面。区画（配置を持たない定義では、状態とフォーム）を、順に置く */
 export const standardSurface = part(surface, {
-  tag: 'iu-surface',
+  tag: 'msie-surface-view',
   render: (requirement, { drawAll }) => drawAll(requirement.children),
 })
 
@@ -193,7 +193,7 @@ export const standardSurface = part(surface, {
  * 区切りの要素は、開閉できるかに依らず同じにして、種類が変わっても、中の入力部品を作り直さない
  */
 export const standardZone = part(zone, {
-  tag: 'iu-zone',
+  tag: 'msie-zone',
   render: (requirement, { html, nothing, drawAll, emit }) => {
     if (requirement.name === null) return html`<div class="zone">${drawAll(requirement.children)}</div>`
     const headingId = `${requirement.id}-heading`
@@ -213,7 +213,7 @@ export const standardZone = part(zone, {
 
 /** 状態。見出しと中身。title は、ほかに説明を結び付けていない要素では、支援技術に伝わる説明にもなる */
 export const standardState = part(state, {
-  tag: 'iu-state',
+  tag: 'msie-state',
   render: (requirement, { html, nothing, draw, drawAll }) => {
     const headingId = `${requirement.id}-heading`
     const heading = requirement.level === 2
@@ -243,19 +243,19 @@ export const standardState = part(state, {
 
 /** 一覧 */
 export const standardList = part(list, {
-  tag: 'iu-list',
+  tag: 'msie-list',
   render: (requirement, { html, drawAll }) => html`<ul class="items">${drawAll(requirement.items)}</ul>`,
 })
 
 /** 一覧の項目。直前の操作の結果である項目は、aria-current で伝える */
 export const standardItem = part(item, {
-  tag: 'iu-item',
+  tag: 'msie-item',
   render: (requirement, { html, nothing, draw }) => html`<li aria-current=${requirement.current ? 'true' : nothing}>${draw(requirement.content)}</li>`,
 })
 
 /** 操作の付いたもの。中身のあとに、操作のフォームを並べる。中身を包む要素に、要件の id を付けて、操作の説明として参照できるようにする */
 export const standardThing = part(thing, {
-  tag: 'iu-thing',
+  tag: 'msie-thing',
   render: (requirement, tools) => {
     const { name, aspects } = requirement
     // 排他な操作の組は、いまの側の操作だけを出す。事実が、まだ分からない組は、組の操作を、すべて出す。
@@ -277,7 +277,7 @@ export const standardThing = part(thing, {
 
 /** 値 */
 export const standardValue = part(value, {
-  tag: 'iu-value',
+  tag: 'msie-value',
   // 空のときの文（宣言に書いてあって、読めて 0 件のときだけ、要件にある）は、値が無いことの印の代わりに、文として出す
   render: (requirement, tools) => (requirement.empty === undefined
     ? drawContent(requirement.content, tools, requirement.purpose)
@@ -288,7 +288,7 @@ export const standardValue = part(value, {
  * フォーム。本物の form 要素を1つ持ち、送信を SUBMITTED で返す。入力の値は、アダプターが、この form の FormData から読む。
  * 最後の結果を置く所（status）は、結果が無いあいだも、読み上げの領域として置いておく
  */
-export const standardForm = part(form, { tag: 'iu-form', render: drawForm })
+export const standardForm = part(form, { tag: 'msie-form', render: drawForm })
 
 /**
  * 既定のフォームの描き方。影の木を持つフォーム（テスト用）も、同じ描き方を使う。
@@ -352,7 +352,7 @@ function drawPlainForm(requirement, { html, nothing, draw, drawAll, emit }) {
 
 /** 入力。ラベルと、入力欄と、不正の文言。入力欄は、項目名を name に持ち、フォームの値に加わる */
 export const standardField = part(field, {
-  tag: 'iu-field',
+  tag: 'msie-field',
   render: (requirement, tools) => {
     const { html, nothing } = tools
     const { id, label, messages } = requirement
@@ -371,7 +371,7 @@ export const standardField = part(field, {
  * 押せない理由は、補助の説明と同じ出し方（title と、説明）にする。見える文章にはしない
  */
 export const standardRun = part(run, {
-  tag: 'iu-run',
+  tag: 'msie-run',
   render: (requirement, { html, nothing }) => {
     const { name, purpose, refusal } = requirement
     const purposeId = `${requirement.id}-purpose`
@@ -391,7 +391,7 @@ export const standardRun = part(run, {
 
 /** 結果 */
 export const standardResult = part(result, {
-  tag: 'iu-result',
+  tag: 'msie-result',
   render: (requirement, tools) => {
     const { name } = requirement
     if (requirement.show === 'done') return `${name} ${DONE_MARK}`
@@ -402,7 +402,7 @@ export const standardResult = part(result, {
 
 /** 失敗 */
 export const standardFailure = part(failure, {
-  tag: 'iu-failure',
+  tag: 'msie-failure',
   render: (requirement, { html }) => {
     // 作者の断り（種類と、出どころと、待つ秒数を持つ）は、出どころと、待つ秒数を、文言の次の行に出す
     const origin = requirement.refusal === undefined ? [] : originLines(requirement.refusal)

@@ -4,11 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<FormSection v-for="plugin in pluginSettings" :key="plugin.name">
-	<template #label>{{ plugin.title }}</template>
-	<div class="_gaps_s">
-		<div v-for="(part, i) in plugin.parts" :key="i" v-plugin-settings="{ part, marked: markedKey(plugin.name, i, part) }"></div>
-	</div>
+<FormSection v-if="pluginSettings.length > 0">
+	<template #label>{{ i18n.ts._honiplug.title }}</template>
+	<template #description>{{ i18n.ts._honiplug.settingsCaption }}</template>
+	<FormSection v-for="(plugin, n) in pluginSettings" :key="plugin.name" :first="n === 0">
+		<template #label>{{ plugin.title }}</template>
+		<div class="_gaps_s">
+			<div v-for="(part, i) in plugin.parts" :key="i" v-plugin-settings="{ part, marked: markedKey(plugin.name, i, part) }"></div>
+		</div>
+	</FormSection>
 </FormSection>
 </template>
 
@@ -17,7 +21,8 @@ import { computed, inject } from 'vue';
 import type { Directive } from 'vue';
 import FormSection from '@/components/form/section.vue';
 import { DI } from '@/di.js';
-import { fromPluginItems, pluginSettings, pluginSettingsMarkerId } from '@/interactive-ui.js';
+import { i18n } from '@/i18n.js';
+import { fromPluginItems, pluginSettings, pluginSettingsMarkerId } from '@/honiplug.js';
 
 // 設定の検索の結果から開いたときの印（本体の SearchMarker と同じ読み方）。示し方は、プラグインが描画する
 const injectedMarkerId = inject(DI.inAppSearchMarkerId, null);

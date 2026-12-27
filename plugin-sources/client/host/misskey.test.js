@@ -10,7 +10,7 @@ import { install } from './misskey.js'
 import { createFakeHost } from './misskey.fixture.js'
 
 const globals = /** @type {Record<string, unknown>} */ (globalThis)
-afterEach(() => { delete globals.interactiveUi })
+afterEach(() => { delete globals.msie })
 
 /** 借りる・返す（排他な操作の組）を、ノートのメニューに出す設定 */
 const SETTINGS = Object.freeze({ misskeyPlugin: { noteMenu: { borrow: {}, giveBack: {} } } })
@@ -18,10 +18,10 @@ const ALPHA = Object.freeze({ id: 'alpha', username: 'alpha' })
 
 describe('Misskey プラグイン用のホスト（偽のホストの口を渡す）', () => {
   describe('基本', () => {
-    test('install は、入口を globalThis.interactiveUi へ置いて、同じものを返す。入口は、protocol と register のほかに、provided を持つ', () => {
+    test('install は、入口を globalThis.msie へ置いて、同じものを返す。入口は、protocol と register のほかに、provided を持つ', () => {
       const entry = install(createFakeHost({ origin: 'http://127.0.0.1:1' }).host)
 
-      assert.equal(globals.interactiveUi, entry)
+      assert.equal(globals.msie, entry)
       assert.deepEqual([entry.protocol, typeof entry.register, typeof entry.provided], [1, 'function', 'object'])
     })
 

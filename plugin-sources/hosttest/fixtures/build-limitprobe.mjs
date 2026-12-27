@@ -14,7 +14,7 @@ const builtin = 'node_modules/@bytecodealliance/jco/lib/wit/builtin/0.2.12';
 for (const name of readdirSync(builtin)) await cp(path.join(builtin, name), path.join(wit, 'deps', name), { recursive: true });
 const world = await readFile('../wit/world.wit', 'utf8');
 await writeFile(path.join(wit, 'world.wit'), world);
-await build({ entryPoints: [guest], outfile: path.join(out, 'bundle.js'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', external: ['honi:*', 'wasi:*'], logLevel: 'warning' });
+await build({ entryPoints: [guest], outfile: path.join(out, 'bundle.js'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', external: ['honiplug:*', 'wasi:*'], logLevel: 'warning' });
 const imports = ['wasi:cli/environment', 'wasi:cli/stderr', 'wasi:cli/stdout', 'wasi:filesystem/preopens', 'wasi:random/random'].map(name => `  import ${name}@0.2.12;`).join('\n');
 await writeFile(path.join(wit, 'world.wit'), world.replace('world backend-plugin {', `world backend-plugin {\n${imports}`));
 const { component } = await componentize({ sourcePath: path.join(out, 'bundle.js'), witPath: wit, worldName: 'backend-plugin', disableFeatures: ['http'] });

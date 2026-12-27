@@ -1,4 +1,4 @@
-// 画面の木の写しから、Node で読める globalThis.interactiveUiLibrary を作る（本物は画面の木の tools/plugin-library/build.mjs の束。束は lit のブラウザー版を持ち、Node では読めないので、
+// 画面の木の写しから、Node で読める globalThis.honiplugLibrary を作る（本物は画面の木の tools/plugin-library/build.mjs の束。束は lit のブラウザー版を持ち、Node では読めないので、
 // ここは同じ出どころの module を並べる。名前が束と同じことは package.test.js が確かめる）
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

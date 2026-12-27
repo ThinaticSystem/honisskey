@@ -431,7 +431,7 @@ type PolicyMetaRecord = {
 import { computed, ref, shallowRef, watch } from 'vue';
 import { i18n } from '@/i18n.js';
 import XFolder from './roles.policy-editor.folder.vue';
-import { loadPluginWords, pluginText } from '@/interactive-ui-plugin-words.js';
+import { loadPluginWords, pluginText } from '@/honiplug-plugin-words.js';
 
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';

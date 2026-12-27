@@ -5,7 +5,7 @@
 
 // Plugins installed on this server: what their static manifests declare, and the files they bring.
 // Reading them runs no plugin code. This module has no DI dependency on purpose, so that core services
-// can ask what plugins declare (role policies and the like) without depending on the plugin host.
+// can ask what plugins declare (role policies and the like) without depending on HoniPlug.
 
 import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -600,13 +600,13 @@ export function repositoryDir(): string {
 }
 
 export function pluginsDir(): string {
-	if (process.env.MISSKEY_PLUGINS_DIR) return resolve(process.env.MISSKEY_PLUGINS_DIR);
+	if (process.env.HONIPLUG_PLUGINS_DIR) return resolve(process.env.HONIPLUG_PLUGINS_DIR);
 	return resolve(repositoryDir(), 'plugins');
 }
 
-/** The directory of the cache: the one `MISSKEY_PLUGIN_CACHE_DIR` names, else one beside the plugins */
+/** The directory of the cache: the one `HONIPLUG_CACHE_DIR` names, else one beside the plugins */
 export function pluginCacheRoot(pluginsDir: string): string {
-	const named = process.env.MISSKEY_PLUGIN_CACHE_DIR;
+	const named = process.env.HONIPLUG_CACHE_DIR;
 	// An empty value names nothing
 	return resolve(named != null && named !== '' ? named : `${dirname(pluginsDir)}/.plugin-cache`);
 }
@@ -695,7 +695,7 @@ export const clientCodeAllowed = (): boolean => allowClientCode;
 
 export function reloadInstalledPlugins(): readonly InstalledPlugin[] {
 	const root = pluginsDir();
-	allowClientCode = ['1', 'true'].includes(process.env.MISSKEY_PLUGIN_ALLOW_CLIENT_CODE ?? '');
+	allowClientCode = ['1', 'true'].includes(process.env.HONIPLUG_ALLOW_CLIENT_CODE ?? '');
 	const used: Totals = { heldBytes: 0, listBytes: 0, bootBytes: 0 };
 	installed = fs.existsSync(root)
 		? fs.readdirSync(root, { withFileTypes: true })
@@ -729,7 +729,7 @@ export type PluginRolePolicy = { key: string; default: boolean | number; aggrega
 
 let activeProvider: (() => Promise<ReadonlySet<string>>) | null = null;
 
-/** The plugin host says which plugins are approved and turned on; without it none are */
+/** HoniPlug says which plugins are approved and turned on; without it none are */
 export function setActivePluginProvider(provider: () => Promise<ReadonlySet<string>>): void {
 	activeProvider = provider;
 }

@@ -57,7 +57,7 @@ import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkPaginationControl from '@/components/MkPaginationControl.vue';
 import { Paginator } from '@/utility/paginator.js';
-import { loadPluginWords, pluginText } from '@/interactive-ui-plugin-words.js';
+import { loadPluginWords, pluginText } from '@/honiplug-plugin-words.js';
 
 // プラグインの記録の種類は、言葉が届いてから絞り込みに足す
 const pluginWords = shallowRef<Awaited<ReturnType<typeof loadPluginWords>>>(new Map());

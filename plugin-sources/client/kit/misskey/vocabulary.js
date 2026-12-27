@@ -16,7 +16,7 @@ const iconName = z.string().regex(/^(ti ti-[a-z0-9-]+|\p{Extended_Pictographic}\
 const emoji = z.string().regex(/^\p{Extended_Pictographic}\uFE0F?$/u)
 
 export const misskey = vocabulary('misskey', {
-  id: 'https://interactive-ui.invalid/vocabulary/misskey/2026-12',
+  id: 'https://honiplug.invalid/vocabulary/misskey/2026-12',
   keywords: {
     /** 絵。操作（口の中・設定の見出し）と、値そのものの項目（値の手前）に付ける */
     icon: keyword(['operation', 'text', 'integer', 'number', 'boolean', 'choice'], iconName),

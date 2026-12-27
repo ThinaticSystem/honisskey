@@ -4,8 +4,8 @@
  */
 
 /*
- * The package of a plugin on a running server. Run with MISSKEY_PLUGINS_DIR naming an empty directory, which
- * this fills, and K1_WASM_PLUGIN naming the built `probe` plugin (the one of zz-plugin-host.ts).
+ * The package of a plugin on a running server. Run with HONIPLUG_PLUGINS_DIR naming an empty directory, which
+ * this fills, and K1_WASM_PLUGIN naming the built `probe` plugin (the one of zz-honiplug.ts).
  */
 process.env.NODE_ENV = 'test';
 
@@ -26,8 +26,8 @@ const CHANGES: [string, (dir: string) => void, string][] = [
 	['removed-file', dir => fs.renameSync(join(dir, 'client/old.js'), join(dir, 'old.js')), 'client/old.js'],
 ];
 
-describe('plugin host: screen files and words', () => {
-	const root = process.env.MISSKEY_PLUGINS_DIR!;
+describe('HoniPlug: screen files and words', () => {
+	const root = process.env.HONIPLUG_PLUGINS_DIR!;
 	let admin: any;
 	let user: any;
 	let db: Awaited<ReturnType<typeof initTestDb>>;

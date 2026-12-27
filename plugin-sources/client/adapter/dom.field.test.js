@@ -39,7 +39,7 @@ const region = (page, name) => page.getByRole('region', { name, exact: true })
 /** @param {Page} page @param {string} label 入力のラベル */
 const control = (page, label) => page.getByLabel(label, { exact: true })
 /** @param {Page} page 描き直しが済むのを待つ */
-const settle = (page) => page.evaluate(() => /** @type {{ updateComplete: Promise<unknown> }} */ (/** @type {unknown} */ (document.querySelector('interactive-ui-surface'))).updateComplete.then(() => null))
+const settle = (page) => page.evaluate(() => /** @type {{ updateComplete: Promise<unknown> }} */ (/** @type {unknown} */ (document.querySelector('msie-surface'))).updateComplete.then(() => null))
 /** @param {Locator} located @param {readonly string[]} names @returns {Promise<(string | null)[]>} その要素の、属性の値 */
 const attributes = (located, names) => located.evaluate((element, wanted) => wanted.map((name) => element.getAttribute(name)), names)
 /** @param {Page} page @param {string} role @param {string} name @returns {Promise<string[]>} その役割と名前を持つ要素の、支援技術向けの説明 */
@@ -87,7 +87,7 @@ describe('既定の部品が、要件に届いた事実を、元の要素が持�
 
     test('既定の値は、入力欄には入れていない（要件にだけある）。空のまま実行すると、検証が、既定の値で埋める。チェックボックスは、偽が届く', onPage('fieldFacts', {}, async ({ page }) => {
       const initials = await page.evaluate(() => {
-        const fields = /** @type {{ requirement: { key: string, control: { initial: unknown } } }[]} */ (/** @type {unknown} */ ([.../** @type {ShadowRoot} */ (/** @type {Element} */ (document.querySelector('interactive-ui-surface')).shadowRoot).querySelectorAll('iu-field')]))
+        const fields = /** @type {{ requirement: { key: string, control: { initial: unknown } } }[]} */ (/** @type {unknown} */ ([.../** @type {ShadowRoot} */ (/** @type {Element} */ (document.querySelector('msie-surface')).shadowRoot).querySelectorAll('msie-field')]))
         return fields.map((field) => [field.requirement.key, field.requirement.control.initial])
       })
       assert.deepEqual(initials, [['title', null], ['memo', null], ['caption', '既定の文'], ['count', '3'], ['level', 'high'], ['pinned', true], ['key', null]], '部品の要素には、既定の値が、届いている')
@@ -124,7 +124,7 @@ describe('既定の部品が、要件に届いた事実を、元の要素が持�
       await button(page, '読み直す').click()
       await page.locator('form[aria-busy="true"]').waitFor()
       const requirement = await page.evaluate(() => {
-        const state = /** @type {{ requirement: { type: string, atom: string, loading: boolean } }} */ (/** @type {unknown} */ (/** @type {ShadowRoot} */ (/** @type {Element} */ (document.querySelector('interactive-ui-surface')).shadowRoot).querySelector('iu-state')))
+        const state = /** @type {{ requirement: { type: string, atom: string, loading: boolean } }} */ (/** @type {unknown} */ (/** @type {ShadowRoot} */ (/** @type {Element} */ (document.querySelector('msie-surface')).shadowRoot).querySelector('msie-state')))
         return [state.requirement.type, state.requirement.atom, state.requirement.loading]
       })
 

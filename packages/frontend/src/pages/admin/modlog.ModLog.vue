@@ -241,8 +241,8 @@ import { computed } from 'vue';
 import { CodeDiff } from 'v-code-diff';
 import JSON5 from 'json5';
 import { i18n } from '@/i18n.js';
-import { pluginChangeOf, pluginText } from '@/interactive-ui-plugin-words.js';
-import type { PluginWords } from '@/interactive-ui-plugin-words.js';
+import { pluginChangeOf, pluginText } from '@/honiplug-plugin-words.js';
+import type { PluginWords } from '@/honiplug-plugin-words.js';
 import MkFolder from '@/components/MkFolder.vue';
 
 const props = defineProps<{

@@ -3,13 +3,13 @@
  * channel do on feature/mogomogo, written against the generic host interfaces only.
  * The call logic itself is the library (ThinaticSystem/mogomogo), unchanged.
  */
-import * as config from 'honi:plugin-host/config@0.2.0';
-import { publish, publishTo, sendToUser } from 'honi:plugin-host/events@0.2.0';
-import { exists, getLite, visibleToCaller } from 'honi:plugin-host/users@0.2.0';
-import { getOfCaller } from 'honi:plugin-host/policies@0.2.0';
-import { log as moderationLog } from 'honi:plugin-host/moderation@0.2.0';
-import { send } from 'honi:plugin-host/http-out@0.2.0';
-import { write } from 'honi:plugin-host/logger@0.2.0';
+import * as config from 'honiplug:host/config@0.2.0';
+import { publish, publishTo, sendToUser } from 'honiplug:host/events@0.2.0';
+import { exists, getLite, visibleToCaller } from 'honiplug:host/users@0.2.0';
+import { getOfCaller } from 'honiplug:host/policies@0.2.0';
+import { log as moderationLog } from 'honiplug:host/moderation@0.2.0';
+import { send } from 'honiplug:host/http-out@0.2.0';
+import { write } from 'honiplug:host/logger@0.2.0';
 import { isMogomogoNotFoundError, isMogomogoSessionNotFoundError, Mogomogo } from 'mogomogo';
 import { CfRealtimeWebRtcServerProvider } from 'mogomogo/cf-realtime';
 import { RedisStorageProvider } from 'mogomogo/redis';

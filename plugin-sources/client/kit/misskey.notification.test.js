@@ -9,7 +9,7 @@ import { openPage } from '../test-browser/harness.js'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const SURFACE = 'interactive-ui-surface'
+const SURFACE = 'msie-surface'
 const REASON = '焼けたら知らせるため、通知を許可してください'
 
 /** @param {import('node:test').TestContext} t モジュールの場所を、ページの場所にして束ねる（偽の Service Worker を登録させる） */
@@ -59,8 +59,8 @@ describe('Misskey の知らせと許可の求めを、パン屋の窯の宣言�
 
     await control(page, 'ring', 2)
     await eventually(() => record(page), [['notification', 'パンが焼けました', {
-      body: '2 回めが焼けました', badge: '/static-assets/tabler-badges/bell.png', tag: 'interactive-ui:bakery.ready', renotify: true,
-      data: { type: 'interactive-ui:notification', url: `${new URL(page.url()).origin}/bakery` },
+      body: '2 回めが焼けました', badge: '/static-assets/tabler-badges/bell.png', tag: 'honiplug:bakery.ready', renotify: true,
+      data: { type: 'honiplug:notification', url: `${new URL(page.url()).origin}/bakery` },
     }]])
     assert.equal(await page.locator('.mk-toast').count(), 0)
 
@@ -111,7 +111,7 @@ describe('Misskey の知らせと許可の求めを、パン屋の窯の宣言�
     await control(page, 'progress', '残り 1 分')
     await eventually(shows, [['焼いています', '残り 2 分', HALT, true, false], ['焼いています', '残り 1 分', HALT, true, false]])
     const [shown, ...others] = await control(page, 'shown')
-    assert.deepEqual([others, shown.tag.startsWith('interactive-ui:pinned:bakery.progress:')], [[], true])
+    assert.deepEqual([others, shown.tag.startsWith('honiplug:pinned:bakery.progress:')], [[], true])
 
     // 知らせは、出し続ける通知を、見出しを替えて鳴らす（2 件にしない）
     await control(page, 'look', false)

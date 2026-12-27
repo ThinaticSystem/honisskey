@@ -151,7 +151,7 @@ describe('dom の面が、古くなった状態を、自分から読み直すか
       await page.evaluate(async () => {
         const { testControl } = /** @type {{ testControl: { invoke: (name: string, input: unknown) => Promise<unknown> } }} */ (/** @type {unknown} */ (globalThis))
         await testControl.invoke('borrow', { book: 'b1' })
-        const surface = /** @type {Element} */ (document.querySelector('interactive-ui-surface'))
+        const surface = /** @type {Element} */ (document.querySelector('msie-surface'))
         surface.remove()
         Reflect.set(globalThis, '__surface', surface)
       })

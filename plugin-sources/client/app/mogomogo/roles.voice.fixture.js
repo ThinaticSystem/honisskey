@@ -8,7 +8,7 @@ import { openAs, recorder, requestLine, scene, settingsPath, settle, sleep, PAGE
 import { walkSettings, walkSettingsSearch } from './walk.settings.fixture.js'
 import { TEXTS } from './texts.js'
 
-const PLAYER = Object.freeze({ source: 'div._acrylic[role="region"]', ours: 'interactive-ui-surface[place="persistent"]' })
+const PLAYER = Object.freeze({ source: 'div._acrylic[role="region"]', ours: 'msie-surface[place="persistent"]' })
 const SETTINGS_DIALOG = Object.freeze({ source: 'div:has(> ._modalBg)', ours: 'dialog[open]' })
 const DEFAULT_SETTINGS = Object.freeze({ reminder: true, reminderIntervalMinutes: 15, statusNotification: true })
 const T = TEXTS.ja

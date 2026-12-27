@@ -385,7 +385,7 @@ describe('dom アダプター', () => {
       assert.match(await listitem(preview, 'B2').innerText(), /<script>bad<\/script>/)
       assert.match(await status(page, '有効な行数').innerText(), /有効な行数\s*2\s*検証エラー数\s*0/)
       assert.equal((await region(page, '検証エラー').innerText()).trim(), '検証エラー\n—')
-      assert.equal(await page.evaluate(() => document.querySelector('interactive-ui-surface').shadowRoot.querySelectorAll('script').length), 0)
+      assert.equal(await page.evaluate(() => document.querySelector('msie-surface').shadowRoot.querySelectorAll('script').length), 0)
       assert.equal(await textbox(page, 'CSV本文').inputValue(), '', '成功したら入力を空に戻す')
       await assertEveryControlIsNamed(page)
       await assertLayoutFits(page)
@@ -477,7 +477,7 @@ describe('dom アダプター', () => {
 
     test('スクリプトが head にあって body がまだ無いときに mount しても、body ができてから描かれる', onPage('probe', {}, async ({ page }) => {
       assert.equal(await page.evaluate(() => globalThis.bodyExistedAtStart), false)
-      assert.equal(await page.evaluate(() => document.querySelector('interactive-ui-surface').parentElement === document.body), true)
+      assert.equal(await page.evaluate(() => document.querySelector('msie-surface').parentElement === document.body), true)
       assert.equal(await button(page, '試験を送る').count(), 1)
     }))
 
@@ -528,7 +528,7 @@ describe('dom アダプター', () => {
       const item = listitem(region(page, '試験の記録'), 'echo-1')
       await item.waitFor()
       assert.equal((await item.innerText()).includes(markup), true)
-      assert.equal(await page.evaluate(() => document.querySelector('interactive-ui-surface').shadowRoot.querySelectorAll('script, img, [onerror]').length), 0)
+      assert.equal(await page.evaluate(() => document.querySelector('msie-surface').shadowRoot.querySelectorAll('script, img, [onerror]').length), 0)
       assert.equal(await page.evaluate(() => globalThis.injected), undefined)
     }))
 
@@ -1031,14 +1031,14 @@ describe('dom アダプター', () => {
 
   describe('スタイルと描く先', () => {
     test('styles を渡さないと、既定のスタイルで描かれる', onPage('probe', {}, async ({ page }) => {
-      const padding = await page.evaluate(() => getComputedStyle(document.querySelector('interactive-ui-surface')).paddingLeft)
+      const padding = await page.evaluate(() => getComputedStyle(document.querySelector('msie-surface')).paddingLeft)
 
       assert.equal(padding, '16px')
     }))
 
     test('styles を渡すと、既定のスタイルと差し替わる', onPage('probe', { styles: ':host { display: block; outline: 3px solid rgb(255, 0, 0); }' }, async ({ page }) => {
       const style = await page.evaluate(() => {
-        const computed = getComputedStyle(document.querySelector('interactive-ui-surface'))
+        const computed = getComputedStyle(document.querySelector('msie-surface'))
         return { outlineColor: computed.outlineColor, paddingLeft: computed.paddingLeft }
       })
 
@@ -1046,7 +1046,7 @@ describe('dom アダプター', () => {
     }))
 
     test('container を渡すと、document.body ではなく、その要素の中に描かれる', onPage('probe', { container: true }, async ({ page }) => {
-      assert.equal(await page.evaluate(() => document.querySelector('interactive-ui-surface').parentElement.localName), 'main')
+      assert.equal(await page.evaluate(() => document.querySelector('msie-surface').parentElement.localName), 'main')
       assert.equal(await button(page, '試験を送る').count(), 1)
     }))
   })

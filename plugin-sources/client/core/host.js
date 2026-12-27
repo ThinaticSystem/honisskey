@@ -1,5 +1,5 @@
 /**
- * ホストと登録。ホストはアダプターを持ち、決まった名前の入口 `globalThis.interactiveUi` で定義の登録を受ける。
+ * ホストと登録。ホストはアダプターを持ち、決まった名前の入口 `globalThis.msie` で定義の登録を受ける。
  * アプリは start で、入口があればそこへ、無ければ自分に組み込んだアダプターへ定義を渡す。
  * アダプター宛ての設定は `{ アダプター名: 設定 }` の形で定義に添えて運び、各アダプターへは自分の名前の分だけを渡す。
  */
@@ -16,10 +16,10 @@
 import { foreignPrefixes, withoutForeignMarks } from './vocabulary.js'
 
 const PROTOCOL = 1
-const ENTRY = 'interactiveUi'
+const ENTRY = 'msie'
 
 /**
- * 入口のオブジェクトを作る。入口へ置く（globalThis.interactiveUi へ代入する）のは、ホストの実行ファイルの役目。
+ * 入口のオブジェクトを作る。入口へ置く（globalThis.msie へ代入する）のは、ホストの実行ファイルの役目。
  * @param {readonly Adapter[]} adapters
  * @returns {Host} register は、available が真のアダプターへ mount し、すべて終わると解決する。一つでも失敗すれば拒否される
  * @throws register に protocol の合わない定義を渡したとき

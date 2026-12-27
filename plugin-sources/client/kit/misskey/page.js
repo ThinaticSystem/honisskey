@@ -63,7 +63,7 @@ export const INLINE_CHOICES_MAX = 4
  */
 export const INLINE_LABEL_MAX = 12
 /** 閉じたヒントを覚える、保存場所の鍵の頭 */
-const TIP_KEY = 'interactive-ui:tip:'
+const TIP_KEY = 'honiplug:tip:'
 
 /** @param {HTMLElement} host 部品の要素。描き直させる（部品の中だけの様子が変わったとき） */
 const redraw = (host) => { if ('requestUpdate' in host && typeof host.requestUpdate === 'function') host.requestUpdate() }
@@ -167,7 +167,7 @@ function factNotices({ body }, tools) {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeySections = {
-  tag: 'iu-misskey-sections',
+  tag: 'honiplug-sections',
   render: (requirement, tools) => {
     const { html, repeat, draw } = tools
     const states = requirement.children.flatMap((child) => (child.type === 'state' ? [child] : []))
@@ -349,7 +349,7 @@ export function actionsOf(requirement, tools, more = () => []) {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'thing'>} */
 export const misskeyRow = {
-  tag: 'iu-misskey-row',
+  tag: 'honiplug-row',
   render: (requirement, tools) => {
     const { html, nothing } = tools
     const { name, content } = requirement
@@ -370,7 +370,7 @@ export const misskeyRow = {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'item'>} */
 export const misskeyRowItem = {
-  tag: 'iu-misskey-row-item',
+  tag: 'honiplug-row-item',
   // 行（絵のあるもの）の項目には、フォーカスを止めない（本家の、利用者の行と同じ。止まるのは、行の中の口）
   render: (requirement, { html, nothing, draw }) => html`<div class="mk-panel" aria-current=${requirement.current ? 'true' : nothing}>${draw(requirement.content)}</div>`,
 }
@@ -380,7 +380,7 @@ const opened = new WeakMap()
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
 export const misskeySetting = {
-  tag: 'iu-misskey-setting',
+  tag: 'honiplug-setting',
   render: (requirement, tools) => {
     const { html, nothing, ref, emit, host } = tools
     const [field] = requirement.fields
@@ -477,7 +477,7 @@ const ignore = () => {}
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'run'>} */
 export const misskeyRun = {
-  tag: 'iu-misskey-run',
+  tag: 'honiplug-run',
   render: (requirement, tools) => {
     const { html, nothing } = tools
     const { name, purpose, refusal, weight, shortName } = requirement
@@ -527,7 +527,7 @@ export const PAGE_CSS = `
 .mk-section-title { margin: 0 0 16px; padding: 0; border: 0; font-size: 1em; font-weight: bold; line-height: inherit; }
 .mk-section .mk-gaps { gap: 12px; }
 .mk-section .mk-panel { background: none; border-radius: 0; overflow: visible; }
-.mk-section .mk-panel > iu-misskey-value { padding: 0; font-size: 1em; }
+.mk-section .mk-panel > honiplug-value { padding: 0; font-size: 1em; }
 .mk-section .mk-loading { padding: 16px; }
 .mk-section .mk-result { padding: 0; text-align: start; font-size: 0.9em; }
 .mk-section .mk-result .mk-mark { display: none; }

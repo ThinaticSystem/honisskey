@@ -30,13 +30,13 @@ import { fetchCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { launchPlugins } from '@/plugin.js';
-import { launchInteractiveUi, prepareInteractiveUi } from '@/interactive-ui.js';
+import { launchHoniPlug, prepareHoniPlug } from '@/honiplug.js';
 import { initTelemetry } from '@/telemetry.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
 	console.info(`Misskey v${version}`);
 
-	prepareInteractiveUi();
+	prepareHoniPlug();
 
 	if (_DEV_) {
 		console.warn('Development mode!!!');
@@ -302,7 +302,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 		console.error('Failed to launch plugins:', error);
 	}
 
-	await launchInteractiveUi(app);
+	await launchHoniPlug(app);
 
 	app.mount(rootEl);
 

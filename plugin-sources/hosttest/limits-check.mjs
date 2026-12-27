@@ -61,7 +61,7 @@ async function stop() {
 async function start(dir, limit = 45_000) {
 	await stop();
 	const fd = openSync(`${out}/server-${++logs}.log`, 'a');
-	server = spawn(process.execPath, ['built/entry.js'], { cwd: backend, stdio: ['ignore', fd, fd], env: { ...serverEnv, MISSKEY_PLUGINS_DIR: `${out}/${dir}`, MISSKEY_PLUGIN_CACHE_DIR: `${out}/cache` } });
+	server = spawn(process.execPath, ['built/entry.js'], { cwd: backend, stdio: ['ignore', fd, fd], env: { ...serverEnv, HONIPLUG_PLUGINS_DIR: `${out}/${dir}`, HONIPLUG_CACHE_DIR: `${out}/cache` } });
 	const began = performance.now();
 	while (performance.now() - began < limit && server.exitCode === null) {
 		const answered = await api('meta', {}, 'nobody', 1000).then(x => x.status === 200, () => false);

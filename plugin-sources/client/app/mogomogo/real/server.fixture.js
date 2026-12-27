@@ -233,7 +233,7 @@ export function fakeScope({ notification = undefined } = {}) {
   const beacons = []
   return {
     ...target,
-    /** 読み上げの依頼（interactive-ui:announce）の出し先 */
+    /** 読み上げの依頼（honiplug:announce）の出し先 */
     document: new EventTarget(),
     stored,
     beacons,

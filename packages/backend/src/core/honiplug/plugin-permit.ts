@@ -37,7 +37,7 @@ export class NoPermit extends Error {
  * that answers it, and a permit of a process with a longer one would still start code then
  */
 export function permitMs(): number {
-	const set = Number(process.env.MISSKEY_PLUGIN_PERMIT_MS);
+	const set = Number(process.env.HONIPLUG_PERMIT_MS);
 	return set > 0 ? Math.min(set, BUDGET.permit.ms) : BUDGET.permit.ms;
 }
 

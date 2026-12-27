@@ -1,5 +1,5 @@
 // 束が起きるかを Chromium で確かめる。使い方: node test/browser-check.mjs（先に sh test/run.sh で ../work/tree と dist/ を作る）
-// 束の側は、画面の木の tools/plugin-library/build.mjs が束ねた本物のライブラリを globalThis.interactiveUiLibrary に置いて束を読み込む。
+// 束の側は、画面の木の tools/plugin-library/build.mjs が束ねた本物のライブラリを globalThis.honiplugLibrary に置いて束を読み込む。
 // 束ねる前の側は今の入口（pluginsHostedReal.js。ライブラリは installFor が据える）のモゴモゴを起こす。偽のホストの口で /mogomogo を描き、画面の読み上げの形（ariaSnapshot）を比べる。
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
@@ -36,7 +36,7 @@ async function start({ kind, language }) {
   Object.assign(fake.host, fakePorts({ origin: location.origin, token: 'fake-token', account: { policies: { canMogomogo: true, canListenMogomogo: true }, settings: null } }).ports)
   if (kind === 'bundle') {
     // ホストがする順: ライブラリを置いてから、束を読み込む
-    globalThis.interactiveUiLibrary = await import('/library/index.js')
+    globalThis.honiplugLibrary = await import('/library/index.js')
     const { launch } = await import('/dist/mogomogo/client/index.js')
     await launch(fake.host)
   } else {

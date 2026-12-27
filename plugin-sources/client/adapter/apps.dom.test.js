@@ -14,7 +14,7 @@ import { deepContent, layoutProblemsAtWidths, linesOutsideNamesAndValues, openPa
 /** 偽の鍵。実在の鍵ではなく、画面のどこにも現れないことを確かめるための目印 */
 const API_KEY = 'test-token-dom-7f3a9c'
 const HOST = 'https://example.social'
-const SURFACE = 'interactive-ui-surface'
+const SURFACE = 'msie-surface'
 
 /** 1×1 の PNG。ノートが指す絵文字の画像として返す */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Wn8AAAAASUVORK5CYII=', 'base64')

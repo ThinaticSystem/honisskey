@@ -6,17 +6,17 @@
 import { defineComponent, h, shallowRef } from 'vue';
 import { isSafeMode, lang } from '@@/js/config.js';
 import type { Component, ShallowRef } from 'vue';
-import type { Host, HostPage, PluginPorts } from '@/interactive-ui.js';
-import type { ClientPorts } from '@/interactive-ui-ports.js';
+import type { Host, HostPage, PluginPorts } from '@/honiplug.js';
+import type { ClientPorts } from '@/honiplug-ports.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import { $i } from '@/i.js';
-import { claimPluginAchievement } from '@/interactive-ui-achievements.js';
-import { createClientPorts } from '@/interactive-ui-ports.js';
+import { claimPluginAchievement } from '@/honiplug-achievements.js';
+import { createClientPorts } from '@/honiplug-ports.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { page as lazyPage, ROUTE_DEF } from '@/router.definition.js';
 import XLoadingPage from '@/pages/_loading_.vue';
-import XPage from '@/pages/interactive-ui.vue';
-import XDisabledPage from '@/pages/interactive-ui-disabled.vue';
+import XPage from '@/pages/honiplug.vue';
+import XDisabledPage from '@/pages/honiplug-disabled.vue';
 
 // サーバーが承認して有効にしたプラグインの一覧（meta の pluginClients）で起こす
 // 起こすかを決めてよいのは、この起動で取り直した meta の応答だけ。保存してある instance は読まない（本体の fetchInstance は、なくなった欄を消さないので、取り消したプラグインが残る）
@@ -45,7 +45,7 @@ type PluginClient = Readonly<{
 	entry: string | null;
 	icon: string | undefined;
 	pages: readonly Readonly<{ path: unknown; replace: boolean; }>[];
-	/** 宣言のままの実績（interactive-ui-achievements.ts が読む） */
+	/** 宣言のままの実績（honiplug-achievements.ts が読む） */
 	achievements: readonly unknown[];
 }>;
 
@@ -85,7 +85,7 @@ function readList(value: unknown): PluginClient[] {
 	const listed: PluginClient[] = [];
 	for (const item of value) {
 		if (!isRecord(item) || typeof item.id !== 'string' || !PLUGIN_ID.test(item.id) || typeof item.digest !== 'string' || !DIGEST.test(item.digest) || listed.some(x => x.id === item.id)) {
-			console.warn('interactive-ui: skipped an invalid or duplicated entry of pluginClients:', item);
+			console.warn('honiplug: skipped an invalid or duplicated entry of pluginClients:', item);
 			continue;
 		}
 
@@ -120,7 +120,7 @@ export async function fetchList(signal: AbortSignal): Promise<PluginClient[] | n
 		const meta: unknown = await misskeyApi('meta', { detail: true }, undefined, signal);
 		return readList(isRecord(meta) ? meta.pluginClients : null);
 	} catch (err) {
-		console.error('Failed to fetch the list of interactive-ui plugins:', err);
+		console.error('Failed to fetch the list of honiplug plugins:', err);
 		return null;
 	}
 }
@@ -136,7 +136,7 @@ async function fetchTitle(client: PluginClient, signal: AbortSignal): Promise<st
 		const about = isRecord(words) ? words._manifest : null;
 		if (isRecord(about) && typeof about.title === 'string') return about.title;
 	} catch (err) {
-		console.warn('Failed to read the words of interactive-ui plugin:', client.id, err);
+		console.warn('Failed to read the words of honiplug plugin:', client.id, err);
 	}
 	return client.id;
 }
@@ -182,7 +182,7 @@ function claimRoutes(slots: Map<string, Slot>, listed: readonly PluginClient[], 
 	for (const client of listed) {
 		for (const { path, replace } of client.pages) {
 			if (!isPagePath(path)) {
-				console.warn('interactive-ui: ignored a page path of plugin:', client.id, path);
+				console.warn('honiplug: ignored a page path of plugin:', client.id, path);
 				continue;
 			}
 
@@ -233,7 +233,7 @@ function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, 
 	const own = (path: unknown): Slot | null => {
 		const slot = isPagePath(path) ? slots.get(routeKey(path)) : undefined;
 		if (slot?.claim.value?.client.id === id) return slot;
-		console.warn('interactive-ui: the server did not give this path to plugin:', id, path);
+		console.warn('honiplug: the server did not give this path to plugin:', id, path);
 		return null;
 	};
 
@@ -290,15 +290,15 @@ export function preparePluginClients(loadIcons: PluginClientPorts['loadIcons']):
 	let library: Promise<void> | null = null;
 	const loadLibrary = (): Promise<void> => {
 		// 束は、読み込むときにライブラリを受け取る
-		library ??= import('@/interactive-ui-library/index.js').then(module => {
-			(globalThis as { interactiveUiLibrary?: unknown; }).interactiveUiLibrary = module;
+		library ??= import('@/honiplug-library/index.js').then(module => {
+			(globalThis as { honiplugLibrary?: unknown; }).honiplugLibrary = module;
 		});
 		return library;
 	};
 
 	// 利用者の時計に依らないよう、文書の古さは見ずに、いつも取り直す
 	const fetched = fetchList(deadline.signal);
-	const icons = loadIcons().catch(err => console.error('Failed to load icons for interactive-ui plugins:', err));
+	const icons = loadIcons().catch(err => console.error('Failed to load icons for honiplug plugins:', err));
 	for (const client of embedded) {
 		void title(client);
 		if (client.entry == null || !isUsable(client)) continue;
@@ -357,7 +357,7 @@ async function runPluginClients({ host, createPluginPorts, addRoute, dropSetting
 			dropSettings(client.id);
 			// 取り消された（取り直した一覧に無い）ものは、無効のまま
 			settle(client.id, isAllowed(client) ? 'failed' : 'off');
-			console.error('Failed to launch interactive-ui plugin:', client.id, err);
+			console.error('Failed to launch honiplug plugin:', client.id, err);
 		}
 	};
 
@@ -408,7 +408,7 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<voi
 	claimRoutes(slots, ready.embedded, titleOf, ports.addRoute);
 
 	const running = runPluginClients(ports, ready, slots, titleOf, expired).catch(err => {
-		console.error('Failed to launch interactive-ui plugins:', err);
+		console.error('Failed to launch honiplug plugins:', err);
 		for (const slot of slots.values()) slot.outcome.value = 'failed';
 	});
 	await Promise.race([running, sleep(SCREEN_WAIT_MS)]);

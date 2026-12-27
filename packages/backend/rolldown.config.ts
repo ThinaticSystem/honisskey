@@ -70,7 +70,7 @@ export default defineConfig((args) => {
 
 	if (isE2E) {
 		return {
-			input: ['./test-server/entry.ts', openApiEntry, './src/core/plugin-host/plugin-worker.ts'],
+			input: ['./test-server/entry.ts', openApiEntry, './src/core/honiplug/plugin-worker.ts'],
 			platform: 'node',
 			tsconfig: './test-server/tsconfig.json',
 			plugins: [
@@ -103,7 +103,7 @@ export default defineConfig((args) => {
 			input: [
 				'./src/boot/entry.ts',
 				'./src/boot/cli.ts',
-				'./src/core/plugin-host/plugin-worker.ts',
+				'./src/core/honiplug/plugin-worker.ts',
 				'./src/config.ts',
 				'./src/postgres.ts',
 				openApiEntry,

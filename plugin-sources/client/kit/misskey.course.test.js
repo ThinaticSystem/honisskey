@@ -168,7 +168,7 @@ describe('待ちの印の色（本家の MkLoading と同じ主の色。ヘッ�
       const colors = await page.evaluate((value) => {
         document.documentElement.style.setProperty('--MI_THEME-accent', value)
         document.documentElement.style.setProperty('--MI_THEME-fg', '#777777')
-        const root = /** @type {ShadowRoot} */ (/** @type {Element} */ (document.querySelector('interactive-ui-surface')).shadowRoot)
+        const root = /** @type {ShadowRoot} */ (/** @type {Element} */ (document.querySelector('msie-surface')).shadowRoot)
         const holder = Object.assign(document.createElement('div'), { innerHTML: '<dialog class="mk-window" open><div class="mk-loading"><div><svg></svg></div></div></dialog><div class="mk-loading"><div><svg></svg></div></div>' })
         root.append(holder)
         const found = [...holder.querySelectorAll('svg')].map((ring) => getComputedStyle(ring).color)

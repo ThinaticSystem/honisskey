@@ -94,8 +94,8 @@ const RENAMED = Object.freeze({ 'button ': 'button メニュー', 'icon ti-dots 
  * @returns {Measurement | null} 区画が無ければ null
  */
 export function measureInPage({ root, notices, frame, deep = false, only, boxed = false, ordered = false, against, inside }) {
-  // 影の木の中の所（こちらの、設定の折りたたみ）は、読む道具（iuWalk）の探し方で
-  const host = /** @type {Element | null} */ (document.querySelector(root) ?? Reflect.get(globalThis, 'iuWalk')?.find(root) ?? null)
+  // 影の木の中の所（こちらの、設定の折りたたみ）は、読む道具（honiplugWalk）の探し方で
+  const host = /** @type {Element | null} */ (document.querySelector(root) ?? Reflect.get(globalThis, 'honiplugWalk')?.find(root) ?? null)
   if (host === null) return null
   const scope = host.shadowRoot ?? host
   const box = host.shadowRoot === null ? host : host.shadowRoot.firstElementChild

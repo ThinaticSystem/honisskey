@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// How `PluginHostService` runs the component of one plugin, so that what runs it can be replaced without
+// How `HoniPlugService` runs the component of one plugin, so that what runs it can be replaced without
 // touching what decides whether it may run. `PluginRuntime` (worker threads of this process) does it.
 
 import type { Permit } from './plugin-permit.js';

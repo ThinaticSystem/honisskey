@@ -12,7 +12,7 @@ import type { MiUser } from '@/models/User.js';
 import type { MiRole } from '@/models/Role.js';
 import { bindThis } from '@/decorators.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
-import { shownRolePolicies } from '@/core/plugin-host/plugin-registry.js';
+import { shownRolePolicies } from '@/core/honiplug/plugin-registry.js';
 import { IdService } from '@/core/IdService.js';
 import { Packed } from '@/misc/json-schema.js';
 

@@ -15,7 +15,7 @@ import { STILL_SCENES, differencesBetween, readerScript, walkFailure, walkKeyboa
  */
 
 /** ページの面（どのページにも残る面は、place 属性を持つ） */
-const SURFACE = 'interactive-ui-surface:not([place])'
+const SURFACE = 'msie-surface:not([place])'
 /** 比べる口の役割 */
 const ROLES = new Set(['button', 'checkbox', 'radio', 'radiogroup', 'link', 'alertdialog'])
 /** 書体の絵の字（私用の領域）。名前に混ざるので、除く */

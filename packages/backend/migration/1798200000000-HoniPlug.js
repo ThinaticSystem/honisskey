@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-export class PluginHost1798200000000 {
-	name = 'PluginHost1798200000000';
+export class HoniPlug1798200000000 {
+	name = 'HoniPlug1798200000000';
 
 	async up(queryRunner) {
 		await queryRunner.query(`CREATE TABLE "plugin_state" ("name" character varying(32) NOT NULL, "enabled" boolean NOT NULL DEFAULT false, "config" jsonb NOT NULL DEFAULT '{}', "approvedDigest" character varying(64), "approvedDeclaration" jsonb, CONSTRAINT "PK_plugin_state_name" PRIMARY KEY ("name"))`);

@@ -43,7 +43,7 @@ describe('dom アダプターと、ものを指す入力の条件', () => {
 
   test('条件に合うものが変わると、描き直しで、選択肢と、押せるかが変わる（最後のフォルダーを固定すると、移す先が無くなり、移すは押せない）', onPage(async ({ page }) => {
     await page.getByRole('button', { name: '固定する', exact: true }).first().click()
-    await page.waitForFunction(() => [...(document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelectorAll('select') ?? [])].every((select) => select.options.length === 1))
+    await page.waitForFunction(() => [...(document.querySelector('msie-surface')?.shadowRoot?.querySelectorAll('select') ?? [])].every((select) => select.options.length === 1))
 
     assert.deepEqual(await optionsOf(page, '移す先'), [[''], ['']])
     assert.deepEqual(await enabledOf(page, '移す'), [false, false])
@@ -54,7 +54,7 @@ describe('dom アダプターと、ものを指す入力の条件', () => {
     await page.getByRole('combobox', { name: '移す先', exact: true }).first().selectOption('open')
     await page.getByRole('button', { name: '移す', exact: true }).first().click()
     // フォルダーの一覧の open に加えて、移したファイルの「入っているフォルダー」にも open が出る
-    await page.waitForFunction(() => [...(document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelectorAll('dd') ?? [])].filter((value) => value.textContent?.trim() === 'open').length === 2)
+    await page.waitForFunction(() => [...(document.querySelector('msie-surface')?.shadowRoot?.querySelectorAll('dd') ?? [])].filter((value) => value.textContent?.trim() === 'open').length === 2)
 
     assert.deepEqual(await optionsOf(page, '移す先'), [['', 'open'], ['', 'open']])
   }))
@@ -63,9 +63,9 @@ describe('dom アダプターと、ものを指す入力の条件', () => {
     for (const index of [0, 1]) {
       await page.getByRole('combobox', { name: '移す先', exact: true }).nth(index).selectOption('open')
       await page.getByRole('button', { name: '移す', exact: true }).nth(index).click()
-      await page.waitForFunction((moved) => [...(document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelectorAll('dd') ?? [])].filter((value) => value.textContent?.trim() === 'open').length === moved + 2, index)
+      await page.waitForFunction((moved) => [...(document.querySelector('msie-surface')?.shadowRoot?.querySelectorAll('dd') ?? [])].filter((value) => value.textContent?.trim() === 'open').length === moved + 2, index)
     }
-    await page.waitForFunction(() => [...(document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelectorAll('select') ?? [])].every((select) => select.options.length === 1))
+    await page.waitForFunction(() => [...(document.querySelector('msie-surface')?.shadowRoot?.querySelectorAll('select') ?? [])].every((select) => select.options.length === 1))
 
     assert.deepEqual(await optionsOf(page, '移す先'), [[''], ['']])
     assert.deepEqual(await enabledOf(page, '移す'), [false, false])
@@ -100,7 +100,7 @@ describe('dom アダプターと、時刻の条件（時計の状態に依る de
       control.advance(200)
       await control.tick()
     })
-    await page.waitForFunction(() => [...(document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelectorAll('button') ?? [])].some((button) => button.disabled))
+    await page.waitForFunction(() => [...(document.querySelector('msie-surface')?.shadowRoot?.querySelectorAll('button') ?? [])].some((button) => button.disabled))
 
     assert.deepEqual(await usable(page), { derived: [false, true], check: [false, true] })
     assert.deepEqual(await askedCore(page), [false, false])

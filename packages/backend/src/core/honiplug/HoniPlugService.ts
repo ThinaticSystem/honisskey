@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// The plugin host: turns manifests into API endpoints, stream channels and timers, runs the WASM components,
-// and implements the host interfaces (WIT `honi:plugin-host`). Nothing here knows what a plugin is for.
+// HoniPlug: turns manifests into API endpoints, stream channels and timers, runs the WASM components,
+// and implements the host interfaces (WIT `honiplug:host`). Nothing here knows what a plugin is for.
 //
 // Every host function that concerns a user is bound to the invocation: the component can only name the caller,
 // user ids that came in as validated params or with a core event, and users who recently used the plugin.
@@ -47,7 +47,7 @@ import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
 import { rangeWithin } from './plugin-index.js';
 import { prepareValidators, validatorsOf } from './plugin-validators.js';
 import { LogBudget, oneLine } from './plugin-log.js';
-import { PluginHostError } from './plugin-error.js';
+import { HoniPlugError } from './plugin-error.js';
 import { isServerSide, ServerHealth } from './plugin-failures.js';
 import { haltNotice, haltReason } from './plugin-halt.js';
 import { PluginStateService, reviewDigest, type PluginStatus } from './PluginStateService.js';
@@ -127,7 +127,7 @@ const tooLarge = (reason: string) => new ApiError({
 /** A JSON text a component passes to a host function: measured, then parsed */
 const messageFrom = (text: unknown, as: 'message' | 'directMessage' = 'message'): unknown => {
 	const admitted = admitOutput(as, text);
-	if (!admitted.ok) throw new PluginHostError(`refused: ${admitted.problem}`);
+	if (!admitted.ok) throw new HoniPlugError(`refused: ${admitted.problem}`);
 	return admitted.value;
 };
 
@@ -170,7 +170,7 @@ function subjectsOf(schema: Record<string, unknown>, params: Record<string, unkn
 }
 
 @Injectable()
-export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown {
+export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown {
 	private logger: Logger;
 	private plugins = new Map<string, Plugin>();
 	private timers: NodeJS.Timeout[] = [];
@@ -231,9 +231,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		// Only the host writes here. It must not be writable by whoever puts files into the plugins directory
 		const cacheRoot = pluginCacheRoot(root);
 		const limits = {
-			prepareTimeoutMs: positiveNumber(process.env.MISSKEY_PLUGIN_PREPARE_TIMEOUT_MS, 60_000),
-			initTimeoutMs: positiveNumber(process.env.MISSKEY_PLUGIN_INIT_TIMEOUT_MS, 10_000),
-			memoryBytes: positiveNumber(process.env.MISSKEY_PLUGIN_MAX_MEMORY_MB, 256) * 1024 * 1024,
+			prepareTimeoutMs: positiveNumber(process.env.HONIPLUG_PREPARE_TIMEOUT_MS, 60_000),
+			initTimeoutMs: positiveNumber(process.env.HONIPLUG_INIT_TIMEOUT_MS, 10_000),
+			memoryBytes: positiveNumber(process.env.HONIPLUG_MAX_MEMORY_MB, 256) * 1024 * 1024,
 		};
 		const found = reloadInstalledPlugins();
 		if (found.length > 0) prepareValidators();
@@ -658,7 +658,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		if (CORE_EVENTS[name].whileOff ? !approved || !configured || failure != null : !usable) return true;
 		try {
 			const problem = inputProblem(payload, BUDGET.coreEvent);
-			if (problem != null) throw new PluginHostError(problem);
+			if (problem != null) throw new HoniPlugError(problem);
 			const until = performance.now() + at + BUDGET.events.maxAgeMs - Date.now();
 			this.expectOk(id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation, { kind: 'event', permit: permitFrom(invocation.status), until }));
 		} catch (err) {
@@ -746,7 +746,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 		};
 	}
 
-	private async handleRequest(plugin: Plugin, name: string, declared: PluginEndpointDeclaration, meta: ReturnType<PluginHostService['endpointMeta']>, body: Record<string, unknown>, me: MiLocalUser | null): Promise<unknown> {
+	private async handleRequest(plugin: Plugin, name: string, declared: PluginEndpointDeclaration, meta: ReturnType<HoniPlugService['endpointMeta']>, body: Record<string, unknown>, me: MiLocalUser | null): Promise<unknown> {
 		const pluginId = plugin.manifest.id;
 		const declaredError = (code: string) => Object.hasOwn(meta.errors, code) ? meta.errors[code] : null;
 		// NOTE: `body` is the request's body: it holds the login token (`i`) and whatever else a client sent
@@ -915,7 +915,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	/** An instance may still be running when the approval is revoked: nothing of it leaves the server then */
 	private async requireStillApproved({ manifest, status }: Invocation): Promise<void> {
 		const now = await this.pluginStateService.status(manifest);
-		if (!now.approved || now.revocations !== status.revocations) throw new PluginHostError('the plugin is not approved any more');
+		if (!now.approved || now.revocations !== status.revocations) throw new HoniPlugError('the plugin is not approved any more');
 	}
 
 	/** The ids among `userIds` this invocation may name */
@@ -974,7 +974,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	}
 
 	private async getLite(invocation: Invocation, userIds: string[]): Promise<string[]> {
-		if (userIds.length > BUDGET.getLiteUsers) throw new PluginHostError(`at most ${BUDGET.getLiteUsers} users at once`);
+		if (userIds.length > BUDGET.getLiteUsers) throw new HoniPlugError(`at most ${BUDGET.getLiteUsers} users at once`);
 		const ids = await this.inScope(invocation, userIds);
 		if (ids.length === 0) return [];
 		const users = await this.usersRepository.findBy({ id: In(ids), isSuspended: false });
@@ -990,12 +990,12 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 	@bindThis
 	private async hostCall(invocation: Invocation, method: string, args: any[]): Promise<unknown> {
 		const admitted = admitOutput('arguments', args);
-		if (!admitted.ok) throw new PluginHostError(`refused: ${admitted.problem}`);
+		if (!admitted.ok) throw new HoniPlugError(`refused: ${admitted.problem}`);
 		const { manifest, status, caller } = invocation;
 		const pluginId = manifest.id;
 		const key = (name: string) => `plugin:${pluginId}:data:${name}`;
 		const config = () => {
-			if (!status.config.ok) throw new PluginHostError(status.config.error);
+			if (!status.config.ok) throw new HoniPlugError(status.config.error);
 			return status.config;
 		};
 
@@ -1022,10 +1022,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const found = await rangeWithin(this.redisClient, key(name), { command: descending ? 'zrevrangebyscore' : 'zrangebyscore', from, to, offset, count: Math.min(limit ?? most + 1, most + 1) }, budget.bytes, most);
 				// A refusal is paid like the largest answer: what was asked for was read before it was refused
 				const largest = { items: most, bytes: budget.bytes };
-				if (found === 'bytes') throw new PluginHostError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`, largest);
-				if (found === 'members') throw new PluginHostError(`more than ${most} members: ask with a limit`, largest);
+				if (found === 'bytes') throw new HoniPlugError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`, largest);
+				if (found === 'members') throw new HoniPlugError(`more than ${most} members: ask with a limit`, largest);
 				const problem = inputProblem(found, budget);
-				if (problem != null) throw new PluginHostError(problem, largest);
+				if (problem != null) throw new HoniPlugError(problem, largest);
 				return found;
 			}
 			case 'index.removeRange': return await this.redisClient.zremrangebyscore(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
@@ -1033,9 +1033,9 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 			case 'events.sendToUser': {
 				const [userId, type, body] = args as [string, string, string];
 				const declared = Object.hasOwn(manifest.userEvents ?? {}, type) ? manifest.userEvents![type] : null;
-				if (declared == null) throw new PluginHostError(`undeclared user event: ${type}`);
+				if (declared == null) throw new HoniPlugError(`undeclared user event: ${type}`);
 				await this.requireStillApproved(invocation);
-				if (!await this.recipientAllowed(invocation, userId, declared.to)) throw new PluginHostError('recipient is outside the declared scope');
+				if (!await this.recipientAllowed(invocation, userId, declared.to)) throw new HoniPlugError('recipient is outside the declared scope');
 				// Dropped without telling the component, which would otherwise learn who blocks whom.
 				// A moderator's action reaches its target whatever they block.
 				if (caller != null && caller.id !== userId && !invocation.asModerator && await this.blockBetween(userId, caller.id)) return undefined;
@@ -1046,10 +1046,10 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const [channel, type, body, subject] = args as [string, string, string, string | undefined];
 				const events = Object.hasOwn(manifest.channels ?? {}, channel) ? manifest.channels![channel].events : {};
 				const declared = Object.hasOwn(events, type) ? events[type] : null;
-				if (declared == null) throw new PluginHostError(`undeclared channel event: ${channel}/${type}`);
+				if (declared == null) throw new HoniPlugError(`undeclared channel event: ${channel}/${type}`);
 				await this.requireStillApproved(invocation);
 				if (declared.filter === 'subject' && (subject === undefined || !await this.recipientAllowed(invocation, subject, ['caller', 'reachable']))) {
-					throw new PluginHostError('a filtered event needs the caller or a reachable user as its subject');
+					throw new HoniPlugError('a filtered event needs the caller or a reachable user as its subject');
 				}
 				this.globalEventService.publishPluginStream(`${pluginId}:${channel}`, type, {
 					body: messageFrom(body),
@@ -1063,13 +1063,13 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				const [userId, channel, type, body, subject] = args as [string, string, string, string, string | undefined];
 				const events = Object.hasOwn(manifest.channels ?? {}, channel) ? manifest.channels![channel].events : {};
 				const declared = Object.hasOwn(events, type) ? events[type] : null;
-				if (declared == null) throw new PluginHostError(`undeclared channel event: ${channel}/${type}`);
+				if (declared == null) throw new HoniPlugError(`undeclared channel event: ${channel}/${type}`);
 				// The admin approves which events can be addressed to one user
-				if (declared.toOne !== true) throw new PluginHostError(`channel event not declared for one user (toOne): ${channel}/${type}`);
+				if (declared.toOne !== true) throw new HoniPlugError(`channel event not declared for one user (toOne): ${channel}/${type}`);
 				await this.requireStillApproved(invocation);
-				if (!await this.directPartyAllowed(invocation, userId)) throw new PluginHostError('recipient is outside the scope of the request');
+				if (!await this.directPartyAllowed(invocation, userId)) throw new HoniPlugError('recipient is outside the scope of the request');
 				if (declared.filter === 'subject' && (subject === undefined || !await this.directPartyAllowed(invocation, subject))) {
-					throw new PluginHostError('a filtered event needs a user in the scope of the request as its subject');
+					throw new HoniPlugError('a filtered event needs a user in the scope of the request as its subject');
 				}
 				this.globalEventService.publishPluginStream(`${pluginId}:${channel}`, type, {
 					body: messageFrom(body, 'directMessage'),
@@ -1086,7 +1086,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 			case 'users.getLite': return this.getLite(invocation, args[0]);
 
 			case 'policies.getOfCaller': {
-				if (!Object.hasOwn(manifest.policies ?? {}, args[0])) throw new PluginHostError(`undeclared policy: ${args[0]}`);
+				if (!Object.hasOwn(manifest.policies ?? {}, args[0])) throw new HoniPlugError(`undeclared policy: ${args[0]}`);
 				// Also while the plugin is off: its cleanup endpoints may ask
 				const policies = await this.roleService.getUserPolicies(caller?.id ?? null, pluginId) as unknown as Record<string, unknown>;
 				return JSON.stringify(policies[`${pluginId}:${args[0]}`]);
@@ -1098,14 +1098,14 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 
 			case 'userSettings.get': {
 				// Stricter than the other `users` calls: an id the caller merely put in a param is not enough
-				if (!await this.recipientAllowed(invocation, args[0], ['caller', 'reachable'])) throw new PluginHostError('user is outside the scope of the request');
+				if (!await this.recipientAllowed(invocation, args[0], ['caller', 'reachable'])) throw new HoniPlugError('user is outside the scope of the request');
 				return JSON.stringify(await this.pluginStateService.userSettings(args[0], manifest));
 			}
 
 			case 'moderation.log': {
 				const [type, targetUserId, info] = args as [string, string | undefined, string];
-				if (!manifest.moderationLogTypes?.includes(type)) throw new PluginHostError(`undeclared moderation log type: ${type}`);
-				if (!invocation.asModerator || caller == null) throw new PluginHostError('only a moderator endpoint can write the moderation log');
+				if (!manifest.moderationLogTypes?.includes(type)) throw new HoniPlugError(`undeclared moderation log type: ${type}`);
+				if (!invocation.asModerator || caller == null) throw new HoniPlugError('only a moderator endpoint can write the moderation log');
 				await this.requireStillApproved(invocation);
 				const target = targetUserId === undefined ? null : await this.usersRepository.findOneByOrFail({ id: (await this.inScope(invocation, [targetUserId]))[0] ?? '' });
 				// Who was acted on is filled in by the host, never taken from the plugin
@@ -1123,7 +1123,7 @@ export class PluginHostService implements OnModuleInit, OnApplicationBootstrap, 
 				return sendPluginHttp(manifest, config(), { method: requestMethod, url, headers, body }, { httpRequestService: this.httpRequestService, config: this.config });
 			}
 
-			default: throw new PluginHostError(`unknown host function: ${method}`);
+			default: throw new HoniPlugError(`unknown host function: ${method}`);
 		}
 	}
 

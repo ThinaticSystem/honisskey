@@ -130,7 +130,7 @@ function folder(state, thing, tools) {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeySettingsPanel = {
-  tag: 'iu-misskey-settings',
+  tag: 'honiplug-settings',
   render: (requirement, tools) => {
     const { html, nothing, repeat, draw } = tools
     const states = requirement.children.flatMap((child) => (child.type === 'state' && !forbidden(child) ? [child] : []))
@@ -147,7 +147,7 @@ export const misskeySettingsPanel = {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
 export const misskeySwitch = {
-  tag: 'iu-misskey-switch',
+  tag: 'honiplug-switch',
   render: (requirement, tools) => {
     const { html, nothing, ref, emit, host } = tools
     const [field] = requirement.fields
@@ -201,7 +201,7 @@ function padForSuffix(suffix) {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
 export const misskeyNumber = {
-  tag: 'iu-misskey-number',
+  tag: 'honiplug-number',
   render: (requirement, tools) => {
     const { html, nothing, ref, emit, host } = tools
     const [field] = requirement.fields

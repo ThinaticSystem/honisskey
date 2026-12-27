@@ -15,7 +15,7 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { RelationshipJobData } from '@/queue/types.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { emitCoreEvent } from '@/core/plugin-host/core-events.js';
+import { emitCoreEvent } from '@/core/honiplug/core-events.js';
 
 @Injectable()
 export class UserSuspendService {

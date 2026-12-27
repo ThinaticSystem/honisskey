@@ -9,7 +9,7 @@ on:
       - packages/backend/**
       # for permissions
       - packages/misskey-js/**
-      # for the tests of the plugin host
+      # for the tests of HoniPlug
       - plugin-sources/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml
@@ -20,7 +20,7 @@ on:
       - packages/backend/**
       # for permissions
       - packages/misskey-js/**
-      # for the tests of the plugin host
+      # for the tests of HoniPlug
       - plugin-sources/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml

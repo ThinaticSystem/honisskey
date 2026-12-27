@@ -4,7 +4,7 @@
  */
 
 /*
- * What one read of an index gives a plugin is bounded in size, not only in count. Run with MISSKEY_PLUGINS_DIR
+ * What one read of an index gives a plugin is bounded in size, not only in count. Run with HONIPLUG_PLUGINS_DIR
  * holding the `ixprobe` plugin (plugin-sources/plugins/ixprobe).
  */
 process.env.NODE_ENV = 'test';
@@ -20,7 +20,7 @@ const call = (path: string, params: any, me?: any) => api(path as never, params 
 const BYTES = 1024 * 1024;
 const REFUSED = new RegExp(`longer than ${BYTES} bytes`);
 
-describe('plugin host: what one read of an index gives', () => {
+describe('HoniPlug: what one read of an index gives', () => {
 	let root: any;
 	let alice: any;
 

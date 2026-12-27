@@ -38,7 +38,7 @@ describe('Misskey の語彙', () => {
     })({})
     const [view] = definition.connect({ kind: 'person', client: null, identity: null }).describe()
     assert.equal(iconOf(view), '🤐')
-    assert.equal(definition.vocabularies?.misskey, 'https://interactive-ui.invalid/vocabulary/misskey/2026-12')
+    assert.equal(definition.vocabularies?.misskey, 'https://honiplug.invalid/vocabulary/misskey/2026-12')
   })
 
   test('avatarMark は、絵文字 1 つ。書けるのは、真偽の項目だけ。書体の絵の名前・絵文字 2 つ・ほかの文字は、断る', () => {

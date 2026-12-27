@@ -12,7 +12,7 @@ import { openPage } from '../test-browser/harness.js'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const SURFACE = 'interactive-ui-surface'
+const SURFACE = 'msie-surface'
 
 /** @param {Page} page @returns {Promise<{ titles: string[], notices: [string, boolean][] }>} 面の、節の題と、節の外（面の並びの、じかの子）のお知らせの箱（文と、注意の色か） */
 const drawnOf = (page) => page.locator(SURFACE).evaluate((surface) => {
@@ -80,7 +80,7 @@ describe('Misskey の見た目の、事実だけの状態を、プリンター�
     assert.deepEqual(await drawnOf(page), { titles: ['様子'], notices: [] })
     assert.equal(await page.getByText('消耗品').count(), 0)
     // 待ちの印も、出さない（場所を取らない）
-    assert.equal(await page.locator('interactive-ui-surface').getByRole('status').count(), 0)
+    assert.equal(await page.locator('msie-surface').getByRole('status').count(), 0)
     assert.deepEqual({ pageErrors, consoleErrors }, { pageErrors: [], consoleErrors: [] })
   })
 

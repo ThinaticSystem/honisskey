@@ -15,7 +15,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
  * The component of the guest module `guest`, for the world `backend-plugin` of `witPath`. The JavaScript that goes into
  * it is written to `bundle`. `imports` are the module names the component takes from its host.
  */
-export async function component(guest, { bundle, witPath = path.join(root, '../wit'), imports = ['honi:*'] }) {
+export async function component(guest, { bundle, witPath = path.join(root, '../wit'), imports = ['honiplug:*'] }) {
 	await build({
 		entryPoints: [guest],
 		outfile: bundle,

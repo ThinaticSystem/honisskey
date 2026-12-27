@@ -4,7 +4,7 @@
  */
 
 /*
- * The `blockingDeleted` core event, and channel messages for one user. Run with MISSKEY_PLUGINS_DIR holding the
+ * The `blockingDeleted` core event, and channel messages for one user. Run with HONIPLUG_PLUGINS_DIR holding the
  * `relay` and `crier` plugins (plugin-sources/plugins). The tests build on each other.
  */
 process.env.NODE_ENV = 'test';
@@ -18,7 +18,7 @@ import type { WebSocket } from 'ws';
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
 const settle = () => new Promise(resolve => setTimeout(resolve, 1500));
 
-describe('plugin host: blockingDeleted and messages for one user', () => {
+describe('HoniPlug: blockingDeleted and messages for one user', () => {
 	let root: any;
 	let alice: any;
 	let bob: any;

@@ -7,7 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { MetaService } from '@/core/MetaService.js';
-import { keepHiddenPolicies } from '@/core/plugin-host/plugin-registry.js';
+import { keepHiddenPolicies } from '@/core/honiplug/plugin-registry.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 
 export const meta = {

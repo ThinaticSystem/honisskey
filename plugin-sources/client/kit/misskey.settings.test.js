@@ -11,7 +11,7 @@ import { openPage } from '../test-browser/harness.js'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const SURFACE = 'interactive-ui-surface'
+const SURFACE = 'msie-surface'
 const RANGE = '1 から 20 までの整数にしてください'
 
 /** @param {Page} page @returns {Promise<string[][]>} 折りたたみの見出し（題と、右の要約と、開いているか） */
@@ -130,7 +130,7 @@ describe('Misskey の見た目の、利用者ごとの設定の面を、印刷�
 
     // 同じ仕事の中で、「わかった」を押し、欄を書き換える（書き換えは、部品を描き直させる。描き直しは、close より先に走る）
     await alert.getByRole('button', { name: 'わかった' }).evaluate((button) => {
-      const host = /** @type {HTMLElement} */ (button.closest('iu-misskey-number'))
+      const host = /** @type {HTMLElement} */ (button.closest('honiplug-number'))
       button.click()
       const input = /** @type {HTMLInputElement} */ (host.querySelector('input'))
       input.value = '5'

@@ -12,7 +12,7 @@ import { openPage } from '../test-browser/harness.js'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const SURFACE = 'interactive-ui-surface[place="persistent"]'
+const SURFACE = 'msie-surface[place="persistent"]'
 
 /** @param {Page} page @returns {Promise<string[]>} 面の、支援技術向けの木（1 行ずつ） */
 const treeOf = async (page) => (await page.locator(SURFACE).ariaSnapshot()).split('\n').filter((line) => line !== '')

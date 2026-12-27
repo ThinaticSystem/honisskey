@@ -57,7 +57,7 @@ import { onMounted, ref, computed } from 'vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
 import { ACHIEVEMENT_TYPES, ACHIEVEMENT_BADGES, claimAchievement } from '@/utility/achievements.js';
-import { pluginAchievements, loadPluginAchievements } from '@/interactive-ui-achievements.js';
+import { pluginAchievements, loadPluginAchievements } from '@/honiplug-achievements.js';
 
 const props = withDefaults(defineProps<{
 	user: Misskey.entities.User;

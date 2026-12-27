@@ -1,10 +1,10 @@
 // Test plugin of the host: what a plugin with a server side of its own lifecycle needs, without being one in use.
 // A user who joins is remembered, and `gone` is published for them each time a core event names them: the mark is
 // kept, so an event that is delivered twice is seen twice.
-import * as config from 'honi:plugin-host/config@0.2.0';
-import { publish } from 'honi:plugin-host/events@0.2.0';
-import * as kv from 'honi:plugin-host/kv@0.2.0';
-import { send } from 'honi:plugin-host/http-out@0.2.0';
+import * as config from 'honiplug:host/config@0.2.0';
+import { publish } from 'honiplug:host/events@0.2.0';
+import * as kv from 'honiplug:host/kv@0.2.0';
+import { send } from 'honiplug:host/http-out@0.2.0';
 
 const joined = (userId: string) => `joined:${userId}`;
 

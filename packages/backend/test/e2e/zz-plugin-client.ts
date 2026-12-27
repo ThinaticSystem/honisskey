@@ -5,8 +5,8 @@
 
 /*
  * What browsers get of an approved plugin, on a running server: `/plugin-assets` and `pluginClients` of the
- * public meta and document. Run with MISSKEY_PLUGINS_DIR naming an empty directory, which this fills,
- * K1_WASM_PLUGIN naming the built `probe` plugin and MISSKEY_PLUGIN_ALLOW_CLIENT_CODE=1.
+ * public meta and document. Run with HONIPLUG_PLUGINS_DIR naming an empty directory, which this fills,
+ * K1_WASM_PLUGIN naming the built `probe` plugin and HONIPLUG_ALLOW_CLIENT_CODE=1.
  */
 process.env.NODE_ENV = 'test';
 
@@ -25,15 +25,15 @@ const sha256 = (value: Buffer) => createHash('sha256').update(value).digest('hex
 const HOSTILE_ICON = '</script><script>alert(1)</script>';
 const HOSTILE_PAGE = '/</script><!--';
 
-describe('plugin host: what browsers get of a plugin', () => {
-	const root = process.env.MISSKEY_PLUGINS_DIR!;
+describe('HoniPlug: what browsers get of a plugin', () => {
+	const root = process.env.HONIPLUG_PLUGINS_DIR!;
 	let admin: any;
 	let user: any;
 	let db: Awaited<ReturnType<typeof initTestDb>>;
 
 	beforeAll(async () => {
 		assert.deepStrictEqual(fs.readdirSync(root), [], 'give an empty directory');
-		assert.strictEqual(process.env.MISSKEY_PLUGIN_ALLOW_CLIENT_CODE, '1', 'run with the switch open');
+		assert.strictEqual(process.env.HONIPLUG_ALLOW_CLIENT_CODE, '1', 'run with the switch open');
 		install(root, 'screen-only');
 		install(root, 'restarted');
 		install(root, 'markup', (_, manifest) => {

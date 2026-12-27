@@ -35,7 +35,7 @@ export async function achievementTitle(i18n: I18n<Locale>, name: string): Promis
 			if (typeof title === 'string' && title !== '') return title;
 		}
 	} catch (err) {
-		console.warn('interactive-ui: failed to read the words of the achievement:', name, err);
+		console.warn('honiplug: failed to read the words of the achievement:', name, err);
 	}
 	return null;
 }

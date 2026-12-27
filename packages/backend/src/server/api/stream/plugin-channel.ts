@@ -10,12 +10,12 @@
 import { bindThis } from '@/decorators.js';
 import type { MiMeta } from '@/models/Meta.js';
 import type { CacheService } from '@/core/CacheService.js';
-import type { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
+import type { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import type { JsonValue } from '@/misc/json-value.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import Channel, { type ChannelRequest } from './channel.js';
 
-type PluginChannelSpec = NonNullable<ReturnType<PluginHostService['channel']>>;
+type PluginChannelSpec = NonNullable<ReturnType<HoniPlugService['channel']>>;
 type PluginStreamMessage = GlobalEvents['plugin']['payload'];
 
 export class PluginStreamChannel extends Channel {
@@ -25,7 +25,7 @@ export class PluginStreamChannel extends Channel {
 		request: ChannelRequest,
 		name: string,
 		private readonly spec: PluginChannelSpec,
-		private readonly pluginHostService: PluginHostService,
+		private readonly honiplugService: HoniPlugService,
 		private readonly serverSettings: MiMeta,
 		private readonly cacheService: CacheService,
 	) {
@@ -35,7 +35,7 @@ export class PluginStreamChannel extends Channel {
 
 	@bindThis
 	public async init() {
-		if (!await this.pluginHostService.isUsable(this.spec.pluginId)) return false;
+		if (!await this.honiplugService.isUsable(this.spec.pluginId)) return false;
 		this.subscriber.on(`pluginStream:${this.chName}`, this.onEvent);
 		if (this.user != null) this.subscriber.on(`pluginStream:${this.chName}@${this.user.id}`, this.onEvent);
 		return true;
@@ -49,9 +49,9 @@ export class PluginStreamChannel extends Channel {
 	 */
 	@bindThis
 	private async blocks(blockerId: string, blockeeId: string, direct: boolean): Promise<boolean> {
-		if (direct) return this.pluginHostService.blocksNow(blockerId, blockeeId);
+		if (direct) return this.honiplugService.blocksNow(blockerId, blockeeId);
 		if ((await this.cacheService.userBlockingCache.fetch(blockerId)).has(blockeeId)) return true;
-		return blockeeId === this.user?.id && this.userIdsWhoBlockingMe.has(blockerId) && await this.pluginHostService.blocksNow(blockerId, blockeeId);
+		return blockeeId === this.user?.id && this.userIdsWhoBlockingMe.has(blockerId) && await this.honiplugService.blocksNow(blockerId, blockeeId);
 	}
 
 	@bindThis

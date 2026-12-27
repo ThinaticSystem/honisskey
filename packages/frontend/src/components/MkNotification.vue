@@ -187,7 +187,7 @@ import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
-import { achievementTitle, loadPluginAchievements } from '@/interactive-ui-achievements.js';
+import { achievementTitle, loadPluginAchievements } from '@/honiplug-achievements.js';
 
 const $i = ensureSignin();
 

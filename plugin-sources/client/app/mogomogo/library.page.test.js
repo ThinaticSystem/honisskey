@@ -53,11 +53,11 @@ const FAKE_SERVER = `
 const open = (t, entry, bundled, setup) => openHosted(t, { entry, bundled, host: HOST, files: HOST_FILES, ...(setup === undefined ? {} : { setup }) })
 
 /** @param {import('playwright-core').Page} page @param {string} name */
-const button = (page, name) => page.locator('main interactive-ui-surface').getByRole('button', { name, exact: true })
+const button = (page, name) => page.locator('main msie-surface').getByRole('button', { name, exact: true })
 
 /** 画面が落ち着くのを待つ（一覧が出た後） @param {Awaited<ReturnType<typeof open>>} opened @param {string} name */
 async function settled(opened, name) {
-  await opened.page.locator('main interactive-ui-surface').getByText(name, { exact: true }).first().waitFor()
+  await opened.page.locator('main msie-surface').getByText(name, { exact: true }).first().waitFor()
   await opened.page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(resolve) }) }))
   assert.deepEqual({ pageErrors: opened.pageErrors, consoleErrors: opened.consoleErrors }, { pageErrors: [], consoleErrors: [] })
 }

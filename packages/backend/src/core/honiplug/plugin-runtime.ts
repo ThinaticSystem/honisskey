@@ -16,7 +16,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
 import { capModule } from './wasm-limits.js';
-import { PluginHostError } from './plugin-error.js';
+import { HoniPlugError } from './plugin-error.js';
 import { FailureTally, type FailureLimits } from './plugin-failures.js';
 import { PluginNotRun, type CallOptions, type PluginFunction, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { NoPermit, PERMIT_TRIES, validPermit, type Permit, type PermitRead } from './plugin-permit.js';
@@ -210,7 +210,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		const generation = this.generation;
 		this.compiled ??= within(this.compile(generation), this.limits.prepareTimeoutMs, 'preparation');
 		const { componentJs, modules, memories } = await this.compiled;
-		if (this.closed) throw new Error('the plugin host is closing');
+		if (this.closed) throw new Error('HoniPlug is closing');
 		if (generation !== this.generation) throw new Error('the plugin was stopped');
 		const { port1, port2 } = new MessageChannel();
 		const signal = new Int32Array(new SharedArrayBuffer(4));
@@ -233,8 +233,8 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 					if (slot.context == null) throw new Error('no invocation context');
 					reply = { ok: true, value: await this.hostCall(slot.context, message.method, message.args) };
 				} catch (err) {
-					if (!(err instanceof PluginHostError)) this.onHostFailure(message.method, err);
-					reply = { ok: false, value: err instanceof PluginHostError ? err.message : 'the host could not do this' };
+					if (!(err instanceof HoniPlugError)) this.onHostFailure(message.method, err);
+					reply = { ok: false, value: err instanceof HoniPlugError ? err.message : 'the host could not do this' };
 				}
 				port1.postMessage(reply);
 				Atomics.store(signal, 0, 1);
@@ -569,7 +569,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 				await this.start();
 				if (generation !== this.generation) throw new Error('the plugin was stopped');
 				// Before it could wait for an instance: nobody frees one after `close`
-				if (this.closed) throw new Error('the plugin host is closing');
+				if (this.closed) throw new Error('HoniPlug is closing');
 				const free = this.idle.pop();
 				waited ||= free === undefined;
 				// An event and a timer that are tried again go first
@@ -693,7 +693,7 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 	public async close(): Promise<void> {
 		this.closed = true;
 		for (const wake of [...this.sleepers]) wake();
-		for (const waiter of this.waiting.splice(0)) waiter.reject(new Error('the plugin host is closing'));
+		for (const waiter of this.waiting.splice(0)) waiter.reject(new Error('HoniPlug is closing'));
 		await Promise.all([...this.workers].map(worker => worker.terminate()));
 		this.slots = [];
 		this.idle = [];

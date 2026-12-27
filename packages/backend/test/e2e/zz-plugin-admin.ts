@@ -5,9 +5,9 @@
 
 /*
  * What an admin's screen of plugins needs of the server: which settings are asked for and set, a save that does
- * not undo another admin's, and the moderation log. Run with MISSKEY_PLUGINS_DIR naming an empty directory,
- * which this fills, K1_WASM_PLUGIN naming the built `probe` plugin (the one of zz-plugin-host.ts),
- * PLUGIN_PROBE__PRESENT holding any value and PLUGIN_PROBE__ABSENT not set.
+ * not undo another admin's, and the moderation log. Run with HONIPLUG_PLUGINS_DIR naming an empty directory,
+ * which this fills, K1_WASM_PLUGIN naming the built `probe` plugin (the one of zz-honiplug.ts),
+ * HONIPLUG_PLUGIN_PROBE__PRESENT holding any value and HONIPLUG_PLUGIN_PROBE__ABSENT not set.
  */
 process.env.NODE_ENV = 'test';
 
@@ -33,18 +33,18 @@ const CONFIG = {
 			additionalProperties: false,
 			properties: {
 				appId: { type: 'string' },
-				appToken: secretField('PLUGIN_PROBE__PRESENT'),
+				appToken: secretField('HONIPLUG_PLUGIN_PROBE__PRESENT'),
 			},
 		},
 		token: secretField(),
-		spare: secretField('PLUGIN_PROBE__ABSENT'),
+		spare: secretField('HONIPLUG_PLUGIN_PROBE__ABSENT'),
 		baseUrl: { type: 'string', default: 'https://example.invalid/api' },
 	},
 };
 
-describe('plugin host: settings and records of the admin', () => {
-	const root = process.env.MISSKEY_PLUGINS_DIR!;
-	const secret = process.env.PLUGIN_PROBE__PRESENT!;
+describe('HoniPlug: settings and records of the admin', () => {
+	const root = process.env.HONIPLUG_PLUGINS_DIR!;
+	const secret = process.env.HONIPLUG_PLUGIN_PROBE__PRESENT!;
 	/** Every body an admin's request about plugins was answered with */
 	const answers: string[] = [];
 	let admin: any;
@@ -61,7 +61,7 @@ describe('plugin host: settings and records of the admin', () => {
 	const bare = (manifest: any) => ({ apiVersion: manifest.apiVersion, id: manifest.id, version: manifest.version, component: manifest.component });
 
 	beforeAll(async () => {
-		assert.ok(secret, 'set PLUGIN_PROBE__PRESENT');
+		assert.ok(secret, 'set HONIPLUG_PLUGIN_PROBE__PRESENT');
 		assert.deepStrictEqual(fs.readdirSync(root), [], 'give an empty directory');
 		build('probe', manifest => ({ ...manifest, config: CONFIG, requires: ['service.appId', 'service.appToken'] }));
 		build('broken', manifest => ({ ...bare(manifest), unknown: true }));
@@ -108,9 +108,9 @@ describe('plugin host: settings and records of the admin', () => {
 
 	const need = (appId: boolean, token: { env: string | null; isSet: boolean }) => [
 		{ path: 'service.appId', required: true, isSet: appId, env: null },
-		{ path: 'service.appToken', required: true, isSet: true, env: 'PLUGIN_PROBE__PRESENT' },
+		{ path: 'service.appToken', required: true, isSet: true, env: 'HONIPLUG_PLUGIN_PROBE__PRESENT' },
 		{ path: 'token', required: false, ...token },
-		{ path: 'spare', required: false, isSet: false, env: 'PLUGIN_PROBE__ABSENT' },
+		{ path: 'spare', required: false, isSet: false, env: 'HONIPLUG_PLUGIN_PROBE__ABSENT' },
 	];
 	const noToken = { env: null, isSet: false };
 
@@ -173,9 +173,9 @@ describe('plugin host: settings and records of the admin', () => {
 		// The same values in another order are the same
 		assert.deepStrictEqual(await added(() => update({ config: { service: config.service, greeting: config.greeting }, configDigest: after.configDigest })), []);
 		assert.strictEqual((await listed()).configDigest, after.configDigest);
-		const token = { env: 'PLUGIN_PROBE__PRESENT' };
+		const token = { env: 'HONIPLUG_PLUGIN_PROBE__PRESENT' };
 		assert.deepStrictEqual(await added(() => update({ config: { ...config, token }, enabled: false })), row(['disable', 'config'], ['token']));
-		assert.deepStrictEqual((await listed()).requirements, need(true, { env: 'PLUGIN_PROBE__PRESENT', isSet: true }));
+		assert.deepStrictEqual((await listed()).requirements, need(true, { env: 'HONIPLUG_PLUGIN_PROBE__PRESENT', isSet: true }));
 		assert.deepStrictEqual(await added(() => update({ config: {} })), row(['config'], ['greeting', 'service.appId', 'token']));
 	});
 

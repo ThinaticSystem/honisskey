@@ -66,13 +66,13 @@ const navigations = (page) => page.evaluate(() => globalThis.fakeHost.navigation
 /** @param {Page} page @returns {Promise<string[]>} 本物なら送る API */
 const requests = (page) => page.evaluate(() => [...globalThis.mogomogoFake.requests])
 /** ページの面（どのページにも残る面は、place 属性を持つ） */
-const SURFACE = 'interactive-ui-surface:not([place])'
+const SURFACE = 'msie-surface:not([place])'
 /** どのページにも残る面 */
-const PERSISTENT = 'interactive-ui-surface[place="persistent"]'
+const PERSISTENT = 'msie-surface[place="persistent"]'
 /** @param {Page} page @param {string} name @returns {import('playwright-core').Locator} ページの面の口（どのページにも残る面にも、同じ名前の口が在る） */
 const button = (page, name) => page.locator(SURFACE).getByRole('button', { name, exact: true })
 /** @param {Page} page @param {string} user 名前 @returns {import('playwright-core').Locator} その人の行 */
-const row = (page, user) => page.locator('interactive-ui-surface .mk-row').filter({ hasText: user })
+const row = (page, user) => page.locator('msie-surface .mk-row').filter({ hasText: user })
 /** @param {Page} page @returns {import('playwright-core').Locator} どのページにも残る面 */
 const player = (page) => page.locator(PERSISTENT)
 /** @param {Page} page @returns {Promise<string[]>} どのページにも残る面の、支援技術向けの木（1 行ずつ。リンクの行き先は、除く） */
@@ -229,8 +229,8 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     const { page } = opened
     await eventually(() => lines(page), [TIP, T.tip, T.tipHeadphones, GOT_IT, T.mogomogoingUsers, ...USERS.flatMap((user) => [user.name, user.acct, T.prickEarsShort])])
     assert.equal(await page.getByRole('heading', { name: T.options }).count(), 0)
-    assert.equal(await page.locator('interactive-ui-surface .mk-info').count(), 0, 'お知らせの箱は、無い')
-    assert.equal(await page.locator('interactive-ui-surface').getByRole('status').count(), 0, '待ちの印は、残らない')
+    assert.equal(await page.locator('msie-surface .mk-info').count(), 0, 'お知らせの箱は、無い')
+    assert.equal(await page.locator('msie-surface').getByRole('status').count(), 0, '待ちの印は、残らない')
     assert.equal(await page.evaluate((path) => globalThis.fakeHost.navigationShown(path), PATH), true)
     await row(page, 'ぽぽ').getByRole('button', { name: T.prickEars }).click()
     await row(page, 'ぽぽ').getByRole('button', { name: T.foldEars }).waitFor()
@@ -242,9 +242,9 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     const { page } = opened
     await eventually(() => lines(page), [TIP, T.tip, T.tipHeadphones, GOT_IT, T.notAvailableForThisAccount])
     assert.deepEqual((await shownScene(page)).controls, [`button ${GOT_IT}`, `button ${MENU}`])
-    assert.equal(await page.locator('interactive-ui-surface .mk-info').count(), 1, 'お知らせの箱は 1 つ')
-    assert.equal(await page.locator('interactive-ui-surface .mk-info-warn').count(), 0)
-    assert.equal(await page.locator('interactive-ui-surface').getByRole('status').count(), 0, '待ちの印は、残らない')
+    assert.equal(await page.locator('msie-surface .mk-info').count(), 1, 'お知らせの箱は 1 つ')
+    assert.equal(await page.locator('msie-surface .mk-info-warn').count(), 0)
+    assert.equal(await page.locator('msie-surface').getByRole('status').count(), 0, '待ちの印は、残らない')
     assert.deepEqual(await requests(page), [])
     assert.equal(await page.evaluate((path) => globalThis.fakeHost.navigationShown(path), PATH), false, 'モゴモゴも、聞くことも、出来ない利用者には、ナビゲーションの項目を出さない（元の navbar.ts の show）')
     assertQuiet(opened)
@@ -254,9 +254,9 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     const opened = await open(t, { fake: { availability: { speak: true, listen: false } } })
     const { page } = opened
     await eventually(() => lines(page), [TIP, T.tip, T.tipHeadphones, GOT_IT, T.options, ...SETTINGS, T.start], '話すだけの場面の行')
-    assert.equal(await page.locator('interactive-ui-surface .mk-info').count(), 0, 'お知らせの箱は、無い')
+    assert.equal(await page.locator('msie-surface .mk-info').count(), 0, 'お知らせの箱は、無い')
     assert.equal(await page.getByRole('heading', { name: T.mogomogoingUsers }).count(), 0)
-    assert.equal(await page.locator('interactive-ui-surface').getByRole('status').count(), 0, '待ちの印は、残らない')
+    assert.equal(await page.locator('msie-surface').getByRole('status').count(), 0, '待ちの印は、残らない')
     assert.equal(await page.getByRole('button', { name: T.prickEars }).count(), 0)
     assert.equal(await page.evaluate((path) => globalThis.fakeHost.navigationShown(path), PATH), true)
     await button(page, T.start).click()
@@ -284,7 +284,7 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     await button(page, T.start).click()
     assert.deepEqual((await look(button(page, T.stop))).pictures, ['/twemoji/1f910.svg'])
     await eventually(async () => (await lines(page)).includes(LISTENERS(0)), true)
-    assert.equal(await page.locator('interactive-ui-surface .mk-row-fact .ti-ear').count(), 1, '人数の文の手前に、耳の絵')
+    assert.equal(await page.locator('msie-surface .mk-row-fact .ti-ear').count(), 1, '人数の文の手前に、耳の絵')
   })
 
   test('絵文字の絵には、元の MkMogomogoIcon と同じ 0.25px の白いふち取り。絵を描いた影の木ごとに、フィルターが 1 つ', async (t) => {
@@ -332,13 +332,13 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     await eventually(() => live.innerText(), T.announceStopped)
   })
 
-  test('前に選んだ機器が使えないまま始めたら、そのことも続けて読み上げる（元の muttering.ts の start の announce）。プラグインの依頼（interactive-ui:announce）も、同じ 1 つの区画で読む', async (t) => {
+  test('前に選んだ機器が使えないまま始めたら、そのことも続けて読み上げる（元の muttering.ts の start の announce）。プラグインの依頼（honiplug:announce）も、同じ 1 つの区画で読む', async (t) => {
     const { page } = await open(t, { fake: { savedDeviceId: 'gone' } })
     await button(page, T.start).waitFor()
     const live = page.locator('body > [aria-live="polite"]')
     await button(page, T.start).click()
     await eventually(() => live.innerText(), `${T.announceStarted} ${T.deviceUnavailable}`)
-    await page.evaluate((text) => { document.dispatchEvent(new CustomEvent('interactive-ui:announce', { detail: text })) }, T.announceStopped)
+    await page.evaluate((text) => { document.dispatchEvent(new CustomEvent('honiplug:announce', { detail: text })) }, T.announceStopped)
     await eventually(() => live.innerText(), T.announceStopped)
     assert.equal(await live.count(), 1)
   })

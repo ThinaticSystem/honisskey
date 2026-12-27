@@ -11,17 +11,17 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, test, vi } from 'vitest';
-import { approvalSubject, changedFiles, changedParts, clientSummaryOf, pluginFiles, reloadInstalledPlugins, type InstalledPlugin, type PluginManifest } from '@/core/plugin-host/plugin-registry.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
-import { PluginRuntime } from '@/core/plugin-host/plugin-runtime.js';
-import { canonicalJson } from '@/core/plugin-host/plugin-schema.js';
+import { approvalSubject, changedFiles, changedParts, clientSummaryOf, pluginFiles, reloadInstalledPlugins, type InstalledPlugin, type PluginManifest } from '@/core/honiplug/plugin-registry.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
+import { PluginRuntime } from '@/core/honiplug/plugin-runtime.js';
+import { canonicalJson } from '@/core/honiplug/plugin-schema.js';
 import { BROKEN, install, jsonOfBytes, KIB, MIB, withComponent, write, type Change } from '../resources/plugin-package.js';
 
 const roots: string[] = [];
-const before = process.env.MISSKEY_PLUGINS_DIR;
+const before = process.env.HONIPLUG_PLUGINS_DIR;
 
 afterAll(() => {
-	process.env.MISSKEY_PLUGINS_DIR = before;
+	process.env.HONIPLUG_PLUGINS_DIR = before;
 	for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -34,7 +34,7 @@ function newRoot(): string {
 }
 
 function load(root: string): Record<string, InstalledPlugin> {
-	process.env.MISSKEY_PLUGINS_DIR = root;
+	process.env.HONIPLUG_PLUGINS_DIR = root;
 	return Object.fromEntries(reloadInstalledPlugins().map(plugin => [plugin.id, plugin]));
 }
 
@@ -163,7 +163,7 @@ describe('plugin package: what runs', () => {
 		const root = newRoot();
 		install(root, 'screen-only');
 		install(root, 'with-component', withComponent);
-		process.env.MISSKEY_PLUGINS_DIR = root;
+		process.env.HONIPLUG_PLUGINS_DIR = root;
 		const started: PluginRuntime<unknown>[] = [];
 		const start = vi.spyOn(PluginRuntime.prototype, 'start').mockImplementation(async function(this: PluginRuntime<unknown>) { started.push(this); });
 		const logger = { error: () => {}, warn: () => {}, info: () => {}, write: () => {} };
@@ -171,7 +171,7 @@ describe('plugin package: what runs', () => {
 		const state = { status: async () => approved, setFailure: () => {}, setPreparing: () => {}, clearHalt: async () => false, dropHeldHalt: () => {} };
 		// In the order of the constructor: only what these calls use is there
 		const none = {} as never;
-		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+		const service = new (HoniPlugService as unknown as new (...args: never[]) => HoniPlugService)(
 			none, none, none, none, none, state as never, none, none, { publishInternalEvent: () => {} } as never, none, none, none, { getLogger: () => logger } as never);
 		try {
 			await service.onModuleInit();

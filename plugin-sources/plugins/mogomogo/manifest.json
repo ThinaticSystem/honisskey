@@ -20,7 +20,7 @@
             "type": "object",
             "secret": true,
             "default": {
-              "env": "PLUGIN_MOGOMOGO__APP_TOKEN"
+              "env": "HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN"
             }
           },
           "baseUrl": {

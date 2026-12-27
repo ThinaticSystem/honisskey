@@ -52,23 +52,23 @@ const status = (page, text) => page.getByRole('status').filter({ hasText: text }
  * @returns {Promise<Record<string, string[]>>} 部品の要素の名前から、その部品が描いたボタンと入力の名前（ラベルの文字か、ボタンの文字）へ。描いた順
  */
 const drawnBy = (page) => page.evaluate(async () => {
-  const surface = document.querySelector('interactive-ui-surface')
+  const surface = document.querySelector('msie-surface')
   await surface.updateComplete
   /** @type {Record<string, string[]>} */
   const found = {}
   for (const host of surface.shadowRoot.querySelectorAll('*')) {
-    if (!host.localName.startsWith('iu-') || !/-(field|switch|run)$/.test(host.localName)) continue
+    if (!host.localName.startsWith('msie-') || !/-(field|switch|run)$/.test(host.localName)) continue
     found[host.localName] = [...(found[host.localName] ?? []), (host.querySelector('label, button')?.textContent ?? '').trim()]
   }
   return found
 })
 
 /** @param {Page} page @param {string} tag @returns {Promise<number>} その部品の要素の数 */
-const countOf = (page, tag) => page.evaluate((name) => document.querySelector('interactive-ui-surface').shadowRoot.querySelectorAll(name).length, tag)
+const countOf = (page, tag) => page.evaluate((name) => document.querySelector('msie-surface').shadowRoot.querySelectorAll(name).length, tag)
 
 /** @param {Page} page @returns {Promise<string>} フォーカスのある要素の「要素名 文字」 */
 const focused = (page) => page.evaluate(() => {
-  const active = document.querySelector('interactive-ui-surface').shadowRoot.activeElement
+  const active = document.querySelector('msie-surface').shadowRoot.activeElement
   return active === null ? '' : `${active.localName} ${active.textContent.trim()}`
 })
 
@@ -83,12 +83,12 @@ async function assertEveryControlIsNamed(page) {
 describe('2つ目のスタイル compact', () => {
   describe('基本（misskey、関係あり）', () => {
     test('区画・入力・主な操作のボタンが、2つ目の部品で描かれ、主な操作でないボタンは、既定の部品のまま', onPage('misskey', { arranged: true, style: 'compact' }, async ({ page }) => {
-      assert.equal(await countOf(page, 'iu-compact-zone'), 3)
-      assert.equal(await countOf(page, 'iu-zone'), 0)
+      assert.equal(await countOf(page, 'msie-compact-zone'), 3)
+      assert.equal(await countOf(page, 'msie-zone'), 0)
       assert.deepEqual(await drawnBy(page), {
-        'iu-compact-field': ['インスタンスURL', 'APIキー', '本文'],
-        'iu-compact-run': ['接続設定'],
-        'iu-run': ['投稿する', '再読み込み', '通知を読む'],
+        'msie-compact-field': ['インスタンスURL', 'APIキー', '本文'],
+        'msie-compact-run': ['接続設定'],
+        'msie-run': ['投稿する', '再読み込み', '通知を読む'],
       })
       await assertEveryControlIsNamed(page)
       assert.deepEqual(await layoutProblemsAtWidths(page, [NARROW, WIDE]), [])
@@ -114,10 +114,10 @@ describe('2つ目のスタイル compact', () => {
       const calls = await page.evaluate(() => globalThis.testControl.calls)
       assert.deepEqual(calls.map((call) => call.endpoint), ['post', 'timeline', 'timeline', 'react', 'timeline', 'notifications'])
       assert.equal(calls.every((call) => call.authorized), true)
-      assert.equal(await countOf(page, 'iu-compact-item'), 3)
-      assert.equal(await countOf(page, 'iu-item'), 0)
+      assert.equal(await countOf(page, 'msie-compact-item'), 3)
+      assert.equal(await countOf(page, 'msie-item'), 0)
       // 操作（リアクションを付ける）の付いたものは、ノート。通知には、操作が付かないので、ものの部品にならない
-      assert.deepEqual([await countOf(page, 'iu-compact-thing'), await button(page, 'リアクションを付ける').count(), await countOf(page, 'iu-thing')], [2, 2, 0])
+      assert.deepEqual([await countOf(page, 'msie-compact-thing'), await button(page, 'リアクションを付ける').count(), await countOf(page, 'msie-thing')], [2, 2, 0])
       await assertEveryControlIsNamed(page)
       assert.deepEqual(await layoutProblemsAtWidths(page, [NARROW, WIDE]), [])
     }))
@@ -132,7 +132,7 @@ describe('2つ目のスタイル compact', () => {
       }
       const byList = await snapshot('compact')
 
-      assert.ok(byList.tree.some((line) => /^\s*<iu-compact-zone/.test(line)), '比べる中身に、2つ目の部品が入っている')
+      assert.ok(byList.tree.some((line) => /^\s*<msie-compact-zone/.test(line)), '比べる中身に、2つ目の部品が入っている')
       assert.deepEqual(await snapshot('compactByTable'), byList)
     })
   })
@@ -146,7 +146,7 @@ describe('2つ目のスタイル compact', () => {
       await status(page, '接続設定 ✓').waitFor()
 
       const runs = await drawnBy(page)
-      assert.deepEqual([runs['iu-compact-run'], runs['iu-run']], [['投稿する'], ['接続設定', '再読み込み', '通知を読む']])
+      assert.deepEqual([runs['msie-compact-run'], runs['msie-run']], [['投稿する'], ['接続設定', '再読み込み', '通知を読む']])
       assert.equal(await button(page, '接続設定').evaluate((element) => element === globalThis.pressed), false, '押したボタンの要素は、別の部品の要素に替わっている')
       // NOTE: 観察した事実。対応の条件が、状態で変わる事実（emphasized）を読むと、状態が変わったときに部品の要素が入れ替わり、そこにあったフォーカスが消える
       assert.equal(await focused(page), '')
@@ -162,7 +162,7 @@ describe('2つ目のスタイル compact', () => {
       await page.waitForFunction(() => globalThis.testControl.advance())
       await item.filter({ hasText: /完了\s*1\s*件数\s*3/ }).waitFor()
 
-      assert.equal(await countOf(page, 'iu-compact-item'), 1)
+      assert.equal(await countOf(page, 'msie-compact-item'), 1)
       assert.equal(await item.getAttribute('aria-current'), 'true')
       // 逃げ道の CSS（スタイルの css）が、色を1つ足して、直前の結果である項目の線だけを、その色に変えている。既定のスタイルでは、文字の色
       assert.equal(await item.evaluate((element) => getComputedStyle(element).borderInlineStartColor), 'rgb(11, 87, 208)')
@@ -178,7 +178,7 @@ describe('2つ目のスタイル compact', () => {
     test('真偽の入力は、スイッチの部品になり、役割は checkbox から switch に変わる。入れた値は、既定の部品と同じに届く', onPage('supplement', { style: 'compact' }, async ({ page }) => {
       assert.equal(await page.getByRole('switch', { name: '至急', exact: true }).count(), 1)
       assert.equal(await page.getByRole('checkbox', { name: '至急', exact: true }).count(), 0)
-      assert.equal(await countOf(page, 'iu-compact-switch'), 1)
+      assert.equal(await countOf(page, 'msie-compact-switch'), 1)
 
       await textbox(page, '金額').fill('12.50')
       await page.getByRole('spinbutton', { name: '掛け率', exact: true }).fill('0.25')
@@ -197,16 +197,16 @@ describe('2つ目のスタイル compact', () => {
 describe('アンチパターンの実演（原子の名前で、1つの操作だけに別の部品を当てる）', () => {
   test('名前が合う操作（post）のボタンだけが、別の部品で描かれる', onPage('misskey', { style: 'pinned' }, async ({ page }) => {
     assert.deepEqual(await drawnBy(page), {
-      'iu-field': ['インスタンスURL', 'APIキー', '本文'],
-      'iu-run': ['接続設定', '再読み込み', '通知を読む'],
-      'iu-banner-run': ['投稿する'],
+      'msie-field': ['インスタンスURL', 'APIキー', '本文'],
+      'msie-run': ['接続設定', '再読み込み', '通知を読む'],
+      'msie-banner-run': ['投稿する'],
     })
   }))
 
   test('名前が合わなくなると、読み込みも描画も誤りにならずに、どのボタンも既定の部品に戻る', onPage('misskey', { style: 'pinnedStale' }, async ({ page }) => {
     assert.deepEqual(await drawnBy(page), {
-      'iu-field': ['インスタンスURL', 'APIキー', '本文'],
-      'iu-run': ['接続設定', '投稿する', '再読み込み', '通知を読む'],
+      'msie-field': ['インスタンスURL', 'APIキー', '本文'],
+      'msie-run': ['接続設定', '投稿する', '再読み込み', '通知を読む'],
     })
   }))
 })

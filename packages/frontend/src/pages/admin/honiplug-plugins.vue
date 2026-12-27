@@ -7,13 +7,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader>
 	<div class="_spacer" style="--MI_SPACER-w: 700px; --MI_SPACER-min: 16px; --MI_SPACER-max: 32px;">
 		<div class="_gaps_m">
-			<MkInfo>{{ i18n.ts._interactiveUiPlugins.restartNote }}</MkInfo>
+			<MkInfo>{{ i18n.ts._honiplug.restartNote }}</MkInfo>
 			<MkLoading v-if="plugins == null && !failed"/>
 			<MkError v-else-if="plugins == null" @retry="load"/>
 			<!-- 取り直しだけが失敗した時は、前の一覧を残して、古いかもしれないと分かるようにする -->
 			<MkInfo v-if="failed && plugins != null" warn>
 				<div class="_gaps_s">
-					<div role="alert">{{ i18n.ts._interactiveUiPlugins.listRefreshFailed }}</div>
+					<div role="alert">{{ i18n.ts._honiplug.listRefreshFailed }}</div>
 					<div class="_buttons">
 						<MkButton :disabled="busy" @click="operate(load)">{{ i18n.ts.retry }}</MkButton>
 					</div>
@@ -36,23 +36,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<div v-for="(line, index) in row.notice" :key="index">{{ line }}</div>
 						</MkInfo>
 						<MkInfo v-for="problem in row.plugin.problems" :key="problem.kind + (problem.path ?? '')" warn>
-							<template v-if="problem.kind === 'clientCodeNotAllowed'">{{ i18n.ts._interactiveUiPlugins.clientCodeNotAllowed }}</template>
-							<template v-else-if="problem.kind === 'pagePathTaken'">{{ i18n.tsx._interactiveUiPlugins.pagePathTaken({ path: problem.path ?? '', by: problem.by ?? '' }) }}</template>
+							<template v-if="problem.kind === 'clientCodeNotAllowed'">{{ i18n.ts._honiplug.clientCodeNotAllowed }}</template>
+							<template v-else-if="problem.kind === 'pagePathTaken'">{{ i18n.tsx._honiplug.pagePathTaken({ path: problem.path ?? '', by: problem.by ?? '' }) }}</template>
 							<template v-else>{{ problem.kind }}</template>
 						</MkInfo>
 
 						<template v-if="row.plugin.declaration != null">
 							<!-- defaultOpen は作る時にしか効かないので、承認が要る状態に変わったら作り直す -->
 							<MkFolder :key="String(row.needsApproval)" :defaultOpen="row.needsApproval">
-								<template #label>{{ i18n.ts._interactiveUiPlugins.reviewTitle }}</template>
+								<template #label>{{ i18n.ts._honiplug.reviewTitle }}</template>
 								<div class="_gaps_s">
-									<MkInfo v-if="row.plugin.client != null" warn>{{ i18n.ts._interactiveUiPlugins.whereItRuns }}</MkInfo>
+									<MkInfo v-if="row.plugin.client != null" warn>{{ i18n.ts._honiplug.whereItRuns }}</MkInfo>
 									<MkKeyValue v-for="item in row.review" :key="item.key">
 										<template #key>{{ item.label }}</template>
 										<template #value><div v-for="(line, index) in item.lines" :key="index">{{ line }}</div></template>
 									</MkKeyValue>
 									<MkFolder>
-										<template #label>{{ i18n.ts._interactiveUiPlugins.fullDeclaration }}</template>
+										<template #label>{{ i18n.ts._honiplug.fullDeclaration }}</template>
 										<pre style="white-space: pre-wrap; word-break: break-all;">{{ JSON.stringify(row.plugin.declaration, null, 2) }}</pre>
 									</MkFolder>
 								</div>
@@ -62,13 +62,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<XSettings v-if="row.hasSettings" :key="JSON.stringify(row.plugin.configSchema)" :plugin="row.plugin" :busy="busy" :operate="operate" :save="(config, configDigest) => saveConfig(row.plugin.name, config, configDigest)" :reload="load"/>
 
 							<div class="_buttons">
-								<MkButton v-if="row.plugin.approval?.status !== 'approved'" primary :disabled="busy" data-action="approve" @click="turnOn(row.plugin)">{{ i18n.ts._interactiveUiPlugins.approveAndEnable }}</MkButton>
-								<MkButton v-else-if="!row.plugin.enabled" primary :disabled="busy || row.state === 'missingConfig' || row.state === 'badConfig'" data-action="enable" @click="turnOn(row.plugin)">{{ i18n.ts._interactiveUiPlugins.enable }}</MkButton>
-								<MkButton v-if="row.plugin.enabled" :disabled="busy" data-action="disable" @click="turnOff(row.plugin)">{{ i18n.ts._interactiveUiPlugins.disable }}</MkButton>
-								<MkButton v-if="row.plugin.approval?.status !== 'none'" danger :disabled="busy" data-action="revoke" @click="revoke(row.plugin, row.title)">{{ i18n.ts._interactiveUiPlugins.revoke }}</MkButton>
+								<MkButton v-if="row.plugin.approval?.status !== 'approved'" primary :disabled="busy" data-action="approve" @click="turnOn(row.plugin)">{{ i18n.ts._honiplug.approveAndEnable }}</MkButton>
+								<MkButton v-else-if="!row.plugin.enabled" primary :disabled="busy || row.state === 'missingConfig' || row.state === 'badConfig'" data-action="enable" @click="turnOn(row.plugin)">{{ i18n.ts._honiplug.enable }}</MkButton>
+								<MkButton v-if="row.plugin.enabled" :disabled="busy" data-action="disable" @click="turnOff(row.plugin)">{{ i18n.ts._honiplug.disable }}</MkButton>
+								<MkButton v-if="row.plugin.approval?.status !== 'none'" danger :disabled="busy" data-action="revoke" @click="revoke(row.plugin, row.title)">{{ i18n.ts._honiplug.revoke }}</MkButton>
 							</div>
 							<div v-if="row.plugin.enabled && !row.needsApproval && row.afterTurnOff.length > 0" style="opacity: 0.7; font-size: 0.85em;">
-								{{ i18n.ts._interactiveUiPlugins.afterTurnOff }}: {{ row.afterTurnOff.join(', ') }}
+								{{ i18n.ts._honiplug.afterTurnOff }}: {{ row.afterTurnOff.join(', ') }}
 							</div>
 						</template>
 					</div>
@@ -82,18 +82,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, shallowRef } from 'vue';
 import type * as Misskey from 'misskey-js';
-import { configFieldsOf } from './interactive-ui-plugins.config.js';
-import XSettings from './interactive-ui-plugins.settings.vue';
-import { asPlainMfm, missingConfigOf, stateOf } from './interactive-ui-plugins.state.js';
-import type { AdminPlugin, PluginState } from './interactive-ui-plugins.state.js';
+import { configFieldsOf } from './honiplug-plugins.config.js';
+import XSettings from './honiplug-plugins.settings.vue';
+import { asPlainMfm, missingConfigOf, stateOf } from './honiplug-plugins.state.js';
+import type { AdminPlugin, PluginState } from './honiplug-plugins.state.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
 import { i18n } from '@/i18n.js';
 import { fetchInstance } from '@/instance.js';
-import { pluginText } from '@/interactive-ui-plugin-words.js';
-import { tellPluginDisabled } from '@/interactive-ui-ports.js';
+import { pluginText } from '@/honiplug-plugin-words.js';
+import { tellPluginDisabled } from '@/honiplug-ports.js';
 import * as os from '@/os.js';
 import { definePage } from '@/page.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -120,7 +120,7 @@ async function load(): Promise<void> {
 		plugins.value = listed;
 		failed.value = false;
 	} catch (err) {
-		console.error('interactive-ui: failed to list the plugins:', err);
+		console.error('honiplug: failed to list the plugins:', err);
 		failed.value = true;
 	}
 	if (!gone && plugins.value?.some(x => stateOf(x) === 'preparing')) poll = window.setTimeout(load, 2000);
@@ -140,8 +140,8 @@ async function operate(run: () => Promise<void>): Promise<void> {
 
 /** 版を添えた要求が、今の版と違うと断られた時の知らせ */
 const staleNotices: Partial<Record<string, string>> = {
-	DECLARATION_CHANGED: i18n.ts._interactiveUiPlugins.declarationChanged,
-	CONFIG_CHANGED: i18n.ts._interactiveUiPlugins.configChanged,
+	DECLARATION_CHANGED: i18n.ts._honiplug.declarationChanged,
+	CONFIG_CHANGED: i18n.ts._honiplug.configChanged,
 };
 
 /** turnedOff は、この要求で切るプラグインの名前。受け付けられたら、この画面で動いている分に知らせる */
@@ -172,12 +172,12 @@ const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true,
 const turnOff = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: false }, plugin.name);
 
 async function revoke(plugin: AdminPlugin, title: string): Promise<void> {
-	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._interactiveUiPlugins.revokeConfirm({ name: asPlainMfm(title) }), okText: i18n.ts._interactiveUiPlugins.revoke });
+	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._honiplug.revokeConfirm({ name: asPlainMfm(title) }), okText: i18n.ts._honiplug.revoke });
 	if (!canceled) await send({ name: plugin.name, revoke: true }, plugin.name);
 }
 
 function stateLabel(state: PluginState): string {
-	const labels = i18n.ts._interactiveUiPlugins;
+	const labels = i18n.ts._honiplug;
 	return {
 		invalid: labels.statusInvalid,
 		pending: labels.statusPending,
@@ -195,7 +195,7 @@ type ReviewItem = { key: string; label: string; lines: string[]; };
 
 /** 承認の前に読む「できること」。空の項目は出さない（画面側のコードの有無と、どこで動くかは、いつも出す） */
 function reviewOf(plugin: AdminPlugin): ReviewItem[] {
-	const labels = i18n.ts._interactiveUiPlugins;
+	const labels = i18n.ts._honiplug;
 	const { client, declaration, outbound, coreEvents, afterTurnOff } = plugin;
 	const text = (...path: string[]) => pluginText(plugin.texts, path);
 	const items: ReviewItem[] = [];
@@ -204,7 +204,7 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 	};
 
 	add('digest', labels.digest, plugin.declarationDigest == null ? [] : [plugin.declarationDigest.slice(0, 16)]);
-	add('code', labels.screenCode, client == null ? [i18n.ts.none] : [i18n.tsx._interactiveUiPlugins.files({ count: client.fileCount, size: bytes(client.totalBytes) })]);
+	add('code', labels.screenCode, client == null ? [i18n.ts.none] : [i18n.tsx._honiplug.files({ count: client.fileCount, size: bytes(client.totalBytes) })]);
 	if (client != null) {
 		add('pages', labels.pages, client.pages.filter(x => !x.replace).map(x => x.path));
 		add('replaced', labels.replacedPages, client.pages.filter(x => x.replace).map(x => x.path));
@@ -212,7 +212,7 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 		add('uses', labels.uses, client.uses.length === 0 ? [] : [client.uses.map(name => named(labels._uses, name.replace(/[:.]/g, '_')) ?? name).join(labels.listSeparator)]);
 		add('coreApi', labels.coreApi, client.coreApi.length === 0 ? [] : [client.coreApi.join(', ')]);
 	}
-	add('outbound', labels.outbound, (outbound ?? []).flatMap(x => [x.sendsTo, ...(x.secretsSentThere.length === 0 ? [] : [i18n.tsx._interactiveUiPlugins.secretsSent({ names: x.secretsSentThere.join(', ') })])]));
+	add('outbound', labels.outbound, (outbound ?? []).flatMap(x => [x.sendsTo, ...(x.secretsSentThere.length === 0 ? [] : [i18n.tsx._honiplug.secretsSent({ names: x.secretsSentThere.join(', ') })])]));
 	add('endpoints', labels.endpoints, (declaration?.endpoints ?? []).map(endpoint => `${endpoint.name} — ${endpoint.requireAdmin ? labels.adminOnly : endpoint.requireModerator ? labels.moderatorOnly : endpoint.requireCredential ? labels.loginRequired : labels.noLogin}`));
 	add('userEvents', labels.userEvents, (declaration?.userEvents ?? []).map(x => x.name));
 	add('policies', i18n.ts._role.policies, (declaration?.policies ?? []).map(x => text('policies', x.name) ?? x.name));
@@ -227,14 +227,14 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 
 function afterTurnOffLines(after: AdminPlugin['afterTurnOff']): string[] {
 	if (after == null) return [];
-	return [...after.endpoints.map(x => x.name), ...after.timers.map(x => `${x.name} — ${i18n.tsx._interactiveUiPlugins.everySeconds({ n: x.intervalSec })}`), ...after.events.map(name => named(i18n.ts._interactiveUiPlugins._coreEvents, name) ?? name)];
+	return [...after.endpoints.map(x => x.name), ...after.timers.map(x => `${x.name} — ${i18n.tsx._honiplug.everySeconds({ n: x.intervalSec })}`), ...after.events.map(name => named(i18n.ts._honiplug._coreEvents, name) ?? name)];
 }
 
 const named = (names: Record<string, string>, key: string): string | null => Object.hasOwn(names, key) ? names[key] : null;
 
 /** 注意の箱の行。わけと、することだけ（状態の名前は、行の右に出ている）。サーバーの文は英語のまま、そうと分かる形で出す */
 function noticeOf(plugin: AdminPlugin, state: PluginState, missing: readonly string[]): string[] {
-	const labels = i18n.ts._interactiveUiPlugins;
+	const labels = i18n.ts._honiplug;
 	if (state === 'changed') {
 		const changed = plugin.approval?.changed ?? [];
 		const parts = [...new Set(changed.map(key => named(labels._parts, key) ?? key))];
@@ -245,8 +245,8 @@ function noticeOf(plugin: AdminPlugin, state: PluginState, missing: readonly str
 			...(changed.length > 0 && changed.every(key => key === 'version' || key === 'files' || key === 'componentSha256') ? [labels.declarationSame] : []),
 		];
 	}
-	if (missing.length > 0 && state !== 'badConfig') return [i18n.tsx._interactiveUiPlugins.missingSettings({ names: missing.join(labels.listSeparator) })];
-	return plugin.error != null && plugin.error !== 'preparing' ? [i18n.tsx._interactiveUiPlugins.serverMessage({ message: plugin.error })] : [];
+	if (missing.length > 0 && state !== 'badConfig') return [i18n.tsx._honiplug.missingSettings({ names: missing.join(labels.listSeparator) })];
+	return plugin.error != null && plugin.error !== 'preparing' ? [i18n.tsx._honiplug.serverMessage({ message: plugin.error })] : [];
 }
 
 /** 閉じた行でも分かる色（困っていない状態は null） */
@@ -283,7 +283,7 @@ onUnmounted(() => {
 load();
 
 definePage(() => ({
-	title: i18n.ts.plugins,
+	title: i18n.ts._honiplug.title,
 	icon: 'ti ti-plug',
 }));
 </script>

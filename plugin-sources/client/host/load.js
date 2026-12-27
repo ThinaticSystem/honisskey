@@ -10,10 +10,10 @@ import { compileFunction } from 'node:vm'
  * @typedef {import('../core/host.js').Host} Host
  */
 
-const ENTRY = 'interactiveUi'
+const ENTRY = 'msie'
 
 /**
- * 入口 `globalThis.interactiveUi` を host にしてから HTML を CommonJS として実行し、登録（mount）が終わるのを待つ。
+ * 入口 `globalThis.msie` を host にしてから HTML を CommonJS として実行し、登録（mount）が終わるのを待つ。
  * 入口は実行のあいだだけ置き、終わったら元へ戻す。
  * HTML の置き場所の package.json に左右されないよう、Node のモジュール解決には任せず、中身を読んで実行する。
  * @param {string} htmlPath

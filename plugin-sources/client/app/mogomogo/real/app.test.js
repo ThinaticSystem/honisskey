@@ -184,7 +184,7 @@ describe('入口（pluginsHostedReal.js）', () => {
       for (const socket of server.sockets) socket.onclose = null
       Object.assign(globalThis, before)
       delete globalThis.document
-      delete globalThis.interactiveUi
+      delete globalThis.msie
     })
     const list = plugins('ja-JP')
     assert.deepEqual(list.map((plugin) => plugin.name), ['favorite', 'mogomogo'])

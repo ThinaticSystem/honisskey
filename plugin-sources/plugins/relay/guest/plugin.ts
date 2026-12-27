@@ -1,8 +1,8 @@
 // Test plugin of the host: listens to `blockingDeleted`, sends channel messages to one user, and keeps what it was told.
-import * as events from 'honi:plugin-host/events@0.2.0';
-import * as index from 'honi:plugin-host/scored-index@0.2.0';
-import * as kv from 'honi:plugin-host/kv@0.2.0';
-import { getLite } from 'honi:plugin-host/users@0.2.0';
+import * as events from 'honiplug:host/events@0.2.0';
+import * as index from 'honiplug:host/scored-index@0.2.0';
+import * as kv from 'honiplug:host/kv@0.2.0';
+import { getLite } from 'honiplug:host/users@0.2.0';
 
 type Params = { to?: string; about?: string; type?: string; userId?: string };
 

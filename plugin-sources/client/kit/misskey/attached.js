@@ -49,7 +49,7 @@ const isOn = (thing, action) => action.weight !== 'primary' && (thing.exclusive 
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeyAttached = {
-  tag: 'iu-misskey-attached',
+  tag: 'honiplug-attached',
   render: (requirement, tools) => {
     const thing = requirement.children.find((child) => child.type === 'thing')
     // ものが、もう見えないとき（操作が済んで、指せなくなった）: この面で実行した操作の、成り行きの窓だけ（待ち・済んだ印・誤り。口は、描かない）
@@ -84,7 +84,7 @@ ${on} { color: var(--MI_THEME-fgOnAccent); background: var(--MI_THEME-accent); }
 export const ATTACHED_CSS = `
 :host([place="attached"]) { display: flex; container-type: normal; }
 .mk-attached, .mk-attached > .mk-row-actions { display: flex; align-items: center; gap: 4px; }
-.mk-attached .mk-row-actions > div:not(.mk-away) > iu-misskey-action > form.mk-action { display: flex; }
+.mk-attached .mk-row-actions > div:not(.mk-away) > honiplug-action > form.mk-action { display: flex; }
 ${looks('.mk-attached.mk-attached-banner .mk-row-actions button.mk-run', '.mk-attached.mk-attached-popup .mk-row-actions button.mk-run', '.mk-attached.mk-attached-popup .mk-row-actions > .mk-attached-on button.mk-run')}
 .mk-attached:not(.mk-attached-banner, .mk-attached-popup, .mk-attached-form) .mk-row-actions button.mk-run {
   display: block; inline-size: max-content; min-inline-size: 0; min-block-size: 0; margin: 0; padding: 6px 12px; border: none; border-radius: 999px; font: inherit; font-size: 90%; cursor: pointer;

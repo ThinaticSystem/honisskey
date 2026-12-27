@@ -33,7 +33,7 @@ if (mode === 'bundle') {
     if (passed !== host) throw new Error('install に、launch が受けた口と違う物が渡った')
     return { register: start }
   }
-  Object.assign(globalThis, { interactiveUiLibrary: { ...(await libraryFrom(tree)), install } })
+  Object.assign(globalThis, { honiplugLibrary: { ...(await libraryFrom(tree)), install } })
   const { launch } = await load(bundle)
   await launch(host)
 } else {

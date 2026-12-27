@@ -111,7 +111,7 @@ function mounted({ world = worldOf(), known = false, user = ALPHA, settings = SE
 const dataOf = ({ action, ...data }) => ({ ...data, action: typeof action })
 
 /** テストのための、レンダラーの語彙（アダプターは、印の中身を読まずに、描くポートへ渡す） */
-const lantern = vocabulary('lantern', { id: 'https://interactive-ui.invalid/vocabulary/lantern/test', keywords: { glow: keyword(['boolean'], z.enum(['warm', 'cold'])) } })
+const lantern = vocabulary('lantern', { id: 'https://honiplug.invalid/vocabulary/lantern/test', keywords: { glow: keyword(['boolean'], z.enum(['warm', 'cold'])) } })
 
 /**
  * 当番の、外の世界。

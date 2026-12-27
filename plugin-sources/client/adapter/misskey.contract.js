@@ -166,7 +166,7 @@
 /**
  * 入口に添えるもの。
  *
- * @typedef {object} Provided ホストの実行ファイル（host/misskey.js）が、入口（globalThis.interactiveUi）の provided に添えて、アプリのインフラ層へ差し出すもの
+ * @typedef {object} Provided ホストの実行ファイル（host/misskey.js）が、入口（globalThis.msie）の provided に添えて、アプリのインフラ層へ差し出すもの
  * @property {string} origin API の送り先の origin
  * @property {() => string | null} token 利用者のトークン。ログインしていなければ null
  * @property {() => string} language 表示の言語（本家の lang）

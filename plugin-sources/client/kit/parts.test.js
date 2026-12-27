@@ -32,9 +32,9 @@ const STORED = { connection: { host: HOST, token: API_KEY } }
 /** 確かめる作り方。style は、test-browser/page/observe.js の STYLES の名前（既定のスタイルは、渡さない） */
 const MAKINGS = [
   { name: '(a) part の宣言（既定のスタイル）', style: undefined, swapped: {} },
-  { name: '(b) 素のカスタム要素（区画と実行）', style: 'plain', swapped: { 'iu-plain-run': 4, 'iu-plain-zone': 3 } },
-  { name: '(c) 自分で書いた Lit の要素（実行と一行の入力）', style: 'ownLit', swapped: { 'iu-own-lit-field': 2, 'iu-own-lit-run': 4 } },
-  { name: '(b) の区画の中に、(c) の実行と入力', style: 'mixed', swapped: { 'iu-own-lit-field': 2, 'iu-own-lit-run': 4, 'iu-plain-zone': 3 } },
+  { name: '(b) 素のカスタム要素（区画と実行）', style: 'plain', swapped: { 'msie-plain-run': 4, 'msie-plain-zone': 3 } },
+  { name: '(c) 自分で書いた Lit の要素（実行と一行の入力）', style: 'ownLit', swapped: { 'msie-own-lit-field': 2, 'msie-own-lit-run': 4 } },
+  { name: '(b) の区画の中に、(c) の実行と入力', style: 'mixed', swapped: { 'msie-own-lit-field': 2, 'msie-own-lit-run': 4, 'msie-plain-zone': 3 } },
 ]
 
 /**
@@ -45,8 +45,8 @@ const MAKINGS = [
 const swappedParts = (page) => page.evaluate(() => {
   /** @type {Record<string, number>} */
   const counts = {}
-  for (const element of document.querySelector('interactive-ui-surface').shadowRoot.querySelectorAll('*')) {
-    if (/^iu-(plain|own-lit)-/.test(element.localName)) counts[element.localName] = (counts[element.localName] ?? 0) + 1
+  for (const element of document.querySelector('msie-surface').shadowRoot.querySelectorAll('*')) {
+    if (/^msie-(plain|own-lit)-/.test(element.localName)) counts[element.localName] = (counts[element.localName] ?? 0) + 1
   }
   return Object.fromEntries(Object.entries(counts).sort())
 })
@@ -75,7 +75,7 @@ const textbox = (/** @type {Page | Locator} */ page, /** @type {string} */ name)
 const status = (/** @type {Page | Locator} */ page, /** @type {string} */ text) => page.getByRole('status').filter({ hasText: text })
 const apiKey = (/** @type {Page} */ page) => textbox(page, 'APIキー')
 const isFocused = (/** @type {Locator} */ control) => control.evaluate((element) => /** @type {ShadowRoot} */ (element.getRootNode()).activeElement === element)
-const settle = (/** @type {Page} */ page) => page.evaluate(() => document.querySelector('interactive-ui-surface').updateComplete.then(() => null))
+const settle = (/** @type {Page} */ page) => page.evaluate(() => document.querySelector('msie-surface').updateComplete.then(() => null))
 const invokeOutside = (/** @type {Page} */ page, /** @type {string} */ name, /** @type {unknown} */ input, kind = 'agent') => page.evaluate(([operation, value, caller]) => globalThis.testControl.invoke(operation, value, caller), [name, input, kind])
 
 /** 支援技術向けの木のうち、比べる役割 */
@@ -265,9 +265,9 @@ describe('部品の約束を、3通りの作り方の部品で確かめる', () 
     const zoneOf = /** @type {any} */ ({ type: 'zone', id: 'z', atom: null, key: 'k', emphasized: false, fulfilled: false, awaited: false })
 
     test('スタイルの宣言は、Node で読み込める（部品のクラスは、関数で遅らせて渡してある）。差し替えた種類のほかは、既定の部品が選ばれる', () => {
-      assert.deepEqual([zoneOf, runOf, fieldOf('line', null)].map((requirement) => partFor(plain, requirement).tag), ['iu-plain-zone', 'iu-plain-run', 'iu-field'])
-      assert.deepEqual([zoneOf, runOf, fieldOf('line', null)].map((requirement) => partFor(ownLit, requirement).tag), ['iu-zone', 'iu-own-lit-run', 'iu-own-lit-field'])
-      assert.deepEqual([zoneOf, runOf, fieldOf('line', null)].map((requirement) => partFor(mixed, requirement).tag), ['iu-plain-zone', 'iu-own-lit-run', 'iu-own-lit-field'])
+      assert.deepEqual([zoneOf, runOf, fieldOf('line', null)].map((requirement) => partFor(plain, requirement).tag), ['msie-plain-zone', 'msie-plain-run', 'msie-field'])
+      assert.deepEqual([zoneOf, runOf, fieldOf('line', null)].map((requirement) => partFor(ownLit, requirement).tag), ['msie-zone', 'msie-own-lit-run', 'msie-own-lit-field'])
+      assert.deepEqual([zoneOf, runOf, fieldOf('line', null)].map((requirement) => partFor(mixed, requirement).tag), ['msie-plain-zone', 'msie-own-lit-run', 'msie-own-lit-field'])
       assert.deepEqual([partsOf(standard).length, partsOf(plain).length, partsOf(ownLit).length, partsOf(mixed).length], [12, 14, 14, 16])
       assert.equal(partsOf(mixed).every((declared) => typeof declared.element === 'function'), true, 'どの部品の宣言も、作り方に依らず、同じ形（クラスを返す関数）')
     })
@@ -276,7 +276,7 @@ describe('部品の約束を、3通りの作り方の部品で確かめる', () 
       assert.deepEqual(
         [fieldOf('line', null), fieldOf('line', 'k:file'), fieldOf('multiline', null), fieldOf('boolean', null), fieldOf('choice', null), fieldOf('reference', null)]
           .map((requirement) => [line.test(requirement), partFor(ownLit, requirement).tag]),
-        [[true, 'iu-own-lit-field'], [false, 'iu-field'], [false, 'iu-field'], [false, 'iu-field'], [false, 'iu-field'], [false, 'iu-field']],
+        [[true, 'msie-own-lit-field'], [false, 'msie-field'], [false, 'msie-field'], [false, 'msie-field'], [false, 'msie-field'], [false, 'msie-field']],
       )
       assert.deepEqual(line.kinds, [field])
       assert.deepEqual([zone.name, run.name], ['zone', 'run'])

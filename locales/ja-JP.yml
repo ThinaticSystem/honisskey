@@ -1429,8 +1429,10 @@ prepend: "先頭に追加"
 urlPreviewSensitiveList: "サムネイルの表示を制限するURL"
 urlPreviewSensitiveListDescription: "スペースで区切るとAND指定になり、改行で区切るとOR指定になります。スラッシュで囲むと正規表現になります。一致した場合、サムネイルが表示されなくなります。"
 pixelatedZoom: "ピクセルアート拡大モード"
-interactiveUiPluginNotEnabled: "このサーバーでは{name}が有効になっていません"
-_interactiveUiPlugins:
+honiplugPluginNotEnabled: "このサーバーでは{name}が有効になっていません"
+_honiplug:
+  title: "サーバーのプラグイン（HoniPlug）"
+  settingsCaption: "管理者がこのサーバーに入れたプラグインの設定です。AiScriptのプラグインとは別のものです。"
   restartNote: "プラグインの追加や更新は、サーバーを再起動すると反映されます。"
   statusPending: "承認待ち"
   statusChanged: "再承認が必要"
@@ -1446,7 +1448,7 @@ _interactiveUiPlugins:
   changedParts: "前回の承認から変わったもの"
   changedFiles: "変わったファイル"
   declarationSame: "できることの宣言は、前回と同じです。"
-  clientCodeNotAllowed: "このサーバーでは、プラグインの画面側のコードが許可されていません。許可するには、サーバーの環境変数 MISSKEY_PLUGIN_ALLOW_CLIENT_CODE を 1 にして再起動します。"
+  clientCodeNotAllowed: "このサーバーでは、プラグインの画面側のコードが許可されていません。許可するには、サーバーの環境変数 HONIPLUG_ALLOW_CLIENT_CODE を 1 にして再起動します。"
   pagePathTaken: "{path} は、すでに {by} が使っています"
   reviewTitle: "このプラグインができること"
   fullDeclaration: "宣言の全文"
@@ -3229,7 +3231,7 @@ _moderationLogTypes:
   deleteGalleryPost: "ギャラリーの投稿を削除"
   deleteChatRoom: "ダイレクトメッセージのグループを削除"
   updateProxyAccountDescription: "プロキシアカウントの説明を更新"
-  updatePlugin: "プラグインの変更"
+  updatePlugin: "サーバーのプラグインの変更"
 
 _fileViewer:
   title: "ファイルの詳細"

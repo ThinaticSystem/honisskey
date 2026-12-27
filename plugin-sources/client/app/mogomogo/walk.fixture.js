@@ -58,7 +58,7 @@ export const NAMES = Object.freeze({
 })
 
 /**
- * ページの中で動く、読む道具（文書の開始時に入れる）。globalThis.iuWalk に置く。
+ * ページの中で動く、読む道具（文書の開始時に入れる）。globalThis.honiplugWalk に置く。
  * @param {{ root: string, dialog: string, spinner?: string, player?: string }} config spinner は、待ちの印のセレクター（こちらの `.mk-loading` のほかに、その側の待ちの印が在れば）。
  *   player は、どのページにも残る面のセレクター
  * @returns {string} スクリプト
@@ -408,7 +408,7 @@ function reader(config) {
     requestAnimationFrame(tick)
   }
   tick()
-  Reflect.set(globalThis, 'iuWalk', walk)
+  Reflect.set(globalThis, 'honiplugWalk', walk)
 }
 
 /**
@@ -479,7 +479,7 @@ export function controlsOf(snapshot) {
 function tools(page, side) {
   const root = page.locator(side.root)
   /** @template T @param {string} name @param {unknown[]} args @returns {Promise<T>} */
-  const evaluate = (name, ...args) => page.evaluate(([method, given]) => Reflect.get(globalThis, 'iuWalk')[method](...given), /** @type {[string, unknown[]]} */ ([name, args]))
+  const evaluate = (name, ...args) => page.evaluate(([method, given]) => Reflect.get(globalThis, 'honiplugWalk')[method](...given), /** @type {[string, unknown[]]} */ ([name, args]))
   return {
     root,
     evaluate,
@@ -864,14 +864,14 @@ export async function walkPlayer(page, side, shot = async () => {}) {
   channels['面／音量のつまみ'] = moved
 
   // ほかのページへ移る（クライアントの中で）。幅の狭い画面では、ナビゲーションは、下の帯の口で開く、引き出しの中
-  await page.evaluate(() => { Reflect.set(globalThis, 'iuStayed', true) })
+  await page.evaluate(() => { Reflect.set(globalThis, 'honiplugStayed', true) })
   const link = page.locator(`a[href="${ELSEWHERE}"]`)
   if (!(await link.first().isVisible())) await page.locator('button:has(i.ti-menu-2)').first().click()
   await link.locator('visible=true').first().click()
   await until(async () => new URL(page.url()).pathname === ELSEWHERE, 'ほかのページへ移る')
   await sleep(1_000)
   channels['ほかのページへ移ったあと／面の口'] = await controls()
-  channels['ほかのページへ移ったあと／文書'] = [`場所は ${new URL(page.url()).pathname}`, `文書は、読み込み直されて${(await page.evaluate(() => Reflect.get(globalThis, 'iuStayed'))) === true ? 'いない' : 'いる'}`]
+  channels['ほかのページへ移ったあと／文書'] = [`場所は ${new URL(page.url()).pathname}`, `文書は、読み込み直されて${(await page.evaluate(() => Reflect.get(globalThis, 'honiplugStayed'))) === true ? 'いない' : 'いる'}`]
 
   // 面の口で、聞くのをやめる・止める（ほかのページの上で）
   /** @param {string} name 控えの名前 @param {string} pressed 押す口の名前 @param {() => Promise<boolean>} gone 済んだら、成り立つこと */
@@ -959,7 +959,7 @@ export async function walkNotices(page, side, shot = async () => {}) {
   const actions = async () => controlsOf(await page.locator(side.root).ariaSnapshot()).filter((found) => [NAMES.start, NAMES.stop, NAMES.prick, NAMES.fold].some((name) => found.startsWith(`button ${name}`)))
   /** @param {string} name 控えの名前 @param {() => Promise<unknown>} happen @param {string} text 出るトーストの文 @param {string} [shotName] */
   const ended = async (name, happen, text, shotName) => {
-    await until(async () => (await page.locator('[data-iu-toast]').count()) === 0, `${name}: 前のトーストが消える`)
+    await until(async () => (await page.locator('[data-honiplug-toast]').count()) === 0, `${name}: 前のトーストが消える`)
     const heard = (await announced()).length
     await happen()
     await until(() => page.evaluate((message) => {
@@ -971,14 +971,14 @@ export async function walkNotices(page, side, shot = async () => {}) {
         while (box !== null && getComputedStyle(box).position !== 'fixed') box = box.parentElement
         // 読み上げの箱（大きさの無い箱）は、除く
         if (box === null || box.getBoundingClientRect().width < 100) return false
-        box.setAttribute('data-iu-toast', '')
+        box.setAttribute('data-honiplug-toast', '')
         return true
       })
     }, text), `${name}: トースト「${text}」が出る`, 60_000)
     if (shotName !== undefined) {
       // 入ってくる動きが、済んでから測る。影の木の中の動きは、文書の getAnimations（測る道具が見る）に出ないので、トーストそのものに聞く
-      await page.locator('[data-iu-toast]').evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
-      await shot(shotName, '[data-iu-toast]', { frame: '[data-iu-toast]' })
+      await page.locator('[data-honiplug-toast]').evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+      await shot(shotName, '[data-honiplug-toast]', { frame: '[data-honiplug-toast]' })
     }
     await settle()
     channels[`${name}／トースト`] = [text]
@@ -1307,10 +1307,10 @@ export async function walkUserOwn(page, side, shot = async () => {}) {
   channels['利用者の頭・自分／乗せたときの吹き出し'] = await evaluate('hintOf', NAMES.page, NAMES.options)
   await page.mouse.move(0, 0)
   channels['利用者の頭・自分／Tab の止まる所'] = await stopsFrom(link)
-  await page.evaluate(() => { Reflect.set(globalThis, 'iuStayed', true) })
+  await page.evaluate(() => { Reflect.set(globalThis, 'honiplugStayed', true) })
   await link.click()
   const moved = await until(async () => new URL(page.url()).pathname === '/mogomogo', 'モゴモゴのページへ移る').then(() => true, () => false)
-  channels['利用者の頭・自分／リンクを押したあと'] = [`場所は ${new URL(page.url()).pathname}`, `文書は、読み込み直されて${moved && (await page.evaluate(() => Reflect.get(globalThis, 'iuStayed'))) === true ? 'いない' : 'いる'}`]
+  channels['利用者の頭・自分／リンクを押したあと'] = [`場所は ${new URL(page.url()).pathname}`, `文書は、読み込み直されて${moved && (await page.evaluate(() => Reflect.get(globalThis, 'honiplugStayed'))) === true ? 'いない' : 'いる'}`]
   return walked
 }
 

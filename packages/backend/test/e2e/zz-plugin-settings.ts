@@ -5,7 +5,7 @@
 
 /*
  * A save of a user's plugin settings is told to that user's own screens, as `i/update` tells of its saves.
- * Needs MISSKEY_PLUGINS_DIR holding the built `probe` plugin (the directory of zz-plugin-host.ts).
+ * Needs HONIPLUG_PLUGINS_DIR holding the built `probe` plugin (the directory of zz-honiplug.ts).
  */
 process.env.NODE_ENV = 'test';
 
@@ -16,7 +16,7 @@ import { api, connectStream, createAppToken, signup } from '../utils.js';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
 
-describe('plugin host: a save of user settings is told', () => {
+describe('HoniPlug: a save of user settings is told', () => {
 	let root: any;
 	let alice: any;
 	let bob: any;

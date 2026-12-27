@@ -1,6 +1,6 @@
 /**
  * 本物のインフラ層（transport.js と、通話のライブラリ mogomogo/client）で、モゴモゴの画面を、偽のホストに載せるページ（real.audio.browser.test.js が束ねて配る）。
- * pageOptions: token（サーバーが利用者を見分ける）、user（ホストの利用者）、path（開く経路）。globalThis.iu に、セッションと、ホストが呼ばれた控えを置く
+ * pageOptions: token（サーバーが利用者を見分ける）、user（ホストの利用者）、path（開く経路）。globalThis.honiplug に、セッションと、ホストが呼ばれた控えを置く
  */
 // @ts-expect-error 通話のライブラリは木に無い。束ねる時に、置き場所へ向ける（alias）
 import * as client from 'mogomogo/client'
@@ -36,7 +36,7 @@ const started = (async () => {
     fake.watchPlace(name, draw)
     draw()
   }
-  Reflect.set(globalThis, 'iu', { session: infra.session, calls: () => fake.calls, place })
+  Reflect.set(globalThis, 'honiplug', { session: infra.session, calls: () => fake.calls, place })
   await start(mogomogo(infra), mogomogoSettings(infra.language()))
   if (document.body === null) await new Promise((resolve) => { document.addEventListener('DOMContentLoaded', resolve, { once: true }) })
   const corner = document.createElement('div')

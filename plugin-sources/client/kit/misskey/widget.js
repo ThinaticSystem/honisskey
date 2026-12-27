@@ -20,7 +20,7 @@ const keepLinkMenu = (event) => {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeyWidget = {
-  tag: 'iu-misskey-widget',
+  tag: 'honiplug-widget',
   render: (requirement, { html, repeat, draw }) => html`<div class="mk-widget ${HOST_MENU}" @contextmenu=${keepLinkMenu}>${repeat(requirement.children, (child) => child.id, (child) => draw(child))}</div>`,
 }
 
@@ -35,7 +35,7 @@ export const WIDGET_CSS = `
 .mk-widget { padding: 4px 16px 16px; }
 .mk-widget .mk-gaps { gap: 8px; }
 .mk-widget .mk-panel { background: none; border-radius: 0; overflow: visible; }
-.mk-widget .mk-panel > iu-misskey-value { padding: 0; font-size: 1em; }
+.mk-widget .mk-panel > honiplug-value { padding: 0; font-size: 1em; }
 .mk-widget .mk-result { display: block; padding: 0; font-size: 0.9em; text-align: center; }
 .mk-widget .mk-result > :is(.mk-mark, .mk-result-image) { display: none; }
 .mk-widget .mk-result-text { padding-block-start: 12px; opacity: 0.8; }

@@ -16,7 +16,7 @@ import type { GlobalEvents, StreamEventEmitter } from '@/core/GlobalEventService
 import { MiFollowing, MiUserProfile } from '@/models/_.js';
 import type { MiMeta } from '@/models/_.js';
 import { CacheService } from '@/core/CacheService.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import { PluginStreamChannel } from '@/server/api/stream/plugin-channel.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
@@ -79,7 +79,7 @@ export default class Connection {
 		private cacheService: CacheService,
 		private channelFollowingService: ChannelFollowingService,
 		private channelMutingService: ChannelMutingService,
-		private pluginHostService: PluginHostService,
+		private honiplugService: HoniPlugService,
 		@Inject(DI.meta)
 		private meta: MiMeta,
 		@Inject(REQUEST)
@@ -314,7 +314,7 @@ export default class Connection {
 			return;
 		}
 
-		const pluginChannel = this.pluginHostService.channel(channel);
+		const pluginChannel = this.honiplugService.channel(channel);
 		const channelConstructor = pluginChannel == null ? this.getChannelConstructor(channel) : { shouldShare: true, requireCredential: pluginChannel.requireCredential, kind: pluginChannel.requireCredential ? `read:plugin:${pluginChannel.pluginId}` : null };
 
 		if (channelConstructor.requireCredential && this.user == null) {
@@ -344,7 +344,7 @@ export default class Connection {
 			}, contextId);
 			ch = await this.moduleRef.create<Channel>(channelConstructor as ChannelConstructor<boolean>, contextId);
 		} else {
-			ch = new PluginStreamChannel({ id: id, connection: this }, channel, pluginChannel, this.pluginHostService, this.meta, this.cacheService);
+			ch = new PluginStreamChannel({ id: id, connection: this }, channel, pluginChannel, this.honiplugService, this.meta, this.cacheService);
 		}
 		if (this.wsConnection.readyState !== WebSocket.WebSocket.OPEN) return;
 

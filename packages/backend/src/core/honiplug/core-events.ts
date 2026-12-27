@@ -4,7 +4,7 @@
  */
 
 // Things that happened in core, told once, in the process that did them (not broadcast to every process).
-// Core services only call `emitCoreEvent`; they do not depend on the plugin host.
+// Core services only call `emitCoreEvent`; they do not depend on HoniPlug.
 
 export type CoreEvents = {
 	userSuspended: { userId: string };

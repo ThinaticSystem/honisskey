@@ -172,17 +172,17 @@ async function run(main: MessagePort, data: WorkerInput) {
 	imports['wasi:filesystem/preopens'] = { getDirectories: () => [] };
 	Object.assign(imports, boundedShim(imports));
 	Object.assign(imports, closedCli(imports['wasi:io/streams'] as never, imports['wasi:clocks/monotonic-clock'] as never));
-	imports['honi:plugin-host/kv'] = bridge('kv', ['get', 'set', 'delete', 'expire']);
-	imports['honi:plugin-host/scored-index'] = bridge('index', ['add', 'remove', 'count', 'range', 'removeRange']);
-	imports['honi:plugin-host/events'] = bridge('events', ['sendToUser', 'publish', 'publishTo']);
-	imports['honi:plugin-host/users'] = bridge('users', ['exists', 'visibleToCaller', 'getLite']);
-	imports['honi:plugin-host/policies'] = bridge('policies', ['getOfCaller']);
-	imports['honi:plugin-host/config'] = bridge('config', ['get', 'isSet', 'isEnabled']);
-	imports['honi:plugin-host/user-settings'] = bridge('userSettings', ['get']);
-	imports['honi:plugin-host/moderation'] = bridge('moderation', ['log']);
-	imports['honi:plugin-host/http-out'] = bridge('httpOut', ['send']);
+	imports['honiplug:host/kv'] = bridge('kv', ['get', 'set', 'delete', 'expire']);
+	imports['honiplug:host/scored-index'] = bridge('index', ['add', 'remove', 'count', 'range', 'removeRange']);
+	imports['honiplug:host/events'] = bridge('events', ['sendToUser', 'publish', 'publishTo']);
+	imports['honiplug:host/users'] = bridge('users', ['exists', 'visibleToCaller', 'getLite']);
+	imports['honiplug:host/policies'] = bridge('policies', ['getOfCaller']);
+	imports['honiplug:host/config'] = bridge('config', ['get', 'isSet', 'isEnabled']);
+	imports['honiplug:host/user-settings'] = bridge('userSettings', ['get']);
+	imports['honiplug:host/moderation'] = bridge('moderation', ['log']);
+	imports['honiplug:host/http-out'] = bridge('httpOut', ['send']);
 	let logs = 0;
-	imports['honi:plugin-host/logger'] = {
+	imports['honiplug:host/logger'] = {
 		write: (level: string, message: string, attributes: string | undefined) => {
 			if (++logs > MAX_LOGS_PER_CALL) return;
 			main.postMessage({ type: 'log', level, message: message.slice(0, MAX_LOG_MESSAGE), attributes: attributes !== undefined && attributes.length > MAX_LOG_ATTRIBUTES ? undefined : attributes });

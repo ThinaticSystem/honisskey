@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, test } from 'vitest';
 import UpdateUserSettings from '@/server/api/endpoints/i/plugin-settings/update.js';
-import { loadPluginDirectory } from '@/core/plugin-host/plugin-registry.js';
+import { loadPluginDirectory } from '@/core/honiplug/plugin-registry.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 describe('plugin manifest: what the database cannot store', () => {

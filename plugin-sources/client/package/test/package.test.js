@@ -34,7 +34,7 @@ test('画面の file は、サーバーが載せる拡張子と名前だけ', ()
 
 test('束に入るのは app/mogomogo/・取り次ぎ・通話のライブラリの client だけで、zod・lit・画面のライブラリは入らない', () => {
   for (const input of first.inputs) assert.match(input, /^(app\/mogomogo\/|client\/entry\.js$|tools\/plugin-library\/shim\.js$|mogomogo\/(client\/|util\/|error\.js$))/)
-  assert.doesNotMatch(readFileSync(bundle, 'utf8'), /Invalid input|LitElement|customElements|interactive-ui-surface|from\s*["']|import\(/)
+  assert.doesNotMatch(readFileSync(bundle, 'utf8'), /Invalid input|LitElement|customElements|msie-surface|from\s*["']|import\(/)
   assert.ok(first.inputs.includes('mogomogo/client/session.js'))
   assert.match(readFileSync(bundle, 'utf8'), /MIT License\. Copyright \(c\) ThinaticSystem\n \* Permission is hereby granted/)
 })
@@ -44,9 +44,9 @@ test('束が読み込みの時にライブラリから読む名前は、ライ�
   const placed = await libraryOf()
   /** @type {Set<string>} */
   const read_ = new Set()
-  globalThis.interactiveUiLibrary = new Proxy(placed, { get: (target, name) => { read_.add(String(name)); return Reflect.get(target, name) } })
+  globalThis.honiplugLibrary = new Proxy(placed, { get: (target, name) => { read_.add(String(name)); return Reflect.get(target, name) } })
   await import(`${bundle}?names`)
-  delete globalThis.interactiveUiLibrary
+  delete globalThis.honiplugLibrary
   assert.ok(read_.size > 5, [...read_].join(' '))
   assert.deepEqual([...read_].filter((name) => !(name in placed)), [])
 })
@@ -134,9 +134,9 @@ test('定義の名前は、プラグインの id', () => {
 })
 
 test('ライブラリが置かれていない・足りないと、足りない名前を言って読み込みに失敗する', async () => {
-  delete globalThis.interactiveUiLibrary
-  await assert.rejects(import(`${bundle}?none`), /interactiveUiLibrary に \S+ がありません/)
-  globalThis.interactiveUiLibrary = { ...(await libraryOf()), ref: undefined }
-  await assert.rejects(import(`${bundle}?partial`), /interactiveUiLibrary に ref がありません/)
-  delete globalThis.interactiveUiLibrary
+  delete globalThis.honiplugLibrary
+  await assert.rejects(import(`${bundle}?none`), /honiplugLibrary に \S+ がありません/)
+  globalThis.honiplugLibrary = { ...(await libraryOf()), ref: undefined }
+  await assert.rejects(import(`${bundle}?partial`), /honiplugLibrary に ref がありません/)
+  delete globalThis.honiplugLibrary
 })

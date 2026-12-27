@@ -12,7 +12,7 @@ import { expandZone, layoutProblemsAtWidths, linesOutsideNamesAndValues, openPag
 /** @typedef {import('playwright-core').Locator} Locator */
 /** @typedef {import('../test-browser/harness.js').Opened} Opened */
 
-const SURFACE = 'interactive-ui-surface'
+const SURFACE = 'msie-surface'
 const NARROW = 390
 
 /**

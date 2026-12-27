@@ -64,7 +64,7 @@
  */
 
 /** フォームの送信。フォームの部品が返す。detail は Submitted */
-export const SUBMITTED = 'interactive-ui-submitted'
+export const SUBMITTED = 'msie-submitted'
 
 /**
  * 押せない理由（実行の要件の refusal）を、文にする。部品が、説明や title に出すときに使う（部品ごとに、別の文を作らないため）。
@@ -87,10 +87,10 @@ export const originLines = ({ origin, retryAfter }) => [
 ]
 
 /** 面を置く要素の属性の名前。値は、ホストの設定の検索で選ばれた項目の鍵（状態の名前か、「操作の名前.入力の名前」）。見た目の部品が、その所を示す */
-export const MARKED = 'data-interactive-ui-marked'
+export const MARKED = 'data-msie-marked'
 
 /** 区画の開閉の求め。区画の部品が返す。detail は Toggled。開閉を決めて覚えるのはレンダラーで、部品は、次に入る要件の open を写す */
-export const TOGGLED = 'interactive-ui-toggled'
+export const TOGGLED = 'msie-toggled'
 
 // NOTE: ANSWERED は仮の名前
 /**
@@ -98,4 +98,4 @@ export const TOGGLED = 'interactive-ui-toggled'
  * フォームの要件の confirm.asking が、問いの文を持つあいだ、部品は、利用者に問い、答えを、1度だけ返す。
  * 実行すると答えたら、レンダラーが、確かめ済みの印を付けて、同じ入力で実行する。どちらの答えでも、次に入る要件の confirm.asking は null に戻る
  */
-export const ANSWERED = 'interactive-ui-answered'
+export const ANSWERED = 'msie-answered'

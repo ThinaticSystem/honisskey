@@ -26,7 +26,7 @@ import type { Packed } from '@/misc/json-schema.js';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
-import { emitCoreEvent } from '@/core/plugin-host/core-events.js';
+import { emitCoreEvent } from '@/core/honiplug/core-events.js';
 import { Serialized } from '@/types.js';
 import type Emitter from 'strict-event-emitter-types';
 import type { EventEmitter } from 'events';

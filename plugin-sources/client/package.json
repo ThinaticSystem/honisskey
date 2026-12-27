@@ -1,5 +1,5 @@
 {
-  "name": "interactive-ui-standard-schema",
+  "name": "honiplug-client",
   "private": true,
   "type": "module",
   "scripts": {

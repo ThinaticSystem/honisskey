@@ -1,6 +1,6 @@
 // モゴモゴの画面側を足して、入れ物（manifest.json・WASM・client/・訳語）にする。`plugin-sources/build.mjs` が呼ぶ。
 // 画面の木（plugin-sources/client）は読むだけ。esbuild と通話のライブラリは、plugin-sources/plugins に入れた物（node_modules）を読み、install はしない。
-// zod・lit・画面のライブラリは束に入れない: 画面の木の取り次ぎと置き換えの表（tools/plugin-library/）で、ホストが置く globalThis.interactiveUiLibrary を読む。
+// zod・lit・画面のライブラリは束に入れない: 画面の木の取り次ぎと置き換えの表（tools/plugin-library/）で、ホストが置く globalThis.honiplugLibrary を読む。
 // 通話のライブラリ mogomogo の client（MIT。組み立て済みの dist）は、束に入れる。
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'

@@ -64,7 +64,7 @@ async function start(configFile, env = {}) {
 	const started = performance.now();
 	server = spawn(process.execPath, ['built/entry.js'], {
 		cwd: backend,
-		env: { ...process.env, NODE_ENV: 'production', MISSKEY_CONFIG_YML: configFile, MK_DISABLE_CLUSTERING: '1', MISSKEY_PLUGINS_DIR: plugins, MISSKEY_PLUGIN_CACHE_DIR: cacheDir, PLUGIN_RPROBE__TOKEN: 'dummy-secret-token', ...env },
+		env: { ...process.env, NODE_ENV: 'production', MISSKEY_CONFIG_YML: configFile, MK_DISABLE_CLUSTERING: '1', HONIPLUG_PLUGINS_DIR: plugins, HONIPLUG_CACHE_DIR: cacheDir, HONIPLUG_PLUGIN_RPROBE__TOKEN: 'dummy-secret-token', ...env },
 		stdio: ['ignore', fd, fd],
 	});
 	log = () => readFileSync(file, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
@@ -179,12 +179,12 @@ try {
 		};
 		walk(cacheDir);
 		walk(`${plugins}/rprobe/.cache`);
-		note('R-03 boot with a plugin whose preparation never ends', { poisoned, ...await start(plain, { MISSKEY_PLUGIN_PREPARE_TIMEOUT_MS: '5000' }) });
+		note('R-03 boot with a plugin whose preparation never ends', { poisoned, ...await start(plain, { HONIPLUG_PREPARE_TIMEOUT_MS: '5000' }) });
 		await sleep(12_000);
 		note('R-03 rprobe after 12s', await listed('rprobe'));
 	});
 	await step('S7', async () => {
-		note('R-01 boot with a cache place that cannot be written', await start(plain, { MISSKEY_PLUGIN_CACHE_DIR: '/dev/null/cache' }));
+		note('R-01 boot with a cache place that cannot be written', await start(plain, { HONIPLUG_CACHE_DIR: '/dev/null/cache' }));
 		await sleep(5000);
 		note('R-01 rprobe with that cache place', await listed('rprobe'));
 	});

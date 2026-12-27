@@ -5,7 +5,7 @@
 
 /*
  * Values over the input budget are refused by every way in, before they are checked against a schema. Run with
- * MISSKEY_PLUGINS_DIR as for zz-plugin-host.ts (the `probe` plugin). The budgets themselves, what a plugin
+ * HONIPLUG_PLUGINS_DIR as for zz-honiplug.ts (the `probe` plugin). The budgets themselves, what a plugin
  * returns included, are in test/unit/plugin-budget.ts.
  */
 process.env.NODE_ENV = 'test';
@@ -18,7 +18,7 @@ import { api, signup } from '../utils.js';
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
 const items = (count: number) => Array.from({ length: count }, () => 'a');
 
-describe('plugin host: budgets of values', () => {
+describe('HoniPlug: budgets of values', () => {
 	let root: any;
 	let alice: any;
 

@@ -13,7 +13,7 @@ import { TOGGLED, always, emphasized, field, item, on, part, run, style, table, 
 
 /** 入力。ラベルと入力欄を、1行に並べる */
 export const compactField = part(field, {
-  tag: 'iu-compact-field',
+  tag: 'msie-compact-field',
   css: `
 .c-field { display: grid; grid-template-columns: minmax(5rem, 32%) minmax(0, 1fr); align-items: center; gap: 0.25rem 0.5rem; inline-size: 100%; }
 .c-field > label { font-weight: 400; color: var(--muted); }
@@ -36,7 +36,7 @@ export const compactField = part(field, {
 
 /** 真偽の切り替え。スイッチにする。役割は switch になる（既定の部品では checkbox） */
 export const compactSwitch = part(field, {
-  tag: 'iu-compact-switch',
+  tag: 'msie-compact-switch',
   css: `
 .c-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; inline-size: 100%; }
 .c-switch > input { appearance: none; position: relative; inline-size: 2.5rem; block-size: 1.5rem; margin: 0; border: 1px solid var(--muted); border-radius: 1rem; background: Canvas; cursor: pointer; }
@@ -60,7 +60,7 @@ export const compactSwitch = part(field, {
 
 /** 主な操作のボタン。丸く、色を付ける。色を付けるのは、押せるあいだだけ */
 export const compactRun = part(run, {
-  tag: 'iu-compact-run',
+  tag: 'msie-compact-run',
   css: `
 .c-run { min-block-size: 2.25rem; padding: 0.25rem 1.25rem; border-radius: 999px; }
 form.primary > * > button.c-run:enabled { border-color: var(--accent); background: var(--accent); }
@@ -83,7 +83,7 @@ form.primary > * > button.c-run:enabled { border-color: var(--accent); backgroun
 
 /** 区画。枠で囲み、名前は小さく出す。中のフォームは、枠を重ねない */
 export const compactZone = part(zone, {
-  tag: 'iu-compact-zone',
+  tag: 'msie-compact-zone',
   css: `
 .c-zone { margin-block: 0 1rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; }
 .c-zone-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin-block-end: 0.5rem; }
@@ -112,7 +112,7 @@ export const compactZone = part(zone, {
 
 /** 一覧の項目。上下を詰めて置く */
 export const compactItem = part(item, {
-  tag: 'iu-compact-item',
+  tag: 'msie-compact-item',
   css: `
 .items > * > li.c-item { padding-block: 0.375rem; }
 `,
@@ -121,7 +121,7 @@ export const compactItem = part(item, {
 
 /** 操作の付いたもの。中身と操作を、1行に並べる（収まらなければ折り返す）。中身を包む要素に、要件の id を付ける（操作の説明の参照先） */
 export const compactThing = part(thing, {
-  tag: 'iu-compact-thing',
+  tag: 'msie-compact-thing',
   css: `
 .c-thing { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .c-thing-content { flex: 1 1 12rem; min-inline-size: 0; }

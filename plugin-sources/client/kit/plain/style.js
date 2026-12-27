@@ -7,8 +7,8 @@ import { standard } from '../../adapter/dom.parts.js'
 import { always, on, part, run, style, zone } from '../../adapter/dom.style.js'
 import { PLAIN_ZONE_CSS, plainRunElement, plainZoneElement } from './parts.js'
 
-export const plainZone = part(zone, { tag: 'iu-plain-zone', css: PLAIN_ZONE_CSS, element: plainZoneElement })
-export const plainRun = part(run, { tag: 'iu-plain-run', element: plainRunElement })
+export const plainZone = part(zone, { tag: 'msie-plain-zone', css: PLAIN_ZONE_CSS, element: plainZoneElement })
+export const plainRun = part(run, { tag: 'msie-plain-run', element: plainRunElement })
 
 /** 区画と実行を、素の DOM の部品にしたスタイル */
 export const plain = style({ base: standard, choose: [on(zone, always, plainZone), on(run, always, plainRun)] })

@@ -1,15 +1,15 @@
 /**
  * プラグインの束の側の取り次ぎ。束に入れない物（core/・schema/・adapter/・host/・kit/・zod・lit）の読み込みは、replace.mjs の置き換えの表で、すべてここへ向く。
- * ホストは、束を import() する前に、束ねたライブラリの名前空間を globalThis.interactiveUiLibrary に置く（host/misskey.library.js）。
+ * ホストは、束を import() する前に、束ねたライブラリの名前空間を globalThis.honiplugLibrary に置く（host/misskey.library.js）。
  * 使う名前だけが束に残り（使わない export は、esbuild が落とす）、残った名前は、束の読み込みの時に 1 度読む。無い名前は、文を付けて投げる（黙って undefined にしない）。
  * NOTE: 名前の一覧は host/misskey.library.js の先と同じ。host/misskey.library.test.js が、足し忘れと余りを見る
  */
 
 /** @param {string} name @returns {any} ホストが置いたライブラリの、その名前の値 */
 function pick(name) {
-  const placed = /** @type {Record<string, unknown> | undefined} */ (/** @type {any} */ (globalThis).interactiveUiLibrary)
+  const placed = /** @type {Record<string, unknown> | undefined} */ (/** @type {any} */ (globalThis).honiplugLibrary)
   const value = placed?.[name]
-  if (value === undefined) throw new Error(`interactive-ui: globalThis.interactiveUiLibrary に ${name} がありません`)
+  if (value === undefined) throw new Error(`honiplug: globalThis.honiplugLibrary に ${name} がありません`)
   return value
 }
 

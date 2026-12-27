@@ -58,7 +58,7 @@ describe('選ぶ（dom.style.js）', () => {
       assert.ok(requirements.length > 5)
       assert.deepEqual(
         [...new Set(requirements.map((requirement) => partFor(standard, requirement).tag))].toSorted(),
-        ['iu-field', 'iu-form', 'iu-run', 'iu-zone'],
+        ['msie-field', 'msie-form', 'msie-run', 'msie-zone'],
       )
     })
 
@@ -69,7 +69,7 @@ describe('選ぶ（dom.style.js）', () => {
 
       assert.deepEqual(
         runs.map((requirement) => [requirement.atom, requirement.type === 'run' && requirement.emphasized, partFor(compact, requirement).tag]),
-        [['configure', true, 'iu-compact-run'], ['post', false, 'iu-run'], ['reload', false, 'iu-run'], ['readNotifications', false, 'iu-run']],
+        [['configure', true, 'msie-compact-run'], ['post', false, 'msie-run'], ['reload', false, 'msie-run'], ['readNotifications', false, 'msie-run']],
       )
       assert.equal(partFor(compact, tree), partFor(standard, tree), '面は、元のスタイルの部品')
       assert.deepEqual([...new Set(requirements.filter((requirement) => requirement.type === 'field').map((requirement) => partFor(compact, requirement)))], [compactField])
@@ -99,22 +99,22 @@ describe('選ぶ（dom.style.js）', () => {
      * @returns {Requirement}
      */
     const stub = (type, facts) => /** @type {Requirement} */ (/** @type {unknown} */ ({ type, id: 'x', atom: 'reserve', ...facts }))
-    const mark = part(zone, { tag: 'iu-test-mark-zone', render: () => null })
-    const markItem = part(item, { tag: 'iu-test-mark-item', render: () => null })
-    const markForm = part(form, { tag: 'iu-test-mark-form', render: () => null })
+    const mark = part(zone, { tag: 'msie-test-mark-zone', render: () => null })
+    const markItem = part(item, { tag: 'msie-test-mark-item', render: () => null })
+    const markForm = part(form, { tag: 'msie-test-mark-form', render: () => null })
     const marked = style({
       base: standard,
       choose: [on(zone, fulfilled, mark), on(zone, awaited, mark), on(item, recent, markItem), on(form, inThing, markForm)],
     })
 
     for (const [name, requirement, expected] of /** @type {const} */ ([
-      ['役目を果たし終えた区画', stub('zone', { fulfilled: true, awaited: false }), 'iu-test-mark-zone'],
-      ['待たれている区画', stub('zone', { fulfilled: false, awaited: true }), 'iu-test-mark-zone'],
-      ['どちらでもない区画', stub('zone', { fulfilled: false, awaited: false }), 'iu-zone'],
-      ['直前の結果である項目', stub('item', { current: true }), 'iu-test-mark-item'],
-      ['そうでない項目', stub('item', { current: false }), 'iu-item'],
-      ['ものの所のフォーム', stub('form', { place: 'thing' }), 'iu-test-mark-form'],
-      ['見出しの行のフォーム', stub('form', { place: 'beside' }), 'iu-form'],
+      ['役目を果たし終えた区画', stub('zone', { fulfilled: true, awaited: false }), 'msie-test-mark-zone'],
+      ['待たれている区画', stub('zone', { fulfilled: false, awaited: true }), 'msie-test-mark-zone'],
+      ['どちらでもない区画', stub('zone', { fulfilled: false, awaited: false }), 'msie-zone'],
+      ['直前の結果である項目', stub('item', { current: true }), 'msie-test-mark-item'],
+      ['そうでない項目', stub('item', { current: false }), 'msie-item'],
+      ['ものの所のフォーム', stub('form', { place: 'thing' }), 'msie-test-mark-form'],
+      ['見出しの行のフォーム', stub('form', { place: 'beside' }), 'msie-form'],
     ])) {
       test(`${name}には、${expected} が選ばれる`, () => {
         assert.equal(partFor(marked, requirement).tag, expected)
@@ -152,7 +152,7 @@ describe('選ぶ（dom.style.js）', () => {
     test('影の木を持たない部品の要素は、箱を作らない指定になり、CSS は、元のスタイルから順に並ぶ', () => {
       const sheet = sheetOf(compact, null)
 
-      assert.match(sheet, /^iu-surface, iu-zone, .*iu-compact-item, iu-compact-thing \{ display: contents; \}/)
+      assert.match(sheet, /^msie-surface-view, msie-zone, .*msie-compact-item, msie-compact-thing \{ display: contents; \}/)
       assert.ok(sheet.indexOf('form.beside') < sheet.indexOf('.c-field'), '元のスタイルの CSS が先')
       assert.ok(sheet.indexOf('.c-field') < sheet.indexOf('--accent: light-dark'), '部品の CSS の後に、スタイルの CSS（逃げ道）')
     })
@@ -196,9 +196,9 @@ describe('選ぶ（dom.style.js）', () => {
     const looseTable = (strings, ...values) => /** @type {(strings: TemplateStringsArray, ...values: unknown[]) => unknown} */ (/** @type {unknown} */ (table))(strings, ...values)
 
     test('種類の合わない部品を選ぶと、どの部品が、どの種類のものかを添えて断る', () => {
-      assert.throws(() => style({ base: standard, choose: [loose(field, always, compactZone)] }), /スタイルの対応の 1番目: iu-compact-zone は zone の部品で、field の要件には選べません/)
+      assert.throws(() => style({ base: standard, choose: [loose(field, always, compactZone)] }), /スタイルの対応の 1番目: msie-compact-zone は zone の部品で、field の要件には選べません/)
       assert.throws(() => table`| ${always}
-        ${field} | ${compactZone}`, /スタイルの対応の表 の 2行目の1列目: iu-compact-zone は zone の部品で、field の要件には選べません/)
+        ${field} | ${compactZone}`, /スタイルの対応の表 の 2行目の1列目: msie-compact-zone は zone の部品で、field の要件には選べません/)
     })
 
     test('その種類に書けない条件を書くと、断る', () => {
@@ -210,7 +210,7 @@ describe('選ぶ（dom.style.js）', () => {
     test('種類・条件・部品の所に、文字列や、別のものを書くと、断る', () => {
       assert.throws(() => style({ base: standard, choose: [loose('field', always, compactField)] }), /1番目: 要件の種類ではありません/)
       assert.throws(() => style({ base: standard, choose: [loose(field, 'always', compactField)] }), /1番目: 条件ではありません/)
-      assert.throws(() => style({ base: standard, choose: [loose(field, always, 'iu-compact-field')] }), /1番目: 部品ではありません/)
+      assert.throws(() => style({ base: standard, choose: [loose(field, always, 'msie-compact-field')] }), /1番目: 部品ではありません/)
       assert.throws(() => looseTable`| ${always}
         ${'field'} | ${compactField}`, /2行目: 行の名前には、要件の種類を書きます/)
       assert.throws(() => table`| ${field}
@@ -235,21 +235,21 @@ describe('選ぶ（dom.style.js）', () => {
     })
 
     test('部品の宣言と、名前で指す条件は、作れる（検査の対象に、正しい書き方が入っている）', () => {
-      const custom = part(run, { tag: 'iu-test-run', render: () => null })
+      const custom = part(run, { tag: 'msie-test-run', render: () => null })
 
       assert.equal(style({ base: standard, choose: [on(run, named('post'), custom), on(run, emphasized, custom)] }).rules.length, 2)
     })
 
     test('部品の宣言は、既にあるカスタム要素（クラスを返す関数）でも、Lit で短く書く形（render）でも、同じ形になる。どちらも無ければ、断る', () => {
       const source = () => /** @type {CustomElementConstructor} */ (/** @type {unknown} */ (null))
-      const existing = part(run, { tag: 'iu-test-existing-run', element: source, css: '.x { color: red; }' })
-      const declared = part(run, { tag: 'iu-test-declared-run', render: () => null })
+      const existing = part(run, { tag: 'msie-test-existing-run', element: source, css: '.x { color: red; }' })
+      const declared = part(run, { tag: 'msie-test-declared-run', render: () => null })
 
-      assert.deepEqual(existing, { type: 'part', kind: run, tag: 'iu-test-existing-run', shadow: false, css: '.x { color: red; }', element: source })
+      assert.deepEqual(existing, { type: 'part', kind: run, tag: 'msie-test-existing-run', shadow: false, css: '.x { color: red; }', element: source })
       assert.deepEqual(Object.keys(declared), Object.keys(existing), 'Lit で書いた部品の宣言だけが持つものは、無い')
       assert.equal(typeof declared.element, 'function')
       assert.equal(style({ base: standard, choose: [on(run, always, existing)] }).rules[0].part, existing)
-      assert.throws(() => part(run, /** @type {any} */ ({ tag: 'iu-test-empty-run' })), /iu-test-empty-run: 部品の宣言には、element（カスタム要素のクラスを返す関数）か、render（Lit で書く形）を書きます/)
+      assert.throws(() => part(run, /** @type {any} */ ({ tag: 'msie-test-empty-run' })), /msie-test-empty-run: 部品の宣言には、element（カスタム要素のクラスを返す関数）か、render（Lit で書く形）を書きます/)
     })
   })
 })

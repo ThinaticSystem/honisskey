@@ -4,8 +4,8 @@
  */
 
 /*
- * A plugin that keeps failing. Run with MISSKEY_PLUGINS_DIR pointing at `initfail` (its `init` fails while the
- * config value `failInit` is on), `rprobe` of `hosttest/make-fix-plugins.mjs` and `probe`, and PLUGIN_RPROBE__TOKEN set.
+ * A plugin that keeps failing. Run with HONIPLUG_PLUGINS_DIR pointing at `initfail` (its `init` fails while the
+ * config value `failInit` is on), `rprobe` of `hosttest/make-fix-plugins.mjs` and `probe`, and HONIPLUG_PLUGIN_RPROBE__TOKEN set.
  */
 process.env.NODE_ENV = 'test';
 
@@ -19,7 +19,7 @@ import { loadConfig } from '@/config.js';
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-describe('plugin host: a plugin that keeps failing', () => {
+describe('HoniPlug: a plugin that keeps failing', () => {
 	let root: any, alice: any;
 
 	beforeAll(async () => {

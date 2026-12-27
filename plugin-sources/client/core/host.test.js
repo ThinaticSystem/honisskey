@@ -100,18 +100,18 @@ describe('createHost（アダプターを持つ入口を作る）', () => {
 
 describe('start（アプリ側の起動）', () => {
   // テストが入口を置き換えるので、もとの状態を控えて必ず戻す
-  const hadEntry = Object.hasOwn(globalThis, 'interactiveUi')
-  const originalEntry = globalThis.interactiveUi
-  beforeEach(() => { delete globalThis.interactiveUi })
+  const hadEntry = Object.hasOwn(globalThis, 'msie')
+  const originalEntry = globalThis.msie
+  beforeEach(() => { delete globalThis.msie })
   afterEach(() => {
-    if (hadEntry) globalThis.interactiveUi = originalEntry
-    else delete globalThis.interactiveUi
+    if (hadEntry) globalThis.msie = originalEntry
+    else delete globalThis.msie
   })
 
-  describe('入口 globalThis.interactiveUi があるとき', () => {
+  describe('入口 globalThis.msie があるとき', () => {
     test('定義と設定を入口へ register し、組み込みのアダプターには mount しない', async () => {
       const registered = []
-      globalThis.interactiveUi = { protocol: 1, register: (...args) => { registered.push(args) } }
+      globalThis.msie = { protocol: 1, register: (...args) => { registered.push(args) } }
       const embedded = fakeAdapter('embedded')
       const settings = { webmcp: { consequential: ['outbox'] } }
 
@@ -123,7 +123,7 @@ describe('start（アプリ側の起動）', () => {
 
     test('createHost で作った入口なら、ホストのアダプターへ自分宛ての設定だけが届く', async () => {
       const hosted = fakeAdapter('hosted')
-      globalThis.interactiveUi = createHost([hosted])
+      globalThis.msie = createHost([hosted])
 
       await start(definition, { hosted: { a: 1 }, other: { b: 2 } }, { embedded: [] })
 
@@ -132,7 +132,7 @@ describe('start（アプリ側の起動）', () => {
 
     test('embedded を省いても登録できる', async () => {
       const hosted = fakeAdapter('hosted')
-      globalThis.interactiveUi = createHost([hosted])
+      globalThis.msie = createHost([hosted])
 
       await start(definition, {})
 
@@ -141,7 +141,7 @@ describe('start（アプリ側の起動）', () => {
 
     test('入口の protocol が合わなければ例外になり、組み込みのアダプターへも mount しない', () => {
       const registered = []
-      globalThis.interactiveUi = { protocol: 2, register: (...args) => { registered.push(args) } }
+      globalThis.msie = { protocol: 2, register: (...args) => { registered.push(args) } }
       const embedded = fakeAdapter('embedded')
 
       assert.throws(() => start(definition, {}, { embedded: [embedded] }), /protocol/)

@@ -10,10 +10,10 @@ import { controlsOf, readerScript, USER_BAND, USER_BANNER, USER_POPUP, USER_PROF
 
 export const WIDTHS = Object.freeze([390, 1280])
 const GLYPH = /[\uE000-\uF8FF]/gu
-const SURFACE = 'interactive-ui-surface:not([place])'
+const SURFACE = 'msie-surface:not([place])'
 const PAGE = '._pageContainer'
-const WIDGETS = { source: { panel: '.mkw-mogomogo', name: 'mogomogo' }, ours: { panel: '._panel:has(> div > div > div > interactive-ui-surface)', name: 'interactiveUi:mogomogo.broadcasters' } }
-const MENU_ITEM = { source: 'mogomogo', ours: 'interactiveUi:/mogomogo' }
+const WIDGETS = { source: { panel: '.mkw-mogomogo', name: 'mogomogo' }, ours: { panel: '._panel:has(> div > div > div > msie-surface)', name: 'honiplug:mogomogo.broadcasters' } }
+const MENU_ITEM = { source: 'mogomogo', ours: 'honiplug:/mogomogo' }
 const SETTINGS = { source: '/settings/notifications', ours: '/settings/plugin' }
 const MANAGEMENT = { source: '/admin/settings', ours: '/admin/plugins' }
 
@@ -200,7 +200,7 @@ export async function region(page, selector) {
     aria: snapshot.split('\n').map((line) => line.replace(GLYPH, '')).filter((line) => !/^\s*- \/url:/.test(line)),
     controls: controlsOf(snapshot),
     text: await target.evaluate(visibleText),
-    marks: await page.evaluate((found) => Reflect.get(globalThis, 'iuWalk').marksIn(found), selector),
+    marks: await page.evaluate((found) => Reflect.get(globalThis, 'honiplugWalk').marksIn(found), selector),
   }
 }
 
@@ -236,7 +236,7 @@ export async function scene(into, opened, key, places, more = {}) {
 export async function popups(page) {
   return page.evaluate((read) => {
     const visibleText = new Function(`return (${read})`)()
-    return [...document.querySelectorAll('div:has(> ._modalBg), dialog[open], [data-iu-toast], [role="alertdialog"], [role="status"], [aria-live]')]
+    return [...document.querySelectorAll('div:has(> ._modalBg), dialog[open], [data-honiplug-toast], [role="alertdialog"], [role="status"], [aria-live]')]
       .flatMap((element) => visibleText(element))
   }, visibleText.toString()).catch(() => [])
 }
@@ -271,7 +271,7 @@ export async function placeWidget(page, side) {
   await page.waitForFunction(() => localStorage.getItem('preferences') !== null)
   await page.evaluate((widget) => {
     const profile = JSON.parse(localStorage.getItem('preferences') ?? '')
-    for (const record of profile.preferences.widgets) record[1] = [{ name: widget, id: 'iuwalkwidget', place: 'right', data: {} }]
+    for (const record of profile.preferences.widgets) record[1] = [{ name: widget, id: 'honiplugwalkwidget', place: 'right', data: {} }]
     localStorage.setItem('preferences', JSON.stringify(profile))
   }, WIDGETS[side].name)
   await page.waitForLoadState('networkidle').catch(() => {})

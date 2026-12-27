@@ -15,7 +15,7 @@ import { accessibleNodes, expandZone, layoutProblemsAtWidths, linesOutsideNamesA
 /** 偽の鍵。実在の鍵ではなく、偽の api が、合ったかどうかだけを見る */
 const API_KEY = 'placeholder'
 const HOST = 'https://example.social'
-const SURFACE = 'interactive-ui-surface'
+const SURFACE = 'msie-surface'
 const NARROW = 390
 const WIDE = 1280
 /** 接続設定の直後にスクロールが動かないことを確かめるとき、先にスクロールしておく量（px） */

@@ -32,14 +32,14 @@ const TOGGLE = '[data-testid="switch-toggle"], .mk-switch-toggle'
 const REFUSED = Object.freeze(['0', '1441', '1.5', ''])
 
 /** @param {string} key @returns {string} 印を付けた折りたたみのセレクター */
-const marked = (key) => `[data-iu-settings="${key}"]`
+const marked = (key) => `[data-honiplug-settings="${key}"]`
 /** @param {number} ms */
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
 /** @param {Page} page */
 function tools(page) {
   /** @template TValue @param {string} name @param {unknown[]} args @returns {Promise<TValue>} */
-  const evaluate = (name, ...args) => page.evaluate(([method, given]) => Reflect.get(globalThis, 'iuWalk')[method](...given), /** @type {[string, unknown[]]} */ ([name, args]))
+  const evaluate = (name, ...args) => page.evaluate(([method, given]) => Reflect.get(globalThis, 'honiplugWalk')[method](...given), /** @type {[string, unknown[]]} */ ([name, args]))
   const dialogs = () => /** @type {Promise<number>} */ (evaluate('dialogCount'))
   /** 開いている窓が、消えて、少し経っても、出ていないこと */
   const settle = async () => {
@@ -66,7 +66,7 @@ async function foundFolders(page, settings) {
   for (const { key, label } of FOLDERS) {
     const folder = settings.folder(page, label)
     if (await folder.count() === 0) continue
-    await folder.evaluate((element, name) => { element.setAttribute('data-iu-settings', name) }, key)
+    await folder.evaluate((element, name) => { element.setAttribute('data-honiplug-settings', name) }, key)
     found.push(page.locator(marked(key)))
   }
   return found
@@ -209,7 +209,7 @@ function surroundings(folder) {
   let section = anchor.parentElement
   while (section !== null && !(section.children.length === 3 && section.children[2].contains(anchor))) section = section.parentElement
   if (section === null) return ['節: 見つからない']
-  const rows = [...section.children[2].querySelectorAll('[data-testid="folder-header"]')].filter((head) => head.closest('[data-iu-settings]') === null && head.closest('[role="group"] [role="group"]') === null)
+  const rows = [...section.children[2].querySelectorAll('[data-testid="folder-header"]')].filter((head) => head.closest('[data-honiplug-settings]') === null && head.closest('[role="group"] [role="group"]') === null)
   const before = rows.filter((head) => (head.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).at(-1)
   const after = rows.find((head) => (head.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_PRECEDING) !== 0)
   return [`節の題: ${tidy(section.children[0].textContent)}`, `直前の行: ${tidy(before?.textContent) || '無い'}`, `直後の行: ${tidy(after?.textContent) || '無い'}`]

@@ -13,7 +13,7 @@ import { FAKE_MODEL_CONTEXT, executeTool, layoutProblemsAtWidths, openFile, regi
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('../test-browser/harness.js').Opened} Opened */
 
-const SURFACE = 'interactive-ui-surface'
+const SURFACE = 'msie-surface'
 /** zod と arktype のページで、起動時に eval の類が一度だけ試され、CSP に止められたときの通知。ほかの違反は、あってはいけない */
 const EVAL_PROBE = 'script-src eval'
 const CSV = 'id,name,quantity,price\nA1,りんご,2,1.50\n'
@@ -36,7 +36,7 @@ before(async () => {
  * @returns {Promise<Opened>}
  */
 const openHosted = (t, name, { install = '{}', fakeModelContext = false } = {}) => openFile(t, pages[name], {
-  scripts: [...(fakeModelContext ? [FAKE_MODEL_CONTEXT] : []), hostScript, `interactiveUiHost.install(${install})`],
+  scripts: [...(fakeModelContext ? [FAKE_MODEL_CONTEXT] : []), hostScript, `msieHost.install(${install})`],
 })
 
 /** @param {Page} page @param {string} name 見出しの文言 */
@@ -63,7 +63,7 @@ describe('ブラウザー用ホスト（dist/host-browser.js を document の開
         const opened = await openHosted(t, name)
 
         assert.deepEqual(await opened.page.evaluate((selector) => ({
-          protocol: globalThis.interactiveUi.protocol,
+          protocol: globalThis.msie.protocol,
           surfaces: document.querySelectorAll(selector).length,
           inBody: document.body.contains(document.querySelector(selector)),
           hasContent: document.querySelector(selector).shadowRoot.querySelectorAll('h2, button').length > 0,

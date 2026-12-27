@@ -55,7 +55,7 @@ describe('ApiServerService routing', () => {
 			{} as never,
 			{ findOneBy } as never,
 			{} as never,
-			{ endpoints: () => [] } as never, // PluginHostService: nothing installed
+			{ endpoints: () => [] } as never, // HoniPlugService: nothing installed
 			apiCallService as ApiCallService,
 			{} as never,
 			{} as never,

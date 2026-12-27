@@ -1,5 +1,5 @@
 /*
- * Checks of the plugin host's own limits. Needs `plugins/{mogomogo,probe}` built from results/plugins and
+ * Checks of HoniPlug's own limits. Needs `plugins/{mogomogo,probe}` built from results/plugins and
  * two deliberately broken plugin directories (`broken`, `badadmin`). Not part of the 22 mogomogo tests.
  */
 process.env.NODE_ENV = 'test';
@@ -12,7 +12,7 @@ import { startFakeSfu } from '../resources/mogomogo-fake-sfu.mjs';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
 
-describe('plugin host', () => {
+describe('HoniPlug', () => {
 	let root: any;
 	let alice: any;
 	let bob: any;
@@ -60,7 +60,7 @@ describe('plugin host', () => {
 	});
 
 	test('admin values are layered on the defaults; a secret is only a reference to this plugin\'s variables', async () => {
-		for (const config of [{ token: 'literal-value' }, { token: { env: 'PATH' } }, { token: { env: 'PLUGIN_MOGOMOGO__APP_TOKEN' } }, { greeting: 1 }, { unknown: true }]) {
+		for (const config of [{ token: 'literal-value' }, { token: { env: 'PATH' } }, { token: { env: 'HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN' } }, { greeting: 1 }, { unknown: true }]) {
 			const res = await call('admin/plugins/update', { name: 'probe', config }, root);
 			assert.strictEqual(res.body?.error?.code, 'INVALID_CONFIG', JSON.stringify(config));
 		}

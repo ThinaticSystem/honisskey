@@ -17,7 +17,7 @@ const countsOf = (page) => page.evaluate(() => /** @type {{ testControl: { count
 /** @param {Page} page 描き直しが済むのを待つ（通知のあとの描画は、次の描画フレームにまとめられる） */
 const settled = async (page) => {
   await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))) }))
-  await page.evaluate(() => /** @type {{ updateComplete: Promise<unknown> }} */ (/** @type {unknown} */ (document.querySelector('interactive-ui-surface'))).updateComplete.then(() => null))
+  await page.evaluate(() => /** @type {{ updateComplete: Promise<unknown> }} */ (/** @type {unknown} */ (document.querySelector('msie-surface'))).updateComplete.then(() => null))
 }
 
 /** @param {Counts} after @param {Counts} before @returns {Counts} */

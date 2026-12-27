@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <FormSection v-if="field.kind === 'group'" :data-field="field.path" data-kind="group">
-	<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span></template>
+	<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._honiplug.required }}</span></template>
 	<template v-if="description != null" #description>{{ description }}</template>
 	<div class="_gaps_m">
 		<XField v-for="child in field.fields" :key="child.path" :field="child" :form="form" :texts="texts" :disabled="disabled"/>
@@ -14,58 +14,58 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <!-- 秘密の値は、画面に入力の欄を作らない（サーバーの環境変数から読む） -->
 <MkKeyValue v-else-if="field.kind === 'secret'" :data-field="field.path" data-kind="secret">
-	<template #key>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span></template>
+	<template #key>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._honiplug.required }}</span></template>
 	<template #value>
-		<div v-if="field.env != null">{{ i18n.tsx._interactiveUiPlugins.secretFromEnv({ name: field.env }) }}</div>
-		<div :style="field.isSet ? undefined : { color: 'var(--MI_THEME-warn)' }">{{ field.isSet ? i18n.ts._interactiveUiPlugins.secretSet : i18n.ts._interactiveUiPlugins.secretNotSet }}</div>
+		<div v-if="field.env != null">{{ i18n.tsx._honiplug.secretFromEnv({ name: field.env }) }}</div>
+		<div :style="field.isSet ? undefined : { color: 'var(--MI_THEME-warn)' }">{{ field.isSet ? i18n.ts._honiplug.secretSet : i18n.ts._honiplug.secretNotSet }}</div>
 		<div v-if="description != null" :class="$style.note">{{ description }}</div>
 	</template>
 </MkKeyValue>
 
 <div v-else :data-field="field.path" :data-kind="field.kind">
 	<MkSwitch v-if="field.kind === 'boolean'" :modelValue="value === true" :disabled="disabled" @update:modelValue="set">
-		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
+		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._honiplug.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
 		<template v-if="description != null" #caption>{{ description }}</template>
 	</MkSwitch>
 	<MkSelect v-else-if="field.kind === 'select'" :items="options" :modelValue="selected" :disabled="disabled" @update:modelValue="set">
-		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
+		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._honiplug.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
 		<template v-if="description != null" #caption>{{ description }}</template>
 	</MkSelect>
 	<!-- 数は、管理人が打った時（change）だけ受ける。update:modelValue は、空にされた欄を 0 にして返すので -->
 	<MkInput v-else-if="field.kind === 'number'" type="number" :modelValue="typeof value === 'number' ? value : null" :min="field.min" :max="field.max" :disabled="disabled" @change="setNumber">
-		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
+		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._honiplug.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
 		<template v-if="description != null" #caption>{{ description }}</template>
 	</MkInput>
 	<MkInput v-else-if="field.kind === 'text'" :modelValue="String(value)" :disabled="disabled" @update:modelValue="set">
-		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
+		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._honiplug.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
 		<template v-if="description != null" #caption>{{ description }}</template>
 	</MkInput>
 	<MkTextarea v-else-if="field.kind === 'lines'" :modelValue="String(value)" :disabled="disabled" @update:modelValue="set">
-		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
+		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._honiplug.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
 		<template v-if="description != null" #caption>{{ description }}</template>
 	</MkTextarea>
 	<!-- 色付きの編集の欄が読めない時は、同じ値と題の、ふつうの複数行の欄 -->
 	<MkTextarea v-else-if="jsonEditor === 'plain'" code pre :modelValue="String(value)" :disabled="disabled" @update:modelValue="set">
-		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
+		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._honiplug.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
 		<template v-if="description != null" #caption>{{ description }}</template>
 	</MkTextarea>
 	<component :is="jsonEditor" v-else-if="jsonEditor != null" lang="json" :modelValue="String(value)" :disabled="disabled" @update:modelValue="set">
-		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._interactiveUiPlugins.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
+		<template #label>{{ title }}<span v-if="field.required" :class="$style.required">{{ i18n.ts._honiplug.required }}</span><span v-if="modified" class="_modified">{{ i18n.ts.modified }}</span></template>
 		<template v-if="description != null" #caption>{{ description }}</template>
 	</component>
 	<MkLoading v-else/>
 
 	<div v-if="problemText != null" role="alert" :class="$style.error">{{ problemText }}</div>
-	<button v-if="resettable" type="button" class="_textButton" :class="$style.reset" :disabled="disabled" data-action="reset" @click="set(defaultValueOf(field))">{{ i18n.ts._interactiveUiPlugins.resetToDefault }}</button>
+	<button v-if="resettable" type="button" class="_textButton" :class="$style.reset" :disabled="disabled" data-action="reset" @click="set(defaultValueOf(field))">{{ i18n.ts._honiplug.resetToDefault }}</button>
 </div>
 </template>
 
 <script lang="ts" setup>
 import { computed, shallowRef } from 'vue';
 import type { Component } from 'vue';
-import { defaultValueOf, offersReset, problemOf } from './interactive-ui-plugins.config.js';
-import type { ConfigField, EditorValue, EditorValues } from './interactive-ui-plugins.config.js';
-import XField from './interactive-ui-plugins.field.vue';
+import { defaultValueOf, offersReset, problemOf } from './honiplug-plugins.config.js';
+import type { ConfigField, EditorValue, EditorValues } from './honiplug-plugins.config.js';
+import XField from './honiplug-plugins.field.vue';
 import FormSection from '@/components/form/section.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkKeyValue from '@/components/MkKeyValue.vue';
@@ -74,10 +74,10 @@ import MkSwitch from '@/components/MkSwitch.vue';
 import MkTextarea from '@/components/MkTextarea.vue';
 import type { useForm } from '@/composables/use-form.js';
 import { i18n } from '@/i18n.js';
-import { pluginText } from '@/interactive-ui-plugin-words.js';
-import type { PluginTexts } from '@/interactive-ui-plugin-words.js';
+import { pluginText } from '@/honiplug-plugin-words.js';
+import type { PluginTexts } from '@/honiplug-plugin-words.js';
 
-// 設定の欄の 1 つ（組は、中を同じ決まりで）。どの部品にするかは interactive-ui-plugins.config.ts が決める
+// 設定の欄の 1 つ（組は、中を同じ決まりで）。どの部品にするかは honiplug-plugins.config.ts が決める
 
 // MkCodeEditor は、色付けの定義を外（esm.sh）から読む。取れないサーバーで管理の画面ごと開けなくならないように、JSON の欄がある時だけ読む
 const EDITOR_WAIT_IN_MS = 5_000;
@@ -112,7 +112,7 @@ if (props.field.kind === 'json') {
 	Promise.race([loadCodeEditor(), waited]).then(editor => {
 		jsonEditor.value = editor;
 	}, err => {
-		console.warn('interactive-ui: failed to load the code editor:', err);
+		console.warn('honiplug: failed to load the code editor:', err);
 		jsonEditor.value = 'plain';
 	});
 }
@@ -121,10 +121,10 @@ const problemText = computed(() => {
 	const problem = leaf.value == null ? null : problemOf(leaf.value, value.value);
 	if (problem == null) return null;
 	switch (problem.kind) {
-		case 'json': return i18n.ts._interactiveUiPlugins.invalidJson;
-		case 'integer': return i18n.ts._interactiveUiPlugins.notInteger;
-		case 'min': return i18n.tsx._interactiveUiPlugins.numberTooSmall({ min: problem.limit });
-		case 'max': return i18n.tsx._interactiveUiPlugins.numberTooLarge({ max: problem.limit });
+		case 'json': return i18n.ts._honiplug.invalidJson;
+		case 'integer': return i18n.ts._honiplug.notInteger;
+		case 'min': return i18n.tsx._honiplug.numberTooSmall({ min: problem.limit });
+		case 'max': return i18n.tsx._honiplug.numberTooLarge({ max: problem.limit });
 	}
 });
 // 欄がまだ出ていない間は、戻す口も出さない（何を戻すのか分からない）

@@ -1,6 +1,6 @@
 /**
  * Misskey プラグイン用のホスト。ホストの口（adapter/misskey.contract.js の MisskeyHost。本家の frontend の側が作る）を受け取り、
- * Misskey プラグインのアダプターを持つ入口を `globalThis.interactiveUi` へ置く。アプリ（プラグイン）のスクリプトより先に実行する。
+ * Misskey プラグインのアダプターを持つ入口を `globalThis.msie` へ置く。アプリ（プラグイン）のスクリプトより先に実行する。
  * 入口には、アプリのインフラ層へ差し出すもの（provided。接続の origin・token、言語、いまホストが見せているノート）を添える。
  * アプリの起動（core の start）が入口から読むのは、protocol と register だけなので、provided を読まないアプリは、ほかのホストに載ったときと同じに動く。
  * ホストが見せているノートは、メニューの差し込み口を通るときに控える（アダプターは、provided を知らない）。
@@ -29,7 +29,7 @@ import { followUserPreview } from '../kit/misskey/user-preview.js'
  */
 
 /**
- * 入口を作って `globalThis.interactiveUi` へ置く。すでに入口があれば置き換える。
+ * 入口を作って `globalThis.msie` へ置く。すでに入口があれば置き換える。
  * @param {MisskeyHost} host ホストの口
  * @param {Pick<import('../adapter/misskey.js').Assembly, 'follow' | 'notifier'>} [ports] 成り行きを描くポートと、知らせのポートを、差し替えるとき（文書の無い所で動かすテスト）。省くと、Misskey の部品
  * @returns {Host & { readonly provided: Provided }}
@@ -59,6 +59,6 @@ export function install(host, ports = {}) {
     }),
   })
   const globals = /** @type {Record<string, unknown>} */ (globalThis)
-  globals.interactiveUi = entry
+  globals.msie = entry
   return entry
 }

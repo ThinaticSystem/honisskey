@@ -25,7 +25,7 @@ import { genEmbedCode } from '@/utility/get-embed-code.js';
 import { prefer } from '@/preferences.js';
 import { getPluginHandlers } from '@/plugin.js';
 import { globalEvents } from '@/events.js';
-import { noteMenuItems } from '@/interactive-ui.js';
+import { noteMenuItems } from '@/honiplug.js';
 
 const isInBrowserTranslationAvailable = (
 	'LanguageDetector' in window &&

@@ -11,7 +11,7 @@ import type { Config } from '@/config.js';
 import type { InstancesRepository, AccessTokensRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import { bindThis } from '@/decorators.js';
 import { endpointRegistry, type EndpointHandler, type RegisteredEndpoint } from './endpoint-registry.js';
 import type { IEndpoint } from './endpoints.js';
@@ -61,7 +61,7 @@ export class ApiServerService {
 		private accessTokensRepository: AccessTokensRepository,
 
 		private userEntityService: UserEntityService,
-		private pluginHostService: PluginHostService,
+		private honiplugService: HoniPlugService,
 		private apiCallService: ApiCallService,
 		private signupApiService: SignupApiService,
 		private signinApiService: SigninApiService,
@@ -187,7 +187,7 @@ export class ApiServerService {
 		// so it cannot imitate a core endpoint.
 		const area = (name: string) => name.replace(/^admin\//, '').split('/')[0];
 		const coreAreas = new Set(endpointRegistry.map(endpoint => area(endpoint.name)).concat('admin'));
-		for (const endpoint of this.pluginHostService.endpoints(coreAreas)) {
+		for (const endpoint of this.honiplugService.endpoints(coreAreas)) {
 			if (!coreAreas.has(area(endpoint.name))) endpointsByName.set(endpoint.name, endpoint);
 		}
 

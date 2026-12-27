@@ -19,7 +19,7 @@ const VALID_CSV = 'id,name,quantity,price\nA1, りんご ,2,120.50\nB2,"茶, 特
 let workDirectory = ''
 before(async () => {
   await build()
-  workDirectory = mkdtempSync(join(tmpdir(), 'interactive-ui-host-cli-'))
+  workDirectory = mkdtempSync(join(tmpdir(), 'msie-host-cli-'))
 })
 after(() => {
   rmSync(workDirectory, { recursive: true, force: true })
@@ -120,7 +120,7 @@ describe('host/cli.js と、生成した単一の HTML', () => {
       server = await startMockServer(options)
       const configHome = freshDirectory('config')
       env = { XDG_CONFIG_HOME: configHome }
-      configFile = join(configHome, 'interactive-ui-misskey', 'config.json')
+      configFile = join(configHome, 'msie-misskey', 'config.json')
     }
     const end = async () => { await server.close() }
     const configure = () => cli('misskey', ['configure', '--host', server.url], { input: `${TOKEN}\n`, env })

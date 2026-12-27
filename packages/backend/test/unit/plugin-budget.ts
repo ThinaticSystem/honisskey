@@ -3,16 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Every budget of the plugin host, at its limit and one past it
+// Every budget of HoniPlug, at its limit and one past it
 
 import * as assert from 'node:assert';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, test } from 'vitest';
-import { admitOutput, BUDGET, declarationProblem, inputProblem } from '@/core/plugin-host/plugin-budget.js';
-import { reloadInstalledPlugins, type PluginManifest } from '@/core/plugin-host/plugin-registry.js';
-import { validatorsOf } from '@/core/plugin-host/plugin-validators.js';
+import { admitOutput, BUDGET, declarationProblem, inputProblem } from '@/core/honiplug/plugin-budget.js';
+import { reloadInstalledPlugins, type PluginManifest } from '@/core/honiplug/plugin-registry.js';
+import { validatorsOf } from '@/core/honiplug/plugin-validators.js';
 
 const string = { type: 'string' };
 const times = <T>(count: number, item: (i: number) => T): T[] => Array.from({ length: count }, (_, i) => item(i));
@@ -68,14 +68,14 @@ describe('plugin budget: loading', () => {
 	let before: string | undefined;
 
 	beforeAll(() => {
-		before = process.env.MISSKEY_PLUGINS_DIR;
+		before = process.env.HONIPLUG_PLUGINS_DIR;
 		root = mkdtempSync(join(tmpdir(), 'plugin-budget-'));
-		process.env.MISSKEY_PLUGINS_DIR = root;
+		process.env.HONIPLUG_PLUGINS_DIR = root;
 	});
 
 	afterAll(() => {
-		if (before === undefined) delete process.env.MISSKEY_PLUGINS_DIR;
-		else process.env.MISSKEY_PLUGINS_DIR = before;
+		if (before === undefined) delete process.env.HONIPLUG_PLUGINS_DIR;
+		else process.env.HONIPLUG_PLUGINS_DIR = before;
 		reloadInstalledPlugins();
 		rmSync(root, { recursive: true });
 	});

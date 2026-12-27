@@ -19,7 +19,7 @@ export async function startFakeSfu() {
 				response.writeHead(status, { 'content-type': 'application/json' });
 				response.end(JSON.stringify(value));
 			};
-			if (request.headers.authorization !== `Bearer ${process.env.PLUGIN_MOGOMOGO__APP_TOKEN}`) return reply(401, {});
+			if (request.headers.authorization !== `Bearer ${process.env.HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN}`) return reply(401, {});
 			const path = request.url.split('?')[0];
 			if (path.endsWith('/sessions/new')) return reply(201, await provider.createSession());
 			if (path.endsWith('/tracks/new')) {

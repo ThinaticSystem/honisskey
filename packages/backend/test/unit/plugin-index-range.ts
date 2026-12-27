@@ -9,7 +9,7 @@ import * as assert from 'node:assert';
 import * as Redis from 'ioredis';
 import { afterAll, beforeAll, describe, test } from 'vitest';
 import { loadConfig } from '@/config.js';
-import { rangeWithin } from '@/core/plugin-host/plugin-index.js';
+import { rangeWithin } from '@/core/honiplug/plugin-index.js';
 
 describe('plugin index: what a range gives the server', () => {
 	const key = `plugin-test:range:${process.pid}`;

@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { onMounted, onUnmounted, useTemplateRef } from 'vue';
-import type { HostPage } from '@/interactive-ui.js';
+import type { HostPage } from '@/honiplug.js';
 import { definePage } from '@/page.js';
 
 const props = defineProps<{

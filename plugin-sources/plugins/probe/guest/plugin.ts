@@ -1,11 +1,11 @@
 // A small plugin of a different shape: it asks the host for one thing per call and reports what happened.
-import * as config from 'honi:plugin-host/config@0.2.0';
-import * as events from 'honi:plugin-host/events@0.2.0';
-import * as users from 'honi:plugin-host/users@0.2.0';
-import * as kv from 'honi:plugin-host/kv@0.2.0';
-import * as userSettings from 'honi:plugin-host/user-settings@0.2.0';
-import * as moderation from 'honi:plugin-host/moderation@0.2.0';
-import { send } from 'honi:plugin-host/http-out@0.2.0';
+import * as config from 'honiplug:host/config@0.2.0';
+import * as events from 'honiplug:host/events@0.2.0';
+import * as users from 'honiplug:host/users@0.2.0';
+import * as kv from 'honiplug:host/kv@0.2.0';
+import * as userSettings from 'honiplug:host/user-settings@0.2.0';
+import * as moderation from 'honiplug:host/moderation@0.2.0';
+import { send } from 'honiplug:host/http-out@0.2.0';
 
 const run = (op: string, me: string, target: string): unknown => {
 	switch (op) {

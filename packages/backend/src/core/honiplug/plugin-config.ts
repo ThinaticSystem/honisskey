@@ -52,7 +52,7 @@ const schemaOf = (manifest: PluginManifest): Schema => (manifest.config ?? { typ
 
 // NOTE: a reference may only name variables reserved for this plugin, so that no other secret of the server can
 // be sent to the plugin's upstream. The double underscore ends the id, so plugin `a` cannot name one of `a-b`
-const variablePrefix = (manifest: PluginManifest): string => `PLUGIN_${manifest.id.toUpperCase().replaceAll('-', '_')}__`;
+const variablePrefix = (manifest: PluginManifest): string => `HONIPLUG_PLUGIN_${manifest.id.toUpperCase().replaceAll('-', '_')}__`;
 
 /** The variable a secret field names, or null when the value is not a reference to one of this plugin's */
 const variableOf = (manifest: PluginManifest, reference: unknown): string | null =>

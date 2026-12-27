@@ -34,7 +34,7 @@ const page_ = (await esbuild.build({
       const { token, user } = globalThis.pageOptions
       const fake = createFakeHost({ origin: location.origin, user, token, language: 'ja-JP', plugin: 'mogomogo' })
       globalThis.started = (async () => {
-        globalThis.interactiveUiLibrary = await import('/library/index.js')
+        globalThis.honiplugLibrary = await import('/library/index.js')
         Object.assign(fake.host, (await hostStandIn({ origin: location.origin, token })).ports)
         const { launch } = await import('/dist/index.js')
         await launch(fake.host)
@@ -62,7 +62,7 @@ try {
   const peers = await (await browser.newContext()).newPage()
   await peers.evaluate(installPeers)
   server = await startServer({
-    peers: (method, ...args) => peers.evaluate(([name, given]) => Reflect.get(globalThis, 'iuLoopback')[name](...given), [method, args]),
+    peers: (method, ...args) => peers.evaluate(([name, given]) => Reflect.get(globalThis, 'honiplugLoopback')[name](...given), [method, args]),
     files: {
       ...HOST_FILES,
       '/': { type: 'text/html', body: '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>bundle</title><link rel="icon" href="data:,"><script src="/page.js"></script></head><body></body></html>' },

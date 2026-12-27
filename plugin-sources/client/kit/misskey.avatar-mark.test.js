@@ -12,7 +12,7 @@ import { openPage } from '../test-browser/harness.js'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const SURFACE = 'main interactive-ui-surface'
+const SURFACE = 'main msie-surface'
 /** 絵文字の絵（本家のサーバーが配るもの）の代わり。テストのページと同じ所から配る */
 const EMOJI = { type: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#fc0"/></svg>' }
 const FILES = { '/twemoji/1f514.svg': EMOJI, '/twemoji/2b50.svg': EMOJI, '/twemoji/1f525.svg': EMOJI }

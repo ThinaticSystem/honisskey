@@ -7,9 +7,9 @@ import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, triggerRef 
 import type { PropType, ShallowRef } from 'vue';
 import type * as Misskey from 'misskey-js';
 
-// interactive-ui のプラグインが、本体の画面の決まった場所（名前つきの置き場所）に描画するための枠
+// honiplug のプラグインが、本体の画面の決まった場所（名前つきの置き場所）に描画するための枠
 // ホストが持つのは置き場所（どこに・どの大きさで・押せるか）だけで、中身はプラグインが描画する。何が描画されるのか（どの機能の何の印か）は知らない
-// 本体のコンポーネントには、置き場所ごとに <InteractiveUiPlace name="…" :pointed="…"/> を1行置く
+// 本体のコンポーネントには、置き場所ごとに <HoniPlugPlace name="…" :pointed="…"/> を1行置く
 // 多くのコンポーネントから読み込まれるので、本体のほかのモジュールには依存しない
 
 /** 置き場所の名前と、そこで指されるもの */
@@ -67,7 +67,7 @@ function wants<T>(provider: PlaceProvider<T>, pointed: T): boolean {
 	try {
 		return provider.wants(pointed);
 	} catch (err) {
-		console.error('Failed to ask interactive-ui plugin about a place:', err);
+		console.error('Failed to ask honiplug plugin about a place:', err);
 		return false;
 	}
 }
@@ -87,7 +87,7 @@ const XContainer = defineComponent({
 			try {
 				unmount = props.provider.mount(containerEl.value, props.pointed);
 			} catch (err) {
-				console.error('Failed to mount interactive-ui plugin to a place:', err);
+				console.error('Failed to mount honiplug plugin to a place:', err);
 			}
 		});
 
@@ -100,7 +100,7 @@ const XContainer = defineComponent({
 });
 
 /** 名前つきの置き場所。描画するものがある登録ごとに、コンテナを1つ作る。なければ何も作らない */
-export const InteractiveUiPlace = defineComponent({
+export const HoniPlugPlace = defineComponent({
 	props: {
 		name: { type: String as PropType<PlaceName>, required: true },
 		pointed: { type: Object as PropType<Pointed[PlaceName]>, required: true },

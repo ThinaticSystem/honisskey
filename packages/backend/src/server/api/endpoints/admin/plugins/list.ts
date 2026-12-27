@@ -5,7 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -297,8 +297,8 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		private pluginHostService: PluginHostService,
+		private honiplugService: HoniPlugService,
 	) {
-		super(meta, paramDef, async () => await this.pluginHostService.list());
+		super(meta, paramDef, async () => await this.honiplugService.list());
 	}
 }

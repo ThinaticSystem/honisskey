@@ -16,9 +16,9 @@ const OWN_LIT_FIELD_CSS = `
 .own-field-error::before { content: "! " / ""; }
 `
 
-export const ownLitRun = part(run, { tag: 'iu-own-lit-run', element: () => import('./parts.js').then((parts) => parts.ownLitRunElement()) })
+export const ownLitRun = part(run, { tag: 'msie-own-lit-run', element: () => import('./parts.js').then((parts) => parts.ownLitRunElement()) })
 export const ownLitField = part(field, {
-  tag: 'iu-own-lit-field',
+  tag: 'msie-own-lit-field',
   css: OWN_LIT_FIELD_CSS,
   element: () => import('./parts.js').then((parts) => parts.ownLitFieldElement()),
 })

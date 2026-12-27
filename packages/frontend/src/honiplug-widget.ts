@@ -14,7 +14,7 @@ import MkA from '@/components/global/MkA.vue';
 import { tooltipDirective } from '@/directives/tooltip.js';
 import { i18n } from '@/i18n.js';
 
-// interactive-ui のプラグインが、ウィジェットを足すための枠
+// honiplug のプラグインが、ウィジェットを足すための枠
 // ホストが持つのは、ウィジェットの一覧に出す名前と、置いた先の枠（ヘッダーのアイコン・タイトル・リンク、「ヘッダーを表示」「高さ」の設定、編集モードでの並べ替え・設定・削除）だけで、中身はプラグインが描画する。何のウィジェットなのかは知らない
 // 並べ替え・設定・削除・保存は、本体のウィジェットと同じ仕組み（MkWidgets.vue, widgets/widget.ts）に任せる
 // プラグインが読み込まれていないとき、保存済みのウィジェットは、本体が知らない名前のウィジェットと同じく、表示されない（保存された並びからは消えないので、プラグインが戻れば、また表示される）
@@ -32,7 +32,7 @@ export type HostWidget = {
 	mount: (container: Element) => () => void;
 };
 
-const NAME_PREFIX = 'interactiveUi:';
+const NAME_PREFIX = 'honiplug:';
 
 const widgetPropsDef = {
 	showHeader: {
@@ -93,7 +93,7 @@ function createWidgetComponent(widget: HostWidget, name: WidgetName) {
 				try {
 					unmount = widget.mount(containerEl.value);
 				} catch (err) {
-					console.error('Failed to mount interactive-ui plugin to a widget:', err);
+					console.error('Failed to mount honiplug plugin to a widget:', err);
 				}
 			});
 
@@ -134,7 +134,7 @@ function createMissingWidgetComponent(name: string, arrived: ShallowRef<Componen
 
 			return () => arrived.value != null ? h(arrived.value, { ref: real, widget: props.widget, onUpdateProps: (value: unknown) => emit('updateProps', value) }) : h(MkContainer, { showHeader: true }, {
 				icon: () => h('i', { class: 'ti ti-plug' }),
-				header: () => i18n.ts.plugins,
+				header: () => i18n.ts._honiplug.title,
 				default: () => h('div', { style: 'padding: 16px; text-align: center; font-size: 0.9em; opacity: 0.7;' }, [
 					i18n.ts.unavailable,
 					h('div', { style: 'font-size: 0.85em; word-break: break-all;' }, name.slice(NAME_PREFIX.length)),

@@ -10,27 +10,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
-import { BUDGET } from '@/core/plugin-host/plugin-budget.js';
-import { emitCoreEvent } from '@/core/plugin-host/core-events.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
-import { PluginNotRun, type PluginReply, type PluginRunner } from '@/core/plugin-host/plugin-runner.js';
-import { PluginRuntime } from '@/core/plugin-host/plugin-runtime.js';
-import { pluginCacheRoot } from '@/core/plugin-host/plugin-registry.js';
+import { BUDGET } from '@/core/honiplug/plugin-budget.js';
+import { emitCoreEvent } from '@/core/honiplug/core-events.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
+import { PluginNotRun, type PluginReply, type PluginRunner } from '@/core/honiplug/plugin-runner.js';
+import { PluginRuntime } from '@/core/honiplug/plugin-runtime.js';
+import { pluginCacheRoot } from '@/core/honiplug/plugin-registry.js';
 import { install, withComponent, type Change } from '../resources/plugin-package.js';
 
 const GONE = { id: '8d0c4ac4-8c0e-4f6e-9d1a-1c6a9f2a7b01', message: 'Gone.' };
 
 const roots: string[] = [];
-const before = process.env.MISSKEY_PLUGINS_DIR;
+const before = process.env.HONIPLUG_PLUGINS_DIR;
 /** Shut down after each test, also a failed one: a core event goes to the first host that listens */
-const hosts: PluginHostService[] = [];
+const hosts: HoniPlugService[] = [];
 
 afterEach(async () => {
 	await Promise.all(hosts.splice(0).map(service => service.onApplicationShutdown()));
 });
 
 afterAll(() => {
-	process.env.MISSKEY_PLUGINS_DIR = before;
+	process.env.HONIPLUG_PLUGINS_DIR = before;
 	for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -51,7 +51,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 	const root = fs.mkdtempSync(join(tmpdir(), 'plugin-runner-'));
 	roots.push(root);
 	install(join(root, 'plugins'), 'p', calling, join(root, 'outside'));
-	process.env.MISSKEY_PLUGINS_DIR = join(root, 'plugins');
+	process.env.HONIPLUG_PLUGINS_DIR = join(root, 'plugins');
 
 	const logged: string[] = [];
 	const log = (message: string) => { logged.push(message); };
@@ -64,7 +64,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 	const none = {} as never;
 	const sub = { on: () => {}, off: () => {} };
 	// In the order of the constructor: only what these calls use is there
-	const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+	const service = new (HoniPlugService as unknown as new (...args: never[]) => HoniPlugService)(
 		none, redis as never, none, none, none, state as never, none, none, events as never, none, none, none, { getLogger: () => logger } as never, sub as never);
 	await service.onModuleInit();
 	hosts.push(service);
@@ -243,9 +243,9 @@ describe('plugin runner: what the runtime of worker threads rejects with', () =>
 	});
 });
 
-describe('plugin host: the directory of the cache', () => {
-	test('an empty `MISSKEY_PLUGIN_CACHE_DIR` names nothing', () => {
-		vi.stubEnv('MISSKEY_PLUGIN_CACHE_DIR', '');
+describe('HoniPlug: the directory of the cache', () => {
+	test('an empty `HONIPLUG_CACHE_DIR` names nothing', () => {
+		vi.stubEnv('HONIPLUG_CACHE_DIR', '');
 		try {
 			assert.strictEqual(pluginCacheRoot('/a/plugins'), '/a/.plugin-cache');
 		} finally {
@@ -254,7 +254,7 @@ describe('plugin host: the directory of the cache', () => {
 	});
 });
 
-describe('plugin host: the users an invocation may name', () => {
+describe('HoniPlug: the users an invocation may name', () => {
 	type Hidden = {
 		redisClient: unknown;
 		usersRepository: unknown;

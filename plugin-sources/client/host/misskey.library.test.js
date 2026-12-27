@@ -21,7 +21,7 @@ let out
 /** @type {Awaited<ReturnType<typeof buildLibrary>>} */
 let built
 before(async () => {
-  out = mkdtempSync(join(tmpdir(), 'interactive-ui-library-'))
+  out = mkdtempSync(join(tmpdir(), 'honiplug-library-'))
   built = await buildLibrary(out)
 })
 after(() => { rmSync(out, { recursive: true, force: true }) })
@@ -92,11 +92,11 @@ describe('プラグインの束の置き換えの表', () => {
 
   test('ライブラリに無い名前を読む束は、読み込みの時に、その名前を言って失敗する', async () => {
     const { outputFiles } = await bundled("export { refuse } from './core/index.js'")
-    Reflect.set(globalThis, 'interactiveUiLibrary', {})
+    Reflect.set(globalThis, 'honiplugLibrary', {})
     try {
-      await assert.rejects(import(`data:text/javascript,${encodeURIComponent(outputFiles[0].text)}`), /interactiveUiLibrary に refuse がありません/)
+      await assert.rejects(import(`data:text/javascript,${encodeURIComponent(outputFiles[0].text)}`), /honiplugLibrary に refuse がありません/)
     } finally {
-      Reflect.deleteProperty(globalThis, 'interactiveUiLibrary')
+      Reflect.deleteProperty(globalThis, 'honiplugLibrary')
     }
   })
 })

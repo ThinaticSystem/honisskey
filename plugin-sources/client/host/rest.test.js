@@ -24,7 +24,7 @@ const as = (token) => ({ authorization: `Bearer ${token}` })
 let workDirectory = ''
 before(async () => {
   await build()
-  workDirectory = mkdtempSync(join(tmpdir(), 'interactive-ui-host-rest-'))
+  workDirectory = mkdtempSync(join(tmpdir(), 'msie-host-rest-'))
 })
 after(() => {
   rmSync(workDirectory, { recursive: true, force: true })
@@ -82,15 +82,15 @@ describe('host/rest.js と、生成した単一の HTML', () => {
 
     describe('入口は、読み込みのあいだだけ置く', () => {
       // テストが入口を置き換えるので、もとの状態を控えて必ず戻す
-      const hadEntry = Object.hasOwn(globalThis, 'interactiveUi')
-      const originalEntry = globalThis.interactiveUi
-      beforeEach(() => { delete globalThis.interactiveUi })
+      const hadEntry = Object.hasOwn(globalThis, 'msie')
+      const originalEntry = globalThis.msie
+      beforeEach(() => { delete globalThis.msie })
       afterEach(() => {
-        if (hadEntry) globalThis.interactiveUi = originalEntry
-        else delete globalThis.interactiveUi
+        if (hadEntry) globalThis.msie = originalEntry
+        else delete globalThis.msie
       })
       /** mount されたときに入口があったかを記録するアダプター */
-      const recorder = (mounted) => ({ name: 'recorder', available: () => true, mount: (definition) => { mounted.push([definition.name, Object.hasOwn(globalThis, 'interactiveUi')]) } })
+      const recorder = (mounted) => ({ name: 'recorder', available: () => true, mount: (definition) => { mounted.push([definition.name, Object.hasOwn(globalThis, 'msie')]) } })
 
       test('入口が無かったなら、読み込みのあとも無い', async () => {
         const mounted = []
@@ -98,19 +98,19 @@ describe('host/rest.js と、生成した単一の HTML', () => {
         await loadApp(dist('csv'), createHost([recorder(mounted)]))
 
         assert.deepEqual(mounted, [['csv', true]])
-        assert.equal(Object.hasOwn(globalThis, 'interactiveUi'), false)
+        assert.equal(Object.hasOwn(globalThis, 'msie'), false)
       })
 
       test('別の入口があったなら、読み込みのあとでそれへ戻し、そちらへは登録しない', async () => {
         const registered = []
         const existing = { protocol: 1, register: (definition) => { registered.push(definition.name) } }
-        globalThis.interactiveUi = existing
+        globalThis.msie = existing
         const mounted = []
 
         await loadApp(dist('csv'), createHost([recorder(mounted)]))
 
         assert.equal(mounted.length, 1)
-        assert.equal(globalThis.interactiveUi, existing)
+        assert.equal(globalThis.msie, existing)
         assert.deepEqual(registered, [])
       })
 
@@ -120,7 +120,7 @@ describe('host/rest.js と、生成した単一の HTML', () => {
         writeFileSync(broken, 'throw new Error("読み込みの失敗")\n')
         await assert.rejects(loadApp(broken, createHost([])), /読み込みの失敗/)
 
-        assert.equal(Object.hasOwn(globalThis, 'interactiveUi'), false)
+        assert.equal(Object.hasOwn(globalThis, 'msie'), false)
       })
     })
 

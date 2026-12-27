@@ -267,7 +267,7 @@ export function courseWindow(requirement, tools, { quiet = false, invalid = [] }
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
 export const misskeyAction = {
-  tag: 'iu-misskey-action',
+  tag: 'honiplug-action',
   render: (requirement, tools) => {
     const { html, nothing, draw, drawAll, emit, host } = tools
     /** @param {SubmitEvent} event */

@@ -7,8 +7,8 @@
 
 import * as assert from 'node:assert';
 import { describe, test } from 'vitest';
-import { changedConfigPaths, configDigestOf, requirementsOf, resolvePluginConfig } from '@/core/plugin-host/plugin-config.js';
-import type { PluginManifest } from '@/core/plugin-host/plugin-registry.js';
+import { changedConfigPaths, configDigestOf, requirementsOf, resolvePluginConfig } from '@/core/honiplug/plugin-config.js';
+import type { PluginManifest } from '@/core/honiplug/plugin-registry.js';
 
 const secret = { type: 'object', secret: true };
 
@@ -27,7 +27,7 @@ const manifest = {
 	requires: ['count', 'service.id', 'title'],
 } as unknown as PluginManifest;
 
-const env = { PLUGIN_TWO_PARTS__KEY: 'the value', PLUGIN_TWO__KEY: 'of another plugin', PATH: '/bin' };
+const env = { HONIPLUG_PLUGIN_TWO_PARTS__KEY: 'the value', HONIPLUG_PLUGIN_TWO__KEY: 'of another plugin', PATH: '/bin' };
 
 describe('plugin settings: what is asked for', () => {
 	const of = (value: unknown) => requirementsOf(manifest, value, env);
@@ -43,19 +43,19 @@ describe('plugin settings: what is asked for', () => {
 	});
 
 	test('a secret is set when the variable it names has a value, and 0 is a value', () => {
-		const found = of({ service: { key: { env: 'PLUGIN_TWO_PARTS__KEY' }, id: 'x' }, other: { env: 'PLUGIN_TWO_PARTS__NONE' }, count: 0, title: '' });
+		const found = of({ service: { key: { env: 'HONIPLUG_PLUGIN_TWO_PARTS__KEY' }, id: 'x' }, other: { env: 'HONIPLUG_PLUGIN_TWO_PARTS__NONE' }, count: 0, title: '' });
 		assert.deepStrictEqual(found.map(item => [item.path, item.isSet, item.env]), [
 			['title', false, null],
-			['service.key', true, 'PLUGIN_TWO_PARTS__KEY'],
+			['service.key', true, 'HONIPLUG_PLUGIN_TWO_PARTS__KEY'],
 			['service.id', true, null],
-			['other', false, 'PLUGIN_TWO_PARTS__NONE'],
+			['other', false, 'HONIPLUG_PLUGIN_TWO_PARTS__NONE'],
 			['count', true, null],
 		]);
 		assert.ok(!JSON.stringify(found).includes('the value'));
 	});
 
 	test('what is not a reference to a variable of the plugin is neither named nor read', () => {
-		for (const key of [{ env: 'PATH' }, { env: 'PLUGIN_TWO__KEY' }, 'typed as it is', { env: 1 }]) {
+		for (const key of [{ env: 'PATH' }, { env: 'HONIPLUG_PLUGIN_TWO__KEY' }, 'typed as it is', { env: 1 }]) {
 			assert.deepStrictEqual(of({ service: { key } }).find(item => item.path === 'service.key'), { path: 'service.key', required: false, isSet: false, env: null }, JSON.stringify(key));
 		}
 	});
@@ -65,7 +65,7 @@ describe('plugin settings: what is asked for', () => {
 	});
 
 	test('a check of the config agrees about what is set', () => {
-		const resolved = resolvePluginConfig(manifest, { service: { key: { env: 'PLUGIN_TWO_PARTS__KEY' }, id: 'x' }, count: 0 }, env);
+		const resolved = resolvePluginConfig(manifest, { service: { key: { env: 'HONIPLUG_PLUGIN_TWO_PARTS__KEY' }, id: 'x' }, count: 0 }, env);
 		assert.ok(resolved.ok);
 		assert.deepStrictEqual([resolved.missing, resolved.isSet('service.key'), resolved.secret('service.key')], [[], true, 'the value']);
 	});
@@ -75,7 +75,7 @@ describe('plugin settings: what changed', () => {
 	const paths = (before: unknown, after: unknown) => changedConfigPaths(manifest, before, after);
 
 	test('the names of the values that differ, in the order of the declaration', () => {
-		assert.deepStrictEqual(paths({ count: 1, service: { id: 'a' } }, { service: { id: 'b', key: { env: 'PLUGIN_TWO_PARTS__KEY' } }, hosts: ['h'] }), ['service.key', 'service.id', 'hosts', 'count']);
+		assert.deepStrictEqual(paths({ count: 1, service: { id: 'a' } }, { service: { id: 'b', key: { env: 'HONIPLUG_PLUGIN_TWO_PARTS__KEY' } }, hosts: ['h'] }), ['service.key', 'service.id', 'hosts', 'count']);
 	});
 
 	test('the same values in another order, or an empty group, are no change', () => {

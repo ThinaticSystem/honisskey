@@ -20,7 +20,7 @@ let isolatedConfigHome = null
 /** @returns {string} このテストのプロセスのあいだだけある、空から始まる設定ディレクトリ */
 function configHome() {
   if (isolatedConfigHome === null) {
-    const directory = mkdtempSync(join(tmpdir(), 'interactive-ui-config-'))
+    const directory = mkdtempSync(join(tmpdir(), 'msie-config-'))
     process.once('exit', () => { rmSync(directory, { recursive: true, force: true }) })
     isolatedConfigHome = directory
   }

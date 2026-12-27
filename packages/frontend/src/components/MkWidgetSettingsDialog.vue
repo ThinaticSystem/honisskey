@@ -53,7 +53,7 @@ import type { Form } from '@/utility/form.js';
 import type { WidgetName } from '@/widgets/index.js';
 import { deepClone } from '@/utility/clone.js';
 import { i18n } from '@/i18n.js';
-import { pluginWidgetTitle } from '@/interactive-ui-widget.js';
+import { pluginWidgetTitle } from '@/honiplug-widget.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkForm from '@/components/MkForm.vue';
 

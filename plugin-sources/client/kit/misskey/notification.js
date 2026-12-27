@@ -50,7 +50,7 @@ const TOAST_SHOWN_IN_MS = 4_000
 /** トーストが消える動きの長さ */
 const TOAST_LEAVE_IN_MS = 300
 /** 通知の data の種類と、生きているタブを確かめる口の名前（notification-sw.js と同じ文字） */
-const TYPE = 'interactive-ui:notification'
+const TYPE = 'honiplug:notification'
 /** 出し続ける通知の、続けて変わった分をまとめる長さ */
 const SETTLE_IN_MS = 800
 /** ほかのタブの返事を待つ長さ */
@@ -234,7 +234,7 @@ async function registered() {
  * @returns {PinnedHandle & { ring: (title: string) => Promise<boolean> }} ring は、出ていれば、見出しを替えて鳴らす（鳴らせたか）
  */
 function pinnedNotification(name, act) {
-  const prefix = `interactive-ui:pinned:${name}:`
+  const prefix = `honiplug:pinned:${name}:`
   const tag = `${prefix}${TAB}`
   /** @type {Pinned | null} 出したい中身 */
   let wanted = null

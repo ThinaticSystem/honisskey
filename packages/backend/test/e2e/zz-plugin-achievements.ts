@@ -4,8 +4,8 @@
  */
 
 /*
- * Achievements a plugin declares, on a running server. Run with MISSKEY_PLUGINS_DIR naming an empty directory,
- * which this fills, and MISSKEY_PLUGIN_ALLOW_CLIENT_CODE=1.
+ * Achievements a plugin declares, on a running server. Run with HONIPLUG_PLUGINS_DIR naming an empty directory,
+ * which this fills, and HONIPLUG_ALLOW_CLIENT_CODE=1.
  */
 process.env.NODE_ENV = 'test';
 
@@ -55,14 +55,14 @@ const REFUSED: [string, Change, RegExp][] = [
 	}, /"achievements" need a "client"/],
 ];
 
-describe('plugin host: achievements of a plugin', () => {
-	const root = process.env.MISSKEY_PLUGINS_DIR!;
+describe('HoniPlug: achievements of a plugin', () => {
+	const root = process.env.HONIPLUG_PLUGINS_DIR!;
 	let admin: any;
 	let user: any;
 
 	beforeAll(async () => {
 		assert.deepStrictEqual(fs.readdirSync(root), [], 'give an empty directory');
-		assert.strictEqual(process.env.MISSKEY_PLUGIN_ALLOW_CLIENT_CODE, '1', 'run with the switch open');
+		assert.strictEqual(process.env.HONIPLUG_ALLOW_CLIENT_CODE, '1', 'run with the switch open');
 		for (const [id, change] of REFUSED) install(root, id, change);
 		const withoutPages: Change = (_, manifest) => delete manifest.client.pages;
 		install(root, 'medals', (dir, manifest, outside) => {

@@ -32,9 +32,9 @@ export async function server() {
 	const serverService = app.get(ServerService);
 	await serverService.launch();
 
-	const { PluginHostService } = await import('../core/plugin-host/PluginHostService.js');
+	const { HoniPlugService } = await import('../core/honiplug/HoniPlugService.js');
 	// Not awaited: the server and the job queue never wait for plugins
-	void app.get(PluginHostService).warmUp();
+	void app.get(HoniPlugService).warmUp();
 
 	if (process.env.NODE_ENV !== 'test' && !envOption.noDaemons) {
 		const { ChartManagementService } = await import('../core/chart/ChartManagementService.js');
@@ -44,7 +44,7 @@ export async function server() {
 		app.get(ChartManagementService).start();
 		app.get(QueueStatsService).start();
 		app.get(ServerStatsService).start();
-		app.get(PluginHostService).startTimers();
+		app.get(HoniPlugService).startTimers();
 	}
 
 	return app;
@@ -60,8 +60,8 @@ export async function jobQueue() {
 	});
 
 	// This process runs no plugin: what its jobs do is told to the processes that do (plugin-events.ts)
-	const { PluginHostService } = await import('../core/plugin-host/PluginHostService.js');
-	jobQueue.get(PluginHostService).forwardOnly();
+	const { HoniPlugService } = await import('../core/honiplug/HoniPlugService.js');
+	jobQueue.get(HoniPlugService).forwardOnly();
 
 	jobQueue.get(QueueProcessorService).start();
 	if (!envOption.noDaemons) {

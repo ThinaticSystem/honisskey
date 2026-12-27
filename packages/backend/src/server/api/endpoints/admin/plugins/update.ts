@@ -6,14 +6,14 @@
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
-import { PluginStateService, reviewDigest } from '@/core/plugin-host/PluginStateService.js';
-import { changedConfigPaths, resolvePluginConfig, undeclaredConfig } from '@/core/plugin-host/plugin-config.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
+import { PluginStateService, reviewDigest } from '@/core/honiplug/PluginStateService.js';
+import { changedConfigPaths, resolvePluginConfig, undeclaredConfig } from '@/core/honiplug/plugin-config.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { ModerationLogPayloads } from '@/types.js';
-import { inputProblem, unstorableProblem } from '@/core/plugin-host/plugin-budget.js';
-import { validatorsOf } from '@/core/plugin-host/plugin-validators.js';
-import { approvalSubject } from '@/core/plugin-host/plugin-registry.js';
+import { inputProblem, unstorableProblem } from '@/core/honiplug/plugin-budget.js';
+import { validatorsOf } from '@/core/honiplug/plugin-validators.js';
+import { approvalSubject } from '@/core/honiplug/plugin-registry.js';
 
 export const meta = {
 	tags: ['admin'],
@@ -85,12 +85,12 @@ type Changes = ModerationLogPayloads['updatePlugin']['changes'];
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		private pluginHostService: PluginHostService,
+		private honiplugService: HoniPlugService,
 		private pluginStateService: PluginStateService,
 		private moderationLogService: ModerationLogService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const manifest = this.pluginHostService.manifest(ps.name);
+			const manifest = this.honiplugService.manifest(ps.name);
 			/** What this request actually changed: recorded also when a later part of it is refused */
 			const changes: Changes = [];
 			const configPaths: string[] = [];
@@ -104,7 +104,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (ps.revoke === true) {
 					const before = await this.pluginStateService.revoke(ps.name);
 					if (before.enabled || before.approvedDigest != null) changes.push('revoke');
-					await this.pluginHostService.revoke(ps.name, before.revocations);
+					await this.honiplugService.revoke(ps.name, before.revocations);
 					if (manifest == null || config === undefined) return;
 				}
 				if (manifest == null) throw new ApiError(meta.errors.noSuchPlugin);
@@ -137,7 +137,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					if (configPaths.length > 0) changes.push('config');
 				}
 				if (ps.retry === true) changes.push('retry');
-				await this.pluginHostService.applyChanges(ps.name);
+				await this.honiplugService.applyChanges(ps.name);
 			} finally {
 				if (changes.length > 0) {
 					await this.moderationLogService.log(me, 'updatePlugin', {

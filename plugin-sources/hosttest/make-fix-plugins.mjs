@@ -16,7 +16,7 @@ const put = (name, manifest, bytes = component) => {
 };
 const run = { requireCredential: true, permission: 'write', params };
 put('rprobe', base('rprobe', {
-	config: { type: 'object', additionalProperties: false, properties: { token: { type: 'object', secret: true, default: { env: 'PLUGIN_RPROBE__TOKEN' } } } },
+	config: { type: 'object', additionalProperties: false, properties: { token: { type: 'object', secret: true, default: { env: 'HONIPLUG_PLUGIN_RPROBE__TOKEN' } } } },
 	upstreams: [{ name: 'u', defaultBaseUrl: local, timeoutMs: 2000, secretHeader: { name: 'authorization', value: 'Bearer {token}' } }],
 	endpoints: {
 		'rprobe/run': run,

@@ -11,7 +11,7 @@ import { store } from '@/store.js';
 import { useStream } from '@/stream.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 
-// interactive-ui のプラグインに渡す、通信と利用者の口（サーバーの一覧で起こすプラグインに、id ごとに作る）
+// honiplug のプラグインに渡す、通信と利用者の口（サーバーの一覧で起こすプラグインに、id ごとに作る）
 // API は本体の misskeyApi、知らせは本体の WebSocket 1 本を使う。プラグインが自分で繋ぎ直したり、`i` を呼び直したりしなくてよい
 
 /** プラグインの実体がふさがっていて、code が動く前に断られた（どの要求も送り直してよい） */
@@ -78,7 +78,7 @@ function safely(notify: () => void): void {
 	try {
 		notify();
 	} catch (err) {
-		console.error('Failed to tell interactive-ui plugin:', err);
+		console.error('Failed to tell honiplug plugin:', err);
 	}
 }
 

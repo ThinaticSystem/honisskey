@@ -17,7 +17,7 @@ export const SHIM = join(import.meta.dirname, 'shim.js')
  */
 export function libraryReplacement(tree) {
   return {
-    name: 'interactive-ui-library',
+    name: 'honiplug-library',
     setup: (build) => {
       build.onResolve({ filter: /.*/ }, ({ path, resolveDir, importer, kind }) => {
         // 束の入口と、取り次ぎそのものは、そのまま

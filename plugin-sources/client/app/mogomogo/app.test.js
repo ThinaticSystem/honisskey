@@ -549,7 +549,7 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
   async function hosted(t, options = {}, user = { id: ME.id, username: ME.username }) {
     const fake = createFakeHost({ origin: 'https://example.invalid', user, token: user === null ? null : 'token' })
     install(fake.host)
-    t.after(() => { delete /** @type {Record<string, unknown>} */ (globalThis).interactiveUi })
+    t.after(() => { delete /** @type {Record<string, unknown>} */ (globalThis).msie })
     const infra = createFakeInfra(options)
     await start(mogomogo(infra), mogomogoSettings('ja'))
     /** @param {string} name @param {Record<string, unknown>} input ページの面とは別の、同じ利用者のセッションが、操作を実行する（同じインフラ層に繋いだ、別の定義） */
@@ -978,7 +978,7 @@ describe('通知の設定（利用者ごと）', () => {
 
   test('設定の検索に足す項目は、元の検索に出る 3 つ（折りたたみ 2 つと、お知らせの間隔）。元で検索に出ない「有効にする」は、項目にしない', async (t) => {
     const host = createFakeHost({ origin: 'https://example.invalid', user: { id: ME.id, username: 'honi' }, plugin: 'mogomogo' })
-    t.after(() => { delete (/** @type {any} */ (globalThis)).interactiveUi })
+    t.after(() => { delete (/** @type {any} */ (globalThis)).msie })
     install(host.host)
     await start(mogomogo(createFakeInfra()), mogomogoSettings('ja'))
 
@@ -988,7 +988,7 @@ describe('通知の設定（利用者ごと）', () => {
   test('プラグインとして載せると、設定の面を、ホストの置き場に 1 つ足す。ログインしていなければ、足さない。置き場の口の無いホストでも、起きる', async (t) => {
     for (const [identity, plugin, expected] of /** @type {const} */ ([[{ id: ME.id, username: 'honi' }, 'mogomogo', 1], [null, 'mogomogo', 0], [{ id: ME.id, username: 'honi' }, null, 0]])) {
       const host = createFakeHost({ origin: 'https://example.invalid', user: identity, plugin })
-      t.after(() => { delete (/** @type {any} */ (globalThis)).interactiveUi })
+      t.after(() => { delete (/** @type {any} */ (globalThis)).msie })
       const entry = install(host.host)
       await start(mogomogo(createFakeInfra()), mogomogoSettings('ja'))
       assert.equal(host.settingsSurfaces.length, expected)

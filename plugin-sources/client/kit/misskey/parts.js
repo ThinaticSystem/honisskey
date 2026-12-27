@@ -199,7 +199,7 @@ export const HOST_MENU = 'mk-host-menu'
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'state'>} */
 export const misskeyState = {
-  tag: 'iu-misskey-state',
+  tag: 'honiplug-state',
   render: (requirement, tools) => {
     const { html, nothing, draw, emit, host } = tools
     const { reading, body } = requirement
@@ -408,7 +408,7 @@ function wrappedThing(pairs) {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'value'>} */
 export const misskeyValue = {
-  tag: 'iu-misskey-value',
+  tag: 'honiplug-value',
   render: (requirement, tools) => (requirement.empty === undefined
     ? drawn(requirement.content, tools)
     : resultBox('info', tools.html`<div class="mk-result-text">${requirement.empty}</div>`, tools)),
@@ -416,20 +416,20 @@ export const misskeyValue = {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'list'>} */
 export const misskeyList = {
-  tag: 'iu-misskey-list',
+  tag: 'honiplug-list',
   render: (requirement, { html, drawAll }) => html`<div class="mk-gaps">${drawAll(requirement.items)}</div>`,
 }
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'item'>} */
 export const misskeyItem = {
-  tag: 'iu-misskey-item',
+  tag: 'honiplug-item',
   // 項目に、フォーカスが止まる（本家の一覧の、ノートと同じ。本家は、止まった項目の上で、キーの操作を受ける。ここは、止まるだけ）
   render: (requirement, { html, nothing, draw }) => html`<div class="mk-panel" tabindex="0" aria-current=${requirement.current ? 'true' : nothing}>${draw(requirement.content)}</div>`,
 }
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'thing'>} */
 export const misskeyThing = {
-  tag: 'iu-misskey-thing',
+  tag: 'honiplug-thing',
   render: (requirement, tools) => {
     const { html, nothing, repeat, draw } = tools
     const { name, actions } = requirement
@@ -486,16 +486,16 @@ export const MISSKEY_CSS = `
 .mk-gaps { display: flex; flex-direction: column; gap: var(--MI-margin, 16px); }
 .mk-panel { background: var(--MI_THEME-panel); border-radius: var(--MI-radius, 12px); overflow: clip; }
 .mk-panel:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: -2px; }
-.mk-panel > iu-misskey-value { display: block; padding: 28px 32px; font-size: 1.05em; }
-@container (max-width: 580px) { .mk-panel > iu-misskey-value { padding: 24px 26px; font-size: 0.95em; } }
-@container (max-width: 500px) { .mk-panel > iu-misskey-value { padding: 20px 22px; font-size: 0.9em; } }
-@container (max-width: 480px) { .mk-panel > iu-misskey-value { padding: 14px 16px; } }
+.mk-panel > honiplug-value { display: block; padding: 28px 32px; font-size: 1.05em; }
+@container (max-width: 580px) { .mk-panel > honiplug-value { padding: 24px 26px; font-size: 0.95em; } }
+@container (max-width: 500px) { .mk-panel > honiplug-value { padding: 20px 22px; font-size: 0.9em; } }
+@container (max-width: 480px) { .mk-panel > honiplug-value { padding: 14px 16px; } }
 .mk-pairs { display: block; margin: 0; }
 .mk-pairs > div { display: block; margin: 0; }
 .mk-pairs dt { display: inline; margin: 0; font-weight: normal; font-size: 0.85em; opacity: 0.7; }
 .mk-pairs dt::after { content: ": " / ""; }
 .mk-pairs dd { display: inline; margin: 0; overflow-wrap: break-word; }
-.mk-pairs dd:has(> iu-misskey-thing) { display: block; }
+.mk-pairs dd:has(> honiplug-thing) { display: block; }
 .mk-list { margin: 0; padding-inline-start: 1.2em; }
 .mk-text { white-space: pre-wrap; overflow-wrap: break-word; }
 .mk-link { color: var(--MI_THEME-link, var(--MI_THEME-accent)); overflow-wrap: anywhere; }

@@ -11,15 +11,15 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
-import { BUDGET } from '@/core/plugin-host/plugin-budget.js';
-import { emitCoreEvent } from '@/core/plugin-host/core-events.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
-import { PluginNotRun, type CallOptions, type PluginReply, type PluginRunner } from '@/core/plugin-host/plugin-runner.js';
+import { BUDGET } from '@/core/honiplug/plugin-budget.js';
+import { emitCoreEvent } from '@/core/honiplug/core-events.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
+import { PluginNotRun, type CallOptions, type PluginReply, type PluginRunner } from '@/core/honiplug/plugin-runner.js';
 import { install, withComponent, type Change } from '../resources/plugin-package.js';
 
 const roots: string[] = [];
-const before = process.env.MISSKEY_PLUGINS_DIR;
-const hosts: PluginHostService[] = [];
+const before = process.env.HONIPLUG_PLUGINS_DIR;
+const hosts: HoniPlugService[] = [];
 const sleep = (ms: number) => new Promise(done => setTimeout(done, ms));
 const WAIT = { timeout: 15_000, interval: 10 };
 
@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 afterAll(() => {
-	process.env.MISSKEY_PLUGINS_DIR = before;
+	process.env.HONIPLUG_PLUGINS_DIR = before;
 	for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -90,7 +90,7 @@ async function host(options: {
 	const root = fs.mkdtempSync(join(tmpdir(), 'plugin-events-'));
 	roots.push(root);
 	for (const id of ids) install(join(root, 'plugins'), id, subscriber, join(root, `outside-${id}`));
-	process.env.MISSKEY_PLUGINS_DIR = join(root, 'plugins');
+	process.env.HONIPLUG_PLUGINS_DIR = join(root, 'plugins');
 
 	const logged: string[] = [];
 	const log = (message: string) => { logged.push(message); };
@@ -110,7 +110,7 @@ async function host(options: {
 	};
 	const events = { publishInternalEvent: shared.publish };
 	const none = {} as never;
-	const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+	const service = new (HoniPlugService as unknown as new (...args: never[]) => HoniPlugService)(
 		none, shared.redis as never, none, none, none, state as never, none, none, events as never, none, none, none, { getLogger: () => logger } as never, shared.sub as never);
 	await service.onModuleInit();
 	hosts.push(service);

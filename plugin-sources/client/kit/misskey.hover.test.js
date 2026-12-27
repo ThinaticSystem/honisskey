@@ -19,7 +19,7 @@ const GRADATE = `linear-gradient(90deg, ${lighter('--MI_THEME-buttonGradateA')},
 
 /** @param {Page} page @param {string} markup @returns {Promise<void>} 描かれた面の影の木の中に、口を 1 つ置く */
 const place = (page, markup) => page.evaluate((html) => {
-  const root = /** @type {Element} */ (document.querySelector('interactive-ui-surface')).shadowRoot
+  const root = /** @type {Element} */ (document.querySelector('msie-surface')).shadowRoot
   const holder = Object.assign(document.createElement('div'), { id: 'probe', innerHTML: html })
   root?.querySelector('#probe')?.remove()
   root?.append(holder)

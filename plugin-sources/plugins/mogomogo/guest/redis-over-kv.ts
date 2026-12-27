@@ -1,5 +1,5 @@
-import { get, set, delete as remove, expire } from "honi:plugin-host/kv@0.2.0";
-import * as index from "honi:plugin-host/scored-index@0.2.0";
+import { get, set, delete as remove, expire } from "honiplug:host/kv@0.2.0";
+import * as index from "honiplug:host/scored-index@0.2.0";
 import type { RedisClient } from 'mogomogo/redis';
 
 type Bound = { tag: "unbounded" } | { tag: "inclusive" | "exclusive"; val: number };

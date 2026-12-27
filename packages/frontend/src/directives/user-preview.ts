@@ -33,7 +33,7 @@ export class UserPreview {
 	}
 
 	private show() {
-		// interactive-ui のプラグインの面は影の木（shadow DOM）の中に在り、document.body.contains では「文書に無い」になる。isConnected は影の木の中も見る
+		// honiplug のプラグインの面は影の木（shadow DOM）の中に在り、document.body.contains では「文書に無い」になる。isConnected は影の木の中も見る
 		if (!this.el.isConnected) return;
 		if (this.promise) return;
 

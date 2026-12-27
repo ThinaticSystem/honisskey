@@ -520,7 +520,7 @@ describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同�
     const scope = fakeScope()
     /** @type {string[]} */
     const said = []
-    scope.document.addEventListener('interactive-ui:announce', (event) => { said.push(event.detail) })
+    scope.document.addEventListener('honiplug:announce', (event) => { said.push(event.detail) })
     return { scope, said }
   }
 
@@ -553,7 +553,7 @@ describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同�
     await session.start()
     /** @type {unknown[]} 言った時の、終わりの知らせ */
     const endedWhenSaid = []
-    scope.document.addEventListener('interactive-ui:announce', () => { endedWhenSaid.push(session.ended()) })
+    scope.document.addEventListener('honiplug:announce', () => { endedWhenSaid.push(session.ended()) })
     server.socket.emit('main', 'mogomogo:mogomogoStoppedByModerator', {})
     await settle()
     assert.deepEqual(said, [T.announceStopped])
@@ -629,7 +629,7 @@ describe('入力の機器の欄を開いた時の許可（元の pages/mogomogo.
   test('前に選んだ機器が無ければ、開くたびに読み上げる', async () => {
     const scope = fakeScope()
     const said = []
-    scope.document.addEventListener('interactive-ui:announce', (event) => { said.push(event.detail) })
+    scope.document.addEventListener('honiplug:announce', (event) => { said.push(event.detail) })
     const { client } = gated()
     const { session } = await opened({ client, scope, saved: { inputDevice: { id: 'gone', label: 'G' } } })
     assert.deepEqual(said, [], '許可の前は、判断しない')

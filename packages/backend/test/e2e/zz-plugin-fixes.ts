@@ -4,9 +4,9 @@
  */
 
 /*
- * Regression tests for the findings of the independent review of the plugin host (R-01, R-02, R-04, R-06, R-07,
- * R-08, R-11). Run with MISSKEY_PLUGINS_DIR pointing at the output of `hosttest/make-fix-plugins.mjs` and
- * PLUGIN_RPROBE__TOKEN set. Each test describes the behaviour after the fix. R-03, private addresses, the proxy,
+ * Regression tests for the findings of the independent review of HoniPlug (R-01, R-02, R-04, R-06, R-07,
+ * R-08, R-11). Run with HONIPLUG_PLUGINS_DIR pointing at the output of `hosttest/make-fix-plugins.mjs` and
+ * HONIPLUG_PLUGIN_RPROBE__TOKEN set. Each test describes the behaviour after the fix. R-03, private addresses, the proxy,
  * timers and re-approval need a restart or a production build: see `hosttest/fix-prod-check.mjs`.
  */
 process.env.NODE_ENV = 'test';
@@ -21,7 +21,7 @@ import { api, connectStream, role, signup } from '../utils.js';
 const call = (path: string, params: any, me?: any) => api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-describe('plugin host: review findings', () => {
+describe('HoniPlug: review findings', () => {
 	let root: any, alice: any, bob: any, carol: any;
 	const requests: string[] = [];
 	const upstream = createServer((request, response) => {
@@ -114,7 +114,7 @@ describe('plugin host: review findings', () => {
 		assert.notStrictEqual(res.status, 200);
 		assert.strictEqual((await list()).shipscache.usable, false);
 		assert.strictEqual((await call('rprobe/run', { op: 'me' }, alice)).status, 200);
-		assert.strictEqual(existsSync(`${process.env.MISSKEY_PLUGINS_DIR}/rprobe/.cache`), false);
+		assert.strictEqual(existsSync(`${process.env.HONIPLUG_PLUGINS_DIR}/rprobe/.cache`), false);
 	});
 
 	test('R-07: a failing `init`, a core name as id and a mistyped policy are listed as unusable', async () => {

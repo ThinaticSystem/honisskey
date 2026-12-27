@@ -9,8 +9,8 @@
 import { shallowRef } from 'vue';
 import { isSafeMode } from '@@/js/config.js';
 import { i18n } from '@/i18n.js';
-import { assetUrl, embeddedList, fetchList } from '@/interactive-ui-clients.js';
-import { fetchPluginTexts, pluginText } from '@/interactive-ui-plugin-words.js';
+import { assetUrl, embeddedList, fetchList } from '@/honiplug-clients.js';
+import { fetchPluginTexts, pluginText } from '@/honiplug-plugin-words.js';
 import { claimAchievement } from '@/utility/achievements.js';
 
 /** 本体の ACHIEVEMENT_BADGES と同じ形に、題と説明を添えたもの */
@@ -76,7 +76,7 @@ export function loadPluginAchievements(fresh = false): Promise<void> {
 		loading = fetchAchievements().then(list => {
 			pluginAchievements.value = list;
 		}).catch(err => {
-			console.warn('interactive-ui: failed to read the achievements of plugins:', err);
+			console.warn('honiplug: failed to read the achievements of plugins:', err);
 			loading = null;
 		});
 	}

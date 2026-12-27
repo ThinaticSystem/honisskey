@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// The e2e tests of the plugin host and of mogomogo, each with the plugins and the environment it needs: builds the
+// The e2e tests of HoniPlug and of mogomogo, each with the plugins and the environment it needs: builds the
 // plugins from plugin-sources into a temporary directory and runs the test files. No variable has to be set by hand;
 // the rest is as for the other e2e tests (`pnpm build`, `.config/test.yml`, PostgreSQL, Redis). Run as a user that is
 // not root (some tests check that a write is refused).
@@ -33,15 +33,15 @@ const token = () => randomBytes(24).toString('hex');
 const servers = (root) => {
 	const probe = join(root, 'shared/probe');
 	return [
-		{ dir: 'shared', files: ['zz-plugin-host', 'zz-plugin-budget', 'zz-plugin-settings', 'zz-plugin-index', 'zz-plugin-events', 'zz-plugin-revoke'] },
-		{ dir: 'mogomogo', files: ['mogomogo'], env: { MISSKEY_PLUGIN_ALLOW_CLIENT_CODE: '1', PLUGIN_MOGOMOGO__APP_TOKEN: token() } },
-		{ dir: 'fixes', files: ['zz-plugin-fixes'], env: { PLUGIN_RPROBE__TOKEN: token() } },
-		{ dir: 'halt', files: ['zz-plugin-halt'], env: { PLUGIN_RPROBE__TOKEN: token() } },
+		{ dir: 'shared', files: ['zz-honiplug', 'zz-plugin-budget', 'zz-plugin-settings', 'zz-plugin-index', 'zz-plugin-events', 'zz-plugin-revoke'] },
+		{ dir: 'mogomogo', files: ['mogomogo'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1', HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token() } },
+		{ dir: 'fixes', files: ['zz-plugin-fixes'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
+		{ dir: 'halt', files: ['zz-plugin-halt'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
 		// These fill their directory themselves
-		{ dir: 'admin', files: ['zz-plugin-admin'], env: { K1_WASM_PLUGIN: probe, PLUGIN_PROBE__PRESENT: token() } },
-		{ dir: 'client', files: ['zz-plugin-client'], env: { K1_WASM_PLUGIN: probe, MISSKEY_PLUGIN_ALLOW_CLIENT_CODE: '1' } },
+		{ dir: 'admin', files: ['zz-plugin-admin'], env: { K1_WASM_PLUGIN: probe, HONIPLUG_PLUGIN_PROBE__PRESENT: token() } },
+		{ dir: 'client', files: ['zz-plugin-client'], env: { K1_WASM_PLUGIN: probe, HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
 		{ dir: 'package', files: ['zz-plugin-package'], env: { K1_WASM_PLUGIN: probe } },
-		{ dir: 'achievements', files: ['zz-plugin-achievements'], env: { MISSKEY_PLUGIN_ALLOW_CLIENT_CODE: '1' } },
+		{ dir: 'achievements', files: ['zz-plugin-achievements'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
 	];
 };
 
@@ -83,14 +83,14 @@ const root = mkdtempSync(join(tmpdir(), 'plugin-e2e-'));
 const failed = [];
 try {
 	await makePlugins(root);
-	const base = { ...process.env, MISSKEY_PLUGIN_CACHE_DIR: join(root, 'cache') };
+	const base = { ...process.env, HONIPLUG_CACHE_DIR: join(root, 'cache') };
 	for (const { dir, files, env } of servers(root)) {
 		const run = files.filter(wanted);
 		if (run.length === 0) continue;
 		mkdirSync(join(root, dir), { recursive: true });
 		console.log(`\n== ${run.join(' ')}`);
 		const { status } = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', '--run', '--config', 'vitest.config.plugin.ts', ...run.map(file => `test/e2e/${file}.ts`)],
-			{ cwd: backend, stdio: 'inherit', env: { ...base, ...env, MISSKEY_PLUGINS_DIR: join(root, dir) } });
+			{ cwd: backend, stdio: 'inherit', env: { ...base, ...env, HONIPLUG_PLUGINS_DIR: join(root, dir) } });
 		if (status !== 0) failed.push(...run);
 	}
 } finally {

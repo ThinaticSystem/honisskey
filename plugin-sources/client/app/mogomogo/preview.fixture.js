@@ -59,7 +59,7 @@ const TYPES = /** @type {Record<string, string>} */ ({ '.html': 'text/html', '.j
 const WIDTHS = Object.freeze([390, 1280])
 
 /** だれも受けなかった拒否の、わけ（偽のバックエンドの断りの名前。無ければ、文字にしたもの）を、ページの中に控える（文書の開始時に入れる） */
-const REJECTIONS_SCRIPT = `addEventListener('unhandledrejection', (event) => { (globalThis.iuRejections ??= []).push(String(event.reason?.code ?? event.reason)) })`
+const REJECTIONS_SCRIPT = `addEventListener('unhandledrejection', (event) => { (globalThis.honiplugRejections ??= []).push(String(event.reason?.code ?? event.reason)) })`
 /** 通してよい拒否: 偽のバックエンドが、知らない名前の要求（実績）を断ったもの */
 const UNKNOWN_ENDPOINT = 'NO_SUCH_ENDPOINT'
 
@@ -197,7 +197,7 @@ export async function walkPreview(t, openUrl, { shots = false } = {}) {
     /** @param {Opened} opened ページの誤りは、偽のバックエンドが、知らない名前の要求を断ったもの（だれも受けない拒否）だけを、通す */
     const noted = async (opened) => {
       for (const url of opened.blockedRequests) blocked.add(url)
-      const rejections = /** @type {string[]} */ (await opened.page.evaluate(() => Reflect.get(globalThis, 'iuRejections') ?? []))
+      const rejections = /** @type {string[]} */ (await opened.page.evaluate(() => Reflect.get(globalThis, 'honiplugRejections') ?? []))
       if (opened.pageErrors.length !== rejections.length || rejections.some((reason) => reason !== UNKNOWN_ENDPOINT)) {
         throw new Error(`プレビューのページの誤り: ${opened.pageErrors.join(' / ')}（だれも受けなかった拒否: ${rejections.join(' / ') || '無し'}）`)
       }

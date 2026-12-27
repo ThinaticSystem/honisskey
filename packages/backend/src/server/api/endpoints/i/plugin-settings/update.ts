@@ -7,15 +7,15 @@ import { Injectable } from '@nestjs/common';
 import ms from 'ms';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
-import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
-import { BUDGET, inputProblem, unstorableProblem } from '@/core/plugin-host/plugin-budget.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
+import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { BUDGET, inputProblem, unstorableProblem } from '@/core/honiplug/plugin-budget.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { RoleService } from '@/core/RoleService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
-import { hasUndeclared, type ValueSchema } from '@/core/plugin-host/plugin-schema.js';
-import { validatorsOf } from '@/core/plugin-host/plugin-validators.js';
+import { hasUndeclared, type ValueSchema } from '@/core/honiplug/plugin-schema.js';
+import { validatorsOf } from '@/core/honiplug/plugin-validators.js';
 
 export const meta = {
 	tags: ['account'],
@@ -58,7 +58,7 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		private pluginHostService: PluginHostService,
+		private honiplugService: HoniPlugService,
 		private pluginStateService: PluginStateService,
 		private rateLimiterService: RateLimiterService,
 		private roleService: RoleService,
@@ -66,7 +66,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private globalEventService: GlobalEventService,
 	) {
 		super(meta, paramDef, async (ps, me, token) => {
-			const manifest = this.pluginHostService.manifest(ps.name);
+			const manifest = this.honiplugService.manifest(ps.name);
 			if (manifest?.userSettings == null) throw new ApiError(meta.errors.noSuchPlugin);
 			// Counted by the id of an installed plugin, not by what was sent, so that nobody makes up budgets
 			const factor = (await this.roleService.getUserPolicies(me.id)).rateLimitFactor;

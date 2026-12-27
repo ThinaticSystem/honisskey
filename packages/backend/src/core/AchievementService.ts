@@ -10,7 +10,7 @@ import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { ACHIEVEMENT_TYPES } from '@/models/UserProfile.js';
-import { isActivePluginAchievement } from '@/core/plugin-host/plugin-registry.js';
+import { isActivePluginAchievement } from '@/core/honiplug/plugin-registry.js';
 
 @Injectable()
 export class AchievementService {

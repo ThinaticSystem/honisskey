@@ -103,7 +103,7 @@ import { standard } from './dom.parts.js'
  *   before は、1つ前の要件で渡した子で、使い回しの元
  */
 
-const ELEMENT_NAME = 'interactive-ui-surface'
+const ELEMENT_NAME = 'msie-surface'
 
 /** 表示領域が狭いと見なす条件。狭いあいだ、役目を果たし終えた区画は、畳んだ状態から始める */
 const NARROW = '(max-width: 40rem)'

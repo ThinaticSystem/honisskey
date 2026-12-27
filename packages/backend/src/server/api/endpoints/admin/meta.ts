@@ -9,7 +9,7 @@ import { MetaService } from '@/core/MetaService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
-import { shownBasePolicies } from '@/core/plugin-host/plugin-registry.js';
+import { shownBasePolicies } from '@/core/honiplug/plugin-registry.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 
 export const meta = {

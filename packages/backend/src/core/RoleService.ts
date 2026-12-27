@@ -27,7 +27,7 @@ import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { activePluginIds, aggregatePluginPolicy, pluginRolePolicies, withoutHiddenPolicies } from '@/core/plugin-host/plugin-registry.js';
+import { activePluginIds, aggregatePluginPolicy, pluginRolePolicies, withoutHiddenPolicies } from '@/core/honiplug/plugin-registry.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NotificationService } from '@/core/NotificationService.js';

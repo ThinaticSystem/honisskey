@@ -10,7 +10,7 @@ import type { App, Component, Ref } from 'vue';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
 import type { MenuItem } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
-import type { HostWidget, WidgetHandle } from '@/interactive-ui-widget.js';
+import type { HostWidget, WidgetHandle } from '@/honiplug-widget.js';
 import type { SearchIndexItem } from '@/utility/inapp-search.js';
 import { $i, iAmAdmin } from '@/i.js';
 import { useStream } from '@/stream.js';
@@ -22,18 +22,18 @@ import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
-import { registerPlace } from '@/interactive-ui-place.js';
+import { registerPlace } from '@/honiplug-place.js';
 import { popup } from '@/os.js';
 import { UserPreview } from '@/directives/user-preview.js';
 import { isTouchUsing } from '@/utility/touch.js';
-import { registerMissingWidgets, registerWidget } from '@/interactive-ui-widget.js';
-import { launchPluginClients, preparePluginClients } from '@/interactive-ui-clients.js';
+import { registerMissingWidgets, registerWidget } from '@/honiplug-widget.js';
+import { launchPluginClients, preparePluginClients } from '@/honiplug-clients.js';
 import { i18n } from '@/i18n.js';
-import XPage from '@/pages/interactive-ui.vue';
+import XPage from '@/pages/honiplug.vue';
 
-// interactive-ui のプラグインに渡すホストの口
+// honiplug のプラグインに渡すホストの口
 // プラグインのコードはビルドに含めず、サーバーから読み込む。同意・権限・語彙はここでは持たない
-// 起こすのは、サーバーが承認して有効にした一覧（pluginClients）のプラグインだけ（interactive-ui-clients.ts）。有効・無効の正はサーバー
+// 起こすのは、サーバーが承認して有効にした一覧（pluginClients）のプラグインだけ（honiplug-clients.ts）。有効・無効の正はサーバー
 // ホストが持つのは入口の枠（ノートメニューの項目の位置、ページの枠、ナビゲーションバーの項目、どのページにも残る面の置き場所、本体の画面の中の名前つきの置き場所、ウィジェットの枠、「設定 → プラグイン」の中の節）だけで、処理中やエラーのダイアログはプラグインが描画する
 // 保存の置き場はプラグインごとのレジストリで、中身の意味はプラグインが決める
 
@@ -120,9 +120,9 @@ export type Host = {
 		/** 面を出す・消す（初めは消えている） */
 		show: (on: boolean) => void;
 	};
-	/** 本体の画面の中の、名前つきの置き場所（interactive-ui-place.ts）に描画するものを登録する。置き場所ごとに、いくつでも登録できる */
+	/** 本体の画面の中の、名前つきの置き場所（honiplug-place.ts）に描画するものを登録する。置き場所ごとに、いくつでも登録できる */
 	place: typeof registerPlace;
-	/** ウィジェットを1つ足す（interactive-ui-widget.ts）。ウィジェットの一覧に名前が出て、ユーザーが置くと、本体のウィジェットと同じ枠の中に描画される */
+	/** ウィジェットを1つ足す（honiplug-widget.ts）。ウィジェットの一覧に名前が出て、ユーザーが置くと、本体のウィジェットと同じ枠の中に描画される */
 	widget: (widget: HostWidget) => WidgetHandle;
 	/** アニメーションの設定。falseなら、動く装飾を止まった形にする */
 	animation: () => boolean;
@@ -136,7 +136,7 @@ export type Host = {
 };
 
 // scope には `.` や `-` が使えないので、プラグインの名前はキーにする
-const REGISTRY_SCOPE = ['client', 'interactiveUi'];
+const REGISTRY_SCOPE = ['client', 'honiplug'];
 
 /** 「設定 → プラグイン」に節を持つプラグイン（登録した順） */
 export const pluginSettings = shallowRef<readonly {
@@ -146,7 +146,7 @@ export const pluginSettings = shallowRef<readonly {
 }[]>([]);
 
 /** 設定の検索の印（URL の # より後）。項目の鍵は、面の中でだけ重ならないので、プラグインと面の順を添える */
-export const pluginSettingsMarkerId = (name: string, part: number, key: string): string => `interactive-ui.${name}.${part}.${key}`;
+export const pluginSettingsMarkerId = (name: string, part: number, key: string): string => `honiplug.${name}.${part}.${key}`;
 
 /**
  * 面の項目の並びは、プラグインが渡した物。読む所で例外が起きたら、そのプラグインの分だけ載せない（設定の画面と検索は開く）
@@ -155,7 +155,7 @@ export function fromPluginItems<T>(name: string, read: () => T[]): T[] {
 	try {
 		return read();
 	} catch (err) {
-		console.error('Failed to read the settings items of interactive-ui plugin:', name, err);
+		console.error('Failed to read the settings items of honiplug plugin:', name, err);
 		return [];
 	}
 }
@@ -171,7 +171,7 @@ export function withPluginSettingsIndex(index: SearchIndexItem[]): SearchIndexIt
 	const combined = shallowReactive([...index]);
 	watch(pluginSettings, (listed) => {
 		combined.splice(index.length, combined.length, ...listed.flatMap(({ name, title, parts }) => {
-			const group = `interactive-ui.${name}`;
+			const group = `honiplug.${name}`;
 			const items = fromPluginItems(name, () => parts.flatMap((part, i) => (part.items ?? []).map(item => ({
 				id: pluginSettingsMarkerId(name, i, item.key),
 				parentId: item.parent == null ? group : pluginSettingsMarkerId(name, i, item.parent),
@@ -209,8 +209,8 @@ function placePersistentStack(stack: HTMLElement): void {
 	const inset = stack.offsetHeight > 0 ? `${stack.offsetHeight + PERSISTENT_MARGIN}px` : '0px';
 	const rootStyle = window.document.documentElement.style;
 	// スマホ表示では画面の幅いっぱいになりうるので、左右どちらの角も占める
-	rootStyle.setProperty('--MI-interactiveUiPersistentInsetLeft', isMobile ? inset : '0px');
-	rootStyle.setProperty('--MI-interactiveUiPersistentInsetRight', inset);
+	rootStyle.setProperty('--MI-honiplugPersistentInsetLeft', isMobile ? inset : '0px');
+	rootStyle.setProperty('--MI-honiplugPersistentInsetRight', inset);
 }
 
 function getPersistentStack(): HTMLElement {
@@ -320,7 +320,7 @@ const createHost = (app: App): Host => ({
 		const shown = ref(true);
 
 		// ユーザーがナビゲーションバーに追加していなければ「もっと！」の中に出る
-		navbarItemDef['interactiveUi:' + item.path] = {
+		navbarItemDef['honiplug:' + item.path] = {
 			title: item.title,
 			icon: item.icon ?? 'ti ti-plug',
 			show: computed(() => $i != null && shown.value),
@@ -397,8 +397,8 @@ function dropSettings(name: string): void {
 }
 
 /** 管理画面の「プラグイン」の項目。一覧と承認の口（admin/plugins/*）が管理者だけなので、管理者にだけ出す */
-export function interactiveUiAdminItems(routeName: string | undefined): SuperMenuDef['items'] {
-	return iAmAdmin ? [{ icon: 'ti ti-plug', text: i18n.ts.plugins, to: '/admin/plugins', active: routeName === 'plugins' }] : [];
+export function honiplugAdminItems(routeName: string | undefined): SuperMenuDef['items'] {
+	return iAmAdmin ? [{ icon: 'ti ti-plug', text: i18n.ts._honiplug.title, to: '/admin/plugins', active: routeName === 'plugins' }] : [];
 }
 
 /** ノートメニューの「お気に入り」の位置に出す項目。プラグインが登録していなければ null */
@@ -408,7 +408,7 @@ export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknow
 	try {
 		return [...noteMenuProvider({ note, state })];
 	} catch (err) {
-		console.error('Failed to get note menu items from interactive-ui plugin:', err);
+		console.error('Failed to get note menu items from honiplug plugin:', err);
 		return null;
 	}
 }
@@ -419,8 +419,8 @@ export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknow
  */
 async function loggingUncaughtErrors(run: () => Promise<void>): Promise<void> {
 	const { onerror, onunhandledrejection } = window;
-	window.onerror = (event) => { console.error('Uncaught error while launching interactive-ui plugins:', event); };
-	window.onunhandledrejection = (event) => { console.error('Unhandled rejection while launching interactive-ui plugins:', event.reason); };
+	window.onerror = (event) => { console.error('Uncaught error while launching honiplug plugins:', event); };
+	window.onunhandledrejection = (event) => { console.error('Unhandled rejection while launching honiplug plugins:', event.reason); };
 	try {
 		await run();
 	} finally {
@@ -430,16 +430,16 @@ async function loggingUncaughtErrors(run: () => Promise<void>): Promise<void> {
 }
 
 /** 起動の初めに呼ぶ。一覧の取り直しと、プラグインの file の取得を、本体の用意と同時に始める（code は動かさない） */
-export function prepareInteractiveUi(): void {
+export function prepareHoniPlug(): void {
 	// プラグインのまわりで何が起きても、本体の起動は続ける
 	try {
 		preparePluginClients(loadAllIcons);
 	} catch (err) {
-		console.error('Failed to prepare interactive-ui plugins:', err);
+		console.error('Failed to prepare honiplug plugins:', err);
 	}
 }
 
-export async function launchInteractiveUi(app: App): Promise<void> {
+export async function launchHoniPlug(app: App): Promise<void> {
 	await loggingUncaughtErrors(() => launchAll(app));
 }
 
@@ -454,7 +454,7 @@ async function launchAll(app: App): Promise<void> {
 			loadIcons: loadAllIcons,
 		});
 	} catch (err) {
-		console.error('Failed to launch interactive-ui plugins:', err);
+		console.error('Failed to launch honiplug plugins:', err);
 	}
 
 	// プラグインが足さなかった（置かれていない・無効・壊れている・セーフモード）のに、保存された並びに残っているウィジェットには、代わりの枠を用意する

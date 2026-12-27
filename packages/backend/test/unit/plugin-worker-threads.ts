@@ -14,10 +14,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, test, vi } from 'vitest';
 import { transformSync } from 'rolldown/utils';
-import { permitOf, type Permit } from '@/core/plugin-host/plugin-permit.js';
-import { PluginNotRun } from '@/core/plugin-host/plugin-runner.js';
-import { PluginRuntime, POOL_SIZE, type Supervision } from '@/core/plugin-host/plugin-runtime.js';
-import { isServerSide, ServerHealth } from '@/core/plugin-host/plugin-failures.js';
+import { permitOf, type Permit } from '@/core/honiplug/plugin-permit.js';
+import { PluginNotRun } from '@/core/honiplug/plugin-runner.js';
+import { PluginRuntime, POOL_SIZE, type Supervision } from '@/core/honiplug/plugin-runtime.js';
+import { isServerSide, ServerHealth } from '@/core/honiplug/plugin-failures.js';
 
 const workerHolder = vi.hoisted(() => ({ url: null as URL | null }));
 
@@ -39,7 +39,7 @@ const WAIT = { timeout: 20_000, interval: 20 };
 
 /** The worker as node loads it, beside the packages it imports */
 function buildWorker(): URL {
-	const source = new URL('../../src/core/plugin-host/plugin-worker.ts', import.meta.url);
+	const source = new URL('../../src/core/honiplug/plugin-worker.ts', import.meta.url);
 	const file = join(root, 'plugin-worker.js');
 	fs.writeFileSync(file, transformSync('plugin-worker.ts', fs.readFileSync(source, 'utf8')).code);
 	fs.writeFileSync(join(root, 'package.json'), '{"type":"module"}');
@@ -70,7 +70,7 @@ export async function instantiate(_, imports) {
 		init() {
 			say('init');
 			if (!fs.existsSync(${JSON.stringify(FAIL)})) return;
-			if (fs.readFileSync(${JSON.stringify(FAIL)}, 'utf8') === 'host') imports['honi:plugin-host/kv'].get('k');
+			if (fs.readFileSync(${JSON.stringify(FAIL)}, 'utf8') === 'host') imports['honiplug:host/kv'].get('k');
 			else throw new Error('refused');
 		},
 		onEvent(name) { say('event ' + name); },

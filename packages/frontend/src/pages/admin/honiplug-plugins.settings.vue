@@ -10,7 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<template v-if="form.modified.value" #footer>
 		<!-- 断られた理由は、下へ送らなくても見えるように、帯の中の、保存の口のすぐ上に出す -->
 		<div class="_gaps_s">
-			<MkInfo v-if="reason != null" warn>{{ i18n.tsx._interactiveUiPlugins.serverMessage({ message: reason }) }}</MkInfo>
+			<MkInfo v-if="reason != null" warn>{{ i18n.tsx._honiplug.serverMessage({ message: reason }) }}</MkInfo>
 			<MkFormFooter :form="footerForm" :canSaving="!saving && !busy && broken.length === 0"/>
 		</div>
 	</template>
@@ -23,11 +23,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts" setup>
 import { computed, nextTick, ref, watch } from 'vue';
-import XField from './interactive-ui-plugins.field.vue';
-import { brokenPathsOf, configFieldsOf, configToSend, editorValuesOf } from './interactive-ui-plugins.config.js';
-import type { EditorValues } from './interactive-ui-plugins.config.js';
-import { asPlainMfm, missingConfigOf, stateOf } from './interactive-ui-plugins.state.js';
-import type { AdminPlugin } from './interactive-ui-plugins.state.js';
+import XField from './honiplug-plugins.field.vue';
+import { brokenPathsOf, configFieldsOf, configToSend, editorValuesOf } from './honiplug-plugins.config.js';
+import type { EditorValues } from './honiplug-plugins.config.js';
+import { asPlainMfm, missingConfigOf, stateOf } from './honiplug-plugins.state.js';
+import type { AdminPlugin } from './honiplug-plugins.state.js';
 import MkFolder from '@/components/MkFolder.vue';
 import MkFormFooter from '@/components/MkFormFooter.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -74,7 +74,7 @@ const form = useForm<EditorValues>(editorValuesOf(fields.value, props.plugin.con
 			reason.value = error.info?.reason ?? error.message ?? '';
 		} else if (error.code === 'CONFIG_CHANGED') {
 			conflicted = true;
-			os.alert({ type: 'warning', text: i18n.ts._interactiveUiPlugins.configChanged });
+			os.alert({ type: 'warning', text: i18n.ts._honiplug.configChanged });
 		} else {
 			os.alert({ type: 'error', title: i18n.ts.somethingHappened, text: asPlainMfm([error.message, error.info?.reason].filter(Boolean).join('\n')) });
 		}
@@ -89,7 +89,7 @@ async function submit(): Promise<void> {
 	saving.value = true;
 	await props.operate(async () => {
 		// 断られた時の知らせは、保存の関数で済んでいる。入力は残る
-		await form.save().catch(err => console.warn('interactive-ui: failed to save the config of a plugin:', err));
+		await form.save().catch(err => console.warn('honiplug: failed to save the config of a plugin:', err));
 		await props.reload();
 		await nextTick();
 		// 知らせた後の次の保存は、読み直した版を土台にする

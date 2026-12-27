@@ -15,14 +15,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, describe, test, vi } from 'vitest';
-import { approvalSubject, pluginFiles, reloadInstalledPlugins, type InstalledPlugin } from '@/core/plugin-host/plugin-registry.js';
-import { BUDGET, totalsProblem, type Totals } from '@/core/plugin-host/plugin-budget.js';
-import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
-import { keptUpTo, languageChain, PLUGIN_ASSETS_PREFIX, PluginAssetServerService } from '@/core/plugin-host/PluginAssetServerService.js';
+import { approvalSubject, pluginFiles, reloadInstalledPlugins, type InstalledPlugin } from '@/core/honiplug/plugin-registry.js';
+import { BUDGET, totalsProblem, type Totals } from '@/core/honiplug/plugin-budget.js';
+import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
+import { keptUpTo, languageChain, PLUGIN_ASSETS_PREFIX, PluginAssetServerService } from '@/core/honiplug/PluginAssetServerService.js';
 import { KIB, MIB, write } from '../resources/plugin-package.js';
 
-const ENV = ['MISSKEY_PLUGINS_DIR', 'MISSKEY_PLUGIN_ALLOW_CLIENT_CODE'] as const;
+const ENV = ['HONIPLUG_PLUGINS_DIR', 'HONIPLUG_ALLOW_CLIENT_CODE'] as const;
 const before = ENV.map(name => [name, process.env[name]] as const);
 const roots: string[] = [];
 const apps: FastifyInstance[] = [];
@@ -69,9 +69,9 @@ type Row = { enabled: boolean; approvedDigest: string | null; approvedDeclaratio
 
 /** A server over the plugins of `root`, with the real state service on rows kept here */
 async function host(root: string, options: { closed?: boolean } = {}) {
-	process.env.MISSKEY_PLUGINS_DIR = root;
-	if (options.closed) delete process.env.MISSKEY_PLUGIN_ALLOW_CLIENT_CODE;
-	else process.env.MISSKEY_PLUGIN_ALLOW_CLIENT_CODE = '1';
+	process.env.HONIPLUG_PLUGINS_DIR = root;
+	if (options.closed) delete process.env.HONIPLUG_ALLOW_CLIENT_CODE;
+	else process.env.HONIPLUG_ALLOW_CLIENT_CODE = '1';
 	const plugins = Object.fromEntries(reloadInstalledPlugins().map(plugin => [plugin.id, plugin])) as Record<string, InstalledPlugin>;
 	const rows = new Map<string, Row>();
 	const database = { broken: false };
@@ -678,7 +678,7 @@ describe('plugin boot list (pluginClients)', () => {
 			put(root, 'broken', { 'client/x.exe': '' });
 			const server = await host(root, { closed });
 			const none = {} as never;
-			const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+			const service = new (HoniPlugService as unknown as new (...args: never[]) => HoniPlugService)(
 				none, none, none, none, none, server.states as never, none, none, none, none, none, none, { getLogger: () => ({}) } as never);
 			assert.deepStrictEqual((await service.list()).map(plugin => [plugin.name, plugin.problems]), [
 				['broken', []],
@@ -692,8 +692,8 @@ describe('plugin boot list (pluginClients)', () => {
 		const root = newRoot();
 		put(root, 'screen');
 		for (const [value, open] of [['1', true], ['true', true], ['0', false], ['', false], ['yes', false]] as const) {
-			process.env.MISSKEY_PLUGINS_DIR = root;
-			process.env.MISSKEY_PLUGIN_ALLOW_CLIENT_CODE = value;
+			process.env.HONIPLUG_PLUGINS_DIR = root;
+			process.env.HONIPLUG_ALLOW_CLIENT_CODE = value;
 			const manifest = reloadInstalledPlugins()[0].manifest!;
 			const states = new PluginStateService(repository(async () => ({ enabled: true, approvedDigest: approvalSubject(manifest).digest, config: {}, revocations: 0 })) as never, {} as never);
 			assert.strictEqual((await states.pluginClientsMeta()).pluginClients?.length === 1, open, value);
@@ -703,7 +703,7 @@ describe('plugin boot list (pluginClients)', () => {
 
 describe('plugin totals: what all plugins of a server take together', () => {
 	const loaded = (root: string) => {
-		process.env.MISSKEY_PLUGINS_DIR = root;
+		process.env.HONIPLUG_PLUGINS_DIR = root;
 		return reloadInstalledPlugins().map(plugin => [plugin.id, plugin.error] as const);
 	};
 	/** `[id, whether it loaded]` */
@@ -783,7 +783,7 @@ describe('plugin pages: two plugins with the same path', () => {
 		Object.fromEntries((await server.boot() ?? []).map(entry => [entry.id, entry.pages.map(page => page.path)]));
 	const problems = async (server: Awaited<ReturnType<typeof host>>) => {
 		const none = {} as never;
-		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+		const service = new (HoniPlugService as unknown as new (...args: never[]) => HoniPlugService)(
 			none, none, none, none, none, server.states as never, none, none, none, none, none, none, { getLogger: () => ({}) } as never);
 		return Object.fromEntries((await service.list()).map(plugin => [plugin.name, plugin.problems]));
 	};
@@ -866,7 +866,7 @@ describe('plugin admin list: one read of each state for one answer', () => {
 		const server = await host(root);
 		for (const id of ['ca', 'cb', 'server-only']) server.set(id);
 		const none = {} as never;
-		const service = new (PluginHostService as unknown as new (...args: never[]) => PluginHostService)(
+		const service = new (HoniPlugService as unknown as new (...args: never[]) => HoniPlugService)(
 			none, none, none, none, none, server.states as never, none, none, none, none, none, none, { getLogger: () => ({}) } as never);
 		const read = server.rows.get.bind(server.rows);
 		return { server, service, read };

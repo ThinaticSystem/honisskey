@@ -156,7 +156,7 @@ describe('dom の要件の木と、済むと成り立つこと・確かめ・重
  */
 const onPage = (body, pageOptions = {}) => async (t) => {
   const opened = await openPage(t, 'ensures', { page: pageOptions })
-  await opened.page.waitForFunction(() => (document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelectorAll('li').length ?? 0) >= 3)
+  await opened.page.waitForFunction(() => (document.querySelector('msie-surface')?.shadowRoot?.querySelectorAll('li').length ?? 0) >= 3)
   await body(opened.page)
   assert.deepEqual(
     { pageErrors: opened.pageErrors, consoleErrors: opened.consoleErrors, blockedRequests: opened.blockedRequests },
@@ -165,13 +165,13 @@ const onPage = (body, pageOptions = {}) => async (t) => {
 }
 
 /** @param {Page} page @returns {Promise<string[][]>} 本ごとの、出ている操作のボタンの名前（別の形を読む口「貸し出しの様子」は除く）。画面の順 */
-const buttonsByBook = (page) => page.evaluate(() => [...(document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelectorAll('iu-state:first-of-type li') ?? [])]
+const buttonsByBook = (page) => page.evaluate(() => [...(document.querySelector('msie-surface')?.shadowRoot?.querySelectorAll('msie-state:first-of-type li') ?? [])]
   .map((item) => [...item.querySelectorAll('form[novalidate] button')].map((button) => button.textContent?.trim() ?? '').filter((name) => name !== '貸し出しの様子')))
 /** @param {Page} page @returns {Promise<string[]>} 外の世界の、呼ばれた記録 */
 const callsOf = (page) => page.evaluate(() => /** @type {{ world: { calls: string[] } }} */ (/** @type {unknown} */ (globalThis)).world.calls)
 /** @param {Page} page @returns {Promise<{ open: boolean, modal: boolean, text: string, buttons: string[], focused: string } | null>} 開いている確かめの窓 */
 const dialogOf = (page) => page.evaluate(() => {
-  const root = document.querySelector('interactive-ui-surface')?.shadowRoot
+  const root = document.querySelector('msie-surface')?.shadowRoot
   const dialog = root?.querySelector('dialog') ?? null
   if (dialog === null) return null
   return {
@@ -188,7 +188,7 @@ describe('dom の既定の部品と、済むと成り立つこと・確かめ・
     assert.deepEqual(await buttonsByBook(page), [['借りる', '捨てる'], ['返す', '捨てる'], ['借りる', '捨てる']])
 
     await page.getByRole('button', { name: '借りる', exact: true }).first().click()
-    await page.waitForFunction(() => [...(document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelector('iu-state li')?.querySelectorAll('button') ?? [])].some((button) => button.textContent?.trim() === '返す'))
+    await page.waitForFunction(() => [...(document.querySelector('msie-surface')?.shadowRoot?.querySelector('msie-state li')?.querySelectorAll('button') ?? [])].some((button) => button.textContent?.trim() === '返す'))
 
     assert.deepEqual(await buttonsByBook(page), [['返す', '捨てる'], ['返す', '捨てる'], ['借りる', '捨てる']])
     assert.deepEqual((await callsOf(page)).filter((call) => call.startsWith('lending')), [], '貸し出しの様子は、読みに行かない')
@@ -200,7 +200,7 @@ describe('dom の既定の部品と、済むと成り立つこと・確かめ・
 
   test('確かめを宣言した操作を押すと、dialog 要素の窓が、モーダルで開く。問いの文と、ボタン2つ（やめる・実行する）を持ち、フォーカスは、やめる', onPage(async (page) => {
     await page.getByRole('button', { name: '返す', exact: true }).click()
-    await page.waitForFunction(() => document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelector('dialog')?.open === true)
+    await page.waitForFunction(() => document.querySelector('msie-surface')?.shadowRoot?.querySelector('dialog')?.open === true)
 
     assert.deepEqual(await dialogOf(page), { open: true, modal: true, text: '本を返しますか？', buttons: ['やめる', '実行する'], focused: 'やめる' })
     assert.equal((await callsOf(page)).includes('giveBack b2'), false, 'まだ実行していない')
@@ -210,7 +210,7 @@ describe('dom の既定の部品と、済むと成り立つこと・確かめ・
     await page.getByRole('button', { name: '返す', exact: true }).click()
     await page.getByRole('button', { name: '実行する', exact: true }).click()
     await page.waitForFunction(() => /** @type {{ world: { calls: string[] } }} */ (/** @type {unknown} */ (globalThis)).world.calls.includes('giveBack b2'))
-    await page.waitForFunction(() => document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelector('dialog') === null)
+    await page.waitForFunction(() => document.querySelector('msie-surface')?.shadowRoot?.querySelector('dialog') === null)
 
     assert.deepEqual((await buttonsByBook(page))[1], ['借りる', '捨てる'])
   }))
@@ -218,19 +218,19 @@ describe('dom の既定の部品と、済むと成り立つこと・確かめ・
   test('窓で「やめる」を押すと、窓が閉じて、実行しない。失敗の文言も出さない。もう1度押すと、もう1度問う', onPage(async (page) => {
     await page.getByRole('button', { name: '返す', exact: true }).click()
     await page.getByRole('button', { name: 'やめる', exact: true }).click()
-    await page.waitForFunction(() => document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelector('dialog') === null)
+    await page.waitForFunction(() => document.querySelector('msie-surface')?.shadowRoot?.querySelector('dialog') === null)
 
     assert.equal((await callsOf(page)).includes('giveBack b2'), false)
-    assert.equal(await page.evaluate(() => document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelectorAll('[role="alert"]').length), 0)
+    assert.equal(await page.evaluate(() => document.querySelector('msie-surface')?.shadowRoot?.querySelectorAll('[role="alert"]').length), 0)
     await page.getByRole('button', { name: '返す', exact: true }).click()
-    await page.waitForFunction(() => document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelector('dialog')?.open === true)
+    await page.waitForFunction(() => document.querySelector('msie-surface')?.shadowRoot?.querySelector('dialog')?.open === true)
   }))
 
   test('Esc で窓を閉じると、やめる（ネイティブの dialog の閉じ方）', onPage(async (page) => {
     await page.getByRole('button', { name: '返す', exact: true }).click()
-    await page.waitForFunction(() => document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelector('dialog')?.open === true)
+    await page.waitForFunction(() => document.querySelector('msie-surface')?.shadowRoot?.querySelector('dialog')?.open === true)
     await page.keyboard.press('Escape')
-    await page.waitForFunction(() => document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelector('dialog') === null)
+    await page.waitForFunction(() => document.querySelector('msie-surface')?.shadowRoot?.querySelector('dialog') === null)
 
     assert.equal((await callsOf(page)).includes('giveBack b2'), false)
   }))
@@ -243,7 +243,7 @@ describe('dom の既定の部品と、済むと成り立つこと・確かめ・
 
     // 本3 は、珍しいので、確かめる
     await page.getByRole('button', { name: '捨てる', exact: true }).nth(2).click()
-    await page.waitForFunction(() => document.querySelector('interactive-ui-surface')?.shadowRoot?.querySelector('dialog')?.open === true)
+    await page.waitForFunction(() => document.querySelector('msie-surface')?.shadowRoot?.querySelector('dialog')?.open === true)
     assert.equal((await dialogOf(page))?.text, '珍しい本本3を捨てますか？')
     await page.getByRole('button', { name: '実行する', exact: true }).click()
     await page.waitForFunction(() => /** @type {{ world: { calls: string[] } }} */ (/** @type {unknown} */ (globalThis)).world.calls.includes('discard b3'))
@@ -251,10 +251,10 @@ describe('dom の既定の部品と、済むと成り立つこと・確かめ・
 
   test('重みは、フォームのクラスに写る（主は primary、危険は danger）。この種類には無い操作は、ボタンが出ない', onPage(async (page) => {
     const facts = await page.evaluate(() => {
-      const root = document.querySelector('interactive-ui-surface')?.shadowRoot
+      const root = document.querySelector('msie-surface')?.shadowRoot
       /** @param {string} name */
       const classOf = (name) => [...(root?.querySelectorAll('form[novalidate]') ?? [])].find((form) => form.querySelector('button')?.textContent?.trim() === name)?.className ?? null
-      const notices = [...(root?.querySelectorAll('iu-state') ?? [])].find((section) => section.querySelector('h2')?.textContent === '知らせ')
+      const notices = [...(root?.querySelectorAll('msie-state') ?? [])].find((section) => section.querySelector('h2')?.textContent === '知らせ')
       return {
         classes: [classOf('借りる'), classOf('返す'), classOf('捨てる')],
         answers: [...(notices?.querySelectorAll('li') ?? [])].map((item) => [...item.querySelectorAll('button')].map((button) => button.textContent?.trim())),

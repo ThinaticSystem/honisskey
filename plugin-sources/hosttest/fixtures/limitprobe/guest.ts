@@ -1,10 +1,10 @@
 // Test plugin of limits-check.mjs: reports what it was given and tries what the host should not let it do.
 // Ideas taken from the second review's guest (remediation-1/review/results/reviewer-tests/xp.ts).
-import * as config from 'honi:plugin-host/config@0.2.0';
-import * as kv from 'honi:plugin-host/kv@0.2.0';
-import * as userSettings from 'honi:plugin-host/user-settings@0.2.0';
-import { send } from 'honi:plugin-host/http-out@0.2.0';
-import { write } from 'honi:plugin-host/logger@0.2.0';
+import * as config from 'honiplug:host/config@0.2.0';
+import * as kv from 'honiplug:host/kv@0.2.0';
+import * as userSettings from 'honiplug:host/user-settings@0.2.0';
+import { send } from 'honiplug:host/http-out@0.2.0';
+import { write } from 'honiplug:host/logger@0.2.0';
 import { getArguments, getEnvironment, initialCwd } from 'wasi:cli/environment@0.2.12';
 import { getStderr } from 'wasi:cli/stderr@0.2.12';
 import { getStdout } from 'wasi:cli/stdout@0.2.12';

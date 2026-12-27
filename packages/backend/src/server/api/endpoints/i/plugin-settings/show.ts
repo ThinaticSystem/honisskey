@@ -6,8 +6,8 @@
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
-import { PluginHostService } from '@/core/plugin-host/PluginHostService.js';
-import { PluginStateService } from '@/core/plugin-host/PluginStateService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
+import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 
 export const meta = {
 	tags: ['account'],
@@ -42,11 +42,11 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		private pluginHostService: PluginHostService,
+		private honiplugService: HoniPlugService,
 		private pluginStateService: PluginStateService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const manifest = this.pluginHostService.manifest(ps.name);
+			const manifest = this.honiplugService.manifest(ps.name);
 			if (manifest?.userSettings == null || !(await this.pluginStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
 			return await this.pluginStateService.userSettings(me.id, manifest);
 		});

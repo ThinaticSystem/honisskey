@@ -4,8 +4,8 @@
  */
 
 /*
- * A revocation is never undone by a write that overlaps it. Run with MISSKEY_PLUGINS_DIR pointing at a directory
- * with the `probe` plugin of plugin-sources/plugins (the one of zz-plugin-host.ts works).
+ * A revocation is never undone by a write that overlaps it. Run with HONIPLUG_PLUGINS_DIR pointing at a directory
+ * with the `probe` plugin of plugin-sources/plugins (the one of zz-honiplug.ts works).
  */
 process.env.NODE_ENV = 'test';
 
@@ -21,7 +21,7 @@ const ROUNDS = 40;
 /** `sets` runs of `ROUNDS` with no gap, then one with the other request sent this long after the revocation */
 const TIMINGS = [{ gapMs: 0, sets: 3 }, { gapMs: 10, sets: 1 }, { gapMs: 25, sets: 1 }];
 
-describe('plugin host: revoking an approval', () => {
+describe('HoniPlug: revoking an approval', () => {
 	let root: any;
 	let alice: any;
 

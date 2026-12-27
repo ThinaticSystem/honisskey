@@ -45,7 +45,7 @@ export function pluginText(texts: PluginTexts | null | undefined, path: readonly
  * 名前と項目の見出しは、引けなければ id と道筋のまま
  */
 export function pluginChangeOf(info: Extract<Misskey.entities.ModerationLog, { type: 'updatePlugin' }>['info'], words: ReadonlyMap<string, PluginWords> | undefined): { done: string; target: string; } {
-	const labels = i18n.ts._interactiveUiPlugins;
+	const labels = i18n.ts._honiplug;
 	const texts = words?.get(info.pluginName)?.texts;
 	const approvedAndEnabled = info.changes.includes('approve') && info.changes.includes('enable');
 	const done = info.changes.flatMap(change => {
@@ -56,7 +56,7 @@ export function pluginChangeOf(info: Extract<Misskey.entities.ModerationLog, { t
 	const name = `${pluginText(texts, ['title']) ?? info.pluginName}${info.version == null ? '' : ` v${info.version}`}`;
 	const paths = info.changes.includes('config') ? info.configPaths ?? [] : [];
 	const names = paths.map(path => pluginText(texts, ['config', path, 'title']) ?? path).join(labels.listSeparator);
-	return { done, target: names === '' ? name : i18n.tsx._interactiveUiPlugins.pluginChange({ name, names }) };
+	return { done, target: names === '' ? name : i18n.tsx._honiplug.pluginChange({ name, names }) };
 }
 
 function logTypesOf(texts: PluginTexts, declared: readonly string[] | undefined): string[] {
@@ -92,7 +92,7 @@ export async function loadPluginWords(): Promise<ReadonlyMap<string, PluginWords
 		}
 	} catch (err) {
 		// 引けなければ、呼ぶ側が鍵のまま出す
-		console.warn('interactive-ui: failed to read the words of plugins:', err);
+		console.warn('honiplug: failed to read the words of plugins:', err);
 	}
 	return words;
 }

@@ -153,7 +153,7 @@ function announceLeft(host, actions) {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeyPersistent = {
-  tag: 'iu-misskey-persistent',
+  tag: 'honiplug-persistent',
   render: (requirement, tools) => {
     const { html, nothing, repeat } = tools
     const groups = requirement.children.flatMap((child) => (child.type === 'state' ? [{ id: child.id, rows: shownIn(child) }] : [])).filter((group) => group.rows.length > 0)
@@ -202,7 +202,7 @@ function fly(host) {
 
 /** @type {import('../../adapter/dom.lit.js').Declared<'form'>} */
 export const misskeyRange = {
-  tag: 'iu-misskey-range',
+  tag: 'honiplug-range',
   render: (requirement, tools) => {
     const { html, nothing, ref, emit, host } = tools
     const [field] = requirement.fields

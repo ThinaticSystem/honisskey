@@ -5735,8 +5735,16 @@ export interface Locale extends ILocale {
     /**
      * このサーバーでは{name}が有効になっていません
      */
-    "interactiveUiPluginNotEnabled": ParameterizedString<"name">;
-    "_interactiveUiPlugins": {
+    "honiplugPluginNotEnabled": ParameterizedString<"name">;
+    "_honiplug": {
+        /**
+         * サーバーのプラグイン（HoniPlug）
+         */
+        "title": string;
+        /**
+         * 管理者がこのサーバーに入れたプラグインの設定です。AiScriptのプラグインとは別のものです。
+         */
+        "settingsCaption": string;
         /**
          * プラグインの追加や更新は、サーバーを再起動すると反映されます。
          */
@@ -5798,7 +5806,7 @@ export interface Locale extends ILocale {
          */
         "declarationSame": string;
         /**
-         * このサーバーでは、プラグインの画面側のコードが許可されていません。許可するには、サーバーの環境変数 MISSKEY_PLUGIN_ALLOW_CLIENT_CODE を 1 にして再起動します。
+         * このサーバーでは、プラグインの画面側のコードが許可されていません。許可するには、サーバーの環境変数 HONIPLUG_ALLOW_CLIENT_CODE を 1 にして再起動します。
          */
         "clientCodeNotAllowed": string;
         /**
@@ -12203,7 +12211,7 @@ export interface Locale extends ILocale {
          */
         "updateProxyAccountDescription": string;
         /**
-         * プラグインの変更
+         * サーバーのプラグインの変更
          */
         "updatePlugin": string;
     };

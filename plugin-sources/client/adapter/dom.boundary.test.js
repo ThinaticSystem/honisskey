@@ -109,7 +109,7 @@ async function observeForm(t, style) {
     find(document)?.requestSubmit()
   })
   await third.page.locator('[aria-invalid="true"]').first().waitFor()
-  await third.page.evaluate(() => document.querySelector('interactive-ui-surface').updateComplete)
+  await third.page.evaluate(() => document.querySelector('msie-surface').updateComplete)
   const invalid = {
     described: (await descriptions(third.page, 'textbox', 'インスタンスURL')).map((description) => description !== ''),
     focusMoves: (await focused(third.page)).startsWith('input[url]'),
@@ -130,7 +130,7 @@ async function observeCrossReference(t, style) {
   await opened.context.route('https://emoji.invalid/my_emoji.png', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Wn8AAAAASUVORK5CYII=', 'base64') }))
   await opened.page.evaluate(() => globalThis.testControl.invoke('reload', undefined, 'person'))
   await opened.page.getByRole('listitem').filter({ hasText: 'alice' }).waitFor()
-  await opened.page.evaluate(() => document.querySelector('interactive-ui-surface').updateComplete)
+  await opened.page.evaluate(() => document.querySelector('msie-surface').updateComplete)
   const found = (await descriptions(opened.page, 'button', 'リアクションを付ける')).map((description) => description.includes('alice'))
   assertClean(opened)
   return found
@@ -155,10 +155,10 @@ async function observeStyles(t, style) {
       }
       return null
     }
-    const surface = document.querySelector('interactive-ui-surface')
+    const surface = document.querySelector('msie-surface')
     const label = find(surface.shadowRoot, 'label')
     const input = find(surface.shadowRoot, 'input[type="url"]')
-    const host = find(surface.shadowRoot, 'iu-field, iu-shadow-field, iu-bare-shadow-field, iu-compact-field')
+    const host = find(surface.shadowRoot, 'msie-field, msie-shadow-field, msie-bare-shadow-field, msie-compact-field')
     return {
       // 面の CSS の、要素を名指しした規則（label { text-decoration: underline }）
       ruleReachesInside: getComputedStyle(label).textDecorationLine === 'underline',
@@ -289,9 +289,9 @@ describe('部品の境界（カスタム要素と影の木）で起きること'
       const opened = await open(t, 'shadowedForm')
       const { page } = opened
       const styles = await page.evaluate(() => {
-        const form = document.querySelector('interactive-ui-surface').shadowRoot.querySelector('iu-shadow-form')
+        const form = document.querySelector('msie-surface').shadowRoot.querySelector('msie-shadow-form')
         const label = form.shadowRoot.querySelector('label')
-        return { labelWeight: getComputedStyle(label).fontWeight, fieldHostDisplay: getComputedStyle(form.shadowRoot.querySelector('iu-field')).display }
+        return { labelWeight: getComputedStyle(label).fontWeight, fieldHostDisplay: getComputedStyle(form.shadowRoot.querySelector('msie-field')).display }
       })
       await url(page).fill(HOST)
       await key(page).fill(API_KEY)

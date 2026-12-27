@@ -33,7 +33,7 @@ test(`モゴモゴの役割ごとの控え（${side}: ${groups.join(',')}）`, {
     return
   }
 
-  const xdg = mkdtempSync(join(tmpdir(), 'iu-roles-'))
+  const xdg = mkdtempSync(join(tmpdir(), 'msie-roles-'))
   t.after(() => rmSync(xdg, { recursive: true, force: true }))
   const server = await openSide(side)
   t.after(() => server.close())

@@ -53,7 +53,7 @@ import MkSelect from '@/components/MkSelect.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
 import { widgets as widgetDefs, federationWidgets } from '@/widgets/index.js';
-import { pluginWidgetNames, pluginWidgetTitle } from '@/interactive-ui-widget.js';
+import { pluginWidgetNames, pluginWidgetTitle } from '@/honiplug-widget.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';

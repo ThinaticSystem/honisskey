@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// 宣言（manifest の config）から設定の欄を決める所と、欄の値から送る値を作る所。描くのは interactive-ui-plugins.settings.vue
+// 宣言（manifest の config）から設定の欄を決める所と、欄の値から送る値を作る所。描くのは honiplug-plugins.settings.vue
 // 宣言は外から来る物なので、知らない形でも例外にせず、その項目を JSON の欄にする
 
 import { deepEqual } from '../../utility/deep-equal.js';

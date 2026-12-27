@@ -21,7 +21,7 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { bindThis } from '@/decorators.js';
 import { envOption } from '@/env.js';
-import { PluginAssetServerService, PLUGIN_ASSETS_PREFIX } from '@/core/plugin-host/PluginAssetServerService.js';
+import { PluginAssetServerService, PLUGIN_ASSETS_PREFIX } from '@/core/honiplug/PluginAssetServerService.js';
 import { ActivityPubServerService } from './ActivityPubServerService.js';
 import { NodeinfoServerService } from './NodeinfoServerService.js';
 import { ApiServerService } from './api/ApiServerService.js';
