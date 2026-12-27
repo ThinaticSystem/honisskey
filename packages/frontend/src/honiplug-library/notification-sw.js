@@ -8,7 +8,7 @@
  */
 
 /** 通知の data の種類（notification.js と同じ文字） */
-const TYPE = 'interactive-ui:notification'
+const TYPE = 'honiplug:notification'
 // NOTE: 型の検査は、木の全部を、文書の型で見る。Service Worker の型は、混ぜられないので、ここだけ、型を付けない
 const worker = /** @type {any} */ (self)
 

@@ -13,10 +13,10 @@ var __export = (target2, all) => {
     __defProp(target2, name, { get: all[name], enumerable: true });
 };
 
-// ../interactive-ui-standard-schema/node_modules/@lit/reactive-element/css-tag.js
+// node_modules/@lit/reactive-element/css-tag.js
 var t, e, s, o, n, r, S, c;
 var init_css_tag = __esm({
-  "../interactive-ui-standard-schema/node_modules/@lit/reactive-element/css-tag.js"() {
+  "node_modules/@lit/reactive-element/css-tag.js"() {
     t = globalThis;
     e = t.ShadowRoot && (void 0 === t.ShadyCSS || t.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype;
     s = /* @__PURE__ */ Symbol();
@@ -55,10 +55,10 @@ var init_css_tag = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/@lit/reactive-element/reactive-element.js
+// node_modules/@lit/reactive-element/reactive-element.js
 var i2, e2, h, r2, o2, n2, a, c2, l, p, d, u, f, b, y;
 var init_reactive_element = __esm({
-  "../interactive-ui-standard-schema/node_modules/@lit/reactive-element/reactive-element.js"() {
+  "node_modules/@lit/reactive-element/reactive-element.js"() {
     init_css_tag();
     init_css_tag();
     ({ is: i2, defineProperty: e2, getOwnPropertyDescriptor: h, getOwnPropertyNames: r2, getOwnPropertySymbols: o2, getPrototypeOf: n2 } = Object);
@@ -284,7 +284,7 @@ var init_reactive_element = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit-html/lit-html.js
+// node_modules/lit-html/lit-html.js
 function V(t5, i7) {
   if (!u2(t5) || !t5.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return void 0 !== e3 ? e3.createHTML(i7) : i7;
@@ -297,7 +297,7 @@ function M(t5, i7, s6 = t5, e5) {
 }
 var t2, i3, s2, e3, h2, o3, n3, r3, l2, c3, a2, u2, d2, f2, v, _, m, p2, g, $, y2, x, b2, w, T, E, A, C, P, N, S2, R, k, H, I, L, z2, Z, j, B, D;
 var init_lit_html = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit-html/lit-html.js"() {
+  "node_modules/lit-html/lit-html.js"() {
     t2 = globalThis;
     i3 = (t5) => t5;
     s2 = t2.trustedTypes;
@@ -544,10 +544,10 @@ var init_lit_html = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit-element/lit-element.js
+// node_modules/lit-element/lit-element.js
 var s3, i4, o4;
 var init_lit_element = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit-element/lit-element.js"() {
+  "node_modules/lit-element/lit-element.js"() {
     init_reactive_element();
     init_reactive_element();
     init_lit_html();
@@ -582,15 +582,15 @@ var init_lit_element = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit-html/is-server.js
+// node_modules/lit-html/is-server.js
 var init_is_server = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit-html/is-server.js"() {
+  "node_modules/lit-html/is-server.js"() {
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit/index.js
+// node_modules/lit/index.js
 var init_lit = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit/index.js"() {
+  "node_modules/lit/index.js"() {
     init_reactive_element();
     init_lit_html();
     init_lit_element();
@@ -598,10 +598,10 @@ var init_lit = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit-html/directive-helpers.js
+// node_modules/lit-html/directive-helpers.js
 var t3, i5, r4, s4, v2, u3, m2, p3, M2, h3;
 var init_directive_helpers = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit-html/directive-helpers.js"() {
+  "node_modules/lit-html/directive-helpers.js"() {
     init_lit_html();
     ({ I: t3 } = j);
     i5 = (o7) => o7;
@@ -638,10 +638,10 @@ var init_directive_helpers = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit-html/directive.js
+// node_modules/lit-html/directive.js
 var t4, e4, i6;
 var init_directive = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit-html/directive.js"() {
+  "node_modules/lit-html/directive.js"() {
     t4 = { ATTRIBUTE: 1, CHILD: 2, PROPERTY: 3, BOOLEAN_ATTRIBUTE: 4, EVENT: 5, ELEMENT: 6 };
     e4 = (t5) => (...e5) => ({ _$litDirective$: t5, values: e5 });
     i6 = class {
@@ -663,7 +663,7 @@ var init_directive = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit-html/async-directive.js
+// node_modules/lit-html/async-directive.js
 function h4(i7) {
   void 0 !== this._$AN ? (o5(this), this._$AM = i7, r5(this)) : this._$AM = i7;
 }
@@ -675,7 +675,7 @@ function n4(i7, t5 = false, e5 = 0) {
 }
 var s5, o5, r5, c4, f3;
 var init_async_directive = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit-html/async-directive.js"() {
+  "node_modules/lit-html/async-directive.js"() {
     init_directive_helpers();
     init_directive();
     init_directive();
@@ -728,10 +728,10 @@ var init_async_directive = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit-html/directives/ref.js
+// node_modules/lit-html/directives/ref.js
 var o6, n5;
 var init_ref = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit-html/directives/ref.js"() {
+  "node_modules/lit-html/directives/ref.js"() {
     init_lit_html();
     init_async_directive();
     init_directive();
@@ -764,17 +764,17 @@ var init_ref = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit/directives/ref.js
+// node_modules/lit/directives/ref.js
 var init_ref2 = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit/directives/ref.js"() {
+  "node_modules/lit/directives/ref.js"() {
     init_ref();
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit-html/directives/repeat.js
+// node_modules/lit-html/directives/repeat.js
 var u4, c5;
 var init_repeat = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit-html/directives/repeat.js"() {
+  "node_modules/lit-html/directives/repeat.js"() {
     init_lit_html();
     init_directive();
     init_directive_helpers();
@@ -832,9 +832,9 @@ var init_repeat = __esm({
   }
 });
 
-// ../interactive-ui-standard-schema/node_modules/lit/directives/repeat.js
+// node_modules/lit/directives/repeat.js
 var init_repeat2 = __esm({
-  "../interactive-ui-standard-schema/node_modules/lit/directives/repeat.js"() {
+  "node_modules/lit/directives/repeat.js"() {
     init_repeat();
   }
 });
@@ -1037,7 +1037,7 @@ function withoutForeignMarks(value2, prefixes) {
 
 // core/host.js
 var PROTOCOL = 1;
-var ENTRY = "interactiveUi";
+var ENTRY = "msie";
 function createHost(adapters) {
   return Object.freeze({
     protocol: PROTOCOL,
@@ -4324,7 +4324,7 @@ function frozenClone(value2) {
   );
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/external.js
+// node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -4587,7 +4587,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/index.js
+// node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -4904,7 +4904,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/util.js
+// node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -5760,7 +5760,7 @@ function constantCatch(value2) {
   return fn;
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/core.js
+// node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -5882,7 +5882,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/errors.js
+// node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -6074,7 +6074,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/parse.js
+// node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -6234,7 +6234,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value2, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/regexes.js
+// node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -6406,7 +6406,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/checks.js
+// node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -6882,7 +6882,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/doc.js
+// node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -6923,14 +6923,14 @@ ${content.join("\n")}
   }
 };
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/versions.js
+// node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
   patch: 7
 };
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/schemas.js
+// node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -9372,7 +9372,7 @@ function handleRefineResult(result2, payload, input2, inst) {
   }
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/memoizer.js
+// node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -9649,7 +9649,7 @@ function isBackEdge(ctx, value2) {
   return backEdges !== void 0 && isRef(value2) && backEdges.has(value2);
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/index.js
+// node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -9717,7 +9717,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ar.js
+// node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "حرف", verb: "أن يحوي" },
@@ -9829,7 +9829,7 @@ function ar_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/az.js
+// node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmalıdır" },
@@ -9940,7 +9940,7 @@ function az_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/be.js
+// node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -10109,7 +10109,7 @@ function be_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/bg.js
+// node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "символа", verb: "да съдържа" },
@@ -10235,7 +10235,7 @@ function bg_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/bn.js
+// node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "অক্ষর", verb: "থাকতে হবে" },
@@ -10349,7 +10349,7 @@ function bn_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ca.js
+// node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "caràcters", verb: "contenir" },
@@ -10463,7 +10463,7 @@ function ca_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ckb.js
+// node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "پیت", verb: "بێت" },
@@ -10596,7 +10596,7 @@ function ckb_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/cs.js
+// node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znaků", verb: "mít" },
@@ -10713,7 +10713,7 @@ function cs_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/da.js
+// node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -10834,7 +10834,7 @@ function da_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/de.js
+// node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -10948,7 +10948,7 @@ function de_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/el.js
+// node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "χαρακτήρες", verb: "να έχει" },
@@ -11061,7 +11061,7 @@ function el_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/en.js
+// node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -11186,7 +11186,7 @@ function en_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/eo.js
+// node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -11301,7 +11301,7 @@ function eo_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/es.js
+// node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -11438,7 +11438,7 @@ function es_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/fa.js
+// node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "کاراکتر", verb: "داشته باشد" },
@@ -11558,7 +11558,7 @@ function fa_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/fi.js
+// node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkkiä", subject: "merkkijonon" },
@@ -11676,7 +11676,7 @@ function fi_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/fr.js
+// node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caractères", verb: "avoir" },
@@ -11806,7 +11806,7 @@ function fr_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/fr-CA.js
+// node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caractères", verb: "avoir" },
@@ -11919,7 +11919,7 @@ function fr_CA_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/gu.js
+// node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "અક્ષર", verb: "હોવા જોઈએ" },
@@ -12033,7 +12033,7 @@ function gu_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/he.js
+// node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "מחרוזת", gender: "f" },
@@ -12235,7 +12235,7 @@ function he_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/hi.js
+// node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "अक्षर", verb: "रखने के लिए" },
@@ -12347,7 +12347,7 @@ function hi_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/hr.js
+// node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -12474,7 +12474,7 @@ function hr_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/hu.js
+// node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -12588,7 +12588,7 @@ function hu_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/hy.js
+// node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count, one, many) {
   return Math.abs(count) === 1 ? one : many;
 }
@@ -12747,7 +12747,7 @@ function hy_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/id.js
+// node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -12859,7 +12859,7 @@ function id_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/is.js
+// node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "að hafa" },
@@ -12974,7 +12974,7 @@ function is_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/it.js
+// node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -13088,7 +13088,7 @@ function it_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ja.js
+// node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "文字", verb: "である" },
@@ -13201,7 +13201,7 @@ function ja_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ka.js
+// node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "სიმბოლო", verb: "უნდა შეიცავდეს" },
@@ -13319,7 +13319,7 @@ function ka_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/km.js
+// node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "តួអក្សរ", verb: "គួរមាន" },
@@ -13435,12 +13435,12 @@ function km_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/kh.js
+// node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/kn.js
+// node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "ಅಕ್ಷರಗಳು", verb: "ಹೊಂದಲು" },
@@ -13556,7 +13556,7 @@ function kn_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ko.js
+// node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "문자", verb: "to have" },
@@ -13673,7 +13673,7 @@ function ko_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/lt.js
+// node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
@@ -13881,7 +13881,7 @@ function lt_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/mk.js
+// node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "знаци", verb: "да имаат" },
@@ -13996,7 +13996,7 @@ function mk_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ms.js
+// node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -14109,7 +14109,7 @@ function ms_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ne.js
+// node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "अक्षर", verb: "हुनुपर्छ" },
@@ -14221,7 +14221,7 @@ function ne_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/nl.js
+// node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -14337,7 +14337,7 @@ function nl_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/nn.js
+// node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "å ha" },
@@ -14451,7 +14451,7 @@ function nn_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/no.js
+// node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "å ha" },
@@ -14565,7 +14565,7 @@ function no_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ota.js
+// node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmalıdır" },
@@ -14680,7 +14680,7 @@ function ota_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ps.js
+// node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "توکي", verb: "ولري" },
@@ -14800,7 +14800,7 @@ function ps_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/pl.js
+// node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znaków", verb: "mieć" },
@@ -14915,7 +14915,7 @@ function pl_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/pt.js
+// node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -15059,7 +15059,7 @@ function pt_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/pt-BR.js
+// node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -15204,7 +15204,7 @@ function pt_BR_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ro.js
+// node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "să aibă" },
@@ -15327,7 +15327,7 @@ function ro_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ru.js
+// node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -15496,7 +15496,7 @@ function ru_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/sk.js
+// node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "mať" },
@@ -15613,7 +15613,7 @@ function sk_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/sl.js
+// node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -15728,7 +15728,7 @@ function sl_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/sv.js
+// node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -15844,7 +15844,7 @@ function sv_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ta.js
+// node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "எழுத்துக்கள்", verb: "கொண்டிருக்க வேண்டும்" },
@@ -15960,7 +15960,7 @@ function ta_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/tg.js
+// node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "аломат", verb: "дошта бошад" },
@@ -16077,7 +16077,7 @@ function tg_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/th.js
+// node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "ตัวอักษร", verb: "ควรมี" },
@@ -16193,7 +16193,7 @@ function th_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/tk.js
+// node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -16301,7 +16301,7 @@ function tk_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/tr.js
+// node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmalı" },
@@ -16412,7 +16412,7 @@ function tr_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/uk.js
+// node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "символів", verb: "матиме" },
@@ -16526,12 +16526,12 @@ function uk_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ua.js
+// node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/ur.js
+// node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "حروف", verb: "ہونا" },
@@ -16647,7 +16647,7 @@ function ur_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/uz.js
+// node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo‘lishi kerak" },
@@ -16761,7 +16761,7 @@ function uz_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/vi.js
+// node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "ký tự", verb: "có" },
@@ -16875,7 +16875,7 @@ function vi_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/zh-CN.js
+// node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "字符", verb: "包含" },
@@ -16990,7 +16990,7 @@ function zh_CN_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/zh-TW.js
+// node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "字元", verb: "擁有" },
@@ -17103,7 +17103,7 @@ function zh_TW_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/locales/yo.js
+// node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "àmi", verb: "ní" },
@@ -17216,7 +17216,7 @@ function yo_default() {
   };
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/registries.js
+// node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -17266,7 +17266,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/compile.js
+// node_modules/zod/v4/core/compile.js
 var INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -18876,7 +18876,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/api.js
+// node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -19935,7 +19935,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/to-json-schema.js
+// node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target2, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -20465,7 +20465,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/json-schema-processors.js
+// node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value2) => {
   if (agg[key] === void 0 || value2 > agg[key])
     agg[key] = value2;
@@ -21213,7 +21213,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/json-schema-generator.js
+// node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -21291,10 +21291,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/json-schema.js
+// node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/schemas.js
+// node_modules/zod/v4/classic/schemas.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -21475,7 +21475,7 @@ __export(schemas_exports2, {
   xor: () => xor
 });
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/checks.js
+// node_modules/zod/v4/classic/checks.js
 var checks_exports2 = {};
 __export(checks_exports2, {
   endsWith: () => _endsWith,
@@ -21510,7 +21510,7 @@ __export(checks_exports2, {
   uppercase: () => _uppercase
 });
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/errors.js
+// node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
 function _lazyMethod(proto, key, make) {
   Object.defineProperty(proto, key, {
@@ -21556,7 +21556,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
   Parent: Error
 });
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/parse.js
+// node_modules/zod/v4/classic/parse.js
 var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
@@ -21570,7 +21570,7 @@ var safeDecode2 = /* @__PURE__ */ _safeDecode(ZodRealError);
 var safeEncodeAsync2 = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 var safeDecodeAsync2 = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/schemas.js
+// node_modules/zod/v4/classic/schemas.js
 function _ensureDefaultLocale() {
   if (!globalConfig.localeError)
     config(en_default());
@@ -23035,7 +23035,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/compat.js
+// node_modules/zod/v4/classic/compat.js
 var ZodIssueCode = {
   invalid_type: "invalid_type",
   too_big: "too_big",
@@ -23061,7 +23061,7 @@ var ZodFirstPartyTypeKind;
 /* @__PURE__ */ (function(ZodFirstPartyTypeKind2) {
 })(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/iso.js
+// node_modules/zod/v4/classic/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -23086,7 +23086,7 @@ function duration2(params) {
   return _isoDuration(ZodISODuration, params);
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/from-json-schema.js
+// node_modules/zod/v4/classic/from-json-schema.js
 var z = {
   ...schemas_exports2,
   ...checks_exports2,
@@ -23819,7 +23819,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/core/visit.js
+// node_modules/zod/v4/core/visit.js
 var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -23974,7 +23974,7 @@ function visit(schema, fnOrHandlers) {
   return run2(schema);
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/deep-partial.js
+// node_modules/zod/v4/classic/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s6) => s6.partial(),
@@ -23986,7 +23986,7 @@ function deepPartial(schema) {
   });
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/in-out.js
+// node_modules/zod/v4/classic/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -24016,7 +24016,7 @@ function output(schema) {
   });
 }
 
-// ../interactive-ui-standard-schema/node_modules/zod/v4/classic/coerce.js
+// node_modules/zod/v4/classic/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -24080,7 +24080,7 @@ var richText = (title) => external_exports.object({ text: external_exports.strin
 var iconName = external_exports.string().regex(/^(ti ti-[a-z0-9-]+|\p{Extended_Pictographic}\uFE0F?)$/u);
 var emoji3 = external_exports.string().regex(/^\p{Extended_Pictographic}\uFE0F?$/u);
 var misskey = vocabulary("misskey", {
-  id: "https://interactive-ui.invalid/vocabulary/misskey/2026-12",
+  id: "https://honiplug.invalid/vocabulary/misskey/2026-12",
   keywords: {
     /** 絵。操作（口の中・設定の見出し）と、値そのものの項目（値の手前）に付ける */
     icon: keyword(["operation", "text", "integer", "number", "boolean", "choice"], iconName),
@@ -24126,15 +24126,15 @@ function userPreviewOf(marked2) {
 }
 
 // adapter/dom.contract.js
-var SUBMITTED = "interactive-ui-submitted";
+var SUBMITTED = "msie-submitted";
 var refusalLines = ({ message, first }) => [message, ...first.length === 0 ? [] : [`先に実行する操作: ${first.map((found) => found.name).join("、")}`]];
 var originLines = ({ origin, retryAfter }) => [
   ...origin === null ? [] : [`出どころ: ${origin.code}${origin.id === null ? "" : `（id ${origin.id}）`}`],
   ...retryAfter === null ? [] : [`待つ秒数: ${retryAfter}`]
 ];
-var MARKED = "data-interactive-ui-marked";
-var TOGGLED = "interactive-ui-toggled";
-var ANSWERED = "interactive-ui-answered";
+var MARKED = "data-msie-marked";
+var TOGGLED = "msie-toggled";
+var ANSWERED = "msie-answered";
 
 // adapter/dom.requirement.js
 var kindOf = (name) => Object.freeze({ type: "kind", name });
@@ -25119,11 +25119,11 @@ function drawFileControl({ id: id2, key, fileKey }, { html, nothing }, labelId) 
   return fileKey === null ? nothing : html`<input id=${`${id2}-file`} name=${fileKey} type="file" aria-labelledby=${labelId} @change=${clearing(key)}>`;
 }
 var standardSurface = part(surface, {
-  tag: "iu-surface",
+  tag: "msie-surface-view",
   render: (requirement, { drawAll }) => drawAll(requirement.children)
 });
 var standardZone = part(zone, {
-  tag: "iu-zone",
+  tag: "msie-zone",
   render: (requirement, { html, nothing, drawAll, emit }) => {
     if (requirement.name === null) return html`<div class="zone">${drawAll(requirement.children)}</div>`;
     const headingId = `${requirement.id}-heading`;
@@ -25139,7 +25139,7 @@ var standardZone = part(zone, {
   }
 });
 var standardState = part(state2, {
-  tag: "iu-state",
+  tag: "msie-state",
   render: (requirement, { html, nothing, draw, drawAll }) => {
     const headingId = `${requirement.id}-heading`;
     const heading = requirement.level === 2 ? html`<h2 id=${headingId} title=${requirement.purpose ?? nothing}>${requirement.name}</h2>` : html`<h3 id=${headingId} title=${requirement.purpose ?? nothing}>${requirement.name}</h3>`;
@@ -25162,15 +25162,15 @@ var standardState = part(state2, {
   }
 });
 var standardList = part(list, {
-  tag: "iu-list",
+  tag: "msie-list",
   render: (requirement, { html, drawAll }) => html`<ul class="items">${drawAll(requirement.items)}</ul>`
 });
 var standardItem = part(item, {
-  tag: "iu-item",
+  tag: "msie-item",
   render: (requirement, { html, nothing, draw }) => html`<li aria-current=${requirement.current ? "true" : nothing}>${draw(requirement.content)}</li>`
 });
 var standardThing = part(thing, {
-  tag: "iu-thing",
+  tag: "msie-thing",
   render: (requirement, tools) => {
     const { name, aspects } = requirement;
     const away = new Set((requirement.exclusive ?? []).flatMap((set2) => set2.current === null ? [] : set2.members.filter((member) => member !== set2.current)));
@@ -25187,11 +25187,11 @@ var standardThing = part(thing, {
   }
 });
 var standardValue = part(value, {
-  tag: "iu-value",
+  tag: "msie-value",
   // 空のときの文（宣言に書いてあって、読めて 0 件のときだけ、要件にある）は、値が無いことの印の代わりに、文として出す
   render: (requirement, tools) => requirement.empty === void 0 ? drawContent(requirement.content, tools, requirement.purpose) : tools.html`<p class="empty">${requirement.empty}</p>`
 });
-var standardForm = part(form, { tag: "iu-form", render: drawForm });
+var standardForm = part(form, { tag: "msie-form", render: drawForm });
 function drawForm(requirement, tools) {
   const drawn3 = drawPlainForm(requirement, tools);
   return requirement.confirm === void 0 ? drawn3 : [drawn3, drawConfirm(requirement, requirement.confirm.asking, tools)];
@@ -25231,7 +25231,7 @@ function drawPlainForm(requirement, { html, nothing, draw, drawAll, emit }) {
     </form>`;
 }
 var standardField = part(field, {
-  tag: "iu-field",
+  tag: "msie-field",
   render: (requirement, tools) => {
     const { html, nothing } = tools;
     const { id: id2, label, messages } = requirement;
@@ -25245,7 +25245,7 @@ var standardField = part(field, {
   }
 });
 var standardRun = part(run, {
-  tag: "iu-run",
+  tag: "msie-run",
   render: (requirement, { html, nothing }) => {
     const { name, purpose, refusal } = requirement;
     const purposeId = `${requirement.id}-purpose`;
@@ -25261,7 +25261,7 @@ var standardRun = part(run, {
   }
 });
 var standardResult = part(result, {
-  tag: "iu-result",
+  tag: "msie-result",
   render: (requirement, tools) => {
     const { name } = requirement;
     if (requirement.show === "done") return `${name} ${DONE_MARK}`;
@@ -25270,7 +25270,7 @@ var standardResult = part(result, {
   }
 });
 var standardFailure = part(failure2, {
-  tag: "iu-failure",
+  tag: "msie-failure",
   render: (requirement, { html }) => {
     const origin = requirement.refusal === void 0 ? [] : originLines(requirement.refusal);
     if (origin.length > 0) {
@@ -25398,7 +25398,7 @@ var standard = style({
 });
 
 // adapter/dom.js
-var ELEMENT_NAME = "interactive-ui-surface";
+var ELEMENT_NAME = "msie-surface";
 var NARROW = "(max-width: 40rem)";
 function dom({ container = null, identify = null, style: style2 = standard, styles, place, name, site } = {}) {
   const placed2 = { ...place === void 0 ? {} : { place }, ...name === void 0 ? {} : { name }, ...site === void 0 ? {} : { site } };
@@ -25875,7 +25875,7 @@ function misskeyPlugin(host, assembly = {}) {
       if (persistent2 !== void 0) persistentOf(definition, views, persistent2, person, assembly, host, surfaced);
       const notifier = assembly.notifier;
       if (notification?.alert !== void 0) {
-        const tag = `interactive-ui:${definition.name}.${notification.alert.state}`;
+        const tag = `honiplug:${definition.name}.${notification.alert.state}`;
         watchNotice(definition, views, "alert", notification.alert, person(), watch, notifier && ((content) => {
           notifier.alert({ tag, group: definition.name, ...content });
         }));
@@ -26636,8 +26636,26 @@ function twemojiPath(emoji4) {
   const codes = Array.from(emoji4, (char) => char.codePointAt(0)?.toString(16) ?? "");
   return `/twemoji/${(codes.includes("200d") ? codes : codes.filter((code) => code !== "fe0f")).join("-")}.svg`;
 }
+var OUTLINE_WIDTH = 0.25;
+var OUTLINE_ID = "mk-emoji-outline";
+function ensureOutline(event) {
+  const root = (
+    /** @type {Document | ShadowRoot} */
+    /** @type {Node} */
+    event.target.getRootNode()
+  );
+  const holder = root instanceof Document ? root.body : root;
+  if (holder.querySelector(`#${OUTLINE_ID}`) !== null) return;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("width", "0");
+  svg.setAttribute("height", "0");
+  svg.style.cssText = "position: absolute; visibility: hidden;";
+  svg.innerHTML = `<filter id="${OUTLINE_ID}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="${OUTLINE_WIDTH}" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  holder.append(svg);
+}
 function icon(name, { html }) {
-  if (!name.startsWith("ti ")) return html`<img class="mk-emoji" src=${twemojiPath(name)} alt="" decoding="async" draggable="false" aria-hidden="true">`;
+  if (!name.startsWith("ti ")) return html`<img class="mk-emoji" src=${twemojiPath(name)} alt="" decoding="async" draggable="false" aria-hidden="true" @load=${ensureOutline}>`;
   const glyph = glyphOf(name.slice(3));
   return html`<i class="${name} mk-glyph" style=${glyph === "" ? "" : `--mk-glyph: ${glyph}`} aria-hidden="true"></i>`;
 }
@@ -26667,7 +26685,7 @@ button.mk-button:focus-visible, .mk-thing-actions button:focus-visible { outline
 .ti::before { font-size: 128%; }
 .mk-glyph::before { content: var(--mk-glyph, ""); }
 .mk-glyph:not([style*="--mk-glyph"]) { display: inline-block; }
-.mk-emoji { block-size: 1.25em; vertical-align: -0.25em; pointer-events: none; user-select: none; }
+.mk-emoji { block-size: 1.25em; vertical-align: -0.25em; pointer-events: none; user-select: none; -webkit-user-select: none; filter: url(#${OUTLINE_ID}); }
 .ti-check::before { content: "\\ea5e"; }
 .ti-refresh::before { content: "\\eb13"; }
 .ti-alert-triangle::before { content: "\\ea06"; }
@@ -26706,6 +26724,12 @@ function announce(text) {
     element.textContent = text;
   }, SETTLE_IN_MS);
 }
+globalThis.document?.addEventListener?.("honiplug:announce", (event) => {
+  announce(String(
+    /** @type {CustomEvent} */
+    event.detail
+  ));
+});
 
 // kit/misskey/motion.js
 var moving = () => true;
@@ -26948,7 +26972,7 @@ function courseWindow(requirement, tools, { quiet = false, invalid = [] } = {}) 
         aria-describedby=${talking ? `${requirement.id}-window-text` : nothing} ${ref2(sync)} @close=${closed} @cancel=${cancel}>${windowContent(requirement, phase, tools, answered, invalid)}</dialog>`;
 }
 var misskeyAction = {
-  tag: "iu-misskey-action",
+  tag: "honiplug-action",
   render: (requirement, tools) => {
     const { html, nothing, draw, drawAll, emit, host } = tools;
     const submit2 = (event) => {
@@ -27225,7 +27249,7 @@ function stillWaiting({ reading, body }) {
 }
 var HOST_MENU = "mk-host-menu";
 var misskeyState = {
-  tag: "iu-misskey-state",
+  tag: "honiplug-state",
   render: (requirement, tools) => {
     const { html, nothing, draw, emit, host } = tools;
     const { reading, body } = requirement;
@@ -27357,20 +27381,20 @@ function wrappedThing(pairs) {
   return things.length === 1 ? things[0] : null;
 }
 var misskeyValue = {
-  tag: "iu-misskey-value",
+  tag: "honiplug-value",
   render: (requirement, tools) => requirement.empty === void 0 ? drawn2(requirement.content, tools) : resultBox("info", tools.html`<div class="mk-result-text">${requirement.empty}</div>`, tools)
 };
 var misskeyList = {
-  tag: "iu-misskey-list",
+  tag: "honiplug-list",
   render: (requirement, { html, drawAll }) => html`<div class="mk-gaps">${drawAll(requirement.items)}</div>`
 };
 var misskeyItem = {
-  tag: "iu-misskey-item",
+  tag: "honiplug-item",
   // 項目に、フォーカスが止まる（本家の一覧の、ノートと同じ。本家は、止まった項目の上で、キーの操作を受ける。ここは、止まるだけ）
   render: (requirement, { html, nothing, draw }) => html`<div class="mk-panel" tabindex="0" aria-current=${requirement.current ? "true" : nothing}>${draw(requirement.content)}</div>`
 };
 var misskeyThing = {
-  tag: "iu-misskey-thing",
+  tag: "honiplug-thing",
   render: (requirement, tools) => {
     const { html, nothing, repeat, draw } = tools;
     const { name, actions } = requirement;
@@ -27415,16 +27439,16 @@ var MISSKEY_CSS = `
 .mk-gaps { display: flex; flex-direction: column; gap: var(--MI-margin, 16px); }
 .mk-panel { background: var(--MI_THEME-panel); border-radius: var(--MI-radius, 12px); overflow: clip; }
 .mk-panel:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: -2px; }
-.mk-panel > iu-misskey-value { display: block; padding: 28px 32px; font-size: 1.05em; }
-@container (max-width: 580px) { .mk-panel > iu-misskey-value { padding: 24px 26px; font-size: 0.95em; } }
-@container (max-width: 500px) { .mk-panel > iu-misskey-value { padding: 20px 22px; font-size: 0.9em; } }
-@container (max-width: 480px) { .mk-panel > iu-misskey-value { padding: 14px 16px; } }
+.mk-panel > honiplug-value { display: block; padding: 28px 32px; font-size: 1.05em; }
+@container (max-width: 580px) { .mk-panel > honiplug-value { padding: 24px 26px; font-size: 0.95em; } }
+@container (max-width: 500px) { .mk-panel > honiplug-value { padding: 20px 22px; font-size: 0.9em; } }
+@container (max-width: 480px) { .mk-panel > honiplug-value { padding: 14px 16px; } }
 .mk-pairs { display: block; margin: 0; }
 .mk-pairs > div { display: block; margin: 0; }
 .mk-pairs dt { display: inline; margin: 0; font-weight: normal; font-size: 0.85em; opacity: 0.7; }
 .mk-pairs dt::after { content: ": " / ""; }
 .mk-pairs dd { display: inline; margin: 0; overflow-wrap: break-word; }
-.mk-pairs dd:has(> iu-misskey-thing) { display: block; }
+.mk-pairs dd:has(> honiplug-thing) { display: block; }
 .mk-list { margin: 0; padding-inline-start: 1.2em; }
 .mk-text { white-space: pre-wrap; overflow-wrap: break-word; }
 .mk-link { color: var(--MI_THEME-link, var(--MI_THEME-accent)); overflow-wrap: anywhere; }
@@ -27488,7 +27512,7 @@ function attachTooltip(element, text) {
 // kit/misskey/page.js
 var INLINE_CHOICES_MAX = 4;
 var INLINE_LABEL_MAX = 12;
-var TIP_KEY = "interactive-ui:tip:";
+var TIP_KEY = "honiplug:tip:";
 var redraw = (host) => {
   if ("requestUpdate" in host && typeof host.requestUpdate === "function") host.requestUpdate();
 };
@@ -27553,7 +27577,7 @@ function factNotices({ body }, tools) {
   return body.content.pairs.flatMap((pair) => pair.content.form === "boolean" && pair.content.value ? [notice(pair.tone === "warning" ? "warn" : "info", pair.term, tools)] : []);
 }
 var misskeySections = {
-  tag: "iu-misskey-sections",
+  tag: "honiplug-sections",
   render: (requirement, tools) => {
     const { html, repeat, draw } = tools;
     const states = requirement.children.flatMap((child) => child.type === "state" ? [child] : []);
@@ -27660,7 +27684,7 @@ function actionsOf(requirement, tools, more = () => []) {
   return { drawn: drawn3, stacked };
 }
 var misskeyRow = {
-  tag: "iu-misskey-row",
+  tag: "honiplug-row",
   render: (requirement, tools) => {
     const { html, nothing } = tools;
     const { name, content } = requirement;
@@ -27679,13 +27703,13 @@ var misskeyRow = {
   }
 };
 var misskeyRowItem = {
-  tag: "iu-misskey-row-item",
+  tag: "honiplug-row-item",
   // 行（絵のあるもの）の項目には、フォーカスを止めない（本家の、利用者の行と同じ。止まるのは、行の中の口）
   render: (requirement, { html, nothing, draw }) => html`<div class="mk-panel" aria-current=${requirement.current ? "true" : nothing}>${draw(requirement.content)}</div>`
 };
 var opened = /* @__PURE__ */ new WeakMap();
 var misskeySetting = {
-  tag: "iu-misskey-setting",
+  tag: "honiplug-setting",
   render: (requirement, tools) => {
     const { html, nothing, ref: ref2, emit, host } = tools;
     const [field2] = requirement.fields;
@@ -27765,7 +27789,7 @@ var ICON_ONLY = "mk-icon-only";
 var ignore = () => {
 };
 var misskeyRun = {
-  tag: "iu-misskey-run",
+  tag: "honiplug-run",
   render: (requirement, tools) => {
     const { html, nothing } = tools;
     const { name, purpose, refusal, weight: weight2, shortName } = requirement;
@@ -27791,7 +27815,7 @@ var PAGE_CSS = `
 .mk-section-title { margin: 0 0 16px; padding: 0; border: 0; font-size: 1em; font-weight: bold; line-height: inherit; }
 .mk-section .mk-gaps { gap: 12px; }
 .mk-section .mk-panel { background: none; border-radius: 0; overflow: visible; }
-.mk-section .mk-panel > iu-misskey-value { padding: 0; font-size: 1em; }
+.mk-section .mk-panel > honiplug-value { padding: 0; font-size: 1em; }
 .mk-section .mk-loading { padding: 16px; }
 .mk-section .mk-result { padding: 0; text-align: start; font-size: 0.9em; }
 .mk-section .mk-result .mk-mark { display: none; }
@@ -27880,7 +27904,7 @@ var lookOf = (site) => site !== void 0 && Object.hasOwn(LOOKS, site) ? `mk-attac
 ]}` : "mk-attached";
 var isOn = (thing2, action) => action.weight !== "primary" && (thing2.exclusive ?? []).some((set2) => set2.members.includes(action.atom) && thing2.actions.some((other) => other.weight === "primary" && set2.members.includes(other.atom)));
 var misskeyAttached = {
-  tag: "iu-misskey-attached",
+  tag: "honiplug-attached",
   render: (requirement, tools) => {
     const thing2 = requirement.children.find((child) => child.type === "thing");
     if (thing2?.type !== "thing") return tools.html`${requirement.children.map((child) => child.type === "form" ? tools.draw(child) : tools.nothing)}`;
@@ -27904,7 +27928,7 @@ ${on2} { color: var(--MI_THEME-fgOnAccent); background: var(--MI_THEME-accent); 
 var ATTACHED_CSS = `
 :host([place="attached"]) { display: flex; container-type: normal; }
 .mk-attached, .mk-attached > .mk-row-actions { display: flex; align-items: center; gap: 4px; }
-.mk-attached .mk-row-actions > div:not(.mk-away) > iu-misskey-action > form.mk-action { display: flex; }
+.mk-attached .mk-row-actions > div:not(.mk-away) > honiplug-action > form.mk-action { display: flex; }
 ${looks(".mk-attached.mk-attached-banner .mk-row-actions button.mk-run", ".mk-attached.mk-attached-popup .mk-row-actions button.mk-run", ".mk-attached.mk-attached-popup .mk-row-actions > .mk-attached-on button.mk-run")}
 .mk-attached:not(.mk-attached-banner, .mk-attached-popup, .mk-attached-form) .mk-row-actions button.mk-run {
   display: block; inline-size: max-content; min-inline-size: 0; min-block-size: 0; margin: 0; padding: 6px 12px; border: none; border-radius: 999px; font: inherit; font-size: 90%; cursor: pointer;
@@ -27955,7 +27979,7 @@ var LEAVE_IN_MS2 = 200;
 var BADGE = "/static-assets/tabler-badges/bell.png";
 var TOAST_SHOWN_IN_MS = 4e3;
 var TOAST_LEAVE_IN_MS = 300;
-var TYPE = "interactive-ui:notification";
+var TYPE = "honiplug:notification";
 var SETTLE_IN_MS2 = 800;
 var ROLL_CALL_IN_MS = 1500;
 var workerUrl = () => new URL("./notification-sw.js?no-inline", import.meta.url);
@@ -28102,7 +28126,7 @@ async function registered() {
   return found?.scope === scope ? found : null;
 }
 function pinnedNotification(name, act) {
-  const prefix = `interactive-ui:pinned:${name}:`;
+  const prefix = `honiplug:pinned:${name}:`;
   const tag = `${prefix}${TAB}`;
   let wanted = null;
   let shown = null;
@@ -28367,7 +28391,7 @@ function announceLeft(host, actions) {
   }
 }
 var misskeyPersistent = {
-  tag: "iu-misskey-persistent",
+  tag: "honiplug-persistent",
   render: (requirement, tools) => {
     const { html, nothing, repeat } = tools;
     const groups = requirement.children.flatMap((child) => child.type === "state" ? [{ id: child.id, rows: shownIn(child) }] : []).filter((group2) => group2.rows.length > 0);
@@ -28401,7 +28425,7 @@ function fly(host) {
   land();
 }
 var misskeyRange = {
-  tag: "iu-misskey-range",
+  tag: "honiplug-range",
   render: (requirement, tools) => {
     const { html, nothing, ref: ref2, emit, host } = tools;
     const [field2] = requirement.fields;
@@ -28556,7 +28580,7 @@ function folder(state3, thing2, tools) {
   </div>`;
 }
 var misskeySettingsPanel = {
-  tag: "iu-misskey-settings",
+  tag: "honiplug-settings",
   render: (requirement, tools) => {
     const { html, nothing, repeat, draw } = tools;
     const states = requirement.children.flatMap((child) => child.type === "state" && !forbidden(child) ? [child] : []);
@@ -28571,7 +28595,7 @@ var misskeySettingsPanel = {
   }
 };
 var misskeySwitch = {
-  tag: "iu-misskey-switch",
+  tag: "honiplug-switch",
   render: (requirement, tools) => {
     const { html, nothing, ref: ref2, emit, host } = tools;
     const [field2] = requirement.fields;
@@ -28620,7 +28644,7 @@ function padForSuffix(suffix) {
   }).observe(suffix);
 }
 var misskeyNumber = {
-  tag: "iu-misskey-number",
+  tag: "honiplug-number",
   render: (requirement, tools) => {
     const { html, nothing, ref: ref2, emit, host } = tools;
     const [field2] = requirement.fields;
@@ -28713,14 +28737,14 @@ var keepLinkMenu = (event) => {
   if (event.composedPath().some((node2) => node2 instanceof HTMLAnchorElement && node2.hasAttribute("href"))) event.stopPropagation();
 };
 var misskeyWidget = {
-  tag: "iu-misskey-widget",
+  tag: "honiplug-widget",
   render: (requirement, { html, repeat, draw }) => html`<div class="mk-widget ${HOST_MENU}" @contextmenu=${keepLinkMenu}>${repeat(requirement.children, (child) => child.id, (child) => draw(child))}</div>`
 };
 var WIDGET_CSS = `
 .mk-widget { padding: 4px 16px 16px; }
 .mk-widget .mk-gaps { gap: 8px; }
 .mk-widget .mk-panel { background: none; border-radius: 0; overflow: visible; }
-.mk-widget .mk-panel > iu-misskey-value { padding: 0; font-size: 1em; }
+.mk-widget .mk-panel > honiplug-value { padding: 0; font-size: 1em; }
 .mk-widget .mk-result { display: block; padding: 0; font-size: 0.9em; text-align: center; }
 .mk-widget .mk-result > :is(.mk-mark, .mk-result-image) { display: none; }
 .mk-widget .mk-result-text { padding-block-start: 12px; opacity: 0.8; }
@@ -28804,7 +28828,7 @@ function install(host, ports = {}) {
     /** @type {Record<string, unknown>} */
     globalThis
   );
-  globals.interactiveUi = entry;
+  globals.msie = entry;
   return entry;
 }
 export {
