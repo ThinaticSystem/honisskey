@@ -2,7 +2,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRealInfra } from './session.js'
-import { reasonOf } from '../failure.js'
+import { detailOf, reasonOf } from '../failure.js'
 import { TEXTS } from '../texts.js'
 import { ORIGIN, USERS_CHANNEL, fakeClient, fakeScope, fakeServer, fakeTimers, hostPorts, lite, settle } from './server.fixture.js'
 
@@ -111,6 +111,13 @@ describe('始める・止める', () => {
       await rejectsWith(session.start(), reason)
     })
   }
+
+  test('マイクの原因の分からない失敗は、micUnknown と、ブラウザーのエラー名を持つ', async () => {
+    const client = fakeClient()
+    client.state.failStart = Object.assign(new Error('Audio input failed'), { code: 'MEDIA_INPUT_ERROR', reason: 'unknown', cause: new DOMException('x', 'AbortError') })
+    const { session } = await opened({ client })
+    await assert.rejects(session.start(), (error) => reasonOf(error) === 'micUnknown' && detailOf(error) === 'AbortError')
+  })
 
   test('人数の知らせ（stream と keep-alive）を出し、5 人で実績', async () => {
     const { session, server, client, claims } = await opened()
@@ -567,6 +574,28 @@ describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同�
     await session.start()
     await client.sessions[0].end('replaced')
     assert.deepEqual(said, [])
+  })
+
+  test('相手が始め直して聞き直せたら、聞き耳を立てたことを読み上げる（元の ears.ts は prickEars を呼び直す）', async () => {
+    const { scope, said } = listening()
+    const { session, server } = await opened({ scope })
+    await session.listen('a')
+    said.length = 0
+    server.socket.emit(USERS_CHANNEL, 'started', lite('a'))
+    await settle()
+    assert.deepEqual(said, [T.announcePrickedEars.replace('{name}', 'A')])
+  })
+
+  test('相手が始め直して聞き直せなければ、失敗のわけを持つ終わり（読み上げは、終わりの知らせ）', async () => {
+    let started = 0
+    const { scope, said } = listening()
+    const { session, server } = await opened({ scope, routes: { 'mogomogo/listen/start': () => { if (++started > 1) apiError('NOT_MOGOMOGOING')(); return { sessionId: 'tap-a-1', tracks: [], requiresImmediateRenegotiation: false } } } })
+    await session.listen('a')
+    said.length = 0
+    server.socket.emit(USERS_CHANNEL, 'started', lite('a'))
+    await settle()
+    assert.deepEqual(said, [])
+    assert.deepEqual(session.ended(), { id: 'ended-1', role: 'listen', reason: 'restartFailed', name: 'A', failure: 'notMogomogoing', detail: null })
   })
 
   test('聞き耳を全部畳む（端末の通知のボタン）: 相手ごとに言う。聞いていない相手は言わない', async () => {

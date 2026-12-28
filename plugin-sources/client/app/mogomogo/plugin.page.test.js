@@ -15,6 +15,7 @@ import { layoutProblemsAtWidths, openPage } from '../../test-browser/harness.js'
 import { HOST_FILES, REASONS, countedDifferences, shownScene, walkOurs } from './page.fixture.js'
 import { readPreviewRecord } from './preview.fixture.js'
 import { TEXTS } from './texts.js'
+import { HOSTS, ME } from './infra.fake.js'
 
 /**
  * @typedef {import('playwright-core').Page} Page
@@ -836,6 +837,33 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
     })
     await eventually(() => playerTree(page), calm)
     assert.deepEqual(await notices(), [])
+    assertQuiet(opened)
+  })
+
+  test('自分で止めたのではないのに配信が終わったら、わけはトースト、読み上げは「モゴモゴをやめました」（元の muttering.ts の end）', async (t) => {
+    const opened = await open(t)
+    const { page } = opened
+    await eventually(() => lines(page), IDLE)
+    const live = page.locator('body > [aria-live="polite"]')
+    await button(page, T.start).click()
+    await button(page, T.stop).waitFor()
+    await eventually(() => live.innerText(), T.announceStarted)
+    await page.evaluate(() => globalThis.mogomogoFake.end(null, 'replaced'))
+    await eventually(() => page.locator('.mk-toast').allInnerTexts(), [T.endedReplaced])
+    await eventually(() => live.innerText(), T.announceStopped)
+    assertQuiet(opened)
+  })
+
+  test('http: の絵（HTTPS でないサーバー）でも、行の形のまま、本体のアバターを借りる。利用者の id や絵の URL は、文字に出さない', async (t) => {
+    const plain = (user) => ({ ...user, avatarUrl: `http://localhost:3000/${user.id}.png` })
+    const opened = await open(t, { fake: { me: plain(ME), hosts: HOSTS.map(plain) } })
+    const { page } = opened
+    await eventually(() => lines(page), IDLE)
+    // 本体は利用者の情報を知ってから描く（偽のホストでは、知らせた後に、一覧の行が描き直される）
+    await page.evaluate((users) => globalThis.fakeHost.knowUsers(users), [ME, ...HOSTS])
+    await page.evaluate(() => globalThis.mogomogoFake.setBroadcasting('nyanko', true))
+    await eventually(() => page.locator('msie-surface .fake-avatar').count(), 4, '自分と、一覧の 3 人の絵は、本体の部品が描く')
+    assert.equal(await page.locator('img[src^="http:"]').count(), 0, '絵の URL を、そのまま絵にはしない')
     assertQuiet(opened)
   })
 

@@ -38,14 +38,14 @@ import { REMINDER_INTERVAL_MINUTES } from './port.js'
  * @property {(count: number) => void} setListeners 自分を聞いている人数を変える（配信中だけ）
  * @property {(userId: string, on: boolean) => void} setBroadcasting 偽の利用者が、始める・止める（流れてくる更新の、started・stopped）
  * @property {(next: Availability) => void} setAvailability ロールの決まりを変える（管理者がロールを変えて、利用者の情報が届き直した）
- * @property {(work: Work, reason: FailureReason) => void} failNext 次の 1 回だけ、その口を、そのわけで失敗させる
+ * @property {(work: Work, reason: FailureReason, detail?: string) => void} failNext 次の 1 回だけ、その口を、そのわけで失敗させる。detail は、わけに添える言葉（マイクの原因の分からない失敗のエラー名）
  * @property {(work: Work, reason: FailureReason | null) => void} failAlways その口を、null を渡すまで、毎回、そのわけで失敗させる
  * @property {(work: Work, ms: number) => void} holdNext 次の 1 回だけ、その口の答えを、その長さ（ミリ秒）遅らせる（要求が長引く）
  * @property {(devices: readonly (InputDevice & { channels?: number })[]) => void} setDevices 入力の機器を、差し替える（機器が、抜かれた・足された）
  * @property {() => void} endByServer
  *   サーバーが、続いている配信と、聞いているものを、終わらせる（本物なら、次のキープアライブの答えが MOGOMOGO_DISABLED = 管理の設定で、モゴモゴが切られた。元の muttering.ts・ears.ts は、
  *   終わった・相手がやめたのと、同じに畳む）。設定の読み直しは、しない（元も、ほかの画面では、meta を読み直すまで、使えるものとして出したまま）
- * @property {(userId: string | null, reason: EndReason) => void} end
+ * @property {(userId: string | null, reason: EndReason, failure?: FailureReason, detail?: string | null) => void} end
  *   自分のモゴモゴ（userId が null）か、その人への聞き耳が、そのわけで終わる（本物なら、キープアライブの答えや、流れてくる更新で分かる）。配信中・聞いている所でなければ、何もしない
  * @property {(userId: string | null, trouble: Partial<import('./port.js').Troubled>) => void} setTrouble
  *   自分のモゴモゴ（userId が null）か、その人への聞き耳の、つながりの乱れを変える（言わなかった方は、そのまま）。配信中でないか、繋がった聞き耳でなければ、何もしない
@@ -204,7 +204,7 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
   let ends = 0
   /** @type {Map<Work, number>} 次の 1 回だけ、遅らせる長さ */
   const holds = new Map()
-  /** @type {Map<Work, FailureReason>} */
+  /** @type {Map<Work, { reason: FailureReason, detail: string | null }>} */
   const failures = new Map()
   /** @type {Map<Work, FailureReason>} */
   const lasting = new Map()
@@ -320,10 +320,10 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
     troubles.delete(userId)
     return listening.delete(userId)
   }
-  /** @param {Ended['role']} role @param {EndReason} reason @param {string | null} name 終わりを 1 回控えて、知らせる */
-  const finished = (role, reason, name) => {
+  /** @param {Ended['role']} role @param {EndReason} reason @param {string | null} name @param {Pick<Ended, 'failure' | 'detail'>} [more] 終わりを 1 回控えて、知らせる */
+  const finished = (role, reason, name, more = {}) => {
     ends += 1
-    ended = { id: `ended-${ends}`, role, reason, name }
+    ended = { id: `ended-${ends}`, role, reason, name, ...more }
     changed()
   }
   /** @param {EndReason} reason 自分のモゴモゴが、自分で止めたのでは、ないのに、終わる（配信中でなければ、何もしない） */
@@ -334,11 +334,11 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
     listeners = 0
     finished('speak', reason, null)
   }
-  /** @param {string} userId @param {EndReason} reason その人への聞き耳が、自分で畳んだのでは、ないのに、終わる（聞いていなければ、何もしない） */
-  const drop = (userId, reason) => {
+  /** @param {string} userId @param {EndReason} reason @param {Pick<Ended, 'failure' | 'detail'>} [more] その人への聞き耳が、自分で畳んだのでは、ないのに、終わる（聞いていなければ、何もしない） */
+  const drop = (userId, reason, more) => {
     const name = hosts.find((host) => host.id === userId)?.name ?? ''
     if (!fold(userId)) return
-    finished('listen', reason, name)
+    finished('listen', reason, name, more)
     usersChanged()
   }
   /** @param {Work} work 通信の分を待つ。長引かせると決めた口は、その分も */
@@ -352,10 +352,11 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
   /** @param {Work} work 待ってから、仕込まれた失敗があれば、投げる */
   const pass = async (work) => {
     await delay(work)
-    const reason = failures.get(work) ?? lasting.get(work)
+    const next = failures.get(work)
+    const reason = next?.reason ?? lasting.get(work)
     if (reason === undefined) return
     failures.delete(work)
-    throw failed(reason)
+    throw failed(reason, next?.detail)
   }
   const mode = () => modes.get(deviceId ?? '') ?? 'stereo'
   /** モゴモゴする・聞くための設定を読む（初めて、始める・聞くとき。何度呼んでも、通信は 1 度。読めなかったら、次に、読み直す。元の loadConfig と同じ） */
@@ -614,7 +615,7 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
         changed()
         usersChanged()
       },
-      failNext: (work, reason) => { failures.set(work, reason) },
+      failNext: (work, reason, detail) => { failures.set(work, { reason, detail: detail ?? null }) },
       failAlways: (work, reason) => {
         if (reason === null) lasting.delete(work)
         else lasting.set(work, reason)
@@ -647,12 +648,12 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
         troubles.set(userId, { ...CALM, ...troubles.get(userId), ...trouble })
         changed()
       },
-      end: (userId, reason) => {
+      end: (userId, reason, failure, detail = null) => {
         if (userId === null) lose(reason)
         else {
           // 相手がやめたと分かったら、一覧からも外す（元の ears.ts の removeMogomogoingUser）
           if (reason === 'sessionLost') open = open.filter((id) => id !== userId)
-          drop(userId, reason)
+          drop(userId, reason, failure === undefined ? undefined : { failure, detail })
           usersChanged()
         }
       },

@@ -344,6 +344,16 @@ function drawn(content, tools) {
  */
 
 /**
+ * 利用者の絵で、URL を絵として出せないもの（HTTPS でないサーバー）。URL は、文字にせず、本家の MkAvatar に任せる（絵は、ホストが持つ利用者の情報から描く）
+ * @param {Pair} pair
+ * @returns {boolean}
+ */
+export const userPictureAsText = (pair) => userOf(pair) && pair.content.form === 'text'
+
+/** @param {Pair} pair @returns {boolean} 行の頭の絵になる項目か */
+export const isPicture = (pair) => pair.content.form === 'image' || userPictureAsText(pair)
+
+/**
  * 「もの」の中身から、顔を、役で読む（項目の名前は、見ない）。
  * @param {Content} content ものの中身
  * @returns {Face}
@@ -488,7 +498,7 @@ export const misskeyThing = {
         : page?.content.form === 'link' ? html`<a class="mk-note-time" href=${page.content.url}>${time}</a>` : html`<span class="mk-note-time">${time}</span>`
       // 排他な操作の組の事実は、操作が言っている（いまの側が、まだ分からないあいだ（読み直している途中）も、出さない: 出たり消えたりさせない）。見分ける項目は、利用者に見せる値では、ない
       const told = new Set((requirement.exclusive ?? []).map((set) => set.label))
-      const rest = content.pairs.filter((pair) => pair.itemprop === undefined && pair.content.form !== 'empty' && !told.has(pair.term)
+      const rest = content.pairs.filter((pair) => pair.itemprop === undefined && pair.content.form !== 'empty' && !told.has(pair.term) && !userPictureAsText(pair)
         && !((pair.content.form === 'text' || pair.content.form === 'plain') && pair.content.text === requirement.key))
       return html`<article class="mk-thing mk-note">
         ${face === null ? nothing : avatar(face, who?.name, tools)}

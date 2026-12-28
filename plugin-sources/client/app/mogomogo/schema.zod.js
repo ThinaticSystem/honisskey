@@ -211,10 +211,11 @@ export const reminderNotice = (t) => entity('reminderNotice', fields({
   url: z.url().meta({ title: t.own.page, ...itemprop.url }),
 }).meta({ title: t.own.notice }), { name: () => t.reminderTitle }).nullable()
 
-/** @param {Texts} t 終わりの知らせ 1 回分（自分で止めたのでは、ないのに、終わった。無ければ null）。呼び名は持たない（本文の 1 文が、知らせの全部） */
+/** @param {Texts} t 終わりの知らせ 1 回分（自分で止めたのでは、ないのに、終わった。無ければ null）。呼び名は持たない（本文の 1 文が、知らせの全部）。summary は、読み上げる文が本文と違う時だけ */
 export const endedNotice = (t) => entity('endedNotice', fields({
   id: id(t.own.noticeId),
   body: z.string().meta({ title: t.own.noticeBody, ...itemprop.content }),
+  summary: z.string().meta({ title: t.own.noticeSpoken, ...itemprop.summary }).nullable(),
 }).meta({ title: t.own.endedNotice })).nullable()
 
 /**

@@ -14,12 +14,19 @@
 /** @type {WeakMap<object, FailureReason>} failed(…) が作った例外から、わけへ */
 const reasons = new WeakMap()
 
-/** @param {FailureReason} reason @returns {Error} 投げる値 */
-export function failed(reason) {
+/** @type {WeakMap<object, string>} failed(…) が作った例外から、わけに添える言葉へ */
+const details = new WeakMap()
+
+/** @param {FailureReason} reason @param {string | null} [detail] 文言に添える言葉（マイクの原因の分からない失敗の、ブラウザーのエラー名） @returns {Error} 投げる値 */
+export function failed(reason, detail = null) {
   const thrown = new Error(reason)
   reasons.set(thrown, reason)
+  if (detail !== null) details.set(thrown, detail)
   return thrown
 }
 
 /** @param {unknown} error ポートが投げた値 @returns {FailureReason | null} failed(…) で作った例外でなければ null */
 export const reasonOf = (error) => (typeof error === 'object' && error !== null ? reasons.get(error) ?? null : null)
+
+/** @param {unknown} error ポートが投げた値 @returns {string | null} 文言に添える言葉。無ければ null */
+export const detailOf = (error) => (typeof error === 'object' && error !== null ? details.get(error) ?? null : null)

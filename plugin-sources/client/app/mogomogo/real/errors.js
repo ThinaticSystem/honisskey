@@ -60,7 +60,14 @@ function reasonFor(error) {
 /** @param {unknown} error 通信の部品か、通話のライブラリが投げた値 @returns {Error} ポートの失敗。元の値は cause に持つ */
 export function failureOf(error) {
   if (reasonOf(error) !== null) return /** @type {Error} */ (error)
-  return Object.assign(failed(reasonFor(error)), { cause: error })
+  const reason = reasonFor(error)
+  return Object.assign(failed(reason, reason === 'micUnknown' ? mediaCauseName(error) : null), { cause: error })
+}
+
+/** 元の api.ts の errorText は、原因の分からないマイクの失敗に、ブラウザーのエラー名（DOMException の name）も添える @param {unknown} error @returns {string | null} */
+function mediaCauseName(error) {
+  const cause = find(error, (found) => found.code === 'MEDIA_INPUT_ERROR')?.cause
+  return cause instanceof Error && cause.name !== '' ? cause.name : null
 }
 
 /** 文に混ざる秘密の値。前の部分（1 つ目の括弧）を残して、値だけを伏せる: SDP の ICE の合言葉と鍵・Bearer・URL の i=・名前と値の組 */

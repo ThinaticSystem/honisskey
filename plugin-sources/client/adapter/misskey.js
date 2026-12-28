@@ -48,6 +48,7 @@
  * 項目の役 itemprop の content・image・url。出し方（画面を見ていれば画面の中、裏にあれば端末の通知）は、組み立てる側が渡したポート（notifier）。利用者がいれば、ナビゲーションの項目の印と同じセッションで読んで、見続ける。
  *
  * 画面の中の知らせ（toast）: 読み方は、知らせと同じ。出し方は、画面の中だけ（画面を見ていなくても、端末の通知にはしない。呼び名の無いものは、本文だけを出す）。
+ * 読み上げる文が、出す文と違う時は、項目の役 itemprop の summary に、読み上げる文を置く（無ければ、出す文を読む）。
  *
  * 出し続ける通知（status）: 設定で指された状態の値が在るあいだ、端末の通知を 1 件出し続ける（読み替えは、知らせと同じ）。ボタンは、設定で指された操作のうち、いま実行できるもの
  * （ものを指す操作は、指せるものが 1 つのときに、それを指す）。文は、操作の表示名。押されたら、そのまま実行する（成り行きの窓は、出さない）。
@@ -197,7 +198,7 @@ export function misskeyPlugin(host, assembly = {}) {
         watchNotice(definition, views, 'alert', notification.alert, person(), watch, notifier && ((content) => { notifier.alert({ tag, group: definition.name, ...content }) }))
       }
       if (notification?.toast !== undefined) {
-        watchNotice(definition, views, 'toast', notification.toast, person(), watch, notifier && (({ title, body }) => { notifier.tell(title === null ? body : `${title} ${body}`) }))
+        watchNotice(definition, views, 'toast', notification.toast, person(), watch, notifier && (({ title, body, spoken }) => { notifier.tell(title === null ? body : `${title} ${body}`, spoken) }))
       }
       if (notification?.status !== undefined) watchPinned(definition, views, notification.status, person(), watch, assembly.notifier)
       if (asked !== undefined) watchQuestion(definition, views, asked, person(), watch, assembly.notifier)
@@ -723,6 +724,7 @@ function noticeOf(definition, views, key, stateName) {
   }
   const image = fieldOf('image')
   const url = fieldOf('url')
+  const summary = fieldOf('summary')
   return (session) => {
     const { value } = session.loaded(stateName)
     if (typeof value !== 'object' || value === null) return null
@@ -736,7 +738,8 @@ function noticeOf(definition, views, key, stateName) {
     if (id === null) return null
     const icon = text(image)
     const target = text(url)
-    return { id, title, body: text(content) ?? '', ...(icon === null ? {} : { icon }), ...(target === null ? {} : { url: target }) }
+    const spoken = text(summary)
+    return { id, title, body: text(content) ?? '', ...(icon === null ? {} : { icon }), ...(target === null ? {} : { url: target }), ...(spoken === null ? {} : { spoken }) }
   }
 }
 

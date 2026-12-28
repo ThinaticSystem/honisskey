@@ -54,7 +54,7 @@ const isUser = (value) => typeof Reflect.get(Object(value), 'id') === 'string' &
  * @param {(name: string) => void} [options.claim] 実績を付ける（ホストの claimAchievement）
  * @param {() => boolean} [options.visible] 画面が見えているか（見えていない間は、定期の取り直しをしない）
  * @param {Clock} [options.clock]
- * @param {(key: 'announceStopped' | 'announceFoldedEars' | 'deviceUnavailable', name?: string) => void} [options.say] 読み上げる文の鍵と、相手の名前
+ * @param {(key: 'announceStopped' | 'announceFoldedEars' | 'announcePrickedEars' | 'deviceUnavailable', name?: string) => void} [options.say] 読み上げる文の鍵と、相手の名前
  * @returns {{ session: MogomogoSession, close: () => void }}
  */
 export function createSession({
@@ -131,10 +131,10 @@ export function createSession({
   /** @type {Ended | null} いちばん新しい終わり */
   let ended = null
   let ends = 0
-  /** @param {Ended['role']} role @param {Ended['reason']} reason @param {string | null} name */
-  const finished = (role, reason, name) => {
+  /** @param {Ended['role']} role @param {Ended['reason']} reason @param {string | null} name @param {Pick<Ended, 'failure' | 'detail'>} [more] */
+  const finished = (role, reason, name, more = {}) => {
     ends += 1
-    ended = { id: `ended-${ends}`, role, reason, name }
+    ended = { id: `ended-${ends}`, role, reason, name, ...more }
     tell()
   }
   const changed = () => tell()
@@ -164,7 +164,7 @@ export function createSession({
     transport: reaching,
     loadOptions,
     changed,
-    ended: (reason, name) => finished('listen', reason, name),
+    ended: (reason, name, more) => finished('listen', reason, name, more),
     say,
     claim,
     gone: (userId) => changeList(without(userId)),

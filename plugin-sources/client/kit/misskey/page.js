@@ -43,7 +43,7 @@ import { SUBMITTED, refusalLines } from 'msie/adapter/dom.contract.js'
 import { INLINE_WAIT, courseWindow, expectCourse } from './course.js'
 import { lenderAt, tipWatch } from './lent.js'
 import { icon, notice, spinner } from './mark.js'
-import { avatar, faceOf, handle, hideMenu, moveInMenu, nameOf, showMenu, stillWaiting, userIdOf } from './parts.js'
+import { avatar, faceOf, handle, hideMenu, moveInMenu, nameOf, showMenu, stillWaiting, userIdOf, userPictureAsText } from './parts.js'
 import { attachTooltip, hostHasTooltip } from './tooltip.js'
 import { avatarMarkOf, foldedOf, iconOf, iconsOf, onOpenOf, waitOf } from './vocabulary.js'
 import { wordsFor } from './words.js'
@@ -205,7 +205,7 @@ export function factsOf(requirement, tools) {
   return requirement.content.pairs.flatMap((pair) => {
     const { content } = pair
     // 絵と、自分のページの場所は、行の頭の絵が持つ
-    if (content.form === 'image' || content.form === 'link' || content.form === 'empty' || told.has(pair.term)) return []
+    if (content.form === 'image' || content.form === 'link' || content.form === 'empty' || told.has(pair.term) || userPictureAsText(pair)) return []
     // アバターの印になる真偽は、行の頭の絵の印が言っている（文では、繰り返さない）。待ちの事実は、口が言う
     if (content.form === 'boolean') return content.value && avatarMarkOf(pair) === null && !waitOf(pair) ? [notice(pair.tone === 'warning' ? 'warn' : 'info', pair.term, tools)] : []
     // 値を埋める文言を持つ数は、その文。語彙の絵は、文の手前に

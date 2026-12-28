@@ -25,7 +25,7 @@ import { showToast, windows } from './lent.js'
  * @typedef {{ title: string, body: string, ok: string, cancel: string, answered: (agreed: boolean) => void }} Question 問いの窓の中身。ok と cancel は、口の名前
  * @typedef {object} Notifier 知らせと許可を扱うポート
  * @property {(notice: Notice) => void} alert いま知らせる
- * @property {(text: string) => void} tell 画面の中だけで知らせる（トーストと、読み上げ。端末の通知にはしない）
+ * @property {(text: string, spoken?: string) => void} tell 画面の中だけで知らせる（トーストと、読み上げ。端末の通知にはしない）。spoken は、読み上げる文が出す文と違う時の、その文
  * @property {(question: Question) => { close: () => void }} question
  *   画面の外で起きたことについて問う確かめの窓を開く（本家の os.confirm の type: 'warning'。題は読み上げにも伝える）。実行する口か、やめる口（Esc と窓の外の押下も）で、1 回だけ answered を呼ぶ。
  *   close は、答えを返さずに閉じる（問いが、要らなくなった）
@@ -72,10 +72,10 @@ function workers() {
   }
 }
 
-/** @param {string} text 画面に出して（見るためだけのトースト）、読み上げにも伝える */
-function tell(text) {
+/** @param {string} text 画面に出して（見るためだけのトースト）、読み上げにも伝える @param {string} [spoken] 読み上げる文が、出す文と違う時の、その文 */
+function tell(text, spoken = text) {
   showToast(text)
-  announce(text)
+  announce(spoken)
 }
 
 /** @type {Promise<ServiceWorkerRegistration | null> | null} */

@@ -4,7 +4,7 @@
  * ブラウザーが自動再生を止めたら blocked にする（画面が「タップして再生」を出す。勝手には再生し直さない）
  */
 import { apiCodeOf, failureOf, logError, logWarning } from './errors.js'
-import { failed, reasonOf } from '../failure.js'
+import { detailOf, failed, reasonOf } from '../failure.js'
 
 /**
  * @typedef {import('../port.js').EndReason} EndReason
@@ -25,8 +25,8 @@ const nameOf = (user) => user.name || user.username
  * @param {Transport} options.transport
  * @param {() => Promise<Record<string, any>>} options.loadOptions
  * @param {() => void} options.changed
- * @param {(reason: EndReason, name: string) => void} options.ended
- * @param {(key: 'announceFoldedEars', name: string) => void} options.say 読み上げる（元の ears.ts の foldEars の announce）
+ * @param {(reason: EndReason, name: string, more?: Pick<import('../port.js').Ended, 'failure' | 'detail'>) => void} options.ended
+ * @param {(key: 'announceFoldedEars' | 'announcePrickedEars', name: string) => void} options.say 読み上げる（元の ears.ts の foldEars・prickEars の announce）
  * @param {(name: string) => void} options.claim
  * @param {(userId: string) => void} options.gone 相手がやめていた（一覧から外す）
  */
@@ -83,7 +83,7 @@ export function createEars({ client, transport, loadOptions, changed, ended, say
     })
   }
 
-  /** @param {UserLite} host @param {number} [volume] 立て直す時は、前の音量 */
+  /** @param {UserLite} host @param {number} [volume] 立て直す時は、前の音量 @returns {Promise<true | undefined>} 繋がったら true（途中でやめた・もう聞いている時は、何もしないので返さない） */
   const listen = async (host, volume = 1) => {
     if (ears.has(host.id)) return
     /** @type {Ear} */
@@ -118,6 +118,7 @@ export function createEars({ client, transport, loadOptions, changed, ended, say
     ear.blocked = session.playbackBlocked
     claim('prickEars1')
     changed()
+    return true
   }
 
   /** @param {string} userId */
@@ -142,15 +143,16 @@ export function createEars({ client, transport, loadOptions, changed, ended, say
       release(userId)?.stop().catch(() => {})
       ended('sessionLost', nameOf(ear.host))
     },
-    /** 相手が別のタブや端末で始め直した。音量を引き継いで、新しい方を聞き直す（知らせない） @param {UserLite} host */
+    /** 相手が別のタブや端末で始め直した。音量を引き継いで、新しい方を聞き直す（終わりの知らせは出さず、聞き耳を立てたことを読み上げる = 元の ears.ts は prickEars を呼び直す） @param {UserLite} host */
     relistenBecauseRestarted: (host) => {
       const ear = ears.get(host.id)
       // 接続中なら、始め直した後の方につながる
       if (ear === undefined || ear.session === null) return
       release(host.id)?.stop().catch(() => {})
-      listen(host, ear.volume).catch((error) => {
-        const reason = reasonOf(error)
-        ended(reason === 'notMogomogoing' ? 'sessionLost' : reason === 'listenNotAllowed' ? 'rejected' : reason === 'network' ? 'backendUnreachable' : 'connectionFailed', nameOf(host))
+      listen(host, ear.volume).then((connected) => {
+        if (connected) say('announcePrickedEars', nameOf(host))
+      }, (error) => {
+        ended('restartFailed', nameOf(host), { failure: reasonOf(error) ?? 'internal', detail: detailOf(error) })
       })
     },
     /** @param {string} userId @param {number} volume */

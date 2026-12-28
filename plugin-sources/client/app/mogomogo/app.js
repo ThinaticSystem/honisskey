@@ -22,7 +22,7 @@ import { z } from 'zod'
 import { actor, app, caller, derived, operation, present, refuse, refusalKind, state, weight } from 'msie'
 import { misskey } from '../../kit/misskey/vocabulary.js'
 import { fields, ref } from 'msie/schema/zod.js'
-import { reasonOf } from './failure.js'
+import { detailOf, reasonOf } from './failure.js'
 import { DEFAULT_DEVICE, availability as availabilityOf, broadcast as broadcastOf, broadcaster as broadcasterOf, broadcasterList, channelChoice, deviceChoice, ears as earsOf, playback as playbackOf, endedNotice as endedNoticeOf, inputSettings, hearing as hearingOf, language as languageOf, listeningList, moderation as moderationOf, onAir as onAirOf, inputLost as inputLostOf, pointedUser, reminderIntervalInput, reminderNotice as reminderNoticeOf, reminderSettings, reminderSwitch, statusNotice as statusNoticeOf, statusNotificationSettings, statusNotificationSwitch, volumeInput } from './schema.zod.js'
 import { mogomogoPlugin } from './plugin.js'
 import { TEXTS } from './texts.js'
@@ -82,13 +82,25 @@ const BUSY_RETRY_AFTER_IN_SEC = 2
 const troubleFirst = (found) => ({ ...found, unreachable: found.unreachable && !found.reconnecting, listeners: found.reconnecting || found.unreachable ? null : found.listeners })
 
 /**
+ * @param {Texts} t
+ * @param {FailureReason} reason
+ * @param {string | null} detail 添える言葉。無ければ null
+ * @returns {string} 失敗の文。添える言葉は、次の行に（元の errorText）
+ */
+function failureText(t, reason, detail) {
+  const text = FAILURES[reason][1](t)
+  return detail === null ? text : `${text}\n${detail}`
+}
+
+/**
  * 終わったわけから、知らせの文へ。元の utility/mogomogo/muttering.ts の endReasonText・stopMogomogoBecauseOfModerator と、ears.ts の earsFoldedText と同じ引き分け
  * （聞き耳の moderator は、元に無い = 相手がやめたのと同じ）
  * @param {Texts} t
  * @param {Ended} ended
  * @returns {string}
  */
-function endedText(t, { role, reason, name }) {
+function endedText(t, { role, reason, name, failure = 'internal', detail = null }) {
+  if (reason === 'restartFailed') return `${name}: ${failureText(t, failure, detail)}`
   if (role === 'speak') {
     return {
       sessionLost: t.endedSessionLost, replaced: t.endedReplaced, rejected: t._errors.notAllowed, backendUnreachable: t.endedBackendUnreachable,
@@ -130,9 +142,10 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
     } catch (error) {
       const reason = reasonOf(error)
       if (reason === null) throw error
-      const [kind, text, code] = FAILURES[reason]
+      const [kind, , code] = FAILURES[reason]
       const t = texts()
-      const message = heading === null ? text(t) : `${heading(t)}\n${text(t)}`
+      const text = failureText(t, reason, detailOf(error))
+      const message = heading === null ? text : `${heading(t)}\n${text}`
       throw kind === null ? new Error(message) : refuse(kind, { message, code, retryAfter: reason === 'busy' ? BUSY_RETRY_AFTER_IN_SEC : null })
     }
   }
@@ -402,10 +415,16 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
     watch: (_input, tell) => session.subscribe(() => { tell({ value: noticed() }) }),
   })
 
-  /** @returns {{ id: string, body: string } | null} いちばん新しい終わりの知らせ（まだ無ければ、無い） */
+  /**
+   * @returns {{ id: string, body: string, summary: string | null } | null} いちばん新しい終わりの知らせ（まだ無ければ、無い）。
+   *   summary は、読み上げる文が本文と違う時の、その文。自分の配信が自分で止めたのではないのに終わった時は、元の muttering.ts の end と同じく「やめました」を読む
+   *   （モデレーターに止められた時だけは、止められたことの文を読む = 元の stopMogomogoBecauseOfModerator）
+   */
   const finished = () => {
     const ended = session.ended()
-    return ended === null ? null : { id: ended.id, body: endedText(texts(), ended) }
+    if (ended === null) return null
+    const summary = ended.role === 'speak' && ended.reason !== 'moderator' ? texts().announceStopped : null
+    return { id: ended.id, body: endedText(texts(), ended), summary }
   }
   const endedNotice = state('endedNotice', localized(endedNoticeOf), {
     when: signedIn,

@@ -15,7 +15,7 @@ import { always, condition, form, item, list, on, part, run, state, style, surfa
 import { ATTACHED_CSS, misskeyAttached } from './attached.js'
 import { COURSE_CSS, misskeyAction } from './course.js'
 import { PAGE_CSS, misskeyRow, misskeyRowItem, misskeyRun, misskeySections, misskeySetting } from './page.js'
-import { MISSKEY_CSS, misskeyItem, misskeyList, misskeyState, misskeyThing, misskeyValue } from './parts.js'
+import { MISSKEY_CSS, isPicture, misskeyItem, misskeyList, misskeyState, misskeyThing, misskeyValue } from './parts.js'
 import { PERSISTENT_CSS, misskeyPersistent, misskeyRange } from './persistent.js'
 import { IN_SETTINGS, SETTINGS_CSS, misskeyNumber, misskeySettingsPanel, misskeySwitch } from './settings.js'
 import { WIDGET_CSS, misskeyWidget } from './widget.js'
@@ -57,10 +57,10 @@ const settingsInput = (control) => condition([form], (requirement) => {
 /** 面に、状態が 2 つ以上ある（節に分ける。1 つだけなら、題は、ホストのページの枠が持つ） */
 const severalStates = condition([surface], (requirement) => requirement.children.filter((child) => child.type === 'state').length > 1)
 /** 中身に、絵を持つもの（利用者など。行に並べる） */
-const pictured = condition([thing], (requirement) => requirement.content.form === 'pairs' && requirement.content.pairs.some((pair) => pair.content.form === 'image'))
+const pictured = condition([thing], (requirement) => requirement.content.form === 'pairs' && requirement.content.pairs.some(isPicture))
 /** 中身が、行（絵を持つもの）の、一覧の項目（フォーカスを止めない。止まるのは、行の中の口） */
 const rowItem = condition([item], (requirement) => requirement.content.content.form === 'thing' && requirement.content.content.thing.content.form === 'pairs'
-  && requirement.content.content.thing.content.pairs.some((pair) => pair.content.form === 'image'))
+  && requirement.content.content.thing.content.pairs.some(isPicture))
 /** 操作の、実行（読むフォームの口では、ないもの）。重み・短い名前・Misskey の語彙の絵・待ちのあいだの見た目は、この部品が出す */
 const acting = condition([run], (requirement) => requirement.reads === undefined)
 

@@ -37,11 +37,12 @@
  *   配信中のお知らせ 1 回分。id は、回ごとに違う。minutes は、始めてからの分（元の notifyStillMogomogoing の、経過を丸めた値）。avatarUrl は自分の絵、url は、押したときの行き先（モゴモゴのページ）
  * @typedef {{ mogomogoing: boolean, listeners: number, hosts: readonly string[], avatarUrl: string | null, url: string }} Ongoing
  *   続いていること（常時表示の通知の中身の元）。mogomogoing は、配信中か。listeners は、聞いている人数（配信中のとき）。hosts は、聞いている相手の名前（聞き始めた順。繋いでいる途中も含む）
- * @typedef {'sessionLost' | 'replaced' | 'rejected' | 'backendUnreachable' | 'connectionFailed' | 'moderator'} EndReason
+ * @typedef {'sessionLost' | 'replaced' | 'rejected' | 'backendUnreachable' | 'connectionFailed' | 'moderator' | 'restartFailed'} EndReason
  *   自分が止めたのでは、ないのに、終わったわけ（元の mogomogo/client の SessionEndReason の、stopped の外と、モデレーターに止められた = main の mogomogoStoppedByModerator）。
  *   聞き耳では、相手がやめた（流れてくる更新の stopped。モデレーターに止められた、も含む）は sessionLost
- * @typedef {{ id: string, role: 'speak' | 'listen', reason: EndReason, name: string | null }} Ended
+ * @typedef {{ id: string, role: 'speak' | 'listen', reason: EndReason, name: string | null, failure?: import('./failure.js').FailureReason, detail?: string | null }} Ended
  *   終わり 1 回分。id は、回ごとに違う。role は、自分のモゴモゴ（speak）か、聞き耳（listen）か。name は、聞いていた相手の名前（speak では null）
+ *   restartFailed は、相手が始め直した後の聞き直しの失敗（元の ears.ts の reprickEarsBecauseRestarted）。failure と detail は、その失敗のわけと、添える言葉
  * @typedef {Omit<Broadcaster, 'listening'> & Troubled & { listeners: number | null, volume: number, blocked: boolean }} Listened
  *   自分が聞いている相手（元の PrickedEar）。connecting は、繋いでいる途中か（そのあいだ、乱れは、どちらも偽）。listeners は、その人を聞いている人数（繋いでいる途中は null）。volume は、音量（0〜1。初めは 1）。
  *   blocked は、ブラウザーが自動再生を止めていて、利用者の操作が要るか（元の needsUserGesture）

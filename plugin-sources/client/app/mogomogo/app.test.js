@@ -426,6 +426,13 @@ describe('プラグインとしての記述（plugin.js）', () => {
 
 describe('同じ宣言を、ほかのアダプターで出す', () => {
 
+  test('マイクの原因の分からない失敗は、ブラウザーのエラー名も出す（元の utility/mogomogo/api.ts の errorText）', async () => {
+    const { run, control } = opened()
+    control.failNext('start', 'micUnknown', 'AbortError')
+    const { error } = await run('start', { broadcast: ME.id })
+    assert.equal(error?.message, `${T.failedToStart}\n${T._errors.micUnknown}\nAbortError`)
+  })
+
   test('cli: ヘルプに、入力の機器の選択肢と、どちらか一方だけの組が出る。始める・止める・断りが、終了コードで分かる', async () => {
     const { definition, control } = opened()
     const help = (await runCli(definition, [])).stdout
@@ -483,6 +490,8 @@ describe('終わりの知らせ（自分で止めたのでは、ないのに、�
       await run('start', { broadcast: ME.id })
       control.end(null, reason)
       assert.equal(await bodyOf(read), text)
+      // 読み上げる文は、元の muttering.ts の end と同じ（わけの知らせは画面に出し、読み上げは「やめました」。モデレーターの時だけ、知らせの文そのもの）
+      assert.equal((await read('endedNotice')).summary, reason === 'moderator' ? null : T.announceStopped)
       assert.equal(/** @type {{ live: boolean }} */ (await read('broadcast')).live, false)
     })
   }
@@ -496,7 +505,20 @@ describe('終わりの知らせ（自分で止めたのでは、ないのに、�
       await run('prickEars', { user: 'popo' })
       control.end('popo', reason)
       assert.equal(await bodyOf(read), text)
+      assert.equal((await read('endedNotice')).summary, null, '聞き耳の終わりは、知らせの文を読む')
       assert.deepEqual(await read('listening'), [])
+    })
+  }
+
+  for (const [failure, detail, text] of /** @type {const} */ ([
+    ['notMogomogoing', null, T._errors.notMogomogoing],
+    ['micUnknown', 'AbortError', `${T._errors.micUnknown}\nAbortError`],
+  ])) {
+    test(`始め直した相手を聞き直せない（${failure}） → 「ぽぽ: 」と、その失敗の文（元の ears.ts の reprickEarsBecauseRestarted）`, async () => {
+      const { run, read, control } = opened()
+      await run('prickEars', { user: 'popo' })
+      control.end('popo', 'restartFailed', failure, detail)
+      assert.equal(await bodyOf(read), `ぽぽ: ${text}`)
     })
   }
 
