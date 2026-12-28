@@ -37,9 +37,11 @@ function user(id: string, over: Partial<Misskey.entities.UserLite> = {}): Misske
 /** 画面の部品と同じに、入れ物を 1 つ持って、貸した部品を描く */
 function renderOwner() {
 	const container = shallowRef<HTMLElement | null>(null);
+	let owned: ReturnType<typeof useHoniPlugScope> | null = null;
 	const Owner = defineComponent({
 		setup() {
 			const scope = useHoniPlugScope();
+			owned = scope;
 			onMounted(() => scope.own(container.value!));
 			return () => [h('div', { ref: container }), h(HoniPlugParts, { scope })];
 		},
@@ -50,7 +52,7 @@ function renderOwner() {
 		parent.appendChild(element);
 		return element;
 	};
-	return { view, container: container.value!, spot };
+	return { view, scope: owned!, container: container.value!, spot };
 }
 
 afterEach(() => {
@@ -140,7 +142,7 @@ describe('lent parts', () => {
 	});
 
 	test('leaves nothing after attaching and removing a hundred times', async () => {
-		const { spot, container } = renderOwner();
+		const { scope, spot, container } = renderOwner();
 		const ports = createPartPorts();
 		ports.knowUsers([user('a')]);
 
@@ -154,6 +156,7 @@ describe('lent parts', () => {
 			expect(element.childNodes.length).toBe(0);
 			element.remove();
 		}
+		expect(scope.parts.value).toEqual([]);
 		expect(container.childNodes.length).toBe(0);
 		expect(container.parentElement?.querySelectorAll('img, span').length).toBe(0);
 	});
