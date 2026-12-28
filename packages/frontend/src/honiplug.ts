@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, defineAsyncComponent, defineComponent, h, ref, shallowReactive, shallowRef, watch } from 'vue';
+import { defineAsyncComponent, defineComponent, h, ref, shallowReactive, shallowRef, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import { lang, isSafeMode } from '@@/js/config.js';
 import type { App, Component, Ref } from 'vue';
@@ -17,19 +17,20 @@ import type * as HoniPlugDialogsModule from '@/honiplug-dialogs.js';
 import { $i, iAmAdmin } from '@/i.js';
 import { useStream } from '@/stream.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { navbarItemDef } from '@/navbar.js';
 import { mainRouter } from '@/router.js';
 import { ROUTE_DEF } from '@/router.definition.js';
 import { ACHIEVEMENT_TYPES, claimAchievement } from '@/utility/achievements.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
-import { registerPlace } from '@/honiplug-place.js';
+import { registerPlace, stopPlaces } from '@/honiplug-place.js';
+import { putNavigationItem, removeNavigationItem } from '@/honiplug-navigation.js';
+import { onPluginStopped } from '@/honiplug-ports.js';
 import { routeKey } from '@/honiplug-placement.js';
 import { popup } from '@/os.js';
 import { UserPreview } from '@/directives/user-preview.js';
 import { isTouchUsing } from '@/utility/touch.js';
-import { registerMissingWidgets, registerWidget } from '@/honiplug-widget.js';
+import { declareWidget, registerMissingWidgets, registerWidget } from '@/honiplug-widget.js';
 import { launchPluginClients, preparePluginClients } from '@/honiplug-clients.js';
 import { i18n } from '@/i18n.js';
 import { pluginTips } from '@/tips.js';
@@ -323,7 +324,7 @@ function attachTooltip(element: HTMLElement, text: () => string | null): void {
 	element.addEventListener('selectstart', event => event.preventDefault());
 }
 
-// 貸す部品・窓・リンクの動きは、起こすプラグインがあるサーバーでだけ読む。起こす前に読み終える
+// 貸す部品・窓・リンクの動きは、code を起こす時にだけ読む。起こす前に読み終える
 let lent: { parts: typeof HoniPlugPartsModule; dialogs: typeof HoniPlugDialogsModule } | null = null;
 let lentLoading: Promise<void> | null = null;
 
@@ -361,28 +362,8 @@ const createHost = (app: App): Host => ({
 
 		route.component = component;
 	},
-	navigation: (item, key) => {
-		const indicated = ref(false);
-		const shown = ref(true);
-
-		// ユーザーがナビゲーションバーに追加していなければ「もっと！」の中に出る
-		navbarItemDef['honiplug:' + key] = {
-			title: item.title,
-			icon: item.icon ?? 'ti ti-plug',
-			show: computed(() => $i != null && shown.value),
-			indicated: computed(() => indicated.value),
-			to: item.path,
-		};
-
-		return {
-			indicate: (on) => {
-				indicated.value = on;
-			},
-			show: (on) => {
-				shown.value = on;
-			},
-		};
-	},
+	// 宣言だけで出している項目と、鍵が同じなら引き継ぐ
+	navigation: (item, key) => putNavigationItem('honiplug:' + key, { title: () => item.title, icon: item.icon, to: item.path }),
 	persistent: (surface) => {
 		// 面が画面に収まらないときは、プラグインが描画した箱の中でスクロールできるよう、高さを縮められるコンテナにする
 		const container = window.document.createElement('div');
@@ -502,7 +483,7 @@ async function loggingUncaughtErrors(run: () => Promise<void>): Promise<void> {
 export function prepareHoniPlug(): void {
 	// プラグインのまわりで何が起きても、本体の起動は続ける
 	try {
-		if (preparePluginClients(loadAllIcons) != null) loadLent().catch(() => {});
+		if (preparePluginClients(loadAllIcons)?.embedded.some(x => x.load === 'start')) loadLent().catch(() => {});
 	} catch (err) {
 		console.error('Failed to prepare honiplug plugins:', err);
 	}
@@ -512,16 +493,28 @@ export async function launchHoniPlug(app: App): Promise<void> {
 	await loggingUncaughtErrors(() => launchAll(app));
 }
 
+/** 画面の後に読むプラグインを起こす。launchHoniPlug の後、画面を開いてから呼ぶ */
+export function launchShownHoniPlug(): void {
+	launchAfterScreen?.();
+}
+
+let launchAfterScreen: (() => void) | null = null;
+
 async function launchAll(app: App): Promise<void> {
 	// プラグインのまわりで何が起きても、画面は開く
 	try {
-		if (preparePluginClients(loadAllIcons) != null) await loadLent();
-		await launchPluginClients({
+		// 止まったプラグインの置き場所は、描かない
+		onPluginStopped(stopPlaces);
+		launchAfterScreen = await launchPluginClients({
 			host: createHost(app),
 			createPluginPorts,
 			addRoute,
 			dropSettings,
 			loadIcons: loadAllIcons,
+			loadParts: loadLent,
+			declareNavigation: (key, item, declared) => { putNavigationItem(key, item, declared); },
+			removeNavigation: removeNavigationItem,
+			declareWidget: (pluginId, widget) => declareWidget(app, pluginId, widget),
 		});
 	} catch (err) {
 		console.error('Failed to launch honiplug plugins:', err);

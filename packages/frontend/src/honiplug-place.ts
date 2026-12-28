@@ -48,20 +48,31 @@ const PLACE: Record<PlaceName, { container: Record<string, string>; wrapper?: Re
 	'admin.user': { container: {} },
 };
 
-type Registered<T> = { id: number; provider: PlaceProvider<T>; };
+type Registered<T> = { id: number; provider: PlaceProvider<T>; owner?: string; };
 
 // 登録が増えたとき・wants の答えが変わったときに、出ている置き場所を描画し直せるよう、refで持つ
 const registered: { [K in PlaceName]: ShallowRef<Registered<Pointed[K]>[]> } = { avatar: shallowRef([]), 'user.header': shallowRef([]), 'user.popup': shallowRef([]), 'admin.user': shallowRef([]) };
 let lastId = 0;
+/** 止まったプラグイン。この後の登録も受けない */
+const stoppedOwners = new Set<string>();
 
-/** 置き場所に描画するものを登録する。置き場所ごとに、いくつでも登録できる */
-export function registerPlace<K extends PlaceName>(name: K, provider: PlaceProvider<Pointed[K]>): void {
+/** 置き場所に描画するものを登録する。置き場所ごとに、いくつでも登録できる。owner は、登録したプラグインの id */
+export function registerPlace<K extends PlaceName>(name: K, provider: PlaceProvider<Pointed[K]>, owner?: string): void {
 	if (!Object.hasOwn(registered, name)) throw new Error('no place: ' + name);
+	if (owner !== undefined && stoppedOwners.has(owner)) return;
 
 	const place = registered[name];
 	lastId++;
-	place.value = [...place.value, { id: lastId, provider }];
+	place.value = [...place.value, { id: lastId, provider, owner }];
 	provider.subscribe?.(() => triggerRef(place));
+}
+
+/** 止まったプラグインの分は、描かない（出ている物は、取り外す） */
+export function stopPlaces(owner: string): void {
+	stoppedOwners.add(owner);
+	for (const place of Object.values(registered) as ShallowRef<Registered<never>[]>[]) {
+		if (place.value.some(x => x.owner === owner)) place.value = place.value.filter(x => x.owner !== owner);
+	}
 }
 
 function wants<T>(provider: PlaceProvider<T>, pointed: T): boolean {

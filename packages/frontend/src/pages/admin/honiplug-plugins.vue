@@ -19,6 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</div>
 				</div>
 			</MkInfo>
+			<XOrder v-if="orderDigest != null" :plugins="plugins ?? []" :digest="orderDigest" :busy="busy" @save="saveOrder"/>
 			<MkResult v-if="plugins?.length === 0" type="empty"/>
 			<div v-else-if="plugins != null" class="_gaps_s">
 				<MkFolder v-for="row in rows" :key="row.plugin.name" :data-plugin="row.plugin.name" :data-state="row.state" :defaultOpen="row.open">
@@ -89,6 +90,8 @@ import type * as Misskey from 'misskey-js';
 import { configFieldsOf } from './honiplug-plugins.config.js';
 import XSettings from './honiplug-plugins.settings.vue';
 import XPlacement from './honiplug-plugins.placement.vue';
+import XOrder from './honiplug-plugins.order.vue';
+import { isOrderable } from './honiplug-plugins.order.js';
 import { conflictsOf, isPlaced, placementFieldsOf } from './honiplug-plugins.placement.js';
 import type { Conflict, Placement } from './honiplug-plugins.placement.js';
 import { asPlainMfm, canDeleteData, missingConfigOf, stateOf } from './honiplug-plugins.state.js';
@@ -155,6 +158,8 @@ const staleNotices: Partial<Record<string, string>> = {
 	PLUGIN_NOT_APPROVED: i18n.ts._honiplug.placementNotApproved,
 	PLUGIN_ENABLED: i18n.ts._honiplug.deleteDataWhileEnabled,
 	NO_SUCH_PLUGIN: i18n.ts._honiplug.noSuchPlugin,
+	ORDER_CHANGED: i18n.ts._honiplug.orderChanged,
+	INVALID_ORDER: i18n.ts._honiplug.orderInvalid,
 };
 
 /** turnedOff は、この要求で切るプラグインの名前。受け付けられたら、この画面で動いている分に知らせる */
@@ -187,6 +192,14 @@ const turnOn = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: true,
 const turnOff = (plugin: AdminPlugin) => send({ name: plugin.name, enabled: false }, plugin.name);
 /** 印を添えて、ほかの管理者の選びを上書きしないようにする。断られても一覧は取り直すので、選び直せる */
 const savePlacement = (name: string, placement: Placement, placementDigest: string | null) => send({ name, placement, ...(placementDigest == null ? {} : { placementDigest }) });
+
+/** 並びの印を添えて、ほかの管理者の並べ替えを上書きしないようにする */
+const saveOrder = (ids: string[], orderDigest: string) => perform(() => misskeyApi('admin/plugins/reorder', { ids, orderDigest }));
+/** 並べる相手が 2 つ以上ある時だけ、並び順を出す */
+const orderDigest = computed(() => {
+	const orderable = (plugins.value ?? []).filter(isOrderable);
+	return orderable.length < 2 ? null : orderable[0].orderDigest ?? null;
+});
 
 async function revoke(plugin: AdminPlugin, title: string): Promise<void> {
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._honiplug.revokeConfirm({ name: asPlainMfm(title) }), okText: i18n.ts._honiplug.revoke });
@@ -228,6 +241,10 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 
 	add('digest', labels.digest, plugin.declarationDigest == null ? [] : [plugin.declarationDigest.slice(0, 16)]);
 	add('code', labels.screenCode, client == null ? [i18n.ts.none] : [i18n.tsx._honiplug.files({ count: client.fileCount, size: bytes(client.totalBytes) })]);
+	if (client?.load != null) {
+		const time = (value: string | undefined) => named(labels._loadTimes, value ?? 'start') ?? value ?? 'start';
+		add('load', labels.loadTime, [i18n.tsx._honiplug.loadSignedIn({ time: time(client.load.signedIn) }), i18n.tsx._honiplug.loadSignedOut({ time: time(client.load.signedOut) })]);
+	}
 	if (client != null) {
 		add('pages', labels.pages, client.pages.filter(x => !x.replace).map(x => x.path));
 		add('replaced', labels.replacedPages, client.pages.filter(x => x.replace).map(x => x.path));

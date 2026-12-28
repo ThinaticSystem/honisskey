@@ -64,7 +64,17 @@ test('manifest は、サーバー側の宣言（版も）と WASM を変えず�
     ['mogomogoListeners5', '/fluent-emoji/1f442.png', '#ffe486', '#ffa8fc', 'silver'],
   ])
   assert.equal(typeof description, 'string')
-  assert.deepEqual({ apiVersion: client.apiVersion, entry: client.entry, pages: client.pages, coreApi: client.coreApi }, { apiVersion: 1, entry: 'client/index.js', pages: [{ path: '/mogomogo' }], coreApi: ['i/plugin-settings/update'] })
+  assert.deepEqual({ apiVersion: client.apiVersion, entry: client.entry, load: client.load, pages: client.pages, widgets: client.widgets, coreApi: client.coreApi }, {
+    apiVersion: 1,
+    entry: 'client/index.js',
+    load: { signedIn: 'shown', signedOut: 'opened' },
+    pages: [{ path: '/mogomogo', navigation: { before: 'games', policies: ['canMogomogo', 'canListenMogomogo'] } }],
+    widgets: [{ name: 'broadcasters', titles: ['widget.broadcasters'], page: '/mogomogo', policies: ['canListenMogomogo'] }],
+    coreApi: ['i/plugin-settings/update'],
+  })
+  // 宣言の決まりは、サーバーの宣言にある真偽の決まりで、ウィジェットの題の鍵は訳語に在る
+  const declared = read(join(out, 'manifest.json'))
+  assert.deepEqual([...client.pages[0].navigation.policies, ...client.widgets[0].policies].filter((name) => declared.policies[name]?.type !== 'boolean'), [])
   assert.deepEqual(client.uses, ['page', 'navigation', 'widget', 'persistent', 'place:avatar', 'place:user.header', 'place:user.popup', 'place:admin.user', 'api', 'stream', 'policies', 'deviceStore', 'userSettings', 'onLeave', 'notifications', 'microphone', 'webrtc', 'audioPlayback'])
   assert.equal(sha256(join(out, 'plugin.component.wasm')), sha256(join(server, 'plugin.component.wasm')))
 })
@@ -87,7 +97,7 @@ test('訳語は texts.js の文の全部と _manifest で、2 つの言語の形
       ? { mogomogo1: ['はじめてのモゴモゴ', '初めてモゴモゴした', 'なにか聞こえる…？'], prickEars1: ['耳初め', '初めて聞き耳を立てた', '壁に耳あり'], mogomogoListeners5: ['ひそひそ話のはずが', '一度に5人に聞き耳を立てられた'] }
       : { mogomogo1: ['My first mogomogo', 'Mogomogo-ed for the first time', 'Can you hear something...?'], prickEars1: ['All ears', 'Pricked up your ears for the first time', 'The walls have ears.'], mogomogoListeners5: ['Not so secret after all', 'Five people pricked up their ears to your mogomogo at once'] }
     const { achievements, config, ...about } = _manifest
-    assert.deepEqual(about, { title: TEXTS[short].mogomogo, description: TEXTS[short].own.about, ...names })
+    assert.deepEqual(about, { title: TEXTS[short].mogomogo, description: TEXTS[short].own.about, ...names, names: { 'widget.broadcasters': TEXTS[short].mogomogoingUsers } })
     assert.deepEqual(Object.fromEntries(Object.entries(achievements).map(([name, words]) => [name, Object.values(/** @type {Record<string, string>} */ (words))])), earned)
     const manifest = read(join(out, 'manifest.json'))
     assert.equal(manifest.version, '0.12.0')
