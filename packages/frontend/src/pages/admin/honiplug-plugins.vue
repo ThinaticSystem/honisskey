@@ -240,6 +240,7 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 	add('userEvents', labels.userEvents, (declaration?.userEvents ?? []).map(x => x.name));
 	add('policies', i18n.ts._role.policies, (declaration?.policies ?? []).map(x => text('policies', x.name) ?? x.name));
 	add('permissions', labels.permissions, (declaration?.permissions ?? []).map(name => text('permissions', name) ?? name));
+	add('readableSecrets', labels.secretReadByPlugin, (declaration?.secrets ?? []).filter(x => x.readable).map(x => x.path));
 	add('logTypes', labels.moderationLogTypes, (declaration?.moderationLogTypes ?? []).map(name => text('moderationLogTypes', name) ?? name));
 	add('achievements', labels.achievements, (declaration?.achievements ?? []).map(name => text('achievements', name, 'title') ?? name));
 	// ホストが決めた出来事の名前は訳語で出す。知らない名前は、サーバーの英語の文のまま

@@ -27,8 +27,8 @@ const props = defineProps<{
 const entry = computed(() => props.offered.find(x => x.permission === props.permission));
 const pluginId = computed(() => props.permission.slice(props.permission.lastIndexOf(':') + 1));
 const access = computed(() => {
-	if (props.permission.startsWith('write:admin:')) return i18n.ts.adminPermission;
-	return props.permission.startsWith('write:') ? i18n.ts.operations : i18n.ts.readonly;
+	if (props.permission.startsWith('write:admin:')) return i18n.ts._honiplug.accessOperateAsAdmin;
+	return props.permission.startsWith('write:') ? i18n.ts._honiplug.accessOperate : i18n.ts._honiplug.accessView;
 });
 </script>
 

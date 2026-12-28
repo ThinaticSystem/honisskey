@@ -5983,6 +5983,18 @@ export interface Locale extends ILocale {
          */
         "permissions": string;
         /**
+         * 見る
+         */
+        "accessView": string;
+        /**
+         * 操作する
+         */
+        "accessOperate": string;
+        /**
+         * 管理者として操作する
+         */
+        "accessOperateAsAdmin": string;
+        /**
          * モデログに記録する操作
          */
         "moderationLogTypes": string;
@@ -6068,7 +6080,7 @@ export interface Locale extends ILocale {
         "deleteData": string;
         /**
          * {name}のデータを削除しますか？
-         * 承認、管理者の設定、選んだ経路と名前、利用者の設定、プラグインの保存データが消えます。プラグインのファイルは消えません。この操作は取り消せません。
+         * 承認、管理者の設定、管理者が選んだ、ページの経路と名前（ウィジェットの名前も）、利用者の設定、プラグインの保存データが消えます。プラグインのファイルは消えません。この操作は取り消せません。
          */
         "deleteDataConfirm": ParameterizedString<"name">;
         /**

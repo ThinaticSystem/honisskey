@@ -35,14 +35,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps_s">
 				<MkSwitch v-for="kind in Object.keys(permissionSwitches)" :key="kind" v-model="permissionSwitches[kind as keyof typeof permissionSwitches]">{{ i18n.ts._permissions[kind as keyof typeof permissionSwitches] }}</MkSwitch>
 			</div>
-			<div v-if="shownPluginPermissions.length > 0" class="_gaps_s">
+			<div v-if="userPluginPermissions.length > 0" class="_gaps_s">
 				<div><b>{{ i18n.ts._honiplug.title }}</b></div>
-				<MkSwitch v-for="kind in shownPluginPermissions" :key="kind" v-model="pluginPermissionSwitches[kind]"><MkPluginPermission :permission="kind" :offered="offeredPluginPermissions"/></MkSwitch>
+				<MkSwitch v-for="kind in userPluginPermissions" :key="kind" v-model="pluginPermissionSwitches[kind]"><MkPluginPermission :permission="kind" :offered="offeredPluginPermissions"/></MkSwitch>
 			</div>
 			<div v-if="iAmAdmin" :class="$style.adminPermissions">
 				<div :class="$style.adminPermissionsHeader"><b>{{ i18n.ts.adminPermission }}</b></div>
 				<div class="_gaps_s">
 					<MkSwitch v-for="kind in Object.keys(permissionSwitchesForAdmin)" :key="kind" v-model="permissionSwitchesForAdmin[kind as keyof typeof permissionSwitchesForAdmin]">{{ i18n.ts._permissions[kind as keyof typeof permissionSwitchesForAdmin] }}</MkSwitch>
+					<template v-if="adminPluginPermissions.length > 0">
+						<div><b>{{ i18n.ts._honiplug.title }}</b></div>
+						<MkSwitch v-for="kind in adminPluginPermissions" :key="kind" v-model="pluginPermissionSwitches[kind]"><MkPluginPermission :permission="kind" :offered="offeredPluginPermissions"/></MkSwitch>
+					</template>
 				</div>
 			</div>
 		</div>
@@ -96,6 +100,9 @@ const pluginPermissionSwitches = ref<Record<string, boolean>>({});
 const shownPluginPermissions = computed(() => offeredPluginPermissions.value
 	.map(x => x.permission)
 	.filter(p => (initialPermissions?.includes(p) ?? true) && (iAmAdmin || !p.startsWith('write:admin:'))));
+// The administrator's ones are shown in the frame of the administrator's permissions of core
+const userPluginPermissions = computed(() => shownPluginPermissions.value.filter(p => !p.startsWith('write:admin:')));
+const adminPluginPermissions = computed(() => shownPluginPermissions.value.filter(p => p.startsWith('write:admin:')));
 
 watch(shownPluginPermissions, shown => {
 	for (const kind of shown) {

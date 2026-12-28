@@ -39,6 +39,7 @@ export type AdminPlugin = Readonly<{
 		policies?: readonly Readonly<{ name: string; }>[];
 		moderationLogTypes?: readonly string[];
 		permissions?: readonly string[];
+		secrets?: readonly Readonly<{ path: string; readable?: boolean; }>[];
 		/** 実績の名前（宣言のあるプラグインだけ） */
 		achievements?: readonly string[];
 		componentSha256?: string;
