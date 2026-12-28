@@ -100,7 +100,7 @@ test('訳語は texts.js の文の全部と _manifest で、2 つの言語の形
     assert.deepEqual(about, { title: TEXTS[short].mogomogo, description: TEXTS[short].own.about, ...names, names: { 'widget.broadcasters': TEXTS[short].mogomogoingUsers } })
     assert.deepEqual(Object.fromEntries(Object.entries(achievements).map(([name, words]) => [name, Object.values(/** @type {Record<string, string>} */ (words))])), earned)
     const manifest = read(join(out, 'manifest.json'))
-    assert.equal(manifest.version, '0.12.0')
+    assert.equal(manifest.version, '0.13.0')
     assert.deepEqual(Object.keys(names.policies), Object.keys(manifest.policies))
     assert.deepEqual(Object.keys(names.moderationLogTypes), manifest.moderationLogTypes)
     // サーバーが口の宣言から作る権限の名前の全部に、説明が在る

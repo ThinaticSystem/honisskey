@@ -418,7 +418,7 @@ describe('プラグインとしての記述（plugin.js）', () => {
     test('記述は、名前・版・絵・表示名・説明と、新しく足すページの経路。経路は、載せ方の設定のページの経路と、同じ', () => {
       const about = mogomogoPlugin('ja')
 
-      assert.deepEqual(about, { name: 'mogomogo', version: '0.12.0', icon: 'ti ti-microphone', path: '/mogomogo', title: T.mogomogo, description: T.own.about })
+      assert.deepEqual(about, { name: 'mogomogo', version: '0.13.0', icon: 'ti ti-microphone', path: '/mogomogo', title: T.mogomogo, description: T.own.about })
       assert.equal(mogomogoSettings('ja').misskeyPlugin.page.path, about.path)
     })
   })

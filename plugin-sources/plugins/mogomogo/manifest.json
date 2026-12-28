@@ -1,7 +1,7 @@
 {
   "apiVersion": 1,
   "id": "mogomogo",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "One-to-many audio streaming (server half)",
   "component": "plugin.component.wasm",
   "config": {

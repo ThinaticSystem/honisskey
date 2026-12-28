@@ -6,5 +6,5 @@ import { TEXTS } from './texts.js'
 
 /** @param {import('./texts.js').Language} language 表示名と説明の言語 */
 export const mogomogoPlugin = (language) => Object.freeze({
-  name: 'mogomogo', version: '0.12.0', icon: 'ti ti-microphone', path: '/mogomogo', title: TEXTS[language].mogomogo, description: TEXTS[language].own.about,
+  name: 'mogomogo', version: '0.13.0', icon: 'ti ti-microphone', path: '/mogomogo', title: TEXTS[language].mogomogo, description: TEXTS[language].own.about,
 })
