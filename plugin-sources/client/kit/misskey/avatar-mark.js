@@ -42,7 +42,7 @@ export const avatarMarksOf = (marked) => [...new Set(marked.flatMap((one) => ava
  * 印の箱の影の木の CSS。写した元（元の木の packages/frontend/src/components/MkMogomogoNotes.vue）:
  * - 箱: .root（アバターと同じ大きさで重ねる。z-index 3 = 絵とオンラインの印より上。大きさを、中の印が聞ける = container-type: size）
  * - 動き: @keyframes mogomogoFloat（6 つの区切り。透明から湧いて、揺れながら 3.2em 上へ）
- * - 印の大きさ: .note・.badge の font-size（アバターの短い辺の 40%。8px〜20px）
+ * - 印の大きさ: .note・.badge の font-size（アバターの短い辺の 40%。8px〜20px）。元とわざと違う所: 大きいアバターでは、20px で止めず、短い辺の 28% まで大きくする
  * - 舞う印: .note（上から 30% の高さ − 持ち上げ、まん中 + 湧く位置。影つき）。動きを控える設定では、出さない
  * - 絵文字: .emoji（高さ 1em の箱）
  * - 止まった印: .badge（右上に、0.2em はみ出す）。2 つめは、その左に並べる（元には無い。1 つなら、元と同じ所）
@@ -57,7 +57,7 @@ const CSS = `
   80% { opacity: 0.9; transform: translate(calc(var(--x) * 0.85 + var(--sway)), -2.6em) rotate(var(--rotate)) scale(var(--size)); }
   100% { opacity: 0; transform: translate(var(--x), -3.2em) rotate(calc(var(--rotate) * 0.6)) scale(calc(var(--size) * 0.8)); }
 }
-.note, .badge { font-size: clamp(8px, 40cqmin, 20px); }
+.note, .badge { font-size: clamp(8px, 40cqmin, max(20px, 28cqmin)); }
 .note {
   position: absolute; top: calc(30% - var(--lift, 0cqh)); left: calc(50% + var(--start, 0cqw)); margin-left: -0.5em; line-height: 1; opacity: 0;
   animation-name: float; animation-timing-function: ease-out; animation-iteration-count: infinite; will-change: transform, opacity;
