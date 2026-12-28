@@ -15,8 +15,10 @@ export type AdminPlugin = Readonly<{
 	description: string | null;
 	icon: string | null;
 	client: Readonly<{
+		/** 読む時。書いていない側は start */
+		load?: Readonly<{ signedIn?: string; signedOut?: string; }>;
 		/** alternatives は開ける別の経路、titles は `_manifest.names` の鍵（先頭が既定） */
-		pages: readonly Readonly<{ path: string; replace?: boolean; alternatives?: readonly string[]; titles?: readonly string[]; }>[];
+		pages: readonly Readonly<{ path: string; replace?: boolean; alternatives?: readonly string[]; titles?: readonly string[]; navigation?: Readonly<{ before?: string; }>; }>[];
 		widgets?: readonly Readonly<{ name: string; titles?: readonly string[]; }>[];
 		uses: readonly string[];
 		coreApi: readonly string[];
@@ -59,8 +61,10 @@ export type AdminPlugin = Readonly<{
 	requirements?: readonly Requirement[] | null;
 	configDigest?: string | null;
 	/** 管理者が選んだ経路と名前（いま効く物）。読み込めないプラグインは null */
-	placement?: Readonly<{ pages?: Readonly<Record<string, string>>; titles?: Readonly<Record<string, string>>; }> | null;
+	placement?: Readonly<{ pages?: Readonly<Record<string, string>>; titles?: Readonly<Record<string, string>>; order?: number; }> | null;
 	placementDigest?: string | null;
+	/** いまの並び順の印（全部の件に同じ値）。古いサーバーの答えには無い */
+	orderDigest?: string;
 }>;
 
 export type PluginState = 'removed' | 'invalid' | 'pending' | 'changed' | 'preparing' | 'missingConfig' | 'badConfig' | 'failed' | 'off' | 'running';

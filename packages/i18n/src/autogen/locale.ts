@@ -6095,6 +6095,72 @@ export interface Locale extends ILocale {
          * {name}（{names}）
          */
         "pluginChange": ParameterizedString<"name" | "names">;
+        /**
+         * 画面側のコードを読み込む時
+         */
+        "loadTime": string;
+        /**
+         * ログイン中: {time}
+         */
+        "loadSignedIn": ParameterizedString<"time">;
+        /**
+         * 未ログイン: {time}
+         */
+        "loadSignedOut": ParameterizedString<"time">;
+        /**
+         * 並び順
+         */
+        "orderTitle": string;
+        /**
+         * 「もっと！」などに出る、プラグインの項目の順です。利用者が自分で並べたナビゲーションバーは変わりません。保存した内容は、ページを読み込み直すと反映されます。
+         */
+        "orderCaption": string;
+        /**
+         * 上へ
+         */
+        "moveUp": string;
+        /**
+         * 下へ
+         */
+        "moveDown": string;
+        /**
+         * {name}を上へ
+         */
+        "moveUpOf": ParameterizedString<"name">;
+        /**
+         * {name}を下へ
+         */
+        "moveDownOf": ParameterizedString<"name">;
+        /**
+         * {name}を{position}番目に移しました
+         */
+        "orderMoved": ParameterizedString<"name" | "position">;
+        /**
+         * ほかの管理者が変えました。今の順を表示するので、もう一度並べ替えてください。
+         */
+        "orderChanged": string;
+        /**
+         * この並びは保存できません。今の順を表示するので、もう一度並べ替えてください。
+         */
+        "orderInvalid": string;
+        "_loadTimes": {
+            /**
+             * 起動の時
+             */
+            "start": string;
+            /**
+             * 画面が出た後
+             */
+            "shown": string;
+            /**
+             * ページやウィジェットを開いた時
+             */
+            "opened": string;
+            /**
+             * 読み込まない
+             */
+            "never": string;
+        };
         "_changes": {
             /**
              * プラグインを承認して有効化

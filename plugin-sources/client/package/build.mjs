@@ -64,6 +64,8 @@ const USES = ['page', 'navigation', 'widget', 'persistent', 'place:avatar', 'pla
   'deviceStore', 'userSettings', 'onLeave', 'notifications', 'microphone', 'webrtc', 'audioPlayback']
 /** プラグインの口（mogomogo/…）のほかに呼ぶ、本体の口 */
 const CORE_API = ['i/plugin-settings/update']
+/** ウィジェットの名前（manifest の client.widgets の titles の鍵）の文は、画面の状態の表示名のまま */
+const namesOf = (/** @type {{ mogomogoingUsers: string }} */ text) => ({ 'widget.broadcasters': text.mogomogoingUsers })
 /** 通話のライブラリの表示（package.json の author と license。木に LICENSE の file が無いので、MIT の本文はここに持つ） */
 const licenseOf = (/** @type {{ name: string, version: string, author: string, license: string }} */ { name, version, author, license }) => {
   if (license !== 'MIT') throw new Error(`通話のライブラリのライセンスが MIT でない: ${license}`)
@@ -121,7 +123,7 @@ async function bundle(stage, outfile) {
 /** @param {string} stage @returns {Promise<Record<string, object>>} 言語の名前から、訳語の file の中身へ（texts.js の文と _manifest） */
 async function locales(stage) {
   const { TEXTS } = await import(`${pathToFileURL(join(stage, 'app/mogomogo/texts.js')).href}?t=${Date.now()}`)
-  return Object.fromEntries(Object.entries(LANGUAGES).map(([name, short]) => [name, { _manifest: { title: TEXTS[short].mogomogo, description: TEXTS[short].own.about, ...MANIFEST_NAMES[short], config: CONFIG[short] }, ...TEXTS[short] }]))
+  return Object.fromEntries(Object.entries(LANGUAGES).map(([name, short]) => [name, { _manifest: { title: TEXTS[short].mogomogo, description: TEXTS[short].own.about, ...MANIFEST_NAMES[short], names: namesOf(TEXTS[short]), config: CONFIG[short] }, ...TEXTS[short] }]))
 }
 
 /** 画面側の記述（plugin.js）も版を持つので、manifest の版と同じでなければ止める @param {string} stage @param {string} version */
@@ -149,7 +151,16 @@ export async function buildPackage(tree, server, out) {
       ...manifest,
       icon: 'ti ti-microphone',
       achievements: ACHIEVEMENTS,
-      client: { apiVersion: 1, entry: 'client/index.js', pages: [{ path: '/mogomogo' }], uses: USES, coreApi: CORE_API },
+      // ログイン中は画面を開いた後、未ログインはページを開いた時に読む。ナビとウィジェットは、読む前に、許されている人にだけ出す（ウィジェットは聞ける人だけ = app.js の broadcasters を読む条件）
+      client: {
+        apiVersion: 1,
+        entry: 'client/index.js',
+        load: { signedIn: 'shown', signedOut: 'opened' },
+        pages: [{ path: '/mogomogo', navigation: { before: 'games', policies: ['canMogomogo', 'canListenMogomogo'] } }],
+        widgets: [{ name: 'broadcasters', titles: ['widget.broadcasters'], page: '/mogomogo', policies: ['canListenMogomogo'] }],
+        uses: USES,
+        coreApi: CORE_API,
+      },
     }))
     cpSync(join(server, 'plugin.component.wasm'), join(out, 'plugin.component.wasm'))
     for (const [language, words] of Object.entries(await locales(stage))) writeFileSync(join(out, `locale.${language}.json`), json(words))

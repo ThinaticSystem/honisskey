@@ -11,7 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<MkInfo warn>{{ props.title }}: {{ i18n.ts.cannotLoad }}</MkInfo>
 				<MkButton primary @click="reload">{{ i18n.ts.reload }}</MkButton>
 			</template>
-			<MkInfo v-else warn>{{ i18n.tsx.honiplugPluginNotEnabled({ name: props.title }) }}</MkInfo>
+			<template v-else>
+				<MkInfo warn>{{ i18n.tsx.honiplugPluginNotEnabled({ name: props.title }) }}</MkInfo>
+				<!-- 開いている間に無効にされた物は、読み込み直すと、残りの表示も消える -->
+				<MkButton v-if="props.reload" primary @click="reload">{{ i18n.ts.reload }}</MkButton>
+			</template>
 		</div>
 	</div>
 </PageWithHeader>
@@ -31,6 +35,8 @@ const props = defineProps<{
 	icon?: string;
 	/** 起こそうとして失敗した。無ければ、無効にされている */
 	failed?: boolean;
+	/** 画面を開いている間に無効にされた */
+	reload?: boolean;
 }>();
 
 function reload(): void {

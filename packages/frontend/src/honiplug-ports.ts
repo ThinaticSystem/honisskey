@@ -82,11 +82,24 @@ function safely(notify: () => void): void {
 	}
 }
 
-/** プラグインの id ごとの、この画面で切られた時に呼ぶ相手 */
+/** プラグインの id ごとの、切られた時に呼ぶ相手 */
 const disabledWatchers = new Map<string, Set<() => void>>();
+/** この起動で切られた物。切るのも案内するのも、1 回だけ */
+const stopped = new Set<string>();
+const stopListeners = new Set<(id: string) => void>();
 
-/** この画面の管理で、プラグインの無効にする・取り消すを、サーバーが受け付けた。プラグインの例外は、管理の画面に届かない */
+export const isPluginStopped = (id: string): boolean => stopped.has(id);
+
+/** 画面の持ち物（ページや置き場所）を片付ける側が、切られたことを受ける */
+export function onPluginStopped(listener: (id: string) => void): void {
+	stopListeners.add(listener);
+}
+
+/** プラグインが、無効にされたか取り消された（この画面の管理か、サーバーの知らせ）。プラグインの例外は、呼んだ側に届かない */
 export function tellPluginDisabled(id: string): void {
+	if (stopped.has(id)) return;
+	stopped.add(id);
+	for (const listener of stopListeners) safely(() => listener(id));
 	for (const turnedOff of [...disabledWatchers.get(id) ?? []]) safely(turnedOff);
 }
 
@@ -95,7 +108,36 @@ function watchDisabled(id: string, turnedOff: () => void): () => void {
 	const watcher = (): void => turnedOff();
 	const watchers = disabledWatchers.get(id) ?? new Set();
 	disabledWatchers.set(id, watchers.add(watcher));
+	// 切られた後に見始めた相手（読み込みの最中に無効になった）にも、知らせる
+	if (stopped.has(id)) queueMicrotask(() => {
+		if (watchers.has(watcher)) safely(watcher);
+	});
 	return () => { watchers.delete(watcher); };
+}
+
+let watchingServer = false;
+
+/**
+ * 全部の画面に届く知らせ（pluginDisabled）を受ける。切れていた間の分は届かないので、つなぎ直したら一覧を取り直し、
+ * running のうち、もう動かせない物を切る。2 回目からは何もしない
+ */
+export function watchServerForDisabled(running: () => readonly string[], stillOn: () => Promise<ReadonlySet<string> | null>): void {
+	// リアルタイムモードを切っている利用者では、本体と同じく、WebSocket を開かない（次のキープアライブで止まる）
+	if (watchingServer || !store.s.realtimeMode) return;
+	watchingServer = true;
+
+	const stream = useStream();
+	stream.on('pluginDisabled', ({ id }) => tellPluginDisabled(id));
+	let lost = false;
+	stream.on('_disconnected_', () => { lost = true; });
+	stream.on('_connected_', () => {
+		if (!lost) return;
+		lost = false;
+		void stillOn().then(on => {
+			if (on == null) return;
+			for (const id of running()) if (!on.has(id)) tellPluginDisabled(id);
+		});
+	});
 }
 
 type Joined = {
