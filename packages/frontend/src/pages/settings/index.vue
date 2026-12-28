@@ -136,6 +136,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.plugins,
 		to: '/settings/plugin',
 		active: currentPage.value?.route.name === 'plugin',
+	}, {
+		icon: 'ti ti-plug',
+		text: 'HoniPlug',
+		to: '/settings/honiplug',
+		active: currentPage.value?.route.name === 'honiplug',
 	}],
 }, {
 	items: [{

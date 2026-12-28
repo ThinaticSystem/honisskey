@@ -131,7 +131,7 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 | --- | --- |
 | `page`、`navigation`、`widget`、`persistent` | ページ、ナビの項目、ウィジェット、どのページにも残る面 |
 | `noteMenu`、`place` | ノートのメニュー、アバターや利用者のページの決まった置き場所 |
-| `settings` | 設定 → プラグインの節 |
+| `settings` | 設定 → HoniPlug の、プラグインごとのページ |
 | `api`、`stream`、`account`、`watchAccount` | このサーバーの API とイベント、自分のロールと設定 |
 | `dialog`、`toast`、`tooltip` | 本体の窓、知らせ、吹き出し |
 | `knowUsers`、`part` | 本体の部品（アバター、利用者の名前）を借りる |

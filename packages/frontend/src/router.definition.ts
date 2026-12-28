@@ -149,6 +149,14 @@ export const ROUTE_DEF = [{
 		name: 'plugin',
 		component: page(() => import('@/pages/settings/plugin.vue')),
 	}, {
+		path: '/honiplug/:pluginId',
+		name: 'honiplug',
+		component: page(() => import('@/pages/settings/honiplug.plugin.vue')),
+	}, {
+		path: '/honiplug',
+		name: 'honiplug',
+		component: page(() => import('@/pages/settings/honiplug.vue')),
+	}, {
 		path: '/account-data',
 		name: 'account-data',
 		component: page(() => import('@/pages/settings/account-data.vue')),

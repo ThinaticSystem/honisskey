@@ -157,7 +157,7 @@ export type PlacementPorts = {
 // scope には `.` や `-` が使えないので、プラグインの名前はキーにする
 const REGISTRY_SCOPE = ['client', 'honiplug'];
 
-/** 「設定 → プラグイン」に節を持つプラグイン（登録した順） */
+/** 「設定 → HoniPlug」にページを持つプラグイン（登録した順） */
 export const pluginSettings = shallowRef<readonly {
 	name: string;
 	title: string;
@@ -180,11 +180,11 @@ export function fromPluginItems<T>(name: string, read: () => T[]): T[] {
 }
 
 /**
- * 設定の検索の索引に、プラグインの設定の項目を足す（本体の「プラグイン」の下に、プラグインの表示名を親にして）
+ * 設定の検索の索引に、プラグインの設定の項目を足す（「HoniPlug」の下に、プラグインの表示名を親にして。行き先は、プラグインのページ）
  * 画面を開いた後に起きたプラグインの分も出るよう、返した配列の中身を、後から足す（設定の画面の setup で呼ぶ）
  */
 export function withPluginSettingsIndex(index: SearchIndexItem[]): SearchIndexItem[] {
-	const root = index.find(x => x.path === '/settings/plugin' && x.parentId == null);
+	const root = index.find(x => x.path === '/settings/honiplug' && x.parentId == null);
 	if (root == null || isSafeMode) return index;
 
 	const combined = shallowReactive([...index]);
@@ -199,7 +199,7 @@ export function withPluginSettingsIndex(index: SearchIndexItem[]): SearchIndexIt
 				texts: [...item.texts],
 			}))));
 			// プラグインの表示名は、親の名前としてだけ出す（検索の結果には出さない）
-			return items.length === 0 ? [] : [{ id: group, parentId: root.id, label: title, keywords: [], texts: [], unlisted: true }, ...items];
+			return items.length === 0 ? [] : [{ id: group, parentId: root.id, path: `/settings/honiplug/${name}`, label: title, keywords: [], texts: [], unlisted: true }, ...items];
 		}));
 	}, { immediate: true });
 	return combined;
