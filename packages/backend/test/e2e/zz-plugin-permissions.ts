@@ -137,7 +137,8 @@ describe('permissions of plugins for other apps', () => {
 
 	test('what is offered is what approved plugins that are turned on declare, in their words', async () => {
 		await approveMogomogo();
-		assert.deepStrictEqual(await describable('ja-JP'), [READ, ADMIN, WRITE].map(permission => ({ permission, pluginId: 'mogomogo', pluginName: 'モゴモゴ', description: null })));
+		const words = [[READ, 'モゴモゴを見る'], [ADMIN, 'ほかの人のモゴモゴを止める'], [WRITE, 'モゴモゴしたり、聞き耳を立てたりする']];
+		assert.deepStrictEqual(await describable('ja-JP'), words.map(([permission, description]) => ({ permission, pluginId: 'mogomogo', pluginName: 'モゴモゴ', description })));
 		assert.strictEqual((await describable('en-US'))[0].pluginName, 'Mogomogo');
 		assert.deepStrictEqual((await metadata()).filter(scope => scope.includes(':plugin:')), [READ, ADMIN, WRITE]);
 	});
