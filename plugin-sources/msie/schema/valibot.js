@@ -71,7 +71,7 @@ export const ref = (pointed, title, ...conditions) => v.pipe(v.string(), v.minLe
  * @param {string | v.GenericSchema} subject 名前。同じものの、別の形を宣言するときは、すでに宣言したもの
  * @param {TSchema} schema 見分ける項目を持つ object（fields）か、種類ごとに形の違う object の並び。ものの種類の表示名は、この形の title に書く
  * @param {{ name?: (thing: v.InferOutput<TSchema>) => string }} [options]
- *   name は、ものの値から、呼び名を作る関数（試し書き: 語の一式・段 1）。コアが呼んで、文字にして運ぶ
+ *   name は、ものの値から、呼び名を作る関数。コアが呼んで、文字にして運ぶ
  */
 export const entity = (subject, schema, options = {}) => entityOf(subject, (mark) => v.pipe(schema, v.metadata(mark)), toStandardJsonSchema, withoutFunctions, options)
 

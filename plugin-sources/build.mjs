@@ -13,7 +13,7 @@
 // What is under <out>/<name> is made again.
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -48,6 +48,10 @@ try {
 			console.log(`${name}: screen ${bundle.bytes} bytes (${bundle.gzipBytes} gzipped), digest ${digest}`);
 		} else {
 			cpSync(join(server, name), target, { recursive: true });
+			// A screen and words that need no build are taken as they are
+			for (const part of readdirSync(join(plugins, name)).filter(file => file === 'client' || /^locale\..+\.json$/.test(file))) {
+				cpSync(join(plugins, name, part), join(target, part), { recursive: true });
+			}
 		}
 		console.log(`${name}: ${target}`);
 	}

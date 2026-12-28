@@ -6,7 +6,7 @@
 /*
  * What an admin's screen of plugins needs of the server: which settings are asked for and set, a save that does
  * not undo another admin's, and the moderation log. Run with HONIPLUG_PLUGINS_DIR naming an empty directory,
- * which this fills, K1_WASM_PLUGIN naming the built `probe` plugin (the one of zz-honiplug.ts),
+ * which this fills, PROBE_PLUGIN_DIR naming the built `probe` plugin (the one of zz-honiplug.ts),
  * HONIPLUG_PLUGIN_PROBE__PRESENT holding any value and HONIPLUG_PLUGIN_PROBE__ABSENT not set.
  */
 process.env.NODE_ENV = 'test';
@@ -55,7 +55,7 @@ describe('HoniPlug: settings and records of the admin', () => {
 
 	const build = (id: string, change: (manifest: any) => any) => {
 		const dir = join(root, id);
-		fs.cpSync(process.env.K1_WASM_PLUGIN!, dir, { recursive: true });
+		fs.cpSync(process.env.PROBE_PLUGIN_DIR!, dir, { recursive: true });
 		const manifest = JSON.parse(fs.readFileSync(join(dir, 'manifest.json'), 'utf8'));
 		write(dir, 'manifest.json', JSON.stringify(change({ ...manifest, id })));
 	};
@@ -69,7 +69,7 @@ describe('HoniPlug: settings and records of the admin', () => {
 		build('broken', manifest => ({ ...bare(manifest), unknown: true }));
 		// A directory whose name would match the keys of others in Valkey: listed as broken
 		build('p*', manifest => bare(manifest));
-		// What the database cannot store (G-03): in a value, and half of a surrogate pair in a name of a field
+		// What the database cannot store: in a value, and half of a surrogate pair in a name of a field
 		build('nul', manifest => ({ ...bare(manifest), config: { type: 'object', properties: { a: { type: 'string', default: 'x\u0000y' } } } }));
 		build('half', manifest => ({ ...bare(manifest), config: { type: 'object', properties: { ['a\ud800']: { type: 'string' } } } }));
 		await sendEnvResetRequest();

@@ -82,7 +82,7 @@ export function refusalFrom(json, status, retryAfter, { alreadyDone = [], fieldO
   const error = isRecord(json) ? json.error : null
   if (!isRecord(error)) return null
   const { code, id, message } = error
-  // NOTE: 80 字まで。本家の、最も長い code（CANNOT_REPLY_TO_SPECIFIED_VISIBILITY_NOTE_WITH_EXTENDED_VISIBILITY）は 66 字（段 3 で、64 字から広げた。投稿フォームの前の api.js と同じ値）
+  // NOTE: 80 字まで。本家の、最も長い code（CANNOT_REPLY_TO_SPECIFIED_VISIBILITY_NOTE_WITH_EXTENDED_VISIBILITY）は 66 字（64 字では、それが落ちる）
   if (typeof code !== 'string' || !/^[A-Z][A-Z0-9_]{0,79}$/.test(code)) return null
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) return null
   if (typeof message !== 'string' || message === '' || message.length > MAX_MESSAGE_LENGTH) return null

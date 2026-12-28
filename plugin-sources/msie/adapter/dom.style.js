@@ -8,7 +8,7 @@
  * - 表: table`…` に、行を要件の種類、列を条件、マスを部品として書く。読み方は、関係の表（core/table.js）と同じ
  *
  * 部品は、カスタム要素。宣言（part）に書くのは、要素の名前と、クラスを返す関数だけで、部品の作り方（part の宣言、素のカスタム要素、自分で書いた Lit の要素）は、ここも、レンダラーも知らない。
- * 部品の要素とレンダラーのあいだの約束は dom.contract.js（文書は PART-CONTRACT.md）。Lit で短く書く形（render を持つ宣言）は、その約束の上に dom.lit.js が作る。
+ * 部品の要素とレンダラーのあいだの約束は dom.contract.js。Lit で短く書く形（render を持つ宣言）は、その約束の上に dom.lit.js が作る。
  *
  * NOTE: ここの公開の名前（style・base・choose・css・part・tag・element・on・table・SUBMITTED・TOGGLED・always・trueOrFalse・line・emphasized・fulfilled・awaited・
  * inThing・recent・named と、種類の変数）は、すべて仮。スタイルの宣言が使う名前は、このファイルから出すものだけなので、変えるのはここだけで済む

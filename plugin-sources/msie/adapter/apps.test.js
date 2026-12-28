@@ -163,7 +163,7 @@ describe('reservation と misskey を、cli・rest・webmcp で動かす', () =>
       assert.deepEqual([ownCancel.stdout, ownCancel.exitCode], ['予約ID: hold-1\n枠: morning\n数量: 2\n状態: 取消済み\n', 0])
     })
 
-    test('身元の無い利用者の仮予約は、呼び出し元のせいの断り（not_permitted。第6版: 前は unavailable）になり、空きは変わらない', async () => {
+    test('身元の無い利用者の仮予約は、呼び出し元のせいの断り（not_permitted。前は unavailable）になり、空きは変わらない', async () => {
       const definition = assembleReservation()
 
       const refused = await runCli(definition, ['reserve', '--slot', 'morning', '--quantity', '1'])
@@ -267,7 +267,7 @@ describe('reservation と misskey を、cli・rest・webmcp で動かす', () =>
       assert.equal(`${othersList.text}${othersCancel.text}`.includes('alpha'), false, '他人の身元は応答に出ない')
     })
 
-    test('身元の無い要求と、対応表に無いトークンの要求は、仮予約が 401（not_permitted。第6版: 前は 409 unavailable）になり、自分の予約は空になる', async () => {
+    test('身元の無い要求と、対応表に無いトークンの要求は、仮予約が 401（not_permitted。前は 409 unavailable）になり、自分の予約は空になる', async () => {
       const url = await serve(assembleReservation(), { identify })
       await post(url, '/operations/reserve', { slot: 'morning', quantity: 1 }, as('token-alpha'))
 
@@ -342,7 +342,7 @@ describe('reservation と misskey を、cli・rest・webmcp で動かす', () =>
       assert.deepEqual(seen[5].body.map((note) => [note.id, note.reactions]), [['note-2', {}], ['note-1', { ':my_emoji:': 2, '👍': 1 }]])
       assert.deepEqual(seen[7].body, [{ id: 'notification-1', author: 'bob', type: 'reaction' }])
       assert.deepEqual(calls, [['react', 'note-1', '👍'], ['post', 'REST からの投稿']])
-      // 第6版: ノートが、ものになったので、文書では、一覧の要素は、components の note を参照する（前は、その場に、形が書かれていた）
+      // ノートが、ものになったので、文書では、一覧の要素は、components の note を参照する（前は、その場に、形が書かれていた）
       assert.deepEqual(seen[0].body.paths['/states/timeline'].get.responses[200].content['application/json'].schema.items, { $ref: '#/components/schemas/note' })
       const { note } = seen[0].body.components.schemas
       assert.equal(note.properties.text['x-rich-text'], true)
@@ -477,7 +477,7 @@ describe('reservation と misskey を、cli・rest・webmcp で動かす', () =>
       assert.equal((await beta.execute('reservation_slots')).value[1].available, 0)
     })
 
-    test('身元の無い登録では、仮予約のツールは、呼び出し元のせいの断り（not_permitted。第6版: 前は unavailable）の値を返す', async () => {
+    test('身元の無い登録では、仮予約のツールは、呼び出し元のせいの断り（not_permitted。前は unavailable）の値を返す', async () => {
       const { execute } = await mountTools(assembleReservation())
 
       const refused = await execute('reservation_reserve', { slot: 'morning', quantity: 1 })

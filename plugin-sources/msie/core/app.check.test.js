@@ -1,5 +1,5 @@
 /**
- * 試し書き: 関数で確かめる条件 check(説明文, 関数) と、足した狭め方（数の範囲・配列の数・または）と、条件のスキーマの中の関数の検査。
+ * 関数で確かめる条件 check(説明文, 関数) と、足した狭め方（数の範囲・配列の数・または）と、条件のスキーマの中の関数の検査。
  * check は、ものを指す入力 ref(もの, 表示名, ...条件) の3つ目からあとに、形を狭めたスキーマと並べて書く。コアは、指したもの1つだけを渡して呼ぶ。
  * 3つの検証ライブラリで、同じ結果になること、断り方（宣言の条件・関数の条件・両方）、describe への出し方、誤りを確かめる。
  */
@@ -352,7 +352,7 @@ describe('関数で確かめる条件（check）と、足した狭め方', () =>
       assert.deepEqual([promising.session.can('act', { note: 'n1' }), promising.session.candidates('act', 'note'), promising.ran], [false, [], []])
     })
 
-    test('状態（一覧）を渡して、check を並べると、ものを宣言して、それを指すように言う例外になる（第6版: 前は、条件は書けない、という例外）', () => {
+    test('状態（一覧）を渡して、check を並べると、ものを宣言して、それを指すように言う例外になる（前は、条件は書けない、という例外）', () => {
       const build = app('bad', () => {
         const rows = state('rows', z.array(fields({ id: id('ID'), done: z.boolean() })), { read: () => [] })
         ;/** @type {any} */ (ref)(rows, '行', check('済んでいない', (/** @type {{ done: boolean }} */ row) => !row.done))

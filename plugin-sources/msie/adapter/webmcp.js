@@ -16,7 +16,7 @@
  * このツールで読んだあとに、その状態の覚えが変わったら（外から変化が届いた、古くなった）、ツールの説明に、そのことを添える（いまの決まりのとおり、内容の変わったツールとして登録し直す）。読み直しは、しない。
  * 外から読む状態を持つ定義のツールにだけ、失敗の形に、作者の断りが添えるもの（出どころ、待つ秒数）を載せる（語を足していない定義のツールの定義は、変わらない）。
  *
- * 試し書き（語の一式・段 2）: 済むと成り立つこと・排他な操作の組・確かめ・重みは、ツールの説明に添える（どれも書いていない操作のツールの定義は、変わらない）。
+ * 済むと成り立つこと・排他な操作の組・確かめ・重みは、ツールの説明に添える（どれも書いていない操作のツールの定義は、変わらない）。
  * 確かめ（describe の操作の表現の confirm）を宣言した操作のツールは、確かめ済みの印を、入力では受けない（呼ぶ側のエージェントが、自分で付けられないようにする）。
  * 印を作るのは、利用者に問うポート（options.confirm。問いの文を受けて、実行するかを返す）だけ。コアが、確かめが要ると断ったら、ポートに問い、
  * 実行すると返ったときだけ、印を付けて呼び直す。ポートが無いか、実行しないと返ったら、実行せずに、問いの文を付けた断りを返す。
@@ -85,7 +85,7 @@ import { conditionNote, ensuresNotes, exclusiveWith } from './condition.js'
  * @param {number} [options.maxInputBytes] 入力の上限。超えた入力は実行せずに input_too_large を返す
  * @param {number} [options.maxResultBytes] 結果の上限
  * @param {Confirm | null} [options.confirm]
- *   利用者に問うポート（試し書き: 語の一式・段 2）。確かめを宣言した操作のツールが、確かめ済みの印を得る、ただ1つの口。省くと、確かめが要る操作は、実行せずに断る
+ *   利用者に問うポート。確かめを宣言した操作のツールが、確かめ済みの印を得る、ただ1つの口。省くと、確かめが要る操作は、実行せずに断る
  * @returns {WebmcpAdapter}
  */
 export function webmcp({
@@ -217,7 +217,7 @@ function changedNote(session, view, tracking) {
   const changed = [...tracking.reads.values()].some((read) => {
     if (read.name !== view.name) return false
     const now = session.loaded(read.name, read.input)
-    // 試し書き（語の一式・段 4a の 減 2）: 古くなった覚えを、コアは、読み直さない。古くなった印が付いたことも、値が変わったこととして、説明に添える（読み直しは、しない）
+    // 古くなった覚えを、コアは、読み直さない。古くなった印が付いたことも、値が変わったこととして、説明に添える（読み直しは、しない）
     return now.phase !== 'loading' && (now.revision !== read.revision || now.stale)
   })
   return changed ? '（前に読んだあとに、値が変わっています。もう1度読むと、いまの値が返ります）' : ''
@@ -230,7 +230,7 @@ const WEIGHT_NOTES = Object.freeze({ primary: '主な操作', danger: '危険な
  * @param {string} appName
  * @param {OperationView} view
  * @param {readonly View[]} views
- * @returns {string} ツールの説明に添える、語の一式・段 2 の語（済むと成り立つこと・確かめ・重み）と、導いたもの（どちらか一方だけ呼べるツール）。どれも無ければ空
+ * @returns {string} ツールの説明に添える、操作に添える語（済むと成り立つこと・確かめ・重み）と、導いたもの（どちらか一方だけ呼べるツール）。どれも無ければ空
  */
 function wordNote(appName, view, views) {
   const notes = [

@@ -1,7 +1,7 @@
 /**
  * テスト用の定義（arranged.fixture.js の chain・diamond・flow）の配置と、先に済ませる操作の仕様。
- * 仕様（STRUCTURE-SPEC-2.md の「期待する結果」）の 連なり・ひし形・流れ を、状態を進めながら、Session の arrange() で確かめる。
- * どの定義も、関係には、まとまりだけを書く。まとまりどうしの前提は、操作の実行条件（derived）と changes の宣言から読まれる（STRUCTURE-SPEC-3.md）。
+ * 連なり・ひし形・流れ の期待する配置を、状態を進めながら、Session の arrange() で確かめる。
+ * どの定義も、関係には、まとまりだけを書く。まとまりどうしの前提は、操作の実行条件（derived）と changes の宣言から読まれる。
  * 規則ごとの確かめは core/arrangement.test.js と core/app.first.test.js が、アダプターの写し方は *.arrangement.test.js と *.first.test.js が持つ。
  */
 import { describe, test } from 'node:test'

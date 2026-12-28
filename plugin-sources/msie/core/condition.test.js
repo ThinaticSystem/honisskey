@@ -1,5 +1,5 @@
 /**
- * 試し書き: ものの条件（形を狭めた JSON Schema）を、コアが読んで、確かめて、文にする（requirementsOf / narrowingsOf / clauseOf）。
+ * ものの条件（形を狭めた JSON Schema）を、コアが読んで、確かめて、文にする（requirementsOf / narrowingsOf / clauseOf）。
  * 3つの検証ライブラリが出した条件が、同じ狭め方に読めて、同じ結果になることは、app.condition.test.js で確かめる。ここは、JSON Schema の形ごとの読み方・確かめ・文と、読めない形。
  */
 import { describe, test } from 'node:test'

@@ -37,7 +37,7 @@ export function conditionNote(reference, views) {
 }
 
 /**
- * 済むと成り立つこと（表現の操作の ensures）を、人が読める文にする。試し書き: 語の一式・段 2。条件と同じ文の作り方（コアの clauseOf）で言う。
+ * 済むと成り立つこと（表現の操作の ensures）を、人が読める文にする。条件と同じ文の作り方（コアの clauseOf）で言う。
  * @param {OperationView} view
  * @param {readonly View[]} views 同じ呼び出し元の、すべての表現
  * @param {(field: string) => string} [fieldName] 入力の項目名の、そのターゲットでの言い方（cli は、オプションの名前）
@@ -51,7 +51,7 @@ export function ensuresNotes(view, views, fieldName = (field) => field) {
 }
 
 /**
- * 同じ事実についての、排他な操作の組（コアが、表現から導く）のうち、その操作が入っている組の、相手。試し書き: 語の一式・段 2。
+ * 同じ事実についての、排他な操作の組（コアが、表現から導く）のうち、その操作が入っている組の、相手。
  * @param {OperationView} view
  * @param {readonly View[]} views 同じ呼び出し元の、すべての表現
  * @returns {{ label: string, others: string[] }[]} 組ごと。label は、事実（ものの項目）の表示名。others は、相手の操作の名前。組に入っていなければ空

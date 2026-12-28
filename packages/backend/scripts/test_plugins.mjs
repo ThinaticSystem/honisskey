@@ -47,9 +47,9 @@ const servers = (root) => {
 		{ dir: 'halt', files: ['zz-plugin-halt'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
 		{ dir: 'processes', files: ['zz-plugin-processes'] },
 		// These fill their directory themselves
-		{ dir: 'admin', files: ['zz-plugin-admin'], env: { K1_WASM_PLUGIN: probe, HONIPLUG_PLUGIN_PROBE__PRESENT: token() } },
-		{ dir: 'client', files: ['zz-plugin-client'], env: { K1_WASM_PLUGIN: probe, HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
-		{ dir: 'package', files: ['zz-plugin-package'], env: { K1_WASM_PLUGIN: probe } },
+		{ dir: 'admin', files: ['zz-plugin-admin'], env: { PROBE_PLUGIN_DIR: probe, HONIPLUG_PLUGIN_PROBE__PRESENT: token() } },
+		{ dir: 'client', files: ['zz-plugin-client'], env: { PROBE_PLUGIN_DIR: probe, HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
+		{ dir: 'package', files: ['zz-plugin-package'], env: { PROBE_PLUGIN_DIR: probe } },
 		{ dir: 'achievements', files: ['zz-plugin-achievements'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
 		{ dir: 'twins', files: ['zz-plugin-twins'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
 		{ dir: 'permissions', files: ['zz-plugin-permissions'], env: { HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token() } },

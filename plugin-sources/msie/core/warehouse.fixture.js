@@ -1,5 +1,5 @@
 /**
- * 要求を減らす仕組み（試し書き: 語の一式・段 4a）の仕様を確かめるための、小さな宣言。core/app.stage4a.test.js と adapter/stale.test.js が使う。
+ * 要求を減らす仕組みの仕様を確かめるための、小さな宣言。core/app.fewer-requests.test.js と adapter/stale.test.js が使う。
  * 外から読む一覧（引数なし。条件の掛かる値が、一覧の項目そのものにある）、ものを指す引数の状態、ものの別の形を読む状態、ものを中に持つもの、外から届く変化を受ける口を持つ。
  */
 import { z } from 'zod'

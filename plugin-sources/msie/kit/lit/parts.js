@@ -1,6 +1,6 @@
 /**
  * 自分で LitElement を継いで書いた部品（part の宣言からレンダラーが作るクラスではない、ふつうの Lit の要素）。実行（ボタン）と、一行の入力。
- * 部品の約束（PART-CONTRACT.md）を、Lit の流儀で守った例。lit は読み込むが、レンダラーの内部は読み込まない（型だけを、adapter/dom.contract.js から読む）。
+ * 部品の約束（adapter/dom.contract.js）を、Lit の流儀で守った例。lit は読み込むが、レンダラーの内部は読み込まない（型だけを、adapter/dom.contract.js から読む）。
  * どの要件に選ぶかは、スタイルの側（style.js）が書く。
  *
  * - requirement は、Lit のプロパティ（属性にしない）。入るたびに、Lit が描き直す

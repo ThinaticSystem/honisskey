@@ -36,7 +36,7 @@ function host(event: CoreEventName | null = null) {
 		event,
 		asModerator: true,
 	};
-	const run = (method: string, ...args: unknown[]) => (service as unknown as { hostCall: (i: unknown, m: string, a: unknown[]) => Promise<unknown> }).hostCall(invocation, method, args);
+	const run = (method: string, ...args: unknown[]) => (service as unknown as { hostCalls: { call: (i: unknown, m: string, a: unknown[]) => Promise<unknown> } }).hostCalls.call(invocation, method, args);
 	/** Which of the uses let this user id through */
 	const allows = async (userId: string) => {
 		const tried = async (work: Promise<unknown>) => await work.then(() => true, () => false);

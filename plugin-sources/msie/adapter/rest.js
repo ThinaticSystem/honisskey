@@ -13,7 +13,7 @@
  * 読んだ値の覚えは、セッションごとなので、セッションを、利用者ID（identify が返した身元）ごとに1つ持ち、要求をまたいで使う（読んだ一覧の中のものを、次の要求で指せる）。
  * 断りの種類のうち、待てば通る断り（rate_limited）は 429 と Retry-After、もう済んでいる断り（already_done）は 409。
  * 外から読む状態を持つ定義の文書にだけ、足した種類と、作者の断りが添えるもの（出どころ、待つ秒数）と、429 の応答を載せる（語を足していない定義の文書は、変わらない）。
- * 試し書き（語の一式・段 2）: 確かめ（describe の操作の表現の confirm）を宣言した操作は、確かめ済みの印を、要求のヘッダー（x-confirmed: true）で受ける（本文の入力には、入れない）。
+ * 確かめ（describe の操作の表現の confirm）を宣言した操作は、確かめ済みの印を、要求のヘッダー（x-confirmed: true）で受ける（本文の入力には、入れない）。
  * 印なしで呼ばれたら、実行せずに、428 と、問いの文（error.question）を返す。済むと成り立つこと・排他な操作の組・確かめ・重みは、OpenAPI のその操作に、
  * 説明の文（description）と、独自キー（x-ensures・x-exclusive-with・x-confirm・x-weight）で添える（どれも書いていない操作の文書は、変わらない）。
  */
@@ -345,7 +345,7 @@ function failureSchema(views) {
 }
 
 /**
- * 操作に書いた、語の一式・段 2 の語と、そこから導いたものを、OpenAPI の操作に添える独自キー。
+ * 操作に書いた、添える語と、そこから導いたものを、OpenAPI の操作に添える独自キー。
  * @param {OperationView} view
  * @param {readonly View[]} views
  * @returns {Record<string, unknown>} どの語も書いていない操作は空
@@ -439,7 +439,7 @@ async function handle(context, request, response) {
     // NOTE: shortcut: セッションは、止めるまで持ち続ける（利用者IDの数だけ増える）。利用者が多い所で使うときに、使われていないセッションを手放す決まりを足す
     const session = context.sessions.get(identity) ?? context.definition.connect({ kind: 'machine', client: null, identity })
     context.sessions.set(identity, session)
-    // 試し書き（第4版）: 文書は、要求した呼び出し元の表現から作る。呼び出し元に依る条件（ものを指す入力の x-entity-condition）が、その呼び出し元の値で出る
+    // 文書は、要求した呼び出し元の表現から作る。呼び出し元に依る条件（ものを指す入力の x-entity-condition）が、その呼び出し元の値で出る
     if (method === 'GET' && url === '/openapi.json') return sendJson(response, 200, openApi(context.definition.name, session.describe(), session.arrange()))
     // 問い合わせの引数を受けるのは、外から読む状態だけ。ほかの経路は、問い合わせの付いた要求を、前と同じく、見つからないものとして返す
     const [path, query = null] = url.split('?', 2)

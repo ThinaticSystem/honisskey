@@ -267,7 +267,7 @@ describe('独自キー', () => {
     })
   })
 
-  // 第6版: 独自キー x-ref（一覧の状態の項目を指す入力）は、無くなった。前は、ここに、x-ref を読むテストが3件あった（参照先の状態名として読める、
+  // 独自キー x-ref（一覧の状態の項目を指す入力）は、無くなった。前は、ここに、x-ref を読むテストが3件あった（参照先の状態名として読める、
   // refsOf が位置と一緒に並べる、文字列でないノードと状態名でない値は例外）。ものを指す入力の鍵（x-entity-ref）は、下の「もの」の describe が確かめる
   describe('x-ref と x-key', () => {
     test('x-ref は、知らない鍵として、例外になる', () => {
@@ -370,8 +370,8 @@ describe('独自キー', () => {
   describe('知らない鍵', () => {
     test('x- で始まる知らない鍵は、位置と鍵の名前を言う例外になる', () => {
       assert.throws(() => shapeOf({ type: 'object', properties: { status: { enum: ['a'], 'x-label': { a: 'A' } } } }),
-        // 文言を直した（語彙の回）: 使える独自キーに、汎用の添え書き 3 つ（x-itemprop・x-value-text・x-tone）が増え、語彙の鍵の頭の案内が付いた。例外になること・位置と鍵を言うことは、変わっていない。
-        // どのページにも残る面の回: 使える独自キーに、汎用の添え書き 2 つ（x-short-value-text・x-current）が増えた
+        // 文言を直した: 使える独自キーに、汎用の添え書き 3 つ（x-itemprop・x-value-text・x-tone）が増え、語彙の鍵の頭の案内が付いた。例外になること・位置と鍵を言うことは、変わっていない。
+        // 使える独自キーに、汎用の添え書き 2 つ（x-short-value-text・x-current）が増えた
         // 利用者の設定の回 1: 使える独自キーに、汎用の添え書き 1 つ（x-unit-text。数の単位）が増えた
         (error) => error.message === '#/properties/status の x-label は知らない鍵です（使える独自キーは x-multiline / x-key / x-labels / x-order / x-rich-text / x-itemprop / x-value-text / x-short-value-text / x-tone / x-current / x-unit-text / x-entity / x-entity-ref / x-entity-condition / x-entity-check / x-entity-derived。読み込まれている語彙の鍵の頭は 無し）')
       assert.throws(() => shapeOf({ type: 'array', items: { type: 'string', 'x-multi-line': true } }), /#\/items の x-multi-line は知らない鍵です/)

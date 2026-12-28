@@ -122,7 +122,7 @@ describe('ブラウザー用ホスト（dist/host-browser.js を document の開
       await assertNoErrors(opened)
     })
 
-    test('身元を渡さないホストでは、HTML が組み込み用に決めた身元は使われず、画面の仮予約は無効になり、ツールの仮予約は、呼び出し元のせいの断り（not_permitted。第6版: 前は unavailable）を値で返す', async (t) => {
+    test('身元を渡さないホストでは、HTML が組み込み用に決めた身元は使われず、画面の仮予約は無効になり、ツールの仮予約は、呼び出し元のせいの断り（not_permitted。前は unavailable）を値で返す', async (t) => {
       const opened = await openHosted(t, 'reservation', { fakeModelContext: true })
       const { page } = opened
       const morning = region(page, '空き枠').getByRole('listitem').filter({ hasText: '午前' })

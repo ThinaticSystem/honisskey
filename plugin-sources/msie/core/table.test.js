@@ -27,7 +27,7 @@ const throwsExactly = (reading, message) => assert.throws(reading, (error) => {
 
 const [timeline, notifications, connection, supports, requires] = ['timeline', 'notifications', 'connection', 'supports', 'requires']
 
-/** STRUCTURE-SPEC-2.md の misskey の表を読んだ結果 */
+/** misskey の表を読んだ結果 */
 const MISSKEY = {
   columns: [timeline, notifications, connection],
   rows: [timeline, notifications, connection],
@@ -107,7 +107,7 @@ describe('関係の表の読み取り（readTable）', () => {
       assert.deepEqual(table.marks, ['connection → timeline: supports', 'connection → notifications: supports'])
     })
 
-    test('細部1: 罫線を1本も書かなくても、同じ結果になる', () => {
+    test('罫線を1本も書かなくても、同じ結果になる', () => {
       const table = read`           | ${timeline} : ${notifications} : ${connection}
        ${timeline}      |             :                  : ${requires}
        ${notifications} |             :                  : ${requires}
@@ -117,7 +117,7 @@ describe('関係の表の読み取り（readTable）', () => {
       assert.deepEqual(table, MISSKEY)
     })
 
-    test('細部1: 列の下の罫線だけ、行の間の罫線だけを書いても、同じ結果になる', () => {
+    test('列の下の罫線だけ、行の間の罫線だけを書いても、同じ結果になる', () => {
       const onlyHeaderRule = read` | ${timeline} : ${notifications} : ${connection}
        ___ + ___ + ___ + ___
        ${timeline}      | : : ${requires}
@@ -134,7 +134,7 @@ describe('関係の表の読み取り（readTable）', () => {
       assert.deepEqual([onlyHeaderRule, onlyRowRules], [MISSKEY, MISSKEY])
     })
 
-    test('細部5: 揃えを崩しても、空行を挟んでも、同じ結果になる（区切りの記号だけで読む）', () => {
+    test('揃えを崩しても、空行を挟んでも、同じ結果になる（区切りの記号だけで読む）', () => {
       const table = read`|${timeline}:${notifications}:${connection}
 _+_+_+_
 
@@ -240,7 +240,7 @@ ${connection}|${supports}:${supports}:`
     })
 
     describe('罫線は、数も、置き場所も、種類も確かめない（前は例外にしていた書き方が、読める）', () => {
-      test('細部1: 罫線の + の数が列の数と合わなくても、読める', () => {
+      test('罫線の + の数が列の数と合わなくても、読める', () => {
         const table = read` | ${timeline} : ${notifications}
           ___ + ___
           ${connection} | ${supports} :`
@@ -248,7 +248,7 @@ ${connection}|${supports}:${supports}:`
         assert.deepEqual(table, { columns: [timeline, notifications], rows: [connection], marks: ['connection → timeline: supports'] })
       })
 
-      test('細部1: 罫線の + の片側に何も引かれていなくても、読める', () => {
+      test('罫線の + の片側に何も引かれていなくても、読める', () => {
         const table = read` | ${timeline}
           ___ +
           ${connection} | ${supports}`
@@ -256,7 +256,7 @@ ${connection}|${supports}:${supports}:`
         assert.deepEqual(table, { columns: [timeline], rows: [connection], marks: ['connection → timeline: supports'] })
       })
 
-      test('細部1: _ の罫線を行と行の間に引いても、読める', () => {
+      test('_ の罫線を行と行の間に引いても、読める', () => {
         const table = read` | ${timeline}
           ${connection} | ${supports}
           ___ + ___
@@ -265,7 +265,7 @@ ${connection}|${supports}:${supports}:`
         assert.deepEqual(table, { columns: [timeline], rows: [connection, notifications], marks: ['connection → timeline: supports', 'notifications → timeline: supports'] })
       })
 
-      test('細部1: . の罫線を列の行のすぐ下に引いても、読める', () => {
+      test('. の罫線を列の行のすぐ下に引いても、読める', () => {
         const table = read` | ${timeline}
           ... + ...
           ${connection} | ${supports}`
@@ -273,7 +273,7 @@ ${connection}|${supports}:${supports}:`
         assert.deepEqual(table, { columns: [timeline], rows: [connection], marks: ['connection → timeline: supports'] })
       })
 
-      test('細部1: 罫線を2本続けて引いても、読める', () => {
+      test('罫線を2本続けて引いても、読める', () => {
         const table = read` | ${timeline}
           ${connection} | ${supports}
           ... + ...
@@ -283,7 +283,7 @@ ${connection}|${supports}:${supports}:`
         assert.deepEqual(table, { columns: [timeline], rows: [connection, notifications], marks: ['connection → timeline: supports', 'notifications → timeline: supports'] })
       })
 
-      test('細部1: 1本の罫線に _ と . を混ぜても、読める', () => {
+      test('1本の罫線に _ と . を混ぜても、読める', () => {
         const table = read` | ${timeline}
           ___ + ...
           ${connection} | ${supports}`
@@ -291,7 +291,7 @@ ${connection}|${supports}:${supports}:`
         assert.deepEqual(table, { columns: [timeline], rows: [connection], marks: ['connection → timeline: supports'] })
       })
 
-      test('細部1: 罫線を列の行より前に引いても、読める', () => {
+      test('罫線を列の行より前に引いても、読める', () => {
         const table = read`
           ___ + ___
           | ${timeline}
@@ -300,14 +300,14 @@ ${connection}|${supports}:${supports}:`
         assert.deepEqual(table, { columns: [timeline], rows: [connection], marks: ['connection → timeline: supports'] })
       })
 
-      test('細部1: 行の中に罫線の記号を書いても、読める（罫線の記号だけのマスは、空のマス）', () => {
+      test('行の中に罫線の記号を書いても、読める（罫線の記号だけのマスは、空のマス）', () => {
         const table = read` | ${timeline}
           ${connection} | ___`
 
         assert.deepEqual(table, { columns: [timeline], rows: [connection], marks: [] })
       })
 
-      test('細部1: 表を罫線で終えても、読める', () => {
+      test('表を罫線で終えても、読める', () => {
         const table = read` | ${timeline}
           ${connection} | ${supports}
           ... + ...
@@ -316,7 +316,7 @@ ${connection}|${supports}:${supports}:`
         assert.deepEqual(table, { columns: [timeline], rows: [connection], marks: ['connection → timeline: supports'] })
       })
 
-      test('細部4: 罫線のすぐ下の行に、行の名前が無ければ、罫線の上の行の続きとして読める', () => {
+      test('罫線のすぐ下の行に、行の名前が無ければ、罫線の上の行の続きとして読める', () => {
         const table = read` | ${timeline}
           ${connection} | ${supports}
           ... + ...
@@ -328,44 +328,44 @@ ${connection}|${supports}:${supports}:`
   })
 
   describe('異常（例外は、渡した位置と、何行目か・何列目かを言う）', () => {
-    test('細部2: マスの数が列の数より少ない（最後の : を落とした）と、例外になる', () => {
+    test('マスの数が列の数より少ない（最後の : を落とした）と、例外になる', () => {
       throwsExactly(() => read` | ${timeline} : ${notifications} : ${connection}
         ___ + ___ + ___ + ___
         ${connection} | ${supports} : ${supports}`, '表 の 3行目: マスが 2 個です（列は 3 個）')
     })
 
-    test('細部2: マスの数が列の数より多いと、例外になる', () => {
+    test('マスの数が列の数より多いと、例外になる', () => {
       throwsExactly(() => read` | ${timeline}
         ${connection} | ${supports} :`, '表 の 2行目: マスが 2 個です（列は 1 個）')
     })
 
-    test('細部2: マスの間の : を罫線の + で書いても、区切りにはならず、マスの数が合わない例外になる', () => {
+    test('マスの間の : を罫線の + で書いても、区切りにはならず、マスの数が合わない例外になる', () => {
       throwsExactly(() => read` | ${timeline} : ${notifications}
         ${connection} | ${supports} +`, '表 の 2行目: マスが 1 個です（列は 2 個）')
     })
 
-    test('細部3: 1つのマスに、1行で2つ書くと、何列目かを言う例外になる', () => {
+    test('1つのマスに、1行で2つ書くと、何列目かを言う例外になる', () => {
       throwsExactly(() => read` | ${timeline} : ${notifications}
         ${connection} | : ${supports} ${requires}`, '表 の 2行目の2列目: 1つのマスには、1行に1つ書きます（2つ目は、次の行に続けます）')
     })
 
-    test('細部3: 1つのマスの2つを、罫線の記号でつないで書いても、例外になる', () => {
+    test('1つのマスの2つを、罫線の記号でつないで書いても、例外になる', () => {
       throwsExactly(() => read` | ${timeline}
         ${connection} | ${supports} + ${requires}`, '表 の 2行目の1列目: 1つのマスには、1行に1つ書きます（2つ目は、次の行に続けます）')
     })
 
-    test('細部4: 列の行のすぐ下の行に、行の名前が無いと、例外になる', () => {
+    test('列の行のすぐ下の行に、行の名前が無いと、例外になる', () => {
       throwsExactly(() => read` | ${timeline}
                       | ${requires}`, '表 の 2行目: 行の名前を書きます（名前の無い行は、上の行の続きです）')
     })
 
-    test('細部4: 列の行と最初の行の間に罫線を引いても、最初の行に、行の名前が無いと、例外になる', () => {
+    test('列の行と最初の行の間に罫線を引いても、最初の行に、行の名前が無いと、例外になる', () => {
       throwsExactly(() => read` | ${timeline}
         ___ + ___
         ___           | ${requires}`, '表 の 3行目: 行の名前を書きます（名前の無い行は、上の行の続きです）')
     })
 
-    test('細部6: 区切りと罫線と空白のほかの文字を書くと、書かれた文字を言う例外になる', () => {
+    test('区切りと罫線と空白のほかの文字を書くと、書かれた文字を言う例外になる', () => {
       throwsExactly(() => read` | ${timeline}
         ${connection} | yes`, '表 の 2行目: 表に書けるのは ${変数} と、区切り（| :）と、罫線（_ . +）だけです（書かれたのは yes）')
       throwsExactly(() => read` | ${timeline}

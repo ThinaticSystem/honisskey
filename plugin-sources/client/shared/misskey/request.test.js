@@ -86,7 +86,7 @@ describe('Misskey の API に、要求を送る所', () => {
   })
 
   describe('特殊', () => {
-    test('fieldOf が、入力の項目名を返した断りは、入力を直す（invalid_input）にして、その項目の不正として添える（段 3 で足した）', async () => {
+    test('fieldOf が、入力の項目名を返した断りは、入力を直す（invalid_input）にして、その項目の不正として添える', async () => {
       const fieldOf = (code, param) => (code === 'NO_SUCH_FILE' ? 'files' : param === '#/properties/text/maxLength' ? 'text' : null)
       const invalid = { error: { code: 'INVALID_PARAM', id: ID, message: 'Invalid param.', kind: 'client', info: { param: '#/properties/text/maxLength', reason: 'x' } } }
 

@@ -1,0 +1,8 @@
+{
+  "_manifest": {
+    "title": "Hello",
+    "description": "A starter plugin that shows a greeting you set",
+    "config": { "greeting": { "title": "Greeting" } },
+    "permissions": { "read:plugin:hello": "Read the greeting" }
+  }
+}

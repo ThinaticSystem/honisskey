@@ -205,7 +205,7 @@ describe('misskey アプリ', () => {
       ])
       assert.deepEqual(note.fields[3].shape.value, { kind: 'integer', label: null, min: 0, max: null })
       assert.deepEqual([post.fields[0].shape.label, post.fields[0].shape.multiline], ['本文', true])
-      // 第6版: ノートを、ものとして宣言して指す（前は { state: 'timeline', key: 'id' }）
+      // ノートを、ものとして宣言して指す（前は { state: 'timeline', key: 'id' }）
       assert.deepEqual(views.find((view) => view.name === 'react').refs, { note: { entity: 'note', many: false } })
     })
 

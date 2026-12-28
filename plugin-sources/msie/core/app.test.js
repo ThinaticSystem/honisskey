@@ -22,7 +22,7 @@ const viewOf = (session, name) => session.describe().find((view) => view.name ==
 
 /** 一覧の要素。id が、項目を見分ける項目 */
 const item = z.object({ id: z.string().meta({ ...itemKey }), owner: z.string() })
-/** 同じ形を、ものとして宣言したもの。項目を指す入力は、これを指す（第6版: 指すのは、必ず、もの） */
+/** 同じ形を、ものとして宣言したもの。項目を指す入力は、これを指す（指すのは、必ず、もの） */
 const listed = entity('listed', item)
 
 describe('derived', () => {
@@ -273,7 +273,7 @@ describe('x-key（一覧の項目を見分ける項目）', () => {
   })
 })
 
-// 第6版: 一覧の状態を指す書き方（ref(状態)、独自キー x-ref）は、無くなった。前は、この describe が、その書き方を確かめていた。
+// 一覧の状態を指す書き方（ref(状態)、独自キー x-ref）は、無くなった。前は、この describe が、その書き方を確かめていた。
 // ものを指す入力の詳しい仕様は、app.entity.test.js。ここは、前の書き方から残したテスト（同じ振る舞い）と、状態を渡したときの例外
 describe('一覧の項目を指す入力（指すのは、必ず、もの。状態は渡せない）', () => {
   const items = () => [{ id: 'a', owner: 'me' }, { id: 'b', owner: 'you' }]
@@ -319,7 +319,7 @@ describe('一覧の項目を指す入力（指すのは、必ず、もの。状�
     const view = viewOf(withRef().session, 'remove')
 
     assert.deepEqual(view.input.properties.target, { type: 'string', minLength: 1, title: '対象', 'x-entity-ref': 'listed' })
-    // 第6版で変わった所: 前は { state: 'list', key: 'id' }（指す先の一覧の名前と、見分ける項目）。指す先の一覧は、表現の状態の形から読む（holdersOf）
+    // 変わった所: 前は { state: 'list', key: 'id' }（指す先の一覧の名前と、見分ける項目）。指す先の一覧は、表現の状態の形から読む（holdersOf）
     assert.deepEqual(view.refs, { target: { entity: 'listed', many: false } })
   })
 
@@ -364,7 +364,7 @@ describe('一覧の項目を指す入力（指すのは、必ず、もの。状�
     assert.deepEqual(received, [{}, { target: { id: 'b', owner: 'you' } }])
   })
 
-  // 第6版: 前は、ここに、状態を指す入力だけの例外（x-key の無い状態を指す、この app の state でない名前を指す、直下の配列の要素に書く）のテストがあった。
+  // 前は、ここに、状態を指す入力だけの例外（x-key の無い状態を指す、この app の state でない名前を指す、直下の配列の要素に書く）のテストがあった。
   // 指す先が状態でなくなったので、無くなった。見分ける項目の無いものは、宣言したときの例外で、直下の配列の要素は、複数のものを指す入力として書ける（app.entity.test.js）
   describe('書けない場所', () => {
     /** list を宣言したうえで、build の続きを書く */

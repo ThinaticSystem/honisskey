@@ -155,7 +155,7 @@ describe('host/rest.js と、生成した単一の HTML', () => {
         const anonymous = await post(url, '/operations/reserve', { slot: 'morning', quantity: 1 })
         const selfDeclared = await post(url, '/operations/reserve', { slot: 'morning', quantity: 1 }, { 'x-client-id': 'alpha' })
 
-        // 第6版: 呼び出し元のせいの断り。利用者IDが無いので 401（前は 409 unavailable）
+        // 呼び出し元のせいの断り。利用者IDが無いので 401（前は 409 unavailable）
         assert.deepEqual([anonymous.status, anonymous.body.error.code], [401, 'not_permitted'])
         assert.deepEqual([selfDeclared.status, selfDeclared.body.error.code], [401, 'not_permitted'])
       })

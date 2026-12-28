@@ -49,7 +49,7 @@ const READABLE = '等しい・どれか・値がある・値が無い・空で�
  */
 export function requirementsOf(condition, at = '#') {
   if (!isRecord(condition)) throw new Error(`${at} は JSON Schema のオブジェクトではありません`)
-  // 試し書き（第4版）: 条件の全体が never なら「どれにも合わない」。derived が、合うものが無い場合（認証していない呼び出し元の「自分の」）を返すためのもの
+  // 条件の全体が never なら「どれにも合わない」。derived が、合うものが無い場合（認証していない呼び出し元の「自分の」）を返すためのもの
   if (isNothing(condition)) return [{ narrowing: { kind: 'none' }, allows: () => false }]
   if (Array.isArray(condition.allOf)) {
     assertOnly(condition, at, ['allOf'])

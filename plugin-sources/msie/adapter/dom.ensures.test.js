@@ -1,5 +1,5 @@
 /**
- * dom アダプターが、語の一式・段 2 の語（済むと成り立つこと・確かめ・重み）と、導いたもの（排他な操作の組・この種類には無い操作）を、
+ * dom アダプターが、操作に添える語（済むと成り立つこと・確かめ・重み）と、導いたもの（排他な操作の組・この種類には無い操作）を、
  * 要件の木と、既定の部品に写すことの仕様。要件の木は、Node だけで確かめる。確かめの窓（dialog 要素）は、実際のヘッドレス Chromium で確かめる。
  * 小さな定義（ensures.fixture.js の library）を使う。
  */
@@ -130,7 +130,7 @@ describe('dom の要件の木と、済むと成り立つこと・確かめ・重
       assert.deepEqual(news.actions, [])
     })
 
-    test('段 2 の語を、1つも書いていない定義でも、条件から導いて、外す（段 3 の 追 5。段 2 では、語を書いた定義だけ、だった）', () => {
+    test('操作に添える語を、1つも書いていない定義でも、条件から導いて、外す（前は、語を書いた定義だけ、だった）', () => {
       const session = app('plainNotices', () => {
         const notice = entity('plainNotice', z.discriminatedUnion('kind', [
           z.object({ id: id('ID'), kind: z.literal('inquiry') }).meta({ title: '問い合わせ' }),
@@ -143,7 +143,7 @@ describe('dom の要件の木と、済むと成り立つこと・確かめ・重
 
       const [inquiry, news] = thingsIn(session, 'notices')
 
-      // 段 3 の 追 5 で、期待を変えた（前は [[true], [false]]。お知らせに、押せない「返事をする」が出ていた）
+      // 期待を変えた（前は [[true], [false]]。お知らせに、押せない「返事をする」が出ていた）
       assert.deepEqual([inquiry.actions.map((action) => action.run.enabled), news.actions.map((action) => action.run.enabled)], [[true], []])
     })
   })

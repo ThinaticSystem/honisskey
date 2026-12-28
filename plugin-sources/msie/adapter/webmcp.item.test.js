@@ -45,7 +45,7 @@ describe('webmcp アダプターと、結果が一覧の項目である操作', 
     test('reservation: reserve のツールの説明に、結果が reservation（もの）であることと、reservation_cancel の reservation に渡せることが添えられる', async (t) => {
       const { tool } = await register(t, plain.reservation())
 
-      // 試し書き: 枠と予約は、もの。ものを指す入力の添え書き（どのツールが返すものか、指すものの条件）が、結果の添え書きの前に出る
+      // 枠と予約は、もの。ものを指す入力の添え書き（どのツールが返すものか、指すものの条件）が、結果の添え書きの前に出る
       assert.equal(tool('reservation_reserve').description, '仮予約する（slot は slot の id（reservation_slots が返すもの））（結果は reservation。渡せるツール: reservation_cancel の reservation）')
       assert.equal(tool('reservation_cancel').description, '自分の予約を取消（reservation は reservation の id（reservation_reservations が返すもの。条件: 状態 が 仮予約中、owner が alpha））（結果は reservation。渡せるツール: reservation_cancel の reservation）')
     })
@@ -86,7 +86,7 @@ describe('webmcp アダプターと、結果が一覧の項目である操作', 
   })
 
   describe('特殊', () => {
-    // 第5版までの期待に戻した（第6版では、結果のものの名前 entry と、渡せるツール ledger_pick が出た）。定義は、第6版の形（記録は、もの）のまま。
+    // いったん変えた期待を、もとに戻した（一時は、結果のものの名前 entry と、渡せるツール ledger_pick が出た）。定義は、いまの形（記録は、もの）のまま。
     // その呼び出し元は、記録の一覧が見えないので、渡しても、断られる（最後の行）。だから、ツールの説明には出さない
     test('一覧が見えない呼び出し元（agent に present していない一覧）のツールの説明には、どの一覧の項目かも、渡せるツールも出ない', async (t) => {
       const { tools, tool } = await register(t, ledger({ listTo: ['person'] }))

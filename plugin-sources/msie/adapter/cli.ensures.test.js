@@ -1,5 +1,5 @@
 /**
- * cli アダプターが、語の一式・段 2 の語（済むと成り立つこと・確かめ・重み）と、導いたもの（排他な操作の組）を、ヘルプと実行に写すことの仕様。
+ * cli アダプターが、操作に添える語（済むと成り立つこと・確かめ・重み）と、導いたもの（排他な操作の組）を、ヘルプと実行に写すことの仕様。
  * 確かめ済みの印は、値を取らない引数（--yes）。1回の実行では、印が無ければ、問いの文を添えて断る（終了コード 4）。対話モードでは、標準入力の次の1行で問う。
  * 語を書いていない操作の出力は、変わらない（前からのテストと、tools/compare-with-before.mjs が確かめる）。
  */
@@ -53,7 +53,7 @@ describe('cli アダプターと、済むと成り立つこと・確かめ・重
       const result = await runCli(cli, definition, ['--interactive'], { stdin: 'books\ngive-back --book b2 &\n' })
       const once = await runCli(cli, definition, ['give-back', '--book', 'b2'])
 
-      // 段 3 の 追 4 で、期待を変えた（前は、1回の実行は、一覧を読んでいないので unresolved_reference）。コアが、先に、一覧を読むので、1回の実行でも、問いに届く
+      // 期待を変えた（前は、1回の実行は、一覧を読んでいないので unresolved_reference）。コアが、先に、一覧を読むので、1回の実行でも、問いに届く
       // （対話モードの、待たずに進める行は、問わない）
       const asked = '確かめが要ります（confirmation_required）: 実行の前に、確かめが要ります\n  問い: 本を返しますか？\n  実行するなら、--yes を付けます\n'
       assert.deepEqual([once.stderr, once.exitCode], [asked, 4])
@@ -68,7 +68,7 @@ describe('cli アダプターと、済むと成り立つこと・確かめ・重
       const result = await runCli(cli, library(world), ['--interactive'], { stdin: 'books\ngive-back --book b2 --yes\n' })
 
       assert.equal(result.stderr, '')
-      // 段 4a の 減 2 で、期待を変えた（前は、知らせが、読み直しのあと、「完了しました」より後に出た）。読んだ一覧が、古くなったことは、通知が届いた時点で、知らせる（読み直しは、しない）
+      // 期待を変えた（前は、知らせが、読み直しのあと、「完了しました」より後に出た）。読んだ一覧が、古くなったことは、通知が届いた時点で、知らせる（読み直しは、しない）
       assert.equal(result.stdout.includes('続き（--after）: あり（次は --after b3）\n知らせ: books が変わりました\n完了しました\n'), true)
       assert.equal(world.calls.filter((call) => call === 'books').length, 1, '一覧は、読み直さない')
       assert.equal(world.lent.has('b2'), false)
@@ -82,7 +82,7 @@ describe('cli アダプターと、済むと成り立つこと・確かめ・重
       const result = await runCli(cli, library(world), ['--interactive'], { stdin: 'books\ngive-back --book b2\ny\n' })
 
       assert.equal(result.stderr, '')
-      // 段 4a の 減 2 で、期待を変えた（読んだ一覧が、古くなったことの知らせが、「完了しました」より先に出る）
+      // 期待を変えた（読んだ一覧が、古くなったことの知らせが、「完了しました」より先に出る）
       assert.equal(result.stdout.includes('確かめ: 本を返しますか？（y で実行。ほかは、やめる）\n知らせ: books が変わりました\n完了しました\n'), true)
       assert.equal(world.lent.has('b2'), false)
       assert.equal(result.exitCode, 0)

@@ -116,7 +116,7 @@ describe('HoniPlug', () => {
 		assert.deepStrictEqual((await call('i', {}, bob)).body.pluginSettings.probe, { color: 'blue' });
 		assert.deepStrictEqual(await probe('settings-of-caller', alice), { ok: true, value: { color: 'red' } });
 		assert.strictEqual((await call('i/plugin-settings/update', { name: 'probe', value: { junk: 'x' } }, alice)).body.error.code, 'INVALID_SETTINGS');
-		// The settings of a plugin that is not turned on cannot be reached (R-08)
+		// The settings of a plugin that is not turned on cannot be reached
 		const invalid = () => call('i/plugin-settings/update', { name: 'herald', value: { every: 0 } }, alice);
 		assert.strictEqual((await invalid()).body.error.code, 'NO_SUCH_PLUGIN');
 		assert.strictEqual((await enable('herald')).status, 204);

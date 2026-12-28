@@ -6,7 +6,7 @@
  * 独自キー（x-labels / x-key / x-order / x-multiline / x-rich-text）で受け取る。
  * 標準の添え書き（description・default）と、文字の長さと形（minLength・maxLength・pattern）も、ここが読む（入力の説明、制約、既定の値として、アダプターへ届ける）。
  * どのアプリにも要る、項目の添え書き（項目の役 x-itemprop、値を埋める文言 x-value-text、項目の調子 x-tone）と、レンダラーごとの語彙の印（x-<語彙の名前>-<鍵>。vocabulary.js）も、ここが読む。
- * 試し書き: もの（仮の名前 entity）の名前を、形に付ける鍵（x-entity）と、ものを指す入力の鍵（x-entity-ref）も受け取る。
+ * もの（仮の名前 entity）の名前を、形に付ける鍵（x-entity）と、ものを指す入力の鍵（x-entity-ref）も受け取る。
  * ものを指す入力には、指すものの条件（形を狭めた JSON Schema）を書く鍵（x-entity-condition）と、関数で確かめる条件の説明文を並べる鍵（x-entity-check）と、
  * derived で決める条件の目印（x-entity-derived）も受け取る。
  * 条件の中身を読んで確かめるのは condition.js。

@@ -1,5 +1,5 @@
 /**
- * 試し書き（第4版）: 画面の描画のあいだに、derived の条件の関数（作者の関数）が走る回数と、宣言の条件の確かめの回数。
+ * 画面の描画のあいだに、derived の条件の関数（作者の関数）が走る回数と、宣言の条件の確かめの回数。
  * 実際のヘッドレス Chromium に描いた画面で数える。小さな定義（test-browser/page/counted.js。箱が6つ、身元は alpha）を使う。
  * derived の関数は、開いたときに、1つにつき1回だけ走り、依存先が変わらない描き直しでは、走らない。宣言の条件の確かめは、描き直しのたびに、ものの数だけ起きる。
  * JSON Schema に直すのは、derived の関数が走ったときだけ（コアの中で、関数が返したスキーマを読む所は、1か所。core/app.caller.test.js が、走る回数を確かめる）。
@@ -41,7 +41,7 @@ describe('dom アダプターの描画と、derived の条件の関数が走る�
     const raised = await countsOf(page)
 
     const [again, changed] = [difference(idle, first), difference(raised, idle)]
-    // 数えた回数は、記録（ENTITY-FINDINGS-4.md）に写すので、ここに出す
+    // 数えた回数を、確かめられるように、ここに出す
     t.diagnostic(`描画の中の回数: ${JSON.stringify({ first, again, changed })}`)
     assert.deepEqual([first.mine, first.fitting], [1, 1], '開いたとき')
     assert.deepEqual([again.mine, again.fitting], [0, 0], '依存先が変わらない描き直し')

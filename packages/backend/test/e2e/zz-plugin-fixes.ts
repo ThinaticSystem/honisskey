@@ -4,9 +4,10 @@
  */
 
 /*
- * Regression tests for the findings of the independent review of HoniPlug (R-01, R-02, R-04, R-06, R-07,
- * R-08, R-11). Run with HONIPLUG_PLUGINS_DIR pointing at the output of `hosttest/make-fix-plugins.mjs` and
- * HONIPLUG_PLUGIN_RPROBE__TOKEN set. Each test describes the behaviour after the fix. R-03, private addresses, the proxy,
+ * Regression tests of what HoniPlug refuses and keeps apart: what a plugin that was never enabled does, a `.cache`
+ * shipped with it, blocks, the reach of users, upstream paths, sockets and the limits of the host functions.
+ * Run with HONIPLUG_PLUGINS_DIR pointing at the output of `hosttest/make-fix-plugins.mjs` and
+ * HONIPLUG_PLUGIN_RPROBE__TOKEN set. Booting with a plugin that never starts, private addresses, the proxy,
  * timers and re-approval need a restart or a production build: see `hosttest/fix-prod-check.mjs`.
  */
 process.env.NODE_ENV = 'test';
@@ -65,12 +66,12 @@ describe('HoniPlug: review findings', () => {
 	};
 	const nothing = { pluginSettings: undefined, i: [], meta: [], adminMeta: [], role: [] };
 
-	test('R-08: a plugin that was never enabled shows no settings and no policies', async () => {
+	test('a plugin that was never enabled shows no settings and no policies', async () => {
 		assert.deepStrictEqual(await exposed(), nothing);
 		assert.strictEqual((await call('i/plugin-settings/show', { name: 'rprobe' }, alice)).body?.error?.code, 'NO_SUCH_PLUGIN');
 	});
 
-	test('R-02: a plugin that was never enabled serves nothing and hears nothing', async () => {
+	test('a plugin that was never enabled serves nothing and hears nothing', async () => {
 		assert.strictEqual((await call('rprobe/off', { op: 'me' }, alice)).body?.error?.code, 'PLUGIN_UNAVAILABLE');
 		const dave = await signup({ username: 'f_dave' });
 		await call('admin/suspend-user', { userId: dave.id }, root);
@@ -78,7 +79,7 @@ describe('HoniPlug: review findings', () => {
 		assert.deepStrictEqual(requests, []);
 	});
 
-	test('R-02: the list shows the declaration, and enabling is bound to its digest', async () => {
+	test('the list shows the declaration, and enabling is bound to its digest', async () => {
 		const listed = (await list()).rprobe;
 		assert.strictEqual(listed.approval?.status, 'none');
 		assert.match(listed.declarationDigest, /^[0-9a-f]{64}$/);
@@ -91,13 +92,13 @@ describe('HoniPlug: review findings', () => {
 		assert.strictEqual((await list()).rprobe.approval.status, 'approved');
 	});
 
-	test('R-08: an enabled plugin shows its settings and policies, meta included', async () => {
+	test('an enabled plugin shows its settings and policies, meta included', async () => {
 		await enable('rprobe');
 		assert.deepStrictEqual(await exposed(), { pluginSettings: { rprobe: { color: 'blue' } }, i: ['rprobe:flag'], meta: ['rprobe:flag'], adminMeta: ['rprobe:flag'], role: ['rprobe:flag'] });
 		assert.strictEqual((await call('meta', {})).body.policies['rprobe:flag'], true);
 	});
 
-	test('R-02/R-08: after disabling, only the declared cleanup still runs, and nothing shows', async () => {
+	test('after disabling, only the declared cleanup still runs, and nothing shows', async () => {
 		await enable('rprobe');
 		assert.strictEqual((await disable('rprobe')).status, 204);
 		assert.deepStrictEqual(await exposed(), nothing);
@@ -106,7 +107,7 @@ describe('HoniPlug: review findings', () => {
 		assert.strictEqual((await enable('rprobe')).status, 204);
 	});
 
-	test('R-01: a `.cache` shipped with a plugin is never run, and nothing is written into the plugin directory', async () => {
+	test('a `.cache` shipped with a plugin is never run, and nothing is written into the plugin directory', async () => {
 		await enable('rprobe');
 		await enable('shipscache');
 		const res = await call('shipscache/run', { op: 'me' }, alice);
@@ -117,7 +118,7 @@ describe('HoniPlug: review findings', () => {
 		assert.strictEqual(existsSync(`${process.env.HONIPLUG_PLUGINS_DIR}/rprobe/.cache`), false);
 	});
 
-	test('R-07: a failing `init`, a core name as id and a mistyped policy are listed as unusable', async () => {
+	test('a failing `init`, a core name as id and a mistyped policy are listed as unusable', async () => {
 		await enable('initfail');
 		// Not listed as usable while it is still being prepared either
 		assert.strictEqual((await list()).initfail.usable, false);
@@ -131,7 +132,7 @@ describe('HoniPlug: review findings', () => {
 		assert.ok(!meta.plugins.includes('initfail') && !meta.plugins.includes('notes'));
 	});
 
-	test('R-04: an event to another user is dropped when either side blocks the other', async () => {
+	test('an event to another user is dropped when either side blocks the other', async () => {
 		await enable('rprobe');
 		await run({ op: 'me' }, bob, 'rprobe/hello');
 		const messages: any[] = [];
@@ -154,13 +155,13 @@ describe('HoniPlug: review findings', () => {
 		ws.close();
 	});
 
-	test('R-04: the reach scope is limited to signed-in writes, for at most an hour', async () => {
+	test('the reach scope is limited to signed-in writes, for at most an hour', async () => {
 		const wide = (await list()).wide;
 		assert.strictEqual(wide.usable, false);
 		assert.match(wide.error, /reachableForSec/);
 	});
 
-	test('R-06: an encoded path separator does not leave the upstream path', async () => {
+	test('an encoded path separator does not leave the upstream path', async () => {
 		await enable('rprobe');
 		requests.length = 0;
 		for (const path of ['up/..%2fother', 'up/..%2Fother', 'up/..%5cother', 'up/..%252fother']) {
@@ -171,7 +172,7 @@ describe('HoniPlug: review findings', () => {
 		assert.deepStrictEqual(requests, ['/up/x']);
 	});
 
-	test('R-06: a component cannot open a socket of its own', async () => {
+	test('a component cannot open a socket of its own', async () => {
 		await enable('netraw');
 		const res = await call('netraw/run', { port: 18998 }, alice);
 		await sleep(500);
@@ -179,7 +180,7 @@ describe('HoniPlug: review findings', () => {
 		assert.strictEqual((await list()).netraw.usable, false);
 	});
 
-	test('R-11: reachable users, channel subjects and the moderation log stay inside their limits', async () => {
+	test('reachable users, channel subjects and the moderation log stay inside their limits', async () => {
 		// carol never called an endpoint that makes its caller reachable; bob does here
 		await enable('rprobe');
 		await run({ op: 'me' }, bob, 'rprobe/hello');

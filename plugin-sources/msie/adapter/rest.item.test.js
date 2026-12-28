@@ -2,7 +2,7 @@
  * rest アダプターが、結果が一覧の項目である操作（コアの describe の表現の itemOf）を、OpenAPI に写すことの仕様。
  * その操作に、独自キー x-item-of（状態の名前。入力の x-ref と同じ名前を指す）で添える。標準の links は使わない。
  * 応答と、結果が一覧の項目でない操作の文書は、変わらない。待ち受けは 127.0.0.1 だけ。
- * 試し書き: reservation と job は、結果が、もの（予約、ジョブ）である操作に書き直したので、x-item-of は付かず、結果のスキーマが、components のものを指す。
+ * reservation と job は、結果が、もの（予約、ジョブ）である操作に書き直したので、x-item-of は付かず、結果のスキーマが、components のものを指す。
  * x-item-of を付ける形は、ledger で確かめる。
  */
 import { afterEach, describe, test } from 'node:test'
@@ -36,7 +36,7 @@ describe('rest アダプターと、結果が一覧の項目である操作', ()
       assert.deepEqual(itemOfByPath(document), {})
       assert.deepEqual(cancel.responses[200].content['application/json'].schema, { $ref: '#/components/schemas/reservation' })
       assert.equal(cancel.requestBody.content['application/json'].schema.properties.reservation['x-entity-ref'], 'reservation')
-      // 試し書き（第4版）: 書いた条件（仮予約中）と、derived が、要求した呼び出し元に返した条件。身元を付けずに取った文書では、どれにも合わない（{ not: {} }）
+      // 書いた条件（仮予約中）と、derived が、要求した呼び出し元に返した条件。身元を付けずに取った文書では、どれにも合わない（{ not: {} }）
       assert.deepEqual(cancel.requestBody.content['application/json'].schema.properties.reservation['x-entity-condition'], {
         allOf: [{ type: 'object', properties: { status: { type: 'string', const: 'held' } }, required: ['status'] }, { not: {} }],
       })
