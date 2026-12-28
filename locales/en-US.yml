@@ -1473,7 +1473,7 @@ _honiplug:
   enable: "Enable"
   disable: "Disable"
   revoke: "Revoke approval"
-  revokeConfirm: "Revoke the approval of {name}?\nThe plugin stops. In tabs that are already open, its code in the browser keeps running until the page is reloaded."
+  revokeConfirm: "Revoke the approval of {name}?\nThe plugin stops, and tabs that are already open are told so. Depending on how the plugin is made, its code in the browser may keep running until the page is reloaded."
   declarationChanged: "What was shown differs from the plugin placed on the server. Please review it again."
   digest: "Content hash"
   screenCode: "Code in the browser"
