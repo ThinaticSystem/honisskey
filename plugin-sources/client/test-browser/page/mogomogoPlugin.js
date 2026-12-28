@@ -56,7 +56,10 @@ globalThis.started = (async () => {
   const corner = document.createElement('div')
   corner.id = 'persistent'
   corner.style.cssText = 'position: fixed; z-index: 1000; right: 16px; bottom: 16px; display: flex; flex-direction: column; max-inline-size: calc(100vw - 32px); max-block-size: calc(100dvh - 32px);'
-  document.body.append(document.createElement('header'), document.createElement('main'), corner)
+  const main = document.createElement('main')
+  // この画面は短いので、字体の行の高さしだいで、固定した面が最後の行の口を覆い、押せなくなる。覆う所を確かめる画面ではないので、面より上へ送れる余白を足す
+  main.style.paddingBottom = '100dvh'
+  document.body.append(document.createElement('header'), main, corner)
   if (fake.persistents.length > 0) fake.openPersistent(0, corner)
   if (path !== null) await globalThis.fakeHost.openPage(path)
 })()
