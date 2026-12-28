@@ -9,6 +9,8 @@ import type { Requirement } from './honiplug-plugins.config.js';
 
 export type AdminPlugin = Readonly<{
 	name: string;
+	/** false は、ファイルが無く、保存したデータだけが残っている。古いサーバーの答えには無い */
+	installed?: boolean;
 	version: string | null;
 	description: string | null;
 	icon: string | null;
@@ -37,6 +39,7 @@ export type AdminPlugin = Readonly<{
 		policies?: readonly Readonly<{ name: string; }>[];
 		moderationLogTypes?: readonly string[];
 		permissions?: readonly string[];
+		secrets?: readonly Readonly<{ path: string; readable?: boolean; }>[];
 		/** 実績の名前（宣言のあるプラグインだけ） */
 		achievements?: readonly string[];
 		componentSha256?: string;
@@ -60,11 +63,12 @@ export type AdminPlugin = Readonly<{
 	placementDigest?: string | null;
 }>;
 
-export type PluginState = 'invalid' | 'pending' | 'changed' | 'preparing' | 'missingConfig' | 'badConfig' | 'failed' | 'off' | 'running';
+export type PluginState = 'removed' | 'invalid' | 'pending' | 'changed' | 'preparing' | 'missingConfig' | 'badConfig' | 'failed' | 'off' | 'running';
 
 const MISSING = 'not set: ';
 
 export function stateOf(plugin: AdminPlugin): PluginState {
+	if (plugin.installed === false) return 'removed';
 	if (plugin.declaration == null || plugin.approval == null) return 'invalid';
 	if (plugin.approval.status === 'none') return 'pending';
 	if (plugin.approval.status === 'changed') return 'changed';
@@ -73,6 +77,11 @@ export function stateOf(plugin: AdminPlugin): PluginState {
 	if (plugin.error != null) return plugin.configured ? 'failed' : 'badConfig';
 	if (!plugin.enabled) return 'off';
 	return plugin.usable ? 'running' : 'failed';
+}
+
+/** 保存したデータを消せるのは、ファイルの無いものと、切ってあるもの（入っていて入のものは、サーバーが断る） */
+export function canDeleteData(plugin: Pick<AdminPlugin, 'installed' | 'enabled'>): boolean {
+	return plugin.installed === false || !plugin.enabled;
 }
 
 /**

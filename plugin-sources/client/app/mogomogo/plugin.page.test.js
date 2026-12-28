@@ -25,6 +25,8 @@ const T = TEXTS.ja
 const PATH = '/mogomogo'
 /** Misskey の見た目の部品が持つ、Misskey の言葉 */
 const GOT_IT = 'わかった'
+const RETRY = '再試行'
+const CANCEL = 'キャンセル'
 const MENU = 'メニュー'
 const TIP = 'ヒントとコツ:'
 const DEVICE_FOLDER = new RegExp(`^${T.inputDevice}`)
@@ -439,6 +441,62 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
       assertQuiet(opened)
     })
   }
+
+  // 回数の制限（上の表）には、やり直す口は無い。混んでいる断りだけが持つ
+  for (const [title, work, pressed, heading, done] of [['始められない', 'start', T.start, T.failedToStart, T.stop], ['聞けない', 'listen', T.prickEars, T.failedToPrickEars, T.foldEars]]) {
+    test(`混んでいる: ${title}。誤りの窓に、文と「再試行」。押すと、同じ操作が通る`, async (t) => {
+      const opened = await open(t)
+      const { page } = opened
+      await eventually(() => lines(page), IDLE)
+      await page.evaluate((name) => globalThis.mogomogoFake.failNext(name, 'busy'), work)
+      await button(page, pressed).first().click()
+      const dialog = page.getByRole('alertdialog')
+      await dialog.waitFor()
+      assert.equal((await dialog.locator('.mk-window-text').innerText()).trim(), `${heading}\n${T.own.busy}`)
+      assert.deepEqual(await dialog.getByRole('button').allInnerTexts(), [RETRY, CANCEL])
+      await eventually(() => focused(page), `button ${RETRY}`)
+      await dialog.getByRole('button', { name: RETRY }).click()
+      await button(page, done).waitFor()
+      await eventually(() => dialog.count(), 0)
+      assertQuiet(opened)
+    })
+  }
+
+  test('混んでいる: 「キャンセル」と Esc は、窓を閉じるだけ（送り直さない）', async (t) => {
+    const opened = await open(t)
+    const { page } = opened
+    await eventually(() => lines(page), IDLE)
+    for (const close of [() => page.getByRole('alertdialog').getByRole('button', { name: CANCEL }).click(), () => page.keyboard.press('Escape')]) {
+      await page.evaluate(() => globalThis.mogomogoFake.failNext('start', 'busy'))
+      await button(page, T.start).click()
+      await page.getByRole('alertdialog').waitFor()
+      const sent = (await requests(page)).filter((name) => name === 'mogomogo/speak/start').length
+      await close()
+      await eventually(() => page.getByRole('alertdialog').count(), 0)
+      await eventually(() => focused(page), `button ${T.start}`)
+      assert.equal((await requests(page)).filter((name) => name === 'mogomogo/speak/start').length, sent)
+    }
+    assert.equal(await button(page, T.stop).count(), 0)
+    assertQuiet(opened)
+  })
+
+  test('混んでいる: 一覧が読めなければ、決まった文の代わりに、混み合っている文と「再試行」。押すと、一覧が出る', async (t) => {
+    // 偽のインフラ層が出来た所で仕込む（起こした時の、最初の読みから、断る）
+    const busyFromTheStart = `Object.defineProperty(globalThis, 'mogomogoFake', { configurable: true, set(control) {
+      control.failNext('broadcasters', 'busy')
+      Object.defineProperty(globalThis, 'mogomogoFake', { configurable: true, writable: true, value: control })
+    } })`
+    const opened = await openPage(t, 'mogomogoPlugin', { width: 390, files: HOST_FILES, page: { path: PATH, fake: {}, latencyInMs: 30 }, scripts: [busyFromTheStart], permissions: ['notifications'] })
+    const { page } = opened
+    const alert = page.locator(SURFACE).getByRole('alert')
+    await alert.waitFor()
+    assert.equal((await alert.innerText()).trim(), T.own.busy)
+    assert.equal(await page.locator(SURFACE).getByText(T.own.busy, { exact: true }).count(), 1)
+    await button(page, RETRY).click()
+    await row(page, 'ゆずはら').waitFor()
+    assert.equal(await alert.count(), 0)
+    assertQuiet(opened)
+  })
 
   test('誤り: 入力の機器を替えられない。誤りの窓のあと、選ばれている印は、元の機器へ戻る', async (t) => {
     const { page } = await open(t)

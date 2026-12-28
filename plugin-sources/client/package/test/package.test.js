@@ -81,8 +81,8 @@ test('訳語は texts.js の文の全部と _manifest で、2 つの言語の形
     assert.deepEqual(words, TEXTS[short])
     // 名前は、元の locales の文のまま（_role._options と _moderationLogTypes）
     const names = short === 'ja'
-      ? { policies: { canMogomogo: 'モゴモゴを許可', canListenMogomogo: '聞き耳を許可' }, moderationLogTypes: { stopMogomogo: 'モゴモゴを止める' } }
-      : { policies: { canMogomogo: 'Allow mogomogo', canListenMogomogo: 'Allow eavesdropping' }, moderationLogTypes: { stopMogomogo: 'Stop mogomogo' } }
+      ? { policies: { canMogomogo: 'モゴモゴを許可', canListenMogomogo: '聞き耳を許可' }, moderationLogTypes: { stopMogomogo: 'モゴモゴを止める' }, permissions: { 'read:plugin:mogomogo': 'モゴモゴを見る', 'write:plugin:mogomogo': 'モゴモゴしたり、聞き耳を立てたりする', 'write:admin:plugin:mogomogo': 'ほかの人のモゴモゴを止める' } }
+      : { policies: { canMogomogo: 'Allow mogomogo', canListenMogomogo: 'Allow eavesdropping' }, moderationLogTypes: { stopMogomogo: 'Stop mogomogo' }, permissions: { 'read:plugin:mogomogo': 'View mogomogo', 'write:plugin:mogomogo': 'Mogomogo and eavesdrop', 'write:admin:plugin:mogomogo': "Stop other people's mogomogos" } }
     const earned = short === 'ja'
       ? { mogomogo1: ['はじめてのモゴモゴ', '初めてモゴモゴした', 'なにか聞こえる…？'], prickEars1: ['耳初め', '初めて聞き耳を立てた', '壁に耳あり'], mogomogoListeners5: ['ひそひそ話のはずが', '一度に5人に聞き耳を立てられた'] }
       : { mogomogo1: ['My first mogomogo', 'Mogomogo-ed for the first time', 'Can you hear something...?'], prickEars1: ['All ears', 'Pricked up your ears for the first time', 'The walls have ears.'], mogomogoListeners5: ['Not so secret after all', 'Five people pricked up their ears to your mogomogo at once'] }
@@ -93,6 +93,9 @@ test('訳語は texts.js の文の全部と _manifest で、2 つの言語の形
     assert.equal(manifest.version, '0.12.0')
     assert.deepEqual(Object.keys(names.policies), Object.keys(manifest.policies))
     assert.deepEqual(Object.keys(names.moderationLogTypes), manifest.moderationLogTypes)
+    // サーバーが口の宣言から作る権限の名前の全部に、説明が在る
+    const declared = Object.values(/** @type {Record<string, { permission?: string }>} */ (manifest.endpoints)).flatMap(({ permission }) => (permission ? [`${permission}:plugin:${manifest.id}`] : []))
+    assert.deepEqual(Object.keys(names.permissions).sort(), [...new Set(declared)].sort())
   }
   const shapes = ['ja-JP', 'en-US'].map((language) => shapeOf(read(join(out, `locale.${language}.json`))))
   assert.deepEqual(shapes[0], shapes[1])

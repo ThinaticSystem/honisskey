@@ -222,6 +222,7 @@ describe('自分のモゴモゴ', () => {
     ['connectionTimedOut', 'unavailable', T._errors.callServerConnectionTimedOut, null],
     ['unavailable', 'unavailable', T._errors.callServerUnavailable, 'MOGOMOGO_UNAVAILABLE'],
     ['rateLimited', 'rate_limited', T.$cannotPerformTemporaryDescription, 'RATE_LIMIT_EXCEEDED'],
+    ['busy', 'rate_limited', T.own.busy, 'PLUGIN_BUSY'],
     ['network', 'failed', T._errors.network, null],
     ['internal', 'failed', T.$internalServerErrorDescription, null],
   ]
@@ -233,6 +234,8 @@ describe('自分のモゴモゴ', () => {
       assert.equal(error?.code, code)
       assert.equal(error?.message, `${T.failedToStart}\n${text}`)
       assert.deepEqual(error?.origin ?? null, origin === null ? null : { code: origin, id: null })
+      // 待つ秒数を添えるのは、混んでいる断りだけ（画面の、やり直す口の相手。回数の制限には、添えない）
+      assert.equal(Reflect.get(Object(error), 'retryAfter'), reason === 'busy' ? 2 : undefined)
       assert.equal(/** @type {{ live: boolean }} */ (await read('broadcast')).live, false)
       // 次は、通る
       assert.deepEqual(await run('start', { broadcast: ME.id }), { last: true, value: null })

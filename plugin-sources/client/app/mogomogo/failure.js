@@ -5,7 +5,8 @@
 
 /**
  * notInThisVersion は、元に無い。通信の部品がこの版で出来ない操作（話す・聞くなど、音が要るもの）の答え
- * @typedef {'disabled' | 'notMogomogoing' | 'notInThisVersion' | 'unavailable' | 'replaced' | 'notAllowed' | 'listenNotAllowed' | 'rateLimited' | 'internal' | 'network'
+ * busy も、元に無い。サーバーが混んでいて、何もせずに断った（どの操作も、もう 1 度送ってよい）
+ * @typedef {'disabled' | 'notMogomogoing' | 'notInThisVersion' | 'unavailable' | 'replaced' | 'notAllowed' | 'listenNotAllowed' | 'rateLimited' | 'busy' | 'internal' | 'network'
  *   | 'micNotAllowed' | 'micNotFound' | 'micNotReadable' | 'micNotSupported' | 'micUnknown' | 'audioProcessingFailed'
  *   | 'connectionTimedOut' | 'connectionFailed' | 'trackNotReceived' | 'negotiationFailed'} FailureReason
  */

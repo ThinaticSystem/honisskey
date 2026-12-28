@@ -42,6 +42,7 @@ const CONFIG = {
 const MANIFEST_NAMES = {
   ja: {
     policies: { canMogomogo: 'モゴモゴを許可', canListenMogomogo: '聞き耳を許可' }, moderationLogTypes: { stopMogomogo: 'モゴモゴを止める' },
+    permissions: { 'read:plugin:mogomogo': 'モゴモゴを見る', 'write:plugin:mogomogo': 'モゴモゴしたり、聞き耳を立てたりする', 'write:admin:plugin:mogomogo': 'ほかの人のモゴモゴを止める' },
     achievements: {
       mogomogo1: { title: 'はじめてのモゴモゴ', description: '初めてモゴモゴした', flavor: 'なにか聞こえる…？' },
       prickEars1: { title: '耳初め', description: '初めて聞き耳を立てた', flavor: '壁に耳あり' },
@@ -50,6 +51,7 @@ const MANIFEST_NAMES = {
   },
   en: {
     policies: { canMogomogo: 'Allow mogomogo', canListenMogomogo: 'Allow eavesdropping' }, moderationLogTypes: { stopMogomogo: 'Stop mogomogo' },
+    permissions: { 'read:plugin:mogomogo': 'View mogomogo', 'write:plugin:mogomogo': 'Mogomogo and eavesdrop', 'write:admin:plugin:mogomogo': "Stop other people's mogomogos" },
     achievements: {
       mogomogo1: { title: 'My first mogomogo', description: 'Mogomogo-ed for the first time', flavor: 'Can you hear something...?' },
       prickEars1: { title: 'All ears', description: 'Pricked up your ears for the first time', flavor: 'The walls have ears.' },

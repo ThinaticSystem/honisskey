@@ -11,7 +11,8 @@
  *   本家は、確かめの窓が消えきる前に、待ちの窓を出す（MkDialog と MkWaitingDialog は、別の窓）。こちらも、確かめから待ち、待ちから誤りへは、別の窓として、重ねる
  *   - 待ち: 回る印。Esc では、閉じない（実行は、続いている）
  *   - 済んだ印: 1 秒で、自分で閉じる（本家と同じ長さ）。待ちの窓と、同じ窓の中で、印だけが替わる
- *   - 誤り: 誤りの印と、文言と、出どころの id（サーバーの断りのとき）と、閉じる口。役割は alertdialog。閉じる口に、フォーカスが移る。Esc でも閉じる
+ *   - 誤り: 誤りの印と、文言と、出どころの id（サーバーの断りのとき）と、閉じる口。役割は alertdialog。閉じる口に、フォーカスが移る。Esc でも閉じる。
+ *     待てば通る断り（rate_limited）に、待つ秒数が添えてあれば、閉じる口の代わりに、「再試行」と「キャンセル」（再試行にフォーカス）。押したら、同じ入力で、もう 1 度送る
  *   - 確かめ: 注意の図（本家の os.confirm の type: 'warning'）と、問いの文と、実行する口・やめる口。やめる答えは、窓が閉じたときに、ANSWERED で返す（Esc は、やめる）。
  *     実行する答えは、窓を閉じずに返し、待ちの印の窓に替わる（窓の無い間を、作らない）
  * - 待ちを、口で示す所（もの の部品が、操作を置く箱に INLINE_WAIT のクラスを付けた所。行の、排他な操作の組）では、待ちと、済んだ印の窓を、出さない
@@ -49,6 +50,8 @@ export const waitsInline = (host) => host.closest(`.${INLINE_WAIT}`) !== null
 const DONE_SHOWN_IN_MS = 1_000
 /** 確かめの窓の、実行する口の値（窓の returnValue になる） */
 const AGREED = 'agreed'
+/** 誤りの窓の、やり直す口の値 */
+const AGAIN = 'again'
 /** 窓が消える動きの長さ（本家の MkModal の modal の transitionDuration） */
 const LEAVE_IN_MS = 200
 
@@ -143,15 +146,22 @@ export function expectCourse(host) {
 }
 
 /**
+ * @param {NonNullable<FormRequirement['failure']>['refusal']} refusal
+ * @returns {boolean} 待てば通る断りで、待つ秒数が添えてあるか（やり直す口を出す相手）。parts.js の、読めなかった状態も、同じ
+ */
+export const waitsOut = (refusal) => refusal?.code === 'rate_limited' && refusal.retryAfter !== null
+
+/**
  * 窓の中身。
  * @param {FormRequirement} requirement
  * @param {Phase | null} phase
  * @param {Pick<Tools, 'html' | 'nothing' | 'host'>} tools
  * @param {(event: SubmitEvent) => void} answered 確かめの窓の口が、押された
  * @param {readonly string[]} invalid 入力の不正の文
+ * @param {boolean} retryable 誤りの窓に、もう 1 度送る口を出してよいか（送る元のフォームが在る）
  * @returns {unknown}
  */
-function windowContent(requirement, phase, tools, answered, invalid) {
+function windowContent(requirement, phase, tools, answered, invalid, retryable) {
   const { html, nothing, host } = tools
   const words = wordsFor(host)
   if (phase === 'waiting') return html`<div role="status" class="mk-window-status">${spinner(tools, words.waiting)}</div>`
@@ -164,7 +174,9 @@ function windowContent(requirement, phase, tools, answered, invalid) {
     const lines = [rest.length === 0 ? first : rest.join('\n'), ...details, ...(refusal?.origin?.id == null ? [] : [refusal.origin.id])]
     return html`${mark('error', tools)}
       <div class="mk-window-text" id="${requirement.id}-window-text">${rest.length === 0 ? nothing : html`<div class="mk-window-title">${first}</div>`}${lines.map((line) => html`<div>${line}</div>`)}</div>
-      <form method="dialog" class="mk-window-buttons" @submit=${answered}><button class="mk-button mk-primary" autofocus>${words.gotIt}</button></form>`
+      <form method="dialog" class="mk-window-buttons" @submit=${answered}>${retryable && waitsOut(refusal)
+        ? html`<button class="mk-button mk-primary" value=${AGAIN} autofocus>${words.retry}</button><button class="mk-button">${words.cancel}</button>`
+        : html`<button class="mk-button mk-primary" autofocus>${words.gotIt}</button>`}</form>`
   }
   if (phase === 'asking') {
     // 本家の、確かめの窓と同じ並び: 注意の図（os.confirm の type: 'warning'。本家が、取り消せない操作・相手に効く操作を確かめるときの出し方）、問いの文、口
@@ -182,11 +194,11 @@ function windowContent(requirement, phase, tools, answered, invalid) {
  * 成り行きの窓（dialog 要素）を描く。操作のフォームの部品が、自分の中に、1 つ置く。
  * @param {FormRequirement} requirement
  * @param {Pick<Tools, 'html' | 'nothing' | 'ref' | 'emit' | 'host'>} tools
- * @param {{ quiet?: boolean, invalid?: readonly string[] }} [options] quiet が真なら、待ちと、済んだ印は、出さない（誤りと、確かめだけを出す。待ちを、自分の所に出す部品が使う）。
- *   invalid は、窓に出す、入力の不正の文
+ * @param {{ quiet?: boolean, invalid?: readonly string[], retry?: (() => void) | null }} [options] quiet が真なら、待ちと、済んだ印は、出さない（誤りと、確かめだけを出す。待ちを、自分の所に出す部品が使う）。
+ *   invalid は、窓に出す、入力の不正の文。retry は、同じ操作を、もう 1 度送る関数（在れば、待てば通る断りの窓に、やり直す口を出す）
  * @returns {unknown}
  */
-export function courseWindow(requirement, tools, { quiet = false, invalid = [] } = {}) {
+export function courseWindow(requirement, tools, { quiet = false, invalid = [], retry = null } = {}) {
   const { html, nothing, ref, emit, host } = tools
   const course = courseOf(host, requirement, quiet, invalid)
   if (quiet && (course.phase === 'waiting' || course.phase === 'done')) course.phase = null
@@ -240,6 +252,8 @@ export function courseWindow(requirement, tools, { quiet = false, invalid = [] }
     if (course.phase === 'failed') {
       leave(course)
       course.phase = null
+      // 窓が閉じきってから送る（次の待ちの窓を、閉じかけの窓に重ねない）
+      if (event.submitter instanceof HTMLButtonElement && event.submitter.value === AGAIN && retry !== null) setTimeout(retry)
       return
     }
     if (course.phase !== 'asking') {
@@ -262,7 +276,7 @@ export function courseWindow(requirement, tools, { quiet = false, invalid = [] }
     if (course.phase === 'failed') course.phase = null
   }
   return html`<dialog class=${talking ? 'mk-window mk-window-talk' : 'mk-window'} role=${phase === 'failed' ? 'alertdialog' : nothing} aria-label=${requirement.name}
-        aria-describedby=${talking ? `${requirement.id}-window-text` : nothing} ${ref(sync)} @close=${closed} @cancel=${cancel}>${windowContent(requirement, phase, tools, answered, invalid)}</dialog>`
+        aria-describedby=${talking ? `${requirement.id}-window-text` : nothing} ${ref(sync)} @close=${closed} @cancel=${cancel}>${windowContent(requirement, phase, tools, answered, invalid, retry !== null)}</dialog>`
 }
 
 /** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
@@ -288,7 +302,7 @@ export const misskeyAction = {
         ${requirement.progress === null ? nothing : html`<div role="group" aria-label=${requirement.name}>${draw(requirement.progress)}</div>`}
         ${requirement.yields === null ? nothing : html`<div role="status">${requirement.result === null ? nothing : draw(requirement.result)}</div>`}
       </form>`}
-      ${courseWindow(requirement, tools, { quiet: !apart && waitsInline(host) })}`
+      ${courseWindow(requirement, tools, { quiet: !apart && waitsInline(host), retry: apart ? null : () => { host.querySelector(':scope > form.mk-action')?.requestSubmit() } })}`
   },
 }
 
