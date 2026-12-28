@@ -4,7 +4,13 @@
  * 本家の画面も、通信も、持たない。メニューを組み立てる・経路を描く、という本家の側の出来事は、テストが、ここの関数を呼んで起こす。
  * Node でも、ブラウザーでも、動く（文書に触れない。置く先の要素は、呼ぶ側が渡す）。
  * 利用者ごとの設定の置き場と、プラグインごとの保存（手元の Map）の口は、プラグインごとに束ねる（portsOf(名前)。host には、選択肢 plugin で名前を言ったときだけ、その分が載る）。
+ *
+ * 本体の部品・窓・トースト・ヒント・リンクの口（part・knowUsers・dialog・toast・tips・openLink）は、呼ばれた時にだけ文書に触れる偽物。
+ * 窓は、本物の dialog 要素を、本体の MkDialog・MkWaitingDialog と同じ役割と名前で出す。部品は、knowUsers で知らされた利用者（と自分）だけを、ただの要素で描く。
  */
+import { html as litHtml, render } from 'lit'
+import { mark, spinner } from '../kit/misskey/mark.js'
+import { wordsFor } from '../kit/misskey/words.js'
 
 /**
  * @typedef {import('../adapter/misskey.contract.js').MisskeyHost} MisskeyHost
@@ -17,7 +23,7 @@
  */
 
 /**
- * @typedef {['noteMenu'] | ['page', string] | ['navigation', string] | ['claimAchievement', string] | ['follow', string] | ['navigate', string] | ['persistent'] | ['place', string] | ['widget', string] | ['settings', string] | ['readStorage', string] | ['writeStorage', string]} Call
+ * @typedef {['linkMenu', string] | ['noteMenu'] | ['page', string] | ['navigation', string] | ['claimAchievement', string] | ['follow', string] | ['navigate', string] | ['persistent'] | ['place', string] | ['widget', string] | ['settings', string] | ['readStorage', string] | ['writeStorage', string]} Call
  *   呼ばれた口の名前と、控える引数（page と navigation と navigate は経路、claimAchievement は実績の名前、follow は操作の名前、place は置き場所の名前、widget はウィジェットの名前、settings と保存の口はプラグインの名前）
  * @typedef {{ ok: true } | { ok: false, failure: Failure }} Outcome
  *   follow で始めた実行の成り行き。failure は、断りを、Failure の形（出どころがあれば、その code と id。無ければ、コアの断りの種類と null）にしたもの
@@ -28,6 +34,8 @@
  * @property {Map<string, unknown>} stored プラグインの名前から、保存されている値（書いていなければ、鍵ごと無い）
  * @property {(name: string, value: unknown) => void} writeStorage ほかの端末・タブが、その名前の保存に書いたことにする（見ている相手に知らせる）
  * @property {Call[]} calls 呼ばれた口。呼ばれた順
+ * @property {Set<{ element: HTMLElement, name: string, props: import('../adapter/misskey.contract.js').PartProps }>} lent いま貸している部品（remove で減る）
+ * @property {Set<() => void>} tipWatchers ヒントの保存を、いま見ている相手
  * @property {HostPage[]} pages 登録されたページ。登録の順
  * @property {{ item: import('../adapter/misskey.contract.js').NavigationItem, indicated: boolean }[]} navigations 足されたナビゲーションの項目と、いま、印が付いているか。足された順
  * @property {(path: string) => boolean} navigationShown その経路へのナビゲーションの項目が、いま、出ているか（足されていない経路は、偽）
@@ -51,6 +59,116 @@
  * @property {() => Promise<Outcome[]>} outcomes follow で始めた実行を、始めた順に、すべて待った成り行き
  */
 
+/** 済んだ印を出しておく長さ・トーストを出しておく長さ（本家の os.promiseDialog と MkToast） */
+const DONE_SHOWN_IN_MS = 1_000
+const TOAST_SHOWN_IN_MS = 4_000
+
+/** @returns {Element | null} 影の木の中も辿った、フォーカスのある要素 */
+function deepActive() {
+  let active = document.activeElement
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+  return active
+}
+
+/** @param {Element} element @returns {element is HTMLElement} いま出ていて、フォーカスを受けられる口 */
+const usable = (element) => element instanceof HTMLElement && element.isConnected && element.matches('a[href], button, input') && !element.matches(':disabled') && element.getClientRects().length > 0
+
+/** @param {Element} element @returns {Element | null} 中の最初の、使える口 */
+const firstUsable = (element) => (usable(element) ? element : [...element.shadowRoot?.children ?? [], ...element.children].map(firstUsable).find((found) => found !== null) ?? null)
+
+/**
+ * 本体の窓の後と同じに、開く前の要素へ戻す。消えていれば、いちばん近い、出ている口へ（frontend の honiplug-dialogs.ts の決まりの簡略形）
+ * @returns {() => void} 窓が閉じた後に呼ぶ
+ */
+function returning() {
+  const opened = deepActive()
+  /** @type {{ element: Element, parent: ParentNode, index: number }[]} */
+  const trail = []
+  for (let node = opened === null || opened === document.body || opened.closest('dialog') !== null ? null : opened; node !== null && node !== document.body;) {
+    const parent = node.parentNode
+    if (parent === null) break
+    trail.push({ element: node, parent, index: Array.prototype.indexOf.call(parent.children, node) })
+    node = parent instanceof ShadowRoot ? parent.host : node.parentElement
+  }
+  return () => {
+    setTimeout(() => {
+      const now = deepActive()
+      if (document.querySelector('dialog[open]') !== null || (now !== null && now !== document.body && usable(now))) return
+      const [origin] = trail
+      const found = origin !== undefined && usable(origin.element) ? origin.element
+        : trail.flatMap(({ parent, index }) => [...parent.children].map((child, at) => ({ child, distance: Math.abs(at - index) })).sort((one, other) => one.distance - other.distance)).map(({ child }) => firstUsable(child)).find((child) => child !== null)
+      if (found instanceof HTMLElement) found.focus()
+    }, 0)
+  }
+}
+
+/**
+ * @param {{ role: 'dialog' | 'alertdialog', name: string, body: unknown }} given
+ * @returns {HTMLDialogElement} body に足して、モーダルで開いた窓
+ */
+function openDialog({ role, name, body }) {
+  const element = document.createElement('dialog')
+  element.className = 'mk-window'
+  element.setAttribute('role', role)
+  element.setAttribute('aria-label', name)
+  render(body, element)
+  const back = returning()
+  element.addEventListener('close', () => {
+    element.remove()
+    back()
+  })
+  document.body.append(element)
+  element.showModal()
+  element.querySelector('button')?.focus()
+  return element
+}
+
+/** @returns {{ dialog: NonNullable<MisskeyHost['dialog']>, toast: (text: string) => void }} 窓とトーストの偽物 */
+export function fakeWindows() {
+  /** @param {string | undefined} title @param {string} text */
+  const lines = (title, text) => litHtml`<div class="mk-window-text">${title === undefined ? null : litHtml`<div class="mk-window-title">${title}</div>`}${text.split('\n').map((line) => litHtml`<div>${line}</div>`)}</div>`
+  return {
+    dialog: {
+      confirm: ({ title, text, ok, cancel }) => {
+        const words = wordsFor(document.documentElement)
+        /** @type {(answer: boolean | null) => void} */
+        let answer = () => {}
+        const answered = new Promise((resolve) => { answer = resolve })
+        const element = openDialog({ role: 'dialog', name: title ?? text, body: litHtml`${mark('warn', { html: litHtml })}${lines(title, text)}<form method="dialog" class="mk-window-buttons"><button class="mk-button mk-primary" value="agreed">${ok ?? 'OK'}</button><button class="mk-button">${cancel ?? words.cancel}</button></form>` })
+        element.addEventListener('close', () => { answer(element.returnValue === 'agreed') })
+        return { answered, close: () => { answer(null); element.close() } }
+      },
+      alert: ({ title, text }) => {
+        const words = wordsFor(document.documentElement)
+        const element = openDialog({ role: 'alertdialog', name: title ?? text, body: litHtml`${mark('error', { html: litHtml })}${lines(title, text)}<form method="dialog" class="mk-window-buttons"><button class="mk-button mk-primary">${words.gotIt}</button></form>` })
+        const closed = new Promise((resolve) => { element.addEventListener('close', () => { resolve(undefined) }) })
+        return { closed, close: () => { element.close() } }
+      },
+      waiting: ({ label, text }) => {
+        const element = openDialog({ role: 'dialog', name: label, body: litHtml`<div role="status">${spinner({ html: litHtml, nothing: null }, label)}${text === undefined ? null : litHtml`<div>${text}...</div>`}</div>` })
+        element.addEventListener('cancel', (event) => { event.preventDefault() })
+        return {
+          done: (doneLabel) => {
+            const shown = doneLabel ?? (document.documentElement.lang.startsWith('ja') ? '完了' : 'Done')
+            element.setAttribute('aria-label', shown)
+            render(litHtml`<div class="mk-window-done" role="status"><i class="ti ti-check" role="img" aria-label=${shown} style="display: inline-block; inline-size: 24px; block-size: 24px;"></i></div>`, element)
+            setTimeout(() => { element.close() }, DONE_SHOWN_IN_MS)
+          },
+          close: () => { element.close() },
+        }
+      },
+    },
+    toast: (text) => {
+      const element = document.createElement('div')
+      element.className = 'mk-toast'
+      element.style.cssText = 'position: fixed; inset-block-start: 50px; inset-inline: 0; margin: auto; inline-size: 300px; pointer-events: none;'
+      element.textContent = text
+      document.body.append(element)
+      setTimeout(() => { element.remove() }, TOAST_SHOWN_IN_MS)
+    },
+  }
+}
+
 /**
  * @param {object} options
  * @param {string} options.origin API の送り先
@@ -65,6 +183,63 @@
 export function createFakeHost({ origin, user = null, token = null, language = 'ja-JP', animation = true, plugin = null, stored: initial = {} }) {
   /** @type {Call[]} */
   const calls = []
+  /** @type {Map<string, import('../adapter/misskey.contract.js').HostUser>} knowUsers で知らされた利用者 */
+  let known = new Map()
+  /** @type {Set<{ element: HTMLElement, name: string, props: import('../adapter/misskey.contract.js').PartProps }>} いま貸している部品 */
+  const lent = new Set()
+  // 自分は、本物と同じに、絵を持つ利用者の情報が在るときだけ知っている
+  const userOf = (/** @type {string} */ id) => (user !== null && user.id === id && 'avatarUrl' in user ? user : known.get(id))
+  /** @type {Set<() => void>} */
+  const tipWatchers = new Set()
+  /** ヒントの保存（開き直しても残るように、文書の保存場所。本家の代わり） */
+  const TIPS = 'fake:tips'
+  const closedTips = () => /** @type {string[]} */ (JSON.parse(globalThis.localStorage?.getItem(TIPS) ?? '[]'))
+  const closeTip = (/** @type {string} */ key) => {
+    globalThis.localStorage?.setItem(TIPS, JSON.stringify([...closedTips(), key]))
+    for (const watcher of [...tipWatchers]) watcher()
+  }
+  /** @type {NonNullable<MisskeyHost['part']>} */
+  const part = (element, name, props) => {
+    const found = /** @type {Record<string, any> | undefined} */ (userOf(props.userId))
+    if (found === undefined) return null
+    const entry = { element, name, props }
+    const draw = (/** @type {import('../adapter/misskey.contract.js').PartProps} */ now) => {
+      entry.props = now
+      const who = /** @type {Record<string, any>} */ (userOf(now.userId) ?? found)
+      if (name === 'userName') {
+        render(litHtml`<span class="fake-user-name">${who.name ?? who.username}</span>`, element)
+        return
+      }
+      const acct = who.host ? `${who.username}@${who.host}` : who.username
+      const image = who.avatarUrl ? litHtml`<img class="fake-avatar" src=${who.avatarUrl} alt="">` : litHtml`<span class="fake-avatar"></span>`
+      render(now.link ? litHtml`<a href=${`${origin}/@${acct}`} title=${acct} data-preview=${now.preview === true}>${image}</a>` : litHtml`<span>${image}</span>`, element)
+    }
+    lent.add(entry)
+    draw(props)
+    return { update: draw, remove: () => { lent.delete(entry) } }
+  }
+  /**
+   * 本体の面の持ち主（frontend の honiplug-scope.ts）と同じに、置く先の要素を外したら、中に貸した部品を全部手放す
+   * @param {Element} container @param {() => void} unmount @returns {() => void}
+   */
+  const owning = (container, unmount) => () => {
+    const inside = (/** @type {Node | null} */ node) => {
+      for (; node !== null; node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null)) if (node === container) return true
+      return false
+    }
+    for (const entry of [...lent]) if (inside(entry.element)) lent.delete(entry)
+    unmount()
+  }
+  /** @type {NonNullable<MisskeyHost['tips']>} */
+  const tips = {
+    isClosed: (key) => closedTips().some((closed) => closed === key || closed === '*'),
+    close: closeTip,
+    closeAll: () => { closeTip('*') },
+    watch: (changed) => {
+      tipWatchers.add(changed)
+      return () => { tipWatchers.delete(changed) }
+    },
+  }
   /** @type {HostPage[]} */
   const pages = []
   /** @type {FakeHost['navigations']} */
@@ -175,9 +350,27 @@ export function createFakeHost({ origin, user = null, token = null, language = '
       animation: () => animation,
       claimAchievement: (name) => { calls.push(['claimAchievement', name]) },
       navigate: (path) => { calls.push(['navigate', path]) },
+      part,
+      knowUsers: (users) => { known = new Map(users.map((found) => [found.id, found])) },
+      tips,
+      ...fakeWindows(),
+      // 本体の MkA と同じ: ふつうの click だけを、読み込み直さずに移る（右クリックのメニューは、呼ばれたことを控える）
+      openLink: (event, link, path) => {
+        if (event.type === 'contextmenu') {
+          event.preventDefault()
+          event.stopPropagation()
+          calls.push(['linkMenu', path])
+          return
+        }
+        if (event.metaKey || event.ctrlKey || event.altKey) return
+        event.preventDefault()
+        calls.push(['navigate', path])
+      },
       ...(plugin === null ? {} : portsOf(plugin)),
     },
     portsOf,
+    lent,
+    tipWatchers,
     settingsSurfaces,
     stored,
     writeStorage,
@@ -190,7 +383,7 @@ export function createFakeHost({ origin, user = null, token = null, language = '
     openWidget: (name, container) => {
       const widget = widgets.find((candidate) => candidate.name === name)
       if (widget === undefined) throw new Error(`${name} というウィジェットは、足されていません`)
-      return widget.mount(container)
+      return owning(container, widget.mount(container))
     },
     openPersistent: (index, container) => {
       const placed = persistents[index]
@@ -207,7 +400,7 @@ export function createFakeHost({ origin, user = null, token = null, language = '
     openPage: (path, container) => {
       const page = pages.find((candidate) => candidate.path === path)
       if (page === undefined) throw new Error(`${path} という経路は、登録されていません`)
-      return page.mount(container)
+      return owning(container, page.mount(container))
     },
     follow: ({ session, operation, subject }) => {
       calls.push(['follow', operation])

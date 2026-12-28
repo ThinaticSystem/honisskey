@@ -219,7 +219,7 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     await eventually(() => lines(page), IDLE)
     assert.deepEqual(await requests(page), ['mogomogo/users'], '起動のときに、設定（mogomogo/config）は、読まない')
     await button(page, T.start).click()
-    const dialog = page.locator(`${SURFACE} dialog[open]`)
+    const dialog = page.locator('dialog[open]')
     await dialog.waitFor()
     assert.deepEqual((await dialog.innerText()).split('\n').map((line) => line.trim()).filter((line) => line !== ''), [T.failedToStart, T.disabled, GOT_IT])
     assert.equal(await page.evaluate((path) => globalThis.fakeHost.navigationShown(path), PATH), true)
@@ -450,7 +450,7 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
       await eventually(() => lines(page), IDLE)
       await page.evaluate((name) => globalThis.mogomogoFake.failNext(name, 'busy'), work)
       await button(page, pressed).first().click()
-      const dialog = page.getByRole('alertdialog')
+      const dialog = page.getByRole('dialog')
       await dialog.waitFor()
       assert.equal((await dialog.locator('.mk-window-text').innerText()).trim(), `${heading}\n${T.own.busy}`)
       assert.deepEqual(await dialog.getByRole('button').allInnerTexts(), [RETRY, CANCEL])
@@ -466,13 +466,13 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     const opened = await open(t)
     const { page } = opened
     await eventually(() => lines(page), IDLE)
-    for (const close of [() => page.getByRole('alertdialog').getByRole('button', { name: CANCEL }).click(), () => page.keyboard.press('Escape')]) {
+    for (const close of [() => page.getByRole('dialog').getByRole('button', { name: CANCEL }).click(), () => page.keyboard.press('Escape')]) {
       await page.evaluate(() => globalThis.mogomogoFake.failNext('start', 'busy'))
       await button(page, T.start).click()
-      await page.getByRole('alertdialog').waitFor()
+      await page.getByRole('dialog').waitFor()
       const sent = (await requests(page)).filter((name) => name === 'mogomogo/speak/start').length
       await close()
-      await eventually(() => page.getByRole('alertdialog').count(), 0)
+      await eventually(() => page.getByRole('dialog').count(), 0)
       await eventually(() => focused(page), `button ${T.start}`)
       assert.equal((await requests(page)).filter((name) => name === 'mogomogo/speak/start').length, sent)
     }

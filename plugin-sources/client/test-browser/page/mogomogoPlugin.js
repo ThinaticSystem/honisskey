@@ -31,6 +31,9 @@ let leave = null
 
 globalThis.fakeHost = {
   calls: () => fake.calls,
+  /** 借りた部品のために、利用者を知らせる（実物のインフラ層がする事） */
+  knowUsers: (users) => { fake.host.knowUsers(users) },
+  lent: () => ({ parts: fake.lent.size, tipWatchers: fake.tipWatchers.size }),
   pages: () => fake.pages.map(({ path: registered, title, icon }) => ({ path: registered, title, icon })),
   navigations: () => fake.navigations.map(({ item, indicated }) => ({ ...item, indicated })),
   navigationShown: (target) => fake.navigationShown(target),

@@ -6,6 +6,12 @@
 import { shapeOf } from 'msie'
 import { dom } from 'msie/adapter/dom.js'
 import { misskey } from '../../kit/misskey/style.js'
+import { fakeWindows } from '../../host/misskey.fixture.js'
+import { followWindows } from '../../kit/misskey/lent.js'
+
+// 本体の窓とトーストの代わり
+const { dialog, toast } = fakeWindows()
+followWindows(dialog, toast)
 
 /** テストが pageOptions.style に書く名前から、スタイルへ。ページへ渡せるのは JSON だけなので、ここで引く */
 const STYLES = { misskey }

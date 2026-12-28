@@ -142,20 +142,21 @@ describe('Misskey の見た目の、ものに添えた面を、本棚の宣言�
   test('管理の利用者のページ（admin.user）: 押すと、確かめの窓（問いの文と「OK」「キャンセル」）。「キャンセル」なら、実行しない。「OK」なら、待ちの窓。済むと、もう指せない。置く先の要素は、済んだ印の窓が閉じるまで残り（口は、押せない）、そのあと、置く先の要素ごと消える', async (t) => {
     const { page } = await openPage(t, 'attachedLibrary')
     const box = await draw(page, 'admin.user', 'u2')
-    const window = page.getByRole('dialog', { name: '本を取り上げる', exact: true })
+    const asked = page.getByRole('dialog', { name: 'この人から、本を取り上げますか？', exact: true })
+    const done = page.getByRole('dialog', { name: '完了', exact: true })
 
     await box.getByRole('button', { name: '本を取り上げる' }).click()
-    await window.getByText('この人から、本を取り上げますか？', { exact: true }).waitFor()
-    assert.deepEqual(await window.getByRole('button').allInnerTexts(), ['OK', 'キャンセル'])
-    await window.getByRole('button', { name: 'キャンセル', exact: true }).click()
-    await window.waitFor({ state: 'hidden' })
+    await asked.getByText('この人から、本を取り上げますか？', { exact: true }).waitFor()
+    assert.deepEqual(await asked.getByRole('button').allInnerTexts(), ['OK', 'キャンセル'])
+    await asked.getByRole('button', { name: 'キャンセル', exact: true }).click()
+    await asked.waitFor({ state: 'detached' })
     assert.deepEqual([await page.evaluate(() => globalThis.testControl.calls()), await treeOf(box)], [[], ['- button "本を取り上げる"', '- button "…"']])
 
     await box.getByRole('button', { name: '本を取り上げる' }).click()
-    await window.getByRole('button', { name: 'OK', exact: true }).click()
-    await window.getByRole('img', { name: '完了' }).waitFor()
+    await asked.getByRole('button', { name: 'OK', exact: true }).click()
+    await done.getByRole('img', { name: '完了' }).waitFor()
     assert.deepEqual([await box.getByRole('button', { name: '本を取り上げる', includeHidden: true }).isDisabled(), await box.evaluate((found) => found.children.length)], [true, 2], '済んだ印のあいだ、置く先の要素は在る（この定義では、人は、一覧に残るので、口は、押せない口として残る）')
-    await window.waitFor({ state: 'detached' })
+    await done.waitFor({ state: 'detached' })
 
     assert.deepEqual([await page.evaluate(() => globalThis.testControl.calls()), await treeOf(box), await box.evaluate((found) => found.children.length)], [['recall u2'], ['- button "…"'], 1])
   })
@@ -164,9 +165,10 @@ describe('Misskey の見た目の、ものに添えた面を、本棚の宣言�
     const { page, pageErrors, consoleErrors } = await openPage(t, 'attachedLibrary')
     await page.evaluate(() => { globalThis.testControl.leaveOnRecall('u2') })
     const box = await draw(page, 'admin.user', 'u2')
-    const window = page.getByRole('dialog', { name: '本を取り上げる', exact: true })
+    const asked = page.getByRole('dialog', { name: 'この人から、本を取り上げますか？', exact: true })
+    const done = page.getByRole('dialog', { name: '完了', exact: true })
     await box.getByRole('button', { name: '本を取り上げる' }).click()
-    await window.getByRole('button', { name: 'OK', exact: true }).waitFor()
+    await asked.getByRole('button', { name: 'OK', exact: true }).waitFor()
     // 描くたびに、開いている窓（去っていく写しは、数えない）の種類・モーダルか・フォーカスの在りかを控える
     await page.evaluate(() => {
       const seen = new Set()
@@ -190,9 +192,9 @@ describe('Misskey の見た目の、ものに添えた面を、本棚の宣言�
       }
       step()
     })
-    await window.getByRole('button', { name: 'OK', exact: true }).click()
-    await window.getByRole('img', { name: '完了' }).waitFor()
-    await window.waitFor({ state: 'detached' })
+    await asked.getByRole('button', { name: 'OK', exact: true }).click()
+    await done.getByRole('img', { name: '完了' }).waitFor()
+    await done.waitFor({ state: 'detached' })
     await page.waitForTimeout(500)
 
     const seen = await page.evaluate(() => [...Reflect.get(globalThis, 'seen')])

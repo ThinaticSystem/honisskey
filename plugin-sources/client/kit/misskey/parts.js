@@ -36,9 +36,10 @@
  */
 import { SUBMITTED, refusalLines } from 'msie/adapter/dom.contract.js'
 import { avatarMarksOf, drawAvatarMarks } from './avatar-mark.js'
-import { waitsOut } from './course.js'
-import { attachUserPreview } from './user-preview.js'
+import { INLINE_WAIT, waitsOut } from './course.js'
+import { lent } from './lent.js'
 import { MARK_CSS, mark, notice, spinner } from './mark.js'
+import { onOpenOf, userOf } from './vocabulary.js'
 import { elapsed, wordsFor } from './words.js'
 
 /**
@@ -364,18 +365,40 @@ export function faceOf(content) {
  * @param {Face} face
  * @param {string | undefined} name ものの呼び名
  * @param {Pick<Tools, 'html' | 'nothing' | 'ref'>} tools
- * @param {string | null} [userId] 乗せると紹介の窓を出す利用者の id（本家の MkAvatar の preview。ホストに口があるときだけ）
- * @returns {unknown} 絵の無いものは、何も
+ * @param {{ userId?: string | null, preview?: boolean }} [user] userId は、利用者の絵（Misskey の語彙の user）の利用者。在れば、本家の MkAvatar を借りる
+ *   （アバターの印は、借りた部品が出す）。preview は、乗せると紹介の窓を出すか
+ * @returns {unknown} 絵の無いものは、何も（利用者の絵は、借りられれば出る）
  */
-export function avatar({ picture, page, identifier, marks }, name, { html, nothing, ref }, userId = null) {
+export function avatar({ picture, page, identifier, marks }, name, { html, nothing, ref }, { userId = null, preview = false } = {}) {
+  if (userId !== null) {
+    const label = identifier?.replace(/^@/, '') ?? name ?? page ?? ''
+    return lent({ name: 'avatar', userId, link: page !== null, preview, picture, page, label, marks }, { html })
+  }
   if (picture === null) return nothing
   // 印の箱の中は、avatar-mark.js が描く（Lit には、描かせない。動いている印を、描き直しのたびに、作り直さないため）
   const inside = html`<img class="mk-avatar" src=${picture} alt="" draggable="false" referrerpolicy="no-referrer">${marks.length === 0 ? nothing
     : html`<div aria-hidden="true" ${ref((box) => { if (box instanceof HTMLElement) drawAvatarMarks(box, marks) })}></div>`}`
-  const preview = ref((box) => { attachUserPreview(box, userId) })
-  if (page === null) return html`<span class="mk-avatar-box" ${preview}>${inside}</span>`
+  if (page === null) return html`<span class="mk-avatar-box">${inside}</span>`
   const label = identifier?.replace(/^@/, '') ?? name ?? page
-  return html`<a class="mk-avatar-link" ${preview} href=${page} title=${label} aria-label=${label}>${inside}</a>`
+  return html`<a class="mk-avatar-link" href=${page} title=${label} aria-label=${label}>${inside}</a>`
+}
+
+/**
+ * @param {{ content: Content, key?: string }} thing もの
+ * @returns {string | null} 利用者の絵を持つものなら、その利用者の id（ものの鍵）
+ */
+export const userIdOf = ({ content, key }) => (content.form === 'pairs' && content.pairs.some(userOf) ? key ?? null : null)
+
+/**
+ * ものの呼び名。利用者のものは、本家の MkUserName を借りる
+ * @param {{ content: Content, key?: string, name?: string }} thing
+ * @param {Pick<Tools, 'html' | 'nothing'>} tools
+ * @returns {unknown}
+ */
+export function nameOf(thing, tools) {
+  const userId = userIdOf(thing)
+  if (thing.name === undefined) return tools.nothing
+  return userId === null ? thing.name : lent({ name: 'userName', userId, text: thing.name }, tools)
 }
 
 /**
@@ -440,7 +463,11 @@ export const misskeyThing = {
     // 排他な操作の組は、いまの側の操作だけを見せる。事実が、まだ分からない組は、組の操作を、すべて見せる。
     // 反対の側は、隠して、置いたままにする（フォームだけを隠す。その操作の、成り行きの窓は、出せる）
     const away = new Set((requirement.exclusive ?? []).flatMap((set) => (set.current === null ? [] : set.members.filter((member) => member !== set.current))))
-    const footer = actions.length === 0 ? nothing : html`<footer class="mk-thing-actions">${repeat(actions, (action) => action.key, (action) => html`<div class=${away.has(action.atom) ? 'mk-away' : nothing}>${draw(action)}</div>`)}</footer>`
+    // 選択肢の折りたたみを開いた時に実行する操作は、口を出さずに、隠して置く（行 = page.js の actionsOf と同じ）
+    const onOpen = new Set(actions.flatMap((action) => action.fields.flatMap((field) => onOpenOf(field.shape) ?? [])))
+    /** @param {import('msie/adapter/dom.contract.js').FormRequirement} action */
+    const slot = (action) => [...(onOpen.has(action.atom) ? [INLINE_WAIT] : []), ...(away.has(action.atom) || onOpen.has(action.atom) ? ['mk-away'] : [])].join(' ')
+    const footer = actions.length === 0 ? nothing : html`<footer class="mk-thing-actions">${repeat(actions, (action) => action.key, (action) => html`<div class=${slot(action) || nothing} data-mk-operation=${action.atom}>${draw(action)}</div>`)}</footer>`
     const { content } = requirement
     if (content.form === 'pairs' && hasMainContent(content)) {
       /** @param {import('msie/core/shape.js').Itemprop} role @returns {Pair | undefined} その役の項目（値が在るものだけ） */
@@ -477,7 +504,7 @@ export const misskeyThing = {
       </article>`
     }
     return html`<article class="mk-thing">
-      ${name === undefined ? nothing : html`<header class="mk-thing-name" title=${requirement.kind ?? nothing}>${name}</header>`}
+      ${name === undefined ? nothing : html`<header class="mk-thing-name" title=${requirement.kind ?? nothing}>${nameOf(requirement, tools)}</header>`}
       <div id=${requirement.id} class="mk-thing-body">${drawn(content, tools)}</div>
       ${footer}
     </article>`
@@ -507,13 +534,20 @@ export const MISSKEY_CSS = `
 .mk-avatar-link, .mk-avatar-box { position: relative; flex-shrink: 0; display: block; border-radius: 100%; line-height: 16px; }
 .mk-avatar-link:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: 2px; }
 .mk-avatar { flex-shrink: 0; display: block; inline-size: 46px; block-size: 46px; border-radius: 100%; object-fit: cover; }
+.mk-lent-face { display: block; flex-shrink: 0; inline-size: 46px; block-size: 46px; }
+.mk-lent-face:empty { display: none; }
+honiplug-tip-watch { display: none; }
+.mk-lent-face > :is(.mk-avatar-link, .mk-avatar-box) > .mk-avatar { inline-size: 100%; block-size: 100%; }
+.mk-lent-face > :is(.mk-avatar-link, .mk-avatar-box) { inline-size: 100%; block-size: 100%; }
 .mk-handle-host { opacity: 0.5; }
 .mk-thing { display: block; }
 .mk-note { display: flex; }
-.mk-note > :is(.mk-avatar-link, .mk-avatar-box) { margin-inline-end: 14px; }
+.mk-note > :is(.mk-avatar-link, .mk-avatar-box, .mk-lent-face) { margin-inline-end: 14px; }
+.mk-note > .mk-lent-face { inline-size: 58px; block-size: 58px; }
 .mk-note > :is(.mk-avatar-link, .mk-avatar-box) > .mk-avatar { display: block; inline-size: 58px; block-size: 58px; }
 @container (max-width: 450px) {
-  .mk-note > :is(.mk-avatar-link, .mk-avatar-box) { margin-inline-end: 10px; }
+  .mk-note > :is(.mk-avatar-link, .mk-avatar-box, .mk-lent-face) { margin-inline-end: 10px; }
+  .mk-note > .mk-lent-face { inline-size: 46px; block-size: 46px; }
   .mk-note > :is(.mk-avatar-link, .mk-avatar-box) > .mk-avatar { inline-size: 46px; block-size: 46px; }
 }
 .mk-note-main { flex: 1; min-inline-size: 0; }

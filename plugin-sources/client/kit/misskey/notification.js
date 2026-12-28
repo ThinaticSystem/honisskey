@@ -1,7 +1,7 @@
 /**
  * Misskey の知らせ: 端末の通知の許可の求め（わけの窓）と、知らせ（画面を見ていればトースト、裏にあれば端末の通知）と、出し続ける通知（続いていることを、端末の通知に出しておく。ボタンで操作できる）。
  * どの宣言にも同じ決まり（出す文と絵と行き先は、アダプターが、宣言の状態から渡す。ここは、題材を知らない）。
- * 見た目と分かれ方は、本家の os.toast（MkToast）・os.promiseDialog（文のある MkWaitingDialog）と、本家の画面のお知らせの出し方を写した。
+ * 窓とトーストは、ホストの口（lent.js。本家の MkDialog・MkWaitingDialog・MkToast）が出す。分かれ方は、本家の画面のお知らせの出し方を写した。
  *
  * 端末の通知は、ライブラリの小さい Service Worker（notification-sw.js）の登録で出す（ホストの Service Worker は、こちらの通知の押下を知らない）。
  * その 1 ファイルは、このモジュールの隣に、同じ origin で、別のファイルとして置く（配る側の約束。adapter/misskey.contract.js）。
@@ -15,11 +15,7 @@
  * NOTE: 名前（misskey…）は仮
  */
 import { announce } from './announce.js'
-import { COURSE_CSS } from './course.js'
-import { MARK_CSS, mark, spinner } from './mark.js'
-import { moves } from './motion.js'
-import { wordsFor } from './words.js'
-import { html, nothing, render } from 'lit'
+import { showToast, windows } from './lent.js'
 
 /**
  * @typedef {{ tag: string, group: string, title: string, body: string, icon?: string, url?: string }} Notice
@@ -41,14 +37,8 @@ import { html, nothing, render } from 'lit'
  *   出し続ける通知の口を 1 つ用意する。group は持ち主、name は、ほかの口と分ける名前。ボタンが押されたら、act に、そのボタンの action を渡す
  */
 
-/** 確かめの窓が消える動きの長さ（本家の MkModal の modal の transitionDuration） */
-const LEAVE_IN_MS = 200
 /** ホストが配っている、通知の小さい絵（本家のお知らせと同じ） */
 const BADGE = '/static-assets/tabler-badges/bell.png'
-/** トーストを出しておく長さ（本家の MkToast） */
-const TOAST_SHOWN_IN_MS = 4_000
-/** トーストが消える動きの長さ */
-const TOAST_LEAVE_IN_MS = 300
 /** 通知の data の種類と、生きているタブを確かめる口の名前（notification-sw.js と同じ文字） */
 const TYPE = 'honiplug:notification'
 /** 出し続ける通知の、続けて変わった分をまとめる長さ */
@@ -63,33 +53,6 @@ const ROLL_CALL_IN_MS = 1_500
 const workerUrl = () => new URL('./notification-sw.js?no-inline', import.meta.url)
 /** このタブ（文書）の印 */
 const TAB = Math.random().toString(36).slice(2, 12)
-
-const CSS = `
-.mk-toast {
-  position: fixed; inset-inline: 0; inset-block-start: 50px; z-index: 3000000; margin: 16px auto 0;
-  box-sizing: border-box; inline-size: min-content; min-inline-size: 300px; max-inline-size: calc(100% - 32px);
-  padding: 16px 24px; border-radius: 8px; overflow: clip; text-align: center; pointer-events: none;
-  color: var(--MI_THEME-fg); background: color(from var(--MI_THEME-panel) srgb r g b / 0.5); backdrop-filter: var(--MI-blur, blur(15px));
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
-  transition: opacity ${TOAST_LEAVE_IN_MS}ms, transform ${TOAST_LEAVE_IN_MS}ms;
-}
-@starting-style { .mk-toast { opacity: 0; transform: translateY(-100%); } }
-.mk-toast.mk-toast-leaving { opacity: 0; transform: translateY(-100%); }
-dialog.mk-ask {
-  box-sizing: border-box; margin: auto; padding: 32px; inline-size: 250px; border: none; text-align: center;
-  color: var(--MI_THEME-fg); background: var(--MI_THEME-panel); border-radius: var(--MI-radius, 12px);
-}
-dialog.mk-ask:focus-visible { outline: none; }
-dialog.mk-ask::backdrop { background: var(--MI_THEME-modalBg, rgb(0 0 0 / 0.3)); backdrop-filter: var(--MI-modalBgFilter, none); }
-dialog.mk-ask .mk-loading { padding: 0; opacity: 0.7; }
-dialog.mk-ask .mk-loading > div, dialog.mk-ask .mk-loading svg { inline-size: 32px; block-size: 32px; }
-.mk-ask-text { margin-block-start: 16px; }
-.mk-ask-text > span { animation: mk-ellipsis 1.4s infinite ease-in-out both; }
-.mk-ask-text > span:nth-of-type(2) { animation-delay: 0.16s; }
-.mk-ask-text > span:nth-of-type(3) { animation-delay: 0.32s; }
-@keyframes mk-ellipsis { 0%, 80%, 100% { opacity: 1; } 40% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .mk-toast { transition: none; } .mk-ask-text > span { animation: none; } }
-`
 
 /** @returns {typeof Notification | null} 端末の通知。無い端末では null */
 const notifications = () => ('Notification' in window ? window.Notification : null)
@@ -109,79 +72,10 @@ function workers() {
   }
 }
 
-/** 文書の body に、自分の影の木を持つ入れ物を 1 つ足す @param {string} [css] 足す CSS @returns {{ box: HTMLElement, root: ShadowRoot }} */
-function surface(css = '') {
-  const box = document.createElement('div')
-  const root = box.attachShadow({ mode: 'open' })
-  const sheet = new CSSStyleSheet()
-  sheet.replaceSync(`${MARK_CSS}${css}${CSS}`)
-  root.adoptedStyleSheets = [sheet]
-  document.body.append(box)
-  return { box, root }
-}
-
-/** @param {string} text トースト（見るためだけのもの。読み上げには、announce で伝える） */
-function toast(text) {
-  const { box, root } = surface()
-  render(html`<div class="mk-toast">${text}</div>`, root)
-  setTimeout(() => {
-    root.querySelector('.mk-toast')?.classList.add('mk-toast-leaving')
-    setTimeout(() => { box.remove() }, TOAST_LEAVE_IN_MS)
-  }, TOAST_SHOWN_IN_MS)
-}
-
-/** @param {string} text 画面に出して、読み上げにも伝える */
+/** @param {string} text 画面に出して（見るためだけのトースト）、読み上げにも伝える */
 function tell(text) {
-  toast(text)
+  showToast(text)
   announce(text)
-}
-
-/**
- * 画面の外で起きたことの窓（本家の os.confirm・os.alert の出方。course.js の、操作の確かめと誤りの窓と同じ見た目）。
- * @param {'warn' | 'error'} type 図
- * @param {string | null} title 題（無ければ、本文だけ）
- * @param {string} body
- * @param {(words: import('./words.js').Words) => readonly (readonly [string, boolean])[]} buttons 口の名前と、実行する口か（先頭がフォーカスを取る）
- * @param {(agreed: boolean) => void} answered
- * @returns {{ close: () => void }} close は、答えを返さずに閉じる
- */
-function windowed(type, title, body, buttons, answered) {
-  const { box, root } = surface(COURSE_CSS)
-  let settled = false
-  render(html`<dialog class="mk-window mk-window-talk" role=${type === 'error' ? 'alertdialog' : nothing} aria-label=${title ?? body} aria-describedby="text">
-      ${mark(type, { html })}
-      <div class="mk-window-text" id="text">${title === null ? nothing : html`<div class="mk-window-title">${title}</div>`}<div>${body}</div></div>
-      <form method="dialog" class="mk-window-buttons">${buttons(wordsFor(box)).map(([name, agrees], index) => html`<button class=${agrees ? 'mk-button mk-primary' : 'mk-button'} value=${agrees ? 'agreed' : ''} ?autofocus=${index === 0}>${name}</button>`)}</form>
-    </dialog>`, root)
-  const dialog = /** @type {HTMLDialogElement} */ (root.querySelector('dialog'))
-  const remove = () => {
-    if (!moves()) return box.remove()
-    box.inert = true
-    dialog.classList.add('mk-window-leaving')
-    setTimeout(() => { box.remove() }, LEAVE_IN_MS)
-  }
-  /** @param {boolean | null} agreed null は、答えを返さない */
-  const settle = (agreed) => {
-    if (settled) return
-    settled = true
-    remove()
-    // 閉じる前の姿を残して消える動きにするので、上の層から外すのは、入れ物を外す時（答えは、待たせない）
-    if (agreed !== null) answered(agreed)
-  }
-  dialog.addEventListener('close', () => { settle(dialog.returnValue === 'agreed') })
-  // 窓の外の押下は、やめる（本家の MkModal の背景）
-  dialog.addEventListener('click', (event) => {
-    if (event.target !== dialog) return
-    const { left, right, top, bottom } = dialog.getBoundingClientRect()
-    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close()
-  })
-  dialog.showModal()
-  if (moves()) dialog.setAttribute('data-enter', '')
-  return {
-    close: () => {
-      settle(null)
-    },
-  }
 }
 
 /** @type {Promise<ServiceWorkerRegistration | null> | null} */
@@ -396,7 +290,7 @@ export function misskeyNotifications(navigate, userId = () => null) {
         shown.close()
       })
     } catch {
-      toast(text)
+      showToast(text)
     }
   }
 
@@ -408,9 +302,12 @@ export function misskeyNotifications(navigate, userId = () => null) {
     tell,
     question: ({ title, body, ok, cancel, answered }) => {
       announce(title)
-      return windowed('warn', title, body, () => [[ok, true], [cancel, false]], answered)
+      const window = windows().confirm({ title, text: body, ok, cancel })
+      // null は、答えを返さずに閉じた
+      void window.answered.then((agreed) => { if (agreed !== null) answered(agreed) })
+      return { close: window.close }
     },
-    fail: (message) => { windowed('error', null, message, (words) => [[words.gotIt, true]], () => {}) },
+    fail: (message) => { windows().alert({ text: message }) },
     askable,
     pin: (group, name, act) => {
       const pinned = pinnedNotification(name, act, owner)
@@ -423,18 +320,13 @@ export function misskeyNotifications(navigate, userId = () => null) {
       if (notification === null || !askable()) return
       // 利用者の操作の中で求めるため、ほかの何より先に呼ぶ
       const answered = notification.requestPermission()
-      const { box, root } = surface()
-      render(html`<dialog class="mk-ask" aria-label=${reason}><div role="status">${spinner({ html, nothing })}<div class="mk-ask-text">${reason}<span>.</span><span>.</span><span>.</span></div></div></dialog>`, root)
-      const dialog = root.querySelector('dialog')
-      dialog?.addEventListener('cancel', (event) => { event.preventDefault() })
-      dialog?.showModal()
+      const waiting = windows().waiting({ label: reason, text: reason })
       try {
         await answered
       } catch {
         // 断られた・求められない端末。知らせは、画面を見ているときだけになる
       }
-      dialog?.close()
-      box.remove()
+      waiting.close()
     },
   }
 }

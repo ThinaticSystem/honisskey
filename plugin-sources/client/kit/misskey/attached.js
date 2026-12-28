@@ -24,7 +24,7 @@
  */
 import { html, nothing, render } from 'lit'
 import { MARK_CSS, icon } from './mark.js'
-import { actionsOf, handOver } from './page.js'
+import { actionsOf } from './page.js'
 import { attachTooltip, hostHasTooltip } from './tooltip.js'
 
 /**
@@ -55,7 +55,7 @@ export const misskeyAttached = {
     // ものが、もう見えないとき（操作が済んで、指せなくなった）: この面で実行した操作の、成り行きの窓だけ（待ち・済んだ印・誤り。口は、描かない）
     if (thing?.type !== 'thing') return tools.html`${requirement.children.map((child) => (child.type === 'form' ? tools.draw(child) : tools.nothing))}`
     const { drawn } = actionsOf(thing, tools, (action) => (isOn(thing, action) ? ['mk-attached-on'] : []))
-    return tools.html`<div class=${lookOf(requirement.site)} @close=${handOver}>${drawn}</div>`
+    return tools.html`<div class=${lookOf(requirement.site)}>${drawn}</div>`
   },
 }
 

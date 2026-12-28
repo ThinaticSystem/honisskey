@@ -1,6 +1,6 @@
 /**
  * Misskey の見た目の部品のうち、設定や操作を並べたページのもの。どれも、要件の種類と、要件の事実だけで選ばれる（style.js。ものの名前・状態の名前・操作の名前は、見ない）。
- * 色と寸法は、本家の CSS の変数と、本家の部品（MkTip・MkInfo・MkRadios・MkFolder・MkButton・MkAvatar）と、共通の決まり（style.scss の _gaps_s・_panel・.ti）の寸法・余白を写した
+ * 色と寸法は、本家の CSS の変数と、本家の部品（MkTip・MkInfo・MkRadios・MkFolder・MkButton）と、共通の決まり（style.scss の _gaps_s・_panel・.ti）の寸法・余白を写した
  * （どの決まりを、どこから写したかは、終わりの PAGE_CSS の手前と、PART-CONTRACT.md の表）。本家の Vue の部品は、動かしていない。
  * 部品の約束（PART-CONTRACT.md）を、Lit で短く書く形で守る。どの部品も、影の木を持たない。
  *
@@ -41,10 +41,11 @@
  */
 import { SUBMITTED, refusalLines } from 'msie/adapter/dom.contract.js'
 import { INLINE_WAIT, courseWindow, expectCourse } from './course.js'
+import { lenderAt, tipWatch } from './lent.js'
 import { icon, notice, spinner } from './mark.js'
-import { avatar, faceOf, handle, hideMenu, moveInMenu, showMenu, stillWaiting } from './parts.js'
+import { avatar, faceOf, handle, hideMenu, moveInMenu, nameOf, showMenu, stillWaiting, userIdOf } from './parts.js'
 import { attachTooltip, hostHasTooltip } from './tooltip.js'
-import { avatarMarkOf, foldedOf, iconOf, iconsOf, onOpenOf, userPreviewOf, waitOf } from './vocabulary.js'
+import { avatarMarkOf, foldedOf, iconOf, iconsOf, onOpenOf, waitOf } from './vocabulary.js'
 import { wordsFor } from './words.js'
 
 /**
@@ -63,23 +64,11 @@ export const INLINE_CHOICES_MAX = 4
  * NOTE: shortcut: 字の数で見ている（描いた幅では、ない）。実行時に決まる選択肢（機器など）は、作者が語彙の folded で、折りたたみにする
  */
 export const INLINE_LABEL_MAX = 12
-/** 閉じたヒントを覚える、保存場所の鍵の頭 */
-const TIP_KEY = 'honiplug:tip:'
-
 /** @param {HTMLElement} host 部品の要素。描き直させる（部品の中だけの様子が変わったとき） */
 const redraw = (host) => { if ('requestUpdate' in host && typeof host.requestUpdate === 'function') host.requestUpdate() }
 
-/** 「全てのヒントを隠す」を選んだことを覚える、保存場所の鍵 */
-const ALL_TIPS_KEY = `${TIP_KEY}*`
-
-/** @param {string} key @returns {boolean} そのヒントを、この端末で、もう閉じたか（全てのヒントを隠したときも）。保存場所を使えなければ、閉じていないものとして扱う */
-function tipClosed(key) {
-  try {
-    return localStorage.getItem(`${TIP_KEY}${key}`) !== null || localStorage.getItem(ALL_TIPS_KEY) !== null
-  } catch {
-    return false
-  }
-}
+/** ホストにヒントの保存先が無いときに、閉じたことを覚える（この画面の間だけ）。'*' は、全部 */
+const closedHere = new Set()
 
 /**
  * ヒントの箱（本家の MkTip）。閉じる口を押すと、その端末では、もう出さない。「…」の口は、全てのヒントを隠す項目だけのメニューを開く（本家と同じ項目）。
@@ -89,16 +78,13 @@ function tipClosed(key) {
  * @returns {unknown}
  */
 function tip(state, { html, nothing, host }) {
-  const key = `${location.pathname}:${state.atom}`
-  if (state.purpose === null || tipClosed(key)) return nothing
+  const tips = lenderAt(host)?.tips
+  const key = state.atom
+  if (state.purpose === null || (tips === undefined ? closedHere.has(key) || closedHere.has('*') : tips.isClosed(key))) return nothing
   const words = wordsFor(host)
-  /** @param {string} stored 覚える鍵 */
-  const close = (stored) => {
-    try {
-      localStorage.setItem(stored, '1')
-    } catch {
-      // 保存場所を使えなければ、覚えずに、次に描くとき、また出す
-    }
+  const gotIt = () => {
+    if (tips === undefined) closedHere.add(key)
+    else tips.close(key)
     redraw(host)
   }
   /** @param {MouseEvent} event 「…」の口。メニューを、口の下に開く */
@@ -113,13 +99,15 @@ function tip(state, { html, nothing, host }) {
   const hideAll = (event) => {
     const menu = event.currentTarget instanceof HTMLElement ? event.currentTarget.closest('[popover]') : null
     if (menu instanceof HTMLElement) hideMenu(menu, false)
-    close(ALL_TIPS_KEY)
+    if (tips === undefined) closedHere.add('*')
+    else tips.closeAll()
+    redraw(host)
   }
   return html`<div class="mk-tip">
     <div class="mk-tip-title"><i class="ti ti-bulb" aria-hidden="true"></i> ${words.tip}:</div>
     <div class="mk-tip-text">${state.purpose.split('\n').map((line) => html`<div>${line}</div>`)}</div>
     <div class="mk-tip-buttons">
-      <button type="button" class="mk-button mk-primary mk-small" @click=${() => { close(`${TIP_KEY}${key}`) }}><i class="ti ti-check" aria-hidden="true"></i> ${words.gotIt}</button>
+      <button type="button" class="mk-button mk-primary mk-small" @click=${gotIt}><i class="ti ti-check" aria-hidden="true"></i> ${words.gotIt}</button>
       <button type="button" class="mk-tip-more" aria-label=${words.menu} aria-haspopup="menu" @click=${openMenu}><i class="ti ti-dots" aria-hidden="true"></i></button>
       <div class="mk-menu" popover="manual" role="menu" @keydown=${moveInMenu}>
         <button type="button" class="mk-menu-item mk-menu-danger" role="menuitem" @click=${hideAll}><i class="ti ti-bulb-off" aria-hidden="true"></i>${words.hideAllTips}</button>
@@ -180,6 +168,7 @@ export const misskeySections = {
     const [first] = states
     if (first !== undefined && authoredRefusal(first) !== null && states.every((state) => authoredRefusal(state) === authoredRefusal(first))) return draw(first)
     return html`<div class="mk-gaps">
+      ${tipWatch(tools)}
       ${states.map((state) => tip(state, tools))}
       ${repeat(requirement.children.filter((child) => child.type !== 'state' || !forbidden(child)), (child) => child.id, (child) => (child.type !== 'state' || authoredRefusal(child) !== null ? draw(child)
         // 事実だけの状態は、題の付いた箱にせず、真の事実の表示名を、お知らせの箱で出す。真の事実が無ければ（まだ読めていないあいだも）、何も出さない
@@ -233,32 +222,8 @@ export function factsOf(requirement, tools) {
 }
 
 /**
- * 行の中の、成り行きの窓が閉じたあと、窓を開いた口が、もう出ていなければ（排他な組の、反対の側に替わった）、フォーカスを、いちばん近い、いま出ている口へ移す
- * （排他な組の操作は、続けて並ぶ）。移さないと、フォーカスは、文書の頭へ戻る（キーボードでは、続きの操作まで、ページの頭から、たどり直すことになる）
- */
-export const handOver = {
-  capture: true,
-  /** @param {Event} event 窓（dialog）の close。泡立たないので、行が、捕まえる側で聞く */
-  handleEvent: (event) => {
-    const closed = event.target
-    const slot = closed instanceof HTMLDialogElement ? closed.closest('.mk-row-actions > *') : null
-    if (!(closed instanceof HTMLDialogElement) || slot === null) return
-    requestAnimationFrame(() => {
-      const root = slot.getRootNode()
-      const active = root instanceof ShadowRoot ? root.activeElement : document.activeElement
-      // フォーカスが、どこにも無いか、閉じた窓（か、その中の口）に残っている（ブラウザーは、次の描画で、文書の頭へ戻す）か、もう出ていない側の口に戻されたときだけ
-      if (active !== null && active !== document.body && !closed.contains(active) && active.closest('.mk-row-actions > .mk-away') === null) return
-      // 窓を開いた口が、もう出ていなければ、いちばん近い、出ている口へ。出ていて、フォーカスが戻らなかった（開く前の口が、もう出ていない）なら、その口へ
-      const own = slot.querySelector('button:not(:disabled)')
-      if (slot.classList.contains('mk-away')) focusNearest(slot)
-      else if (own instanceof HTMLElement) own.focus()
-    })
-  },
-}
-
-/**
  * 行の操作の並びを描いたあと、フォーカスのある口が、もう出ていない側（排他な組の、反対の側に替わった）に在れば、フォーカスを、いちばん近い、いま出ている口へ移す。
- * 待ちを、口で示す操作は、窓を開かないので、窓が閉じたとき（handOver）ではなく、描いたときに見る。
+ * 窓を閉じた後のフォーカスは、ホストの窓が戻す。待ちを口で示す操作は窓を開かないので、描くときにここで見る。
  * Lit の ref には、描くたびに、新しい関数で包んで渡す（同じ関数のままだと、初めの 1 度しか、呼ばれない）
  * @param {Element | undefined} holder 操作の並び
  */
@@ -299,7 +264,7 @@ const lastRan = new WeakMap()
 
 /**
  * ものの操作の並び。行（もの）と、ものに添えた面（attached.js）が、同じ決まりで出す: 呼び出し元に許されていない操作の口は、出さない。排他な操作の組は、いまの側だけを出し、
- * 待ちは、口で示す（窓は、出さない）。口は、事実に従う（組のほかの操作が、実行の途中でも、替わった側の口は、押せる）。口が、反対の側に替わったら、フォーカスを、替わった口へ移す（並びを包む要素が、窓の close を handOver で聞くこと）。
+ * 待ちは、口で示す（窓は、出さない）。口は、事実に従う（組のほかの操作が、実行の途中でも、替わった側の口は、押せる）。口が、反対の側に替わったら、フォーカスを、替わった口へ移す。
  * @param {ThingRequirement} requirement
  * @param {Pick<Tools, 'html' | 'nothing' | 'repeat' | 'ref' | 'draw' | 'host'>} tools
  * @param {(action: FormRequirement) => readonly string[]} [more] 操作を置く箱に、足すクラス（置かれる所ごとの見た目のため）
@@ -357,11 +322,11 @@ export const misskeyRow = {
     const { html, nothing } = tools
     const { name, content } = requirement
     const { drawn, stacked } = actionsOf(requirement, tools)
-    return html`<div class=${stacked ? 'mk-row mk-row-stacked' : 'mk-row'} @close=${handOver}>
-      ${avatar(faceOf(content), name, tools, content.form === 'pairs' && content.pairs.some(userPreviewOf) ? requirement.key : null)}
+    return html`<div class=${stacked ? 'mk-row mk-row-stacked' : 'mk-row'}>
+      ${avatar(faceOf(content), name, tools, { userId: userIdOf(requirement), preview: true })}
       <div class="mk-row-body">
         <div id=${requirement.id} class="mk-row-facts">
-          ${name === undefined ? nothing : html`<div class="mk-row-name" title=${requirement.kind ?? nothing}><span>${name}</span></div>`}
+          ${name === undefined ? nothing : html`<div class="mk-row-name" title=${requirement.kind ?? nothing}><span>${nameOf(requirement, tools)}</span></div>`}
           ${factsOf(requirement, tools)}
         </div>
         ${stacked ? drawn : nothing}
@@ -387,7 +352,7 @@ const opened = new WeakMap()
  * @param {string} operation 操作の名前
  */
 function submitHidden(host, operation) {
-  const form = host.closest('.mk-row-actions')?.querySelector(`:scope > [data-mk-operation="${CSS.escape(operation)}"] form.mk-action`)
+  const form = host.closest('.mk-row-actions, .mk-thing-actions')?.querySelector(`:scope > [data-mk-operation="${CSS.escape(operation)}"] form.mk-action`)
   if (form instanceof HTMLFormElement) form.requestSubmit()
 }
 
@@ -411,6 +376,7 @@ export const misskeySetting = {
     const locked = busy || run.busy || !run.enabled
     const labelId = `${requirement.id}-label`
     const captionId = `${requirement.id}-caption`
+    courseWindow(requirement, tools, { quiet: true })
     const reason = run.refusal === null ? nothing : refusalLines(run.refusal).join('\n')
     /**
      * 選んだら、すぐ実行する。変えられないあいだ（実行の途中・実行できない）は、選ばれている印を、いまの値へ戻し、フォーカスも、そこへ戻す
@@ -455,8 +421,7 @@ export const misskeySetting = {
           <div class="mk-setting-label" id=${labelId}>${field.label}</div>
           ${group('mk-radios')}
           ${caption}
-        </form>
-        ${courseWindow(requirement, tools, { quiet: true })}`
+        </form>`
     }
     const open = opened.get(host) ?? false
     const bodyId = `${requirement.id}-body`
@@ -482,8 +447,7 @@ export const misskeySetting = {
             ${caption}
           </div>
         </div>
-      </form>
-      ${courseWindow(requirement, tools, { quiet: true })}`
+      </form>`
   },
 }
 
@@ -562,9 +526,10 @@ export const PAGE_CSS = `
 button.mk-button.mk-small { display: inline-block; inline-size: auto; margin: 0; padding: 6px 12px; font-size: 90%; }
 .mk-row { display: flex; align-items: center; gap: 12px; }
 .mk-row-stacked { align-items: flex-start; gap: 16px; }
-.mk-row > :is(.mk-avatar-link, .mk-avatar-box) { margin-block-start: 8px; }
-.mk-row-stacked > :is(.mk-avatar-link, .mk-avatar-box) { margin: 16px 8px 0; }
+.mk-row > :is(.mk-avatar-link, .mk-avatar-box, .mk-lent-face) { margin-block-start: 8px; }
+.mk-row-stacked > :is(.mk-avatar-link, .mk-avatar-box, .mk-lent-face) { margin: 16px 8px 0; }
 .mk-row-stacked > :is(.mk-avatar-link, .mk-avatar-box) > .mk-avatar { inline-size: 64px; block-size: 64px; }
+.mk-row-stacked > .mk-lent-face { inline-size: 64px; block-size: 64px; }
 .mk-row-body { flex: 1; min-inline-size: 0; }
 .mk-row-stacked > .mk-row-body, .mk-row-stacked .mk-row-facts, .mk-row-stacked .mk-row-actions { display: flex; flex-direction: column; gap: 10px; }
 .mk-row .mk-row-facts:not(:has(> *)) { display: none; }

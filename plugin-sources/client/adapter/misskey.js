@@ -213,7 +213,7 @@ export function misskeyPlugin(host, assembly = {}) {
       if (userActions !== undefined) userActionsOf(definition, views, userActions, person(), watch, assembly, host, shown, USER_SITES, looked)
       if (adminUserActions !== undefined) userActionsOf(definition, views, adminUserActions, person(), watch, assembly, host, shown, ADMIN_USER_SITES, looked)
       if (widget !== undefined) {
-        const handle = host.widget(widgetOf(definition, views, widget, () => person().identity, assembly, host.navigate, shown, surfaced, persistent?.only ?? []))
+        const handle = host.widget(widgetOf(definition, views, widget, () => person().identity, assembly, host, shown, surfaced, persistent?.only ?? []))
         watchWidget(widget, person(), handle, watch)
       }
     },
@@ -277,7 +277,7 @@ function pageOf(definition, views, { path, state: stateName, title: written, ico
       // 外したあとに mount が終わっても、面は、文書につながらない入れ物に置かれるだけで、通知の購読は始まらない
       const holder = document.createElement('div')
       container.append(holder)
-      holder.addEventListener('click', (event) => { stayInClient(event, host.navigate) })
+      keepInClient(holder, host)
       // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
       void dom({ container: holder, identify, ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
       return () => { holder.remove() }
@@ -291,14 +291,14 @@ function pageOf(definition, views, { path, state: stateName, title: written, ico
  * @param {WidgetSettings} settings
  * @param {() => string | null} identify 身元を返すポート
  * @param {Assembly} assembly
- * @param {(path: string) => void} navigate ホストの、クライアントの中の経路へ移る口
+ * @param {MisskeyHost} host ホストの口（リンクの動き）
  * @param {HostPage | null} shown ページ（page の設定が在るとき）。題の帯の右の、リンクの行き先（経路の読み替えは、ホストがする）
  * @param {Surfaced} surfaced
  * @param {readonly string[]} apart ほかの面にだけ置く操作の名前。ウィジェットには、描かない
  * @returns {import('./misskey.contract.js').HostWidget}
  * @throws 設定の状態が、定義に無いとき
  */
-function widgetOf(definition, views, { state: stateName, icon }, identify, { style }, navigate, shown, surfaced, apart) {
+function widgetOf(definition, views, { state: stateName, icon }, identify, { style }, host, shown, surfaced, apart) {
   const view = views.find((candidate) => candidate.type === 'state' && candidate.name === stateName)
   if (view === undefined) throw new Error(`設定 widget.state の ${stateName} という状態が、定義 ${definition.name} にありません`)
   const narrowed = narrowedTo(definition, (all) => regionOf(all, [stateName]).filter((view) => !apart.includes(view.name)))
@@ -313,7 +313,7 @@ function widgetOf(definition, views, { state: stateName, icon }, identify, { sty
       // ページと同じに、自分の入れ物を 1 つ挟んで、入れ物ごと外す。置かれたウィジェットごとに、別の面（同じ状態の読みを、分け合うかは、アプリのインフラ層が決める）
       const holder = document.createElement('div')
       container.append(holder)
-      holder.addEventListener('click', (event) => { stayInClient(event, navigate) })
+      keepInClient(holder, host)
       // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
       void dom({ container: holder, identify, site: 'widget', ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
       return () => { holder.remove() }
@@ -429,7 +429,7 @@ function persistentOf(definition, views, { title, states, operations }, person, 
     mount: (container) => {
       const holder = document.createElement('div')
       container.append(holder)
-      holder.addEventListener('click', (event) => { stayInClient(event, host.navigate) })
+      keepInClient(holder, host)
       // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
       void dom({ container: holder, identify: () => person().identity, place: 'persistent', name: title, ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
       return () => { holder.remove() }
@@ -702,19 +702,41 @@ function noticeOf(definition, views, key, stateName) {
 }
 
 /**
- * ページの中の、同じ origin へのリンクが、ふつうに押されたら、ページを読み込み直さずに、ホストの口で移る（読み込み直すと、続いている処理が、切れる）。
- * 修飾キーを押しながら・別の窓へ・保存するリンクと、ほかの origin へのリンクは、ブラウザーに任せる。
- * @param {MouseEvent} event 入れ物で聞いた click（面の影の木の中のリンクも、通った道から探す）
- * @param {(path: string) => void} navigate
+ * ページの中の、同じ origin へのリンクを、ふつうに押すか右クリックしたときに、ページを読み込み直さずに移る（読み込み直すと、続いている処理が、切れる）。
+ * ホストにリンクの口（openLink）が在れば、本体のリンクと同じ動き（置かれた画面で移る・右クリックのメニュー）を、ホストに任せる。
+ * 別の窓へ・保存するリンクと、ほかの origin へのリンクは、ブラウザーに任せる。
+ * @param {Element} holder 入れ物（面の影の木の中のリンクも、通った道から探す）
+ * @param {Pick<MisskeyHost, 'navigate' | 'openLink'>} host
+ * @returns {() => void} 聞くのをやめる関数
  */
-function stayInClient(event, navigate) {
-  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  const link = event.composedPath().find((node) => node instanceof HTMLAnchorElement && node.hasAttribute('href'))
-  if (!(link instanceof HTMLAnchorElement) || (link.target !== '' && link.target !== '_self') || link.hasAttribute('download')) return
-  const url = new URL(link.href)
-  if (url.origin !== location.origin) return
-  event.preventDefault()
-  navigate(`${url.pathname}${url.search}${url.hash}`)
+function keepInClient(holder, host) {
+  /** @param {Event} event */
+  const open = (event) => {
+    // 本体の部品のリンク（MkA）は、自分で処理している
+    if (!(event instanceof MouseEvent) || event.defaultPrevented) return
+    const context = event.type === 'contextmenu'
+    // 本体の openLink は、修飾キーの扱い（Shift はウィンドウ、ほかはブラウザー）を自分で決める
+    if (!context && (event.button !== 0 || (host.openLink === undefined && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)))) return
+    const link = event.composedPath().find((node) => node instanceof HTMLAnchorElement && node.hasAttribute('href'))
+    if (!(link instanceof HTMLAnchorElement) || (link.target !== '' && link.target !== '_self') || link.hasAttribute('download')) return
+    const url = new URL(link.href)
+    if (url.origin !== location.origin) return
+    const path = `${url.pathname}${url.search}${url.hash}`
+    if (host.openLink !== undefined) host.openLink(event, link, path)
+    else if (!context) {
+      event.preventDefault()
+      host.navigate(path)
+    } else {
+      // ブラウザーのリンクのメニューを出す（ホストのウィジェットのメニューは出さない）
+      event.stopPropagation()
+    }
+  }
+  holder.addEventListener('click', open)
+  holder.addEventListener('contextmenu', open)
+  return () => {
+    holder.removeEventListener('click', open)
+    holder.removeEventListener('contextmenu', open)
+  }
 }
 
 /**
@@ -779,7 +801,10 @@ function watcherOf(definition, who) {
     const connected = (session ??= definition.connect(who))
     connected.subscribe(update)
     for (const name of names) {
-      const reading = reads.get(name) ?? connected.load(name)
+      // 許可の条件が使う状態を読み終える前に読むと、断られることが、まれに在る。断られた時だけ、少し後で 1 度読み直す
+      // （ウィジェットを置いた画面で、アバターの印が出なくなる）。本当に許可の無い状態は、もう 1 度断られて終わる（サーバーへは送らない）
+      const reading = reads.get(name) ?? connected.load(name).then((result) => (result.ok || result.error.code !== 'not_permitted' ? result
+        : new Promise((resolve) => { setTimeout(resolve, 300) }).then(() => connected.load(name))))
       reads.set(name, reading)
       void reading.then(update)
     }
@@ -1024,9 +1049,7 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
         // 置く先の要素の中は、横の並び（ホストの決まり）。リンク、操作の口の面、の順に、じかに並べる（面は、外せるように、入れ物を 1 つ挟む）
         const holder = document.createElement('div')
         container.append(holder)
-        /** @param {Event} event リンクが、ふつうに押されたら、読み込み直さずに移る */
-        const stay = (event) => { if (event instanceof MouseEvent) stayInClient(event, host.navigate) }
-        container.addEventListener('click', stay)
+        const unkeep = keepInClient(container, host)
         /** @type {(() => void) | null} いま描いてあるリンクを、外す関数 */
         let undo = null
         const redraw = () => {
@@ -1045,6 +1068,8 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
         let holding = false
         /** @type {ReturnType<typeof setInterval> | null} */
         let polling = null
+        /** 置く先の要素が消えた後も、成り行きが終わるまで、面を生かしているか */
+        let kept = false
         const release = () => {
           if (polling !== null) clearInterval(polling)
           polling = null
@@ -1057,8 +1082,10 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
         const settle = () => {
           if (flights > 0 || polling !== null) return
           polling = setInterval(() => {
-            if (flights > 0 || hasOpenWindow(holder)) return
+            // 面が描き直しを控えている間は、まだ出ていない窓が在りうる
+            if (flights > 0 || hasOpenWindow(holder) || /** @type {{ isUpdatePending?: boolean } | null} */ (holder.firstElementChild)?.isUpdatePending === true) return
             release()
+            if (kept) holder.remove()
             if (!acting.has(id)) for (const listener of [...listeners]) listener()
           }, COURSE_POLL_IN_MS)
         }
@@ -1081,11 +1108,20 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
         }
         if (entity !== undefined) void dom({ container: holder, place: 'attached', site, ...(style === undefined ? {} : { style }) }).point({ session: tracked, appName: definition.name, entity, id })
         return () => {
-          release()
           listeners.delete(redraw)
-          container.removeEventListener('click', stay)
+          unkeep()
           undo?.()
-          holder.remove()
+          if (flights === 0 && !hasOpenWindow(holder)) {
+            release()
+            holder.remove()
+            return
+          }
+          // 利用者の小窓は、待ちの間にマウスが離れると閉じる。誤りの窓と、やり直しが効くように、面は見えない所で生かす
+          kept = true
+          holder.setAttribute('data-surface-kept', '')
+          holder.hidden = true
+          document.body.append(holder)
+          settle()
         }
       },
       subscribe: (changed) => {
@@ -1103,11 +1139,12 @@ const COURSE_POLL_IN_MS = 100
 
 /**
  * @param {Element | ShadowRoot} root
- * @returns {boolean} その中（影の木の中も）に、開いた窓（dialog 要素）が在るか
+ * @returns {boolean} その中（影の木の中も）に、出させている窓が在るか
  */
 function hasOpenWindow(root) {
   for (const element of root.querySelectorAll('*')) {
-    if (element instanceof HTMLDialogElement && element.open) return true
+    // 部品が窓をホストに出させている間は、部品の要素に data-window-open が付く（kit/misskey/course.js の WINDOW_OPEN）
+    if (element.hasAttribute('data-window-open') || (element instanceof HTMLDialogElement && element.open)) return true
     if (element.shadowRoot !== null && hasOpenWindow(element.shadowRoot)) return true
   }
   return false

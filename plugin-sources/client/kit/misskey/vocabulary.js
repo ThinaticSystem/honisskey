@@ -35,10 +35,10 @@ export const misskey = vocabulary('misskey', {
      */
     wait: keyword(['boolean'], z.literal(true)),
     /**
-     * 利用者の絵。絵の項目に付ける。そのもの（見分ける項目が、利用者の id）の行の顔に、乗せると利用者の紹介の窓が出る（本家の MkAvatar の preview）。
-     * 出すのはホストの口（userPreview）。どのページにも残る面では出さない（本家のプレイヤーの顔と同じ）
+     * 利用者の絵。絵の項目に付ける。そのもの（見分ける項目が、利用者の id）の顔と呼び名を、本家の部品（MkAvatar・MkUserName）で出す（ホストの口 part）。
+     * 顔のリンクと、乗せると出る紹介の窓は、置かれる所で決まる（部品が決める）
      */
-    userPreview: keyword(['text'], z.literal(true)),
+    user: keyword(['text'], z.literal(true)),
     /**
      * 選択肢を、いつも折りたたみの中に並べる。実行時に決まる選択肢（機器など）のように、数も表示名の長さも、作者が言えないときに付ける。
      * 選択肢の項目に付ける。付けなければ、数と長さの決まりで、横に並べるか、折りたたむかを決める（page.js）
@@ -96,8 +96,8 @@ export function waitOf(marked) {
  * @param {{ readonly extensions?: Readonly<Record<string, Readonly<Record<string, unknown>>>> }} marked
  * @returns {boolean} 付いているか
  */
-export function userPreviewOf(marked) {
-  return marked.extensions?.misskey?.userPreview === true
+export function userOf(marked) {
+  return marked.extensions?.misskey?.user === true
 }
 
 /**

@@ -182,7 +182,7 @@
     "a-alertdialog": {
       "reason": "a",
       "title": "誤りの窓に、役割（alertdialog）と名前を付けている",
-      "note": "本家の MkDialog は、窓に、役割を付けない（プレビューの代わりは role=\"dialog\"）。こちらは、alertdialog と、操作の名前",
+      "note": "本家の MkDialog は、窓に、役割を付けない（プレビューの代わりは role=\"dialog\"）。こちらは、alertdialog と、題（題が無ければ文）の名前",
       "handling": "合わせない。こちらのほうが、読み上げに正しい（窓が開いたことと、その中身が、読まれる）",
       "count": 1
     },
@@ -1127,7 +1127,7 @@
       "scene": "誤り",
       "kind": "窓の口",
       "side": "ours",
-      "text": "alertdialog モゴモゴする",
+      "text": "alertdialog モゴモゴを始められませんでした",
       "basis": "measured",
       "group": "a-alertdialog"
     },

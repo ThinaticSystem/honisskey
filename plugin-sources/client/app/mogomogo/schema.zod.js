@@ -29,6 +29,12 @@ export const language = (title) => choice(title, { ja: '日本語', en: 'English
 /** @param {string} title 表示名 @returns 絵の URL（無ければ null） */
 const picture = (title) => z.url().meta({ title, ...itemprop.image }).nullable()
 
+/**
+ * @param {string} title 表示名 @returns 利用者の絵の URL。顔と呼び名を本家の部品で出す印（見分ける項目が利用者の id）。
+ * COMPAT: この印の無い古いホストのライブラリでも起こせるようにする（ただの絵と文字になるだけ）
+ */
+const userPicture = (title) => z.url().meta({ title, ...itemprop.image, ...misskey.user?.(true) }).nullable()
+
 /** @param {Texts} t 聞いている人数。文（「3人が聞き耳を立てています」）と、短い形（「3人」）と、耳の絵 */
 const listenerCount = (t) => z.int().min(0).meta({ title: t.own.listeners, ...valueText(t.listenersCount), ...shortValueText(t.listenersCountShort), ...misskey.icon('ti ti-ear') }).nullable()
 
@@ -48,7 +54,7 @@ const trouble = (t, reconnecting) => ({
 /** @param {Texts} t 自分のモゴモゴ。見分ける項目は、利用者の id */
 export const broadcast = (t) => entity('broadcast', fields({
   id: id(t.own.broadcastId),
-  avatarUrl: picture(t.own.avatar),
+  avatarUrl: userPicture(t.own.avatar),
   live: mogomogoing(t),
   // サーバーのモゴモゴ中の一覧に自分が居るか（ほかの端末で始めた分も）。アバターの印になるだけで、画面に文は出ない。live は、この画面で始めた分だけ
   listed: z.boolean().meta({ title: t.own.listed, ...misskey.avatarMark('🎶') }),
@@ -59,7 +65,7 @@ export const broadcast = (t) => entity('broadcast', fields({
 /** @param {Texts} t 配信中の、自分のモゴモゴ（配信中でなければ null）。自分のモゴモゴの、別の形。自分のページの場所は、モゴモゴのページ */
 export const onAir = (t) => entity(broadcast(t), fields({
   id: id(t.own.broadcastId),
-  avatarUrl: picture(t.own.avatar),
+  avatarUrl: userPicture(t.own.avatar),
   live: mogomogoing(t),
   ...trouble(t, t.reconnectingMutteringConnection),
   listeners: listenerCount(t),
@@ -69,9 +75,7 @@ export const onAir = (t) => entity(broadcast(t), fields({
 /** @param {Texts} t 利用者の項目（モゴモゴ中の人の、だれにでも同じ分）。live は、モゴモゴ中か（一覧に居るあいだ、真） */
 const person = (t) => ({
   id: id(t.own.userId),
-  // 乗せると利用者の紹介の窓（元の MkMogomogoUserRow.vue の MkAvatar の preview。見分ける項目が利用者の id）
-  // COMPAT: この印の無い古いホストのライブラリでも起こせるようにする（窓が出ないだけ）
-  avatarUrl: z.url().meta({ title: t.own.avatar, ...itemprop.image, ...misskey.userPreview?.(true) }).nullable(),
+  avatarUrl: userPicture(t.own.avatar),
   name: z.string().meta({ title: t.own.name }),
   acct: z.string().meta({ title: t.own.acct, ...itemprop.identifier }),
   url: z.url().meta({ title: t.own.page, ...itemprop.url }),
@@ -169,7 +173,7 @@ export function deviceChoice(t, current) {
     ...current.devices.map((device, index) => [device.id, device.label === '' ? `${t.inputDevice} ${index + 1}` : device.label]),
   ])
   // 機器の数と名前の長さは実行時に決まるので、いつも折りたたむ。開いた時に、マイクの許可を求めて一覧を取り直す。
-  // `?.` は、古いライブラリでも起動できるように（userPreview と同じ）
+  // `?.` は、古いライブラリでも起動できるように（利用者の絵の印と同じ）
   return choice(t.inputDevice, labels).meta({ ...misskey.folded?.(true), ...misskey.onOpen?.('loadInputDevices') }).default(current.deviceId ?? DEFAULT_DEVICE)
 }
 

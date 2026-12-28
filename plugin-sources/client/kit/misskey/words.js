@@ -10,11 +10,8 @@
  * @property {string} retry 読めなかったときの、やり直す口（retry）
  * @property {string} failed 読めなかったときの文（somethingHappened）
  * @property {string} reload 読み直す口（reload）
- * @property {string} gotIt 誤りの窓を閉じる口（gotIt）
- * @property {string} ok 確かめの窓の、実行する口（ok）
- * @property {string} cancel 確かめの窓の、やめる口（cancel）
- * @property {string} waiting 待ちの印の、読み上げの名前（processing）
- * @property {string} done 済んだ印の、読み上げの名前
+ * @property {string} gotIt ヒントを閉じる口（gotIt）
+ * @property {string} cancel 混んでいる断りの窓の、やめる口（cancel）
  * @property {string} tip ヒントの箱の題（tip）
  * @property {string} menu ヒントの箱の「…」の口の、読み上げの名前（menu。本家の口には、名前が無い）
  * @property {string} hideAllTips ヒントの箱の「…」のメニューの項目（hideAllTips）
@@ -32,8 +29,7 @@
 /** @type {Readonly<Record<'ja' | 'en', Words>>} */
 export const WORDS = Object.freeze({
   ja: {
-    more: 'もっと見る', retry: '再試行', failed: '問題が発生しました', reload: 'リロード', gotIt: 'わかった', ok: 'OK', cancel: 'キャンセル',
-    waiting: '処理中', done: '完了', tip: 'ヒントとコツ', menu: 'メニュー', hideAllTips: '全ての「ヒントとコツ」を非表示', justNow: 'たった今', future: '未来',
+    more: 'もっと見る', retry: '再試行', failed: '問題が発生しました', reload: 'リロード', gotIt: 'わかった', cancel: 'キャンセル', tip: 'ヒントとコツ', menu: 'メニュー', hideAllTips: '全ての「ヒントとコツ」を非表示', justNow: 'たった今', future: '未来',
     none: 'なし', enabled: '有効', save: '保存', on: 'オンになっています', off: 'オフになっています',
     of: (owner, what) => `${owner}の${what}`,
     ago: {
@@ -42,8 +38,7 @@ export const WORDS = Object.freeze({
     },
   },
   en: {
-    more: 'Load more', retry: 'Retry', failed: 'An error has occurred', reload: 'Refresh', gotIt: 'Got it!', ok: 'OK', cancel: 'Cancel',
-    waiting: 'Processing...', done: 'Done', tip: 'Tips & Tricks', menu: 'Menu', hideAllTips: 'Hide all "Tips & Tricks"', justNow: 'Just now', future: 'Future',
+    more: 'Load more', retry: 'Retry', failed: 'An error has occurred', reload: 'Refresh', gotIt: 'Got it!', cancel: 'Cancel', tip: 'Tips & Tricks', menu: 'Menu', hideAllTips: 'Hide all "Tips & Tricks"', justNow: 'Just now', future: 'Future',
     none: 'None', enabled: 'Enabled', save: 'Save', on: 'Enabled', off: 'Disabled',
     of: (owner, what) => `${what} of ${owner}`,
     ago: {

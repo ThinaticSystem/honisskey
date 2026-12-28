@@ -5,6 +5,12 @@ import { z } from 'zod'
 import { app, operation, present, refuse, refusalKind, start, state } from 'msie'
 import { dom } from 'msie/adapter/dom.js'
 import { misskey } from '../../kit/misskey/style.js'
+import { fakeWindows } from '../../host/misskey.fixture.js'
+import { followWindows } from '../../kit/misskey/lent.js'
+
+// 本体の窓とトーストの代わり
+const { dialog, toast } = fakeWindows()
+followWindows(dialog, toast)
 
 export const REFUSED = 'この操作は、いまは使えません'
 /** 何行かの文言（1 行目が題） */

@@ -80,7 +80,7 @@ describe('Misskey の見た目の、利用者ごとの設定の面を、印刷�
     await eventually(() => duplex.getByRole('spinbutton').isDisabled(), true)
     assert.equal(await duplex.getByRole('checkbox').isChecked(), false)
     // 済んだ印の窓は、自分で閉じる。そのあと、キーボードでも切り替えられる
-    await eventually(() => page.locator(`${SURFACE} dialog[open]`).count(), 0)
+    await eventually(() => page.locator('dialog[open]').count(), 0)
     await duplex.getByRole('checkbox').focus()
     await page.keyboard.press('Space')
     await eventually(async () => (await worldOf(page)).calls, ['setDuplex false', 'setDuplex true'])
@@ -93,7 +93,7 @@ describe('Misskey の見た目の、利用者ごとの設定の面を、印刷�
     const duplex = await opened(page, '両面印刷')
     const number = duplex.getByRole('spinbutton')
     const save = duplex.getByRole('button', { name: '保存' })
-    const alert = page.locator(SURFACE).getByRole('alertdialog')
+    const alert = page.getByRole('alertdialog')
 
     for (const typed of ['0', '21', '1.5', '']) {
       await number.fill(typed)
@@ -125,21 +125,21 @@ describe('Misskey の見た目の、利用者ごとの設定の面を、印刷�
     const duplex = await opened(page, '両面印刷')
     await duplex.getByRole('spinbutton').fill('0')
     await duplex.getByRole('button', { name: '保存' }).click()
-    const alert = page.locator(SURFACE).getByRole('alertdialog')
+    const alert = page.getByRole('alertdialog')
     await alert.waitFor()
 
     // 同じ仕事の中で、「わかった」を押し、欄を書き換える（書き換えは、部品を描き直させる。描き直しは、close より先に走る）
-    await alert.getByRole('button', { name: 'わかった' }).evaluate((button) => {
-      const host = /** @type {HTMLElement} */ (button.closest('honiplug-number'))
+    const number = await duplex.locator('honiplug-number').elementHandle()
+    await alert.getByRole('button', { name: 'わかった' }).evaluate((button, host) => {
       button.click()
-      const input = /** @type {HTMLInputElement} */ (host.querySelector('input'))
+      const input = /** @type {HTMLInputElement} */ (/** @type {HTMLElement} */ (host).querySelector('input'))
       input.value = '5'
       input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    }, number)
     await duplex.getByRole('button', { name: '保存' }).waitFor()
     await new Promise((resolve) => { setTimeout(resolve, 500) })
 
-    assert.equal(await page.locator(`${SURFACE} dialog[open]`).count(), 0)
+    assert.equal(await page.locator('dialog[open]').count(), 0)
   })
 
   test('折りたたみを閉じて開いても、書きかけの値と「保存」は残る（部品は、同じ要素を使い続ける）', async (t) => {

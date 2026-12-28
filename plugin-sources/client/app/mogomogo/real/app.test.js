@@ -34,7 +34,7 @@ async function declared({ users = [lite('a')], policies, moderator = false, iden
     for await (const event of session.invoke(name, input, options)) last = event
     return last
   }
-  return { server, session, read, run }
+  return { server, session, read, run, infra }
 }
 
 describe('宣言（app.js）に本物を渡す', () => {
@@ -49,6 +49,17 @@ describe('宣言（app.js）に本物を渡す', () => {
     assert.equal(await read('reminderNotice'), null)
     assert.equal(await read('statusNotice'), null)
     assert.deepEqual(await read('ears', { user: 'a' }), { id: 'a', listening: false })
+  })
+
+  test('一覧が取れた後に見始めた面（後から置かれた、アバターの印など）にも、いまの一覧が届く', async () => {
+    const { read, infra } = await declared()
+    await read('broadcasters')
+    /** @type {string[][]} */
+    const seen = []
+    const stop = infra.session.watchBroadcasters((list) => { seen.push(list.map((found) => found.id)) })
+    await settle()
+    assert.deepEqual(seen, [['a']])
+    stop()
   })
 
   test('ほかの端末で始めた自分は、配信中と出さない（始めるまま。面も人数も無い）。一覧に居ること（アバターの印）だけが真になる', async () => {

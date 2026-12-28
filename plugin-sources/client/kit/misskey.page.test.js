@@ -186,7 +186,7 @@ describe('Misskey の見た目の、いつも折りたたむ選択肢と、開�
 
   test('開くたびに、求め直す。断られると、元と同じ誤りの窓が出て、閉じると、フォーカスは見出しに残る。折りたたみは開いたまま', async (t) => {
     const { page, pageErrors } = await open(t, { devicePermission: 'prompt' })
-    const alert = page.getByRole('alertdialog', { name: T.inputDevice })
+    const alert = page.getByRole('alertdialog', { name: T._errors.micNotAllowed })
 
     await folder(page).waitFor()
     await page.evaluate(() => globalThis.mogomogoFake.failNext('loadDevices', 'micNotAllowed'))

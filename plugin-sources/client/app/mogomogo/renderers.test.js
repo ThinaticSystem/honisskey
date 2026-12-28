@@ -127,7 +127,7 @@ const EXPECTED = [
   // 待ちを元に合わせる回: モゴモゴ中の人の「接続中…」に付けた、Misskey の語彙の、待ちの事実
   'x-misskey-wait = true',
   // 紹介の窓の回: モゴモゴ中の人の絵に付けた、Misskey の語彙の、利用者の絵の印
-  'x-misskey-userPreview = true',
+  'x-misskey-user = true',
   // 利用者の設定の回 1: 通知の設定の入力の、いまの値の出どころと、間隔の要約の文・単位
   'x-current = "enabled"',
   'x-current = "intervalMinutes"',

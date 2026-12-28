@@ -158,6 +158,7 @@ export const misskeySwitch = {
     const inputId = `${requirement.id}-switch`
     const labelId = `${requirement.id}-label`
     const captionId = `${requirement.id}-caption`
+    courseWindow(requirement, tools)
     /** @param {Event} event 切り替えは、すぐ実行。つまみと入力の印は、事実のまま（済んで、状態が変わったら、描き直しで変わる） */
     const change = (event) => {
       const input = event.target
@@ -179,8 +180,7 @@ export const misskeySwitch = {
           <label class="mk-switch-label" for=${inputId} id=${labelId}>${field.label}</label>
           ${field.description === null ? nothing : html`<p class="mk-switch-caption" id=${captionId}>${field.description}</p>`}
         </div>
-      </form>
-      ${courseWindow(requirement, tools)}`
+      </form>`
   },
 }
 
@@ -231,7 +231,8 @@ export const misskeyNumber = {
     /** @param {KeyboardEvent} event Enter では、保存しない（本家と同じ） */
     const keydown = (event) => { if (event.key === 'Enter') event.preventDefault() }
     /** 誤りの窓が閉じたら、直す入力欄へ戻す */
-    const closed = { capture: true, handleEvent: () => { if (messages.length > 0) requestAnimationFrame(() => { host.querySelector('input')?.focus() }) } }
+    const closed = () => { if (messages.length > 0) requestAnimationFrame(() => { host.querySelector('input')?.focus() }) }
+    courseWindow(requirement, tools, { invalid: messages, closed })
     return html`<form novalidate class=${`${run.enabled ? 'mk-input-form' : 'mk-input-form mk-disabled'}${shown ? ' mk-marked' : ''}`} ${ref(reveal)} aria-busy=${busy ? 'true' : nothing} @submit=${submit}>
         <label class="mk-input-label" for=${inputId}>${field.label}</label>
         <div class="mk-input">
@@ -243,8 +244,7 @@ export const misskeyNumber = {
         </div>
         ${field.description === null ? nothing : html`<div class="mk-setting-caption">${field.description}</div>`}
         ${changed ? html`<button type="submit" class="mk-button mk-primary mk-input-save"><i class="ti ti-check" aria-hidden="true"></i> ${words.save}</button>` : nothing}
-      </form>
-      <div @close=${closed}>${courseWindow(requirement, tools, { invalid: messages })}</div>`
+      </form>`
   },
 }
 

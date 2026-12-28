@@ -291,7 +291,8 @@ function reader(config) {
       const floating = player()
       const element = active()
       if (element === null) return { text: 'body', inside: false, inPlayer: false }
-      const inside = found !== null && (within(element, found.scope) || found.box.contains(element))
+      // 窓は、本体が文書の body に出す。ページの窓として数える
+      const inside = found !== null && (within(element, found.scope) || found.box.contains(element) || element.closest(config.dialog) !== null)
       const inPlayer = floating !== null && (within(element, floating.scope) || floating.box.contains(element))
       return { text: inside ? describe(element) : `（ページの外）${describe(element)}`, inside, inPlayer }
     },

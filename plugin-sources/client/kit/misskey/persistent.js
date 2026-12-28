@@ -33,7 +33,7 @@ import { announce } from './announce.js'
 import { INLINE_WAIT } from './course.js'
 import { icon } from './mark.js'
 import { ICON_ONLY, hasWaitingFact } from './page.js'
-import { avatar, faceOf } from './parts.js'
+import { avatar, faceOf, nameOf, userIdOf } from './parts.js'
 import { avatarMarkOf, iconOf } from './vocabulary.js'
 import { wordsFor } from './words.js'
 
@@ -43,7 +43,7 @@ import { wordsFor } from './words.js'
  * @typedef {import('msie/adapter/dom.contract.js').StateRequirement} StateRequirement
  * @typedef {import('msie/adapter/dom.requirement.js').ExclusiveSet} ExclusiveSet
  * @typedef {import('msie/adapter/dom.lit.js').Tools} Tools
- * @typedef {{ id: string, content: Content, name?: string, actions: readonly FormRequirement[], exclusive?: readonly ExclusiveSet[] }} Shown 行にするもの（操作も呼び名も無いものは、中身だけ）
+ * @typedef {{ id: string, key?: string, content: Content, name?: string, actions: readonly FormRequirement[], exclusive?: readonly ExclusiveSet[] }} Shown 行にするもの（操作も呼び名も無いものは、中身だけ）
  */
 
 /** 行の操作を置く箱が、そのものの呼び名を持つ属性。つまみの部品が、読み上げの名前に使う（部品どうしの約束） */
@@ -103,7 +103,8 @@ function row(shown, tools) {
   const { html, nothing, repeat, draw } = tools
   const { name, content } = shown
   const face = faceOf(content)
-  const lines = [...(name === undefined ? [] : [html`<span>${name}</span>`]), ...factsOf(content, name !== undefined, tools)]
+  const userId = userIdOf(shown)
+  const lines = [...(name === undefined ? [] : [html`<span>${nameOf(shown, tools)}</span>`]), ...factsOf(content, name !== undefined, tools)]
   const text = html`${lines.length === 0 ? nothing : html`<div class="mk-persistent-title">${lines[0]}</div>`}${lines.slice(1).map((line) => html`<div class="mk-persistent-sub">${line}</div>`)}`
   // 名前（見分ける名か、呼び名）を持つものは、絵が、自分のページの場所へのリンク。持たないものは、題と下の行の箱が、リンク
   const named = face.identifier !== null || name !== undefined
@@ -116,7 +117,7 @@ function row(shown, tools) {
   /** @param {FormRequirement} action @returns {FormRequirement} */
   const settled = (action) => (waiting && action.fields.length === 0 && !action.run.busy ? { ...action, run: { ...action.run, busy: true } } : action)
   return html`<div class="mk-persistent-row">
-    ${avatar(named ? face : { ...face, page: null }, name, tools)}
+    ${avatar(named ? face : { ...face, page: null }, name, tools, { userId })}
     ${!named && face.page !== null ? html`<a class="mk-persistent-body" id=${shown.id} href=${face.page}>${text}</a>` : html`<div class="mk-persistent-body" id=${shown.id}>${text}</div>`}
     ${repeat(actions, (action) => action.key, (action) => html`<div class=${away.has(action.atom) ? 'mk-persistent-action mk-away' : 'mk-persistent-action'} data-mk-of=${name ?? nothing}>${draw(settled(action))}</div>`)}
   </div>`
@@ -265,8 +266,9 @@ export const PERSISTENT_CSS = `
 }
 hr.mk-persistent-divider { box-sizing: content-box; inline-size: auto; block-size: 1px; margin: 0; border: none; border-block-start: solid 0.5px var(--MI_THEME-divider); border-radius: 999px; background: var(--MI_THEME-divider); }
 .mk-persistent-row { display: flex; align-items: center; gap: 10px; }
-.mk-persistent-row > :is(.mk-avatar-link, .mk-avatar-box) { flex-shrink: 0; display: inline-block; vertical-align: bottom; }
+.mk-persistent-row > :is(.mk-avatar-link, .mk-avatar-box, .mk-lent-face) { flex-shrink: 0; display: inline-block; vertical-align: bottom; }
 .mk-persistent-row > :is(.mk-avatar-link, .mk-avatar-box) > .mk-avatar { inline-size: 36px; block-size: 36px; }
+.mk-persistent-row > .mk-lent-face { inline-size: 36px; block-size: 36px; }
 .mk-persistent-body { display: block; flex: 1; min-inline-size: 0; overflow: hidden; color: inherit; text-decoration: none; }
 a.mk-persistent-body:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: -2px; }
 .mk-persistent-title { font-weight: bold; font-size: 0.9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

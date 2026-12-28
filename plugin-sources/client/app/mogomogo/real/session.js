@@ -25,7 +25,7 @@ import { TEXTS } from '../texts.js'
  * @typedef {import('./transport.js').Transport} Transport
  * @typedef {import('./ears.js').UserLite} UserLite
  * @typedef {import('../../../adapter/misskey.contract.js').MisskeyHost} MisskeyHost
- * @typedef {Required<Pick<MisskeyHost, 'api' | 'stream' | 'pollingIntervalInMs' | 'account' | 'watchAccount'>> & Pick<MisskeyHost, 'watchDisabled'>} Ports
+ * @typedef {Required<Pick<MisskeyHost, 'api' | 'stream' | 'pollingIntervalInMs' | 'account' | 'watchAccount'>> & Pick<MisskeyHost, 'watchDisabled' | 'knowUsers'>} Ports
  * @typedef {object} Clock
  * @property {(run: () => void, intervalInMs: number) => unknown} setInterval
  * @property {(handle: any) => void} clearInterval
@@ -199,12 +199,28 @@ export function createSession({
     return { mogomogoing: live, listeners: muttering.listeners(), hosts: ears.names(), avatarUrl: me?.avatarUrl ?? null, url: page }
   }
 
+  /** @type {string} ホストに知らせた利用者（同じ中身では、呼ばない） */
+  let knownUsers = '[]'
+  /** 画面に出しうる利用者の全部を、本家の部品（顔と名前）のために知らせる。一覧・調べた人・聞いている相手の和（自分はホストが足す） */
+  const know = () => {
+    const found = new Map([...users, ...lookedUp.values(), ...ears.list().map((ear) => ear.host)]
+      // 一覧に居ない相手の、id だけの控えは、知らせない
+      .filter((user) => user.avatarUrl !== undefined).map((user) => [user.id, user]))
+    const all = [...found.values()]
+    const next = JSON.stringify(all)
+    if (next === knownUsers) return
+    knownUsers = next
+    ports.knowUsers?.(all)
+  }
+
   const current = () => JSON.stringify([listed(), availability, own(), muttering.inputs(), listening(), muttering.reminder(), muttering.inputLost(), found(), ended, ongoing()])
   /** @type {string | null} */
   let toldState = null
   /** @type {string | null} */
   let toldList = null
   const tell = () => {
+    // 描き直しの前に知らせる
+    know()
     const state = current()
     if (state !== toldState) {
       toldState = state
@@ -376,6 +392,8 @@ export function createSession({
     watchBroadcasters: (changed) => {
       userWatchers.add(changed)
       begin()
+      // 取れた後に見始めた相手（後から置かれた面）にも、いまの一覧を渡す。変化が無いと、知らせは来ない
+      if (fetched) queueMicrotask(() => { if (userWatchers.has(changed)) changed(list()) })
       return () => { userWatchers.delete(changed) }
     },
     listeningTo: ears.has,
@@ -458,7 +476,7 @@ const CLIENT_NAMES = Object.freeze(['MutteringSession', 'TappingSession', 'listA
  * @throws ホストに通信の口が無い（古いホスト）。通話のライブラリを渡したのに、読む名前が欠けている
  */
 export async function createRealInfra(host, { language, client, io, visible, clock }) {
-  const { api, stream, pollingIntervalInMs, account: readAccount, watchAccount, watchDisabled } = host
+  const { api, stream, pollingIntervalInMs, account: readAccount, watchAccount, watchDisabled, knowUsers } = host
   if (api === undefined || stream === undefined || pollingIntervalInMs === undefined || readAccount === undefined || watchAccount === undefined) throw new Error('mogomogo: このホストには、通信の口（api・stream・account）がありません')
   const missing = client === undefined || client === null ? [] : CLIENT_NAMES.filter((name) => client[name] === undefined)
   if (missing.length > 0) throw new Error(`mogomogo: 通話のライブラリに、要る物が渡されていません: ${missing.join(', ')}`)
@@ -467,7 +485,7 @@ export async function createRealInfra(host, { language, client, io, visible, clo
   const account = readAccount()
   const { session, close } = createSession({
     transport,
-    ports: { api, stream, pollingIntervalInMs, account: readAccount, watchAccount, watchDisabled },
+    ports: { api, stream, pollingIntervalInMs, account: readAccount, watchAccount, watchDisabled, knowUsers },
     origin: host.origin,
     me: user === null || account === null ? null : { id: user.id, avatarUrl: user.avatarUrl ?? null },
     availability: availabilityOf(account?.policies),

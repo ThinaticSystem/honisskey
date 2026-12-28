@@ -11,6 +11,12 @@ import { entity, fields, id, ref } from 'msie/schema/zod.js'
 import { dom } from 'msie/adapter/dom.js'
 import { misskey } from '../../kit/misskey/style.js'
 import { misskey as vocabulary } from '../../kit/misskey/vocabulary.js'
+import { fakeWindows } from '../../host/misskey.fixture.js'
+import { followWindows } from '../../kit/misskey/lent.js'
+
+// 本体の窓とトーストの代わり
+const { dialog, toast } = fakeWindows()
+followWindows(dialog, toast)
 
 const world = { playing: true, volume: 40, uploads: [{ id: 'u1', name: 'photo.png', percent: 60, preparing: false, stalled: false, shared: false }], calls: /** @type {string[]} */ ([]) }
 /** @type {() => Promise<unknown>} 外で変わったことを、見ている側へ知らせる（宣言の中の、中だけの操作） */

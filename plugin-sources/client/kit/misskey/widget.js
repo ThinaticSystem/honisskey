@@ -8,20 +8,15 @@
  * - 面: 余白のある箱に、状態を、そのまま並べる（題は、ホストの枠が持つ。節にも、しない）。状態・一覧・行・口は、ページと同じ部品が描く（行は page.js の misskeyRow。同じ口・同じ待ち・同じフォーカスの移り方）。
  *   ページとの違いは、箱の中での見た目だけ（下の WIDGET_CSS）: 行のあいだが狭い（8px）。0 件の文と、作者の断り（いまは通らない・許されていない）の文は、絵も、お知らせの箱も持たない、
  *   小さく薄い、まん中の文（元は、どれも、同じ .empty の文）
- * - 右クリックのメニューは、ホストのもの（ウィジェットの名前と、設定）。状態の部品の、読み直すメニューは、出さない（parts.js の HOST_MENU）。リンクの上では、ブラウザーのメニューのまま（ホストへは、渡さない）
+ * - 右クリックのメニューは、ホストのもの（ウィジェットの名前と、設定）。状態の部品の、読み直すメニューは、出さない（parts.js の HOST_MENU）。リンクの上の右クリックは、アダプターが本体のリンクと同じに扱う（ホストのウィジェットのメニューは出さない）
  * NOTE: 名前（misskey…）は仮
  */
 import { HOST_MENU } from './parts.js'
 
-/** @param {Event} event リンクの上の、右クリックは、ホストへ渡さない（ブラウザーの、リンクのメニューが出る。ホストの画面も、リンクの上では、ウィジェットのメニューを出さない） */
-const keepLinkMenu = (event) => {
-  if (event.composedPath().some((node) => node instanceof HTMLAnchorElement && node.hasAttribute('href'))) event.stopPropagation()
-}
-
 /** @type {import('msie/adapter/dom.lit.js').Declared<'surface'>} */
 export const misskeyWidget = {
   tag: 'honiplug-widget',
-  render: (requirement, { html, repeat, draw }) => html`<div class="mk-widget ${HOST_MENU}" @contextmenu=${keepLinkMenu}>${repeat(requirement.children, (child) => child.id, (child) => draw(child))}</div>`,
+  render: (requirement, { html, repeat, draw }) => html`<div class="mk-widget ${HOST_MENU}">${repeat(requirement.children, (child) => child.id, (child) => draw(child))}</div>`,
 }
 
 /**
