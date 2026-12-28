@@ -90,11 +90,13 @@ describe('タイムラインの見出しに、プラグインが置くボタン'
 		stopTimelineButtons('decorated');
 	});
 
-	test('閉じる動きの間に開き直しても、前の窓の片付けは、次の窓へ移った中身を外さない', () => {
+	test('閉じる動きの間に開き直しても、前の窓の片付けは、次の窓へ移った中身を外さない', async () => {
 		declareTimelineButton('reopened', declared('reopened'));
 		registerTimelineButton('reopened', { title: 'window title', mount: container => { container.textContent = 'content'; return () => {}; } }, scope);
 		const closing = openWindow();
+		await nextTick();
 		const reopened = openWindow();
+		await nextTick();
 		expect(reopened.container.textContent).toContain('content');
 
 		closing.unmount();
