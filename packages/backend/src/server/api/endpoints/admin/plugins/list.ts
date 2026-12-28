@@ -32,6 +32,14 @@ export const meta = {
 					description: 'The screen side, as it is approved',
 					properties: {
 						entry: { type: 'string', optional: false, nullable: false },
+						load: {
+							type: 'object', optional: true, nullable: false,
+							description: 'When a client loads the code. Left out, and each of the two, means `start`',
+							properties: {
+								signedIn: { type: 'string', optional: true, nullable: false, enum: ['start', 'shown', 'opened'] },
+								signedOut: { type: 'string', optional: true, nullable: false, enum: ['start', 'shown', 'opened', 'never'] },
+							},
+						},
 						pages: {
 							type: 'array', optional: false, nullable: false,
 							items: {
@@ -41,6 +49,14 @@ export const meta = {
 									replace: { type: 'boolean', optional: true, nullable: false },
 									alternatives: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Other paths the page can be opened at' },
 									titles: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Keys of `_manifest.names` in `texts`, the default first' },
+									navigation: {
+										type: 'object', optional: true, nullable: false,
+										description: 'The page has an item in the navigation bar',
+										properties: {
+											before: { type: 'string', optional: true, nullable: false },
+											policies: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+										},
+									},
 								},
 							},
 						},
@@ -52,6 +68,8 @@ export const meta = {
 								properties: {
 									name: { type: 'string', optional: false, nullable: false },
 									titles: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+									page: { type: 'string', optional: true, nullable: false },
+									policies: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 								},
 							},
 						},
@@ -295,9 +313,11 @@ export const meta = {
 					properties: {
 						pages: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
 						titles: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
+						order: { type: 'integer', optional: true, nullable: false, description: 'Where the plugin was put among those with navigation items, from 0' },
 					},
 				},
 				placementDigest: { type: 'string', optional: false, nullable: true },
+				orderDigest: { type: 'string', optional: false, nullable: false, description: 'Of the order of the approved plugins with navigation items: for `admin/plugins/reorder`. The same in every entry' },
 				runtime: {
 					type: 'object',
 					optional: false, nullable: false,

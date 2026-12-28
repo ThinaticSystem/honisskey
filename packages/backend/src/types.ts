@@ -412,8 +412,8 @@ export type ModerationLogPayloads = {
 		configPaths?: string[];
 		/** What was chosen before and after, when that changed */
 		placement?: {
-			before: { pages?: Record<string, string>; titles?: Record<string, string> };
-			after: { pages?: Record<string, string>; titles?: Record<string, string> };
+			before: { pages?: Record<string, string>; titles?: Record<string, string>; order?: number };
+			after: { pages?: Record<string, string>; titles?: Record<string, string>; order?: number };
 		};
 	};
 };

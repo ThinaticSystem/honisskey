@@ -337,6 +337,14 @@ export const packedMetaDetailedOnlySchema = {
 					icon: { type: 'string', optional: false, nullable: true },
 					apiVersion: { type: 'integer', optional: false, nullable: false },
 					entry: { type: 'string', optional: false, nullable: false },
+					load: {
+						type: 'object', optional: true, nullable: false,
+						description: 'When to load the code. Left out, and each of the two, means `start`',
+						properties: {
+							signedIn: { type: 'string', optional: true, nullable: false, enum: ['start', 'shown', 'opened'] },
+							signedOut: { type: 'string', optional: true, nullable: false, enum: ['start', 'shown', 'opened', 'never'] },
+						},
+					},
 					pages: {
 						type: 'array', optional: false, nullable: false,
 						items: {
@@ -346,6 +354,14 @@ export const packedMetaDetailedOnlySchema = {
 								replace: { type: 'boolean', optional: true, nullable: false },
 								as: { type: 'string', optional: true, nullable: false, description: 'The path to open the page at. Only for a page with alternatives: without it, `path`' },
 								title: { type: 'string', optional: true, nullable: false, description: 'A key of `_manifest.names`. Only for a page with titles' },
+								navigation: {
+									type: 'object', optional: true, nullable: false,
+									description: 'The page has an item in the navigation bar, to be shown before the code is loaded',
+									properties: {
+										before: { type: 'string', optional: true, nullable: false, description: 'The key of the item of the client it wants to stand before' },
+										policies: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Only for who has one of these policies of the plugin' },
+									},
+								},
 							},
 						},
 					},
@@ -357,6 +373,8 @@ export const packedMetaDetailedOnlySchema = {
 							properties: {
 								name: { type: 'string', optional: false, nullable: false },
 								title: { type: 'string', optional: true, nullable: false, description: 'A key of `_manifest.names`. Only for a widget with titles' },
+								page: { type: 'string', optional: true, nullable: false, description: 'The `path` of the page the widget leads to' },
+								policies: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Only for who has one of these policies of the plugin' },
 							},
 						},
 					},
@@ -374,6 +392,7 @@ export const packedMetaDetailedOnlySchema = {
 							},
 						},
 					},
+					order: { type: 'integer', optional: true, nullable: false, description: 'Where an admin put the plugin among those with navigation items, from 0. Left out until they are put in order' },
 				},
 			},
 		},

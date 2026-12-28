@@ -269,6 +269,9 @@ type AdminPluginsDeleteDataRequest = operations['admin___plugins___delete-data']
 type AdminPluginsListResponse = operations['admin___plugins___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type AdminPluginsReorderRequest = operations['admin___plugins___reorder']['requestBody']['content']['application/json'];
+
+// @public (undocumented)
 type AdminPluginsUpdateRequest = operations['admin___plugins___update']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1631,6 +1634,7 @@ declare namespace entities {
         AdminMetaResponse,
         AdminPluginsDeleteDataRequest,
         AdminPluginsListResponse,
+        AdminPluginsReorderRequest,
         AdminPluginsUpdateRequest,
         AdminPromoCreateRequest,
         AdminQueueClearRequest,

@@ -503,6 +503,15 @@ export type paths = {
          */
         post: operations['admin___plugins___list'];
     };
+    '/admin/plugins/reorder': {
+        /**
+         * admin/plugins/reorder
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:plugins*
+         */
+        post: operations['admin___plugins___reorder'];
+    };
     '/admin/plugins/update': {
         /**
          * admin/plugins/update
@@ -5638,6 +5647,13 @@ export type components = {
                 icon: string | null;
                 apiVersion: number;
                 entry: string;
+                /** @description When to load the code. Left out, and each of the two, means `start` */
+                load?: {
+                    /** @enum {string} */
+                    signedIn?: 'start' | 'shown' | 'opened';
+                    /** @enum {string} */
+                    signedOut?: 'start' | 'shown' | 'opened' | 'never';
+                };
                 pages: {
                     path: string;
                     replace?: boolean;
@@ -5645,12 +5661,23 @@ export type components = {
                     as?: string;
                     /** @description A key of `_manifest.names`. Only for a page with titles */
                     title?: string;
+                    /** @description The page has an item in the navigation bar, to be shown before the code is loaded */
+                    navigation?: {
+                        /** @description The key of the item of the client it wants to stand before */
+                        before?: string;
+                        /** @description Only for who has one of these policies of the plugin */
+                        policies?: string[];
+                    };
                 }[];
                 /** @description Left out for a plugin that declares none */
                 widgets?: {
                     name: string;
                     /** @description A key of `_manifest.names`. Only for a widget with titles */
                     title?: string;
+                    /** @description The `path` of the page the widget leads to */
+                    page?: string;
+                    /** @description Only for who has one of these policies of the plugin */
+                    policies?: string[];
                 }[];
                 uses: string[];
                 coreApi: string[];
@@ -5661,6 +5688,8 @@ export type components = {
                     /** @enum {string} */
                     frame: 'bronze' | 'silver' | 'gold' | 'platinum';
                 }[];
+                /** @description Where an admin put the plugin among those with navigation items, from 0. Left out until they are put in order */
+                order?: number;
             }[];
             features?: {
                 registration: boolean;
@@ -9806,6 +9835,13 @@ export interface operations {
                         /** @description The screen side, as it is approved */
                         client: {
                             entry: string;
+                            /** @description When a client loads the code. Left out, and each of the two, means `start` */
+                            load?: {
+                                /** @enum {string} */
+                                signedIn?: 'start' | 'shown' | 'opened';
+                                /** @enum {string} */
+                                signedOut?: 'start' | 'shown' | 'opened' | 'never';
+                            };
                             pages: {
                                 path: string;
                                 replace?: boolean;
@@ -9813,11 +9849,18 @@ export interface operations {
                                 alternatives?: string[];
                                 /** @description Keys of `_manifest.names` in `texts`, the default first */
                                 titles?: string[];
+                                /** @description The page has an item in the navigation bar */
+                                navigation?: {
+                                    before?: string;
+                                    policies?: string[];
+                                };
                             }[];
                             /** @description Left out for a plugin that declares none */
                             widgets?: {
                                 name: string;
                                 titles?: string[];
+                                page?: string;
+                                policies?: string[];
                             }[];
                             uses: string[];
                             coreApi: string[];
@@ -9969,8 +10012,12 @@ export interface operations {
                             titles?: {
                                 [key: string]: string;
                             };
+                            /** @description Where the plugin was put among those with navigation items, from 0 */
+                            order?: number;
                         } | null;
                         placementDigest: string | null;
+                        /** @description Of the order of the approved plugins with navigation items: for `admin/plugins/reorder`. The same in every entry */
+                        orderDigest: string;
                         /** @description How the running of the plugin stands, as the process that answers sees it */
                         runtime: {
                             /** @description `off`, `starting`, `running`, `retrying`, `unavailable`, `halted`, or another one added later */
@@ -9980,6 +10027,69 @@ export interface operations {
                             reason: string | null;
                         };
                     }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___plugins___reorder: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    ids: string[];
+                    orderDigest: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
                 };
             };
             /** @description Client error */

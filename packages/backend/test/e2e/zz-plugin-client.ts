@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, test } from 'vitest';
-import { api, initTestDb, relativeFetch, sendEnvResetRequest, signup } from '../utils.js';
+import { api, connectStream, initTestDb, relativeFetch, sendEnvResetRequest, signup } from '../utils.js';
 import { install, write } from '../resources/plugin-package.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -24,6 +24,34 @@ const call = (path: string, params: any, me?: any) => api(path as never, params 
 const sha256 = (value: Buffer) => createHash('sha256').update(value).digest('hex');
 const HOSTILE_ICON = '</script><script>alert(1)</script>';
 const HOSTILE_PAGE = '/</script><!--';
+
+const LOAD = { signedIn: 'shown', signedOut: 'never' };
+const NAVIGATION = { before: 'games', policies: ['canSee'] };
+const WIDGETS = [{ name: 'w', page: '/loaded', policies: ['canSee'] }];
+const flag = { type: 'boolean', default: true, aggregate: 'any' };
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** Declarations of when and for whom that are refused: `[id, how it differs from the sample, what the list says]` */
+const REFUSED: [string, (manifest: any) => void, RegExp][] = [
+	['load-unknown', m => { m.client.load = { signedIn: 'later' }; }, /client\.load\.signedIn: "later" is not one of start, shown, opened/],
+	['load-never', m => { m.client.load = { signedIn: 'never' }; }, /client\.load\.signedIn: "never" is not one of start, shown, opened/],
+	['load-visitor', m => { m.client.load = { signedOut: 'soon' }; }, /client\.load\.signedOut: "soon" is not one of start, shown, opened, never/],
+	['load-field', m => { m.client.load = { guest: 'start' }; }, /\/client\/load must NOT have additional properties/],
+	['load-long', m => { m.client.load = { signedOut: 'x'.repeat(17) }; }, /\/client\/load\/signedOut must NOT have more than 16 characters/],
+	['policy-undeclared', m => { m.client.pages[0].navigation = { policies: ['canSee'] }; }, /client\.pages: policies: "canSee" is not a boolean policy that the manifest declares/],
+	['policy-number', m => {
+		m.policies = { many: { type: 'integer', default: 1, aggregate: 'max' } };
+		m.client.pages[0].navigation = { policies: ['many'] };
+	}, /client\.pages: policies: "many" is not a boolean policy/],
+	['policy-widget', m => { m.client.widgets = [{ name: 'w', policies: ['nope'] }]; }, /client\.widgets: policies: "nope" is not a boolean policy/],
+	['policy-none', m => { m.client.pages[0].navigation = { policies: [] }; }, /\/navigation\/policies must NOT have fewer than 1 items/],
+	['policy-many', m => { m.client.pages[0].navigation = { policies: Array.from({ length: 9 }, (_, i) => `p${i}`) }; }, /\/navigation\/policies must NOT have more than 8 items/],
+	['before-long', m => { m.client.pages[0].navigation = { before: 'a'.repeat(65) }; }, /\/navigation\/before must NOT have more than 64 characters/],
+	['before-shape', m => { m.client.pages[0].navigation = { before: 'a b' }; }, /\/navigation\/before must match pattern/],
+	['navigation-field', m => { m.client.pages[0].navigation = { after: 'games' }; }, /\/navigation must NOT have additional properties/],
+	['widget-page', m => { m.client.widgets = [{ name: 'w', page: '/elsewhere' }]; }, /client\.widgets: "w": page "\/elsewhere" is not the path of one of client\.pages/],
+];
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 describe('HoniPlug: what browsers get of a plugin', () => {
 	const root = process.env.HONIPLUG_PLUGINS_DIR!;
@@ -36,6 +64,13 @@ describe('HoniPlug: what browsers get of a plugin', () => {
 		assert.strictEqual(process.env.HONIPLUG_ALLOW_CLIENT_CODE, '1', 'run with the switch open');
 		install(root, 'screen-only');
 		install(root, 'restarted');
+		install(root, 'loaded', (_, manifest) => {
+			manifest.policies = { canSee: flag };
+			manifest.client.load = LOAD;
+			manifest.client.pages = [{ path: '/loaded', navigation: NAVIGATION }];
+			manifest.client.widgets = WIDGETS;
+		});
+		for (const [id, change] of REFUSED) install(root, id, (_, manifest) => change(manifest));
 		install(root, 'markup', (_, manifest) => {
 			manifest.icon = HOSTILE_ICON;
 			manifest.client.pages = [{ path: HOSTILE_PAGE }];
@@ -176,4 +211,86 @@ describe('HoniPlug: what browsers get of a plugin', () => {
 		assert.deepStrictEqual(await answers('restarted', before), [404, 404]);
 		assert.deepStrictEqual((await asset('restarted', plugin.declarationDigest, 'client/index.js')).body, fs.readFileSync(changed));
 	}, 1000 * 60 * 2);
+
+	test('when to load, the navigation item and the widgets are told as declared, before any code runs', async () => {
+		assert.strictEqual(await approve('loaded'), 204);
+		const entry = await boot('loaded');
+		assert.deepStrictEqual(
+			[entry.load, entry.pages, entry.widgets, 'order' in entry],
+			[LOAD, [{ path: '/loaded', navigation: NAVIGATION }], WIDGETS, false]);
+		const plugin = await listed('loaded');
+		assert.deepStrictEqual(
+			[plugin.client.load, plugin.client.pages, plugin.client.widgets, plugin.declaration.manifest.client.load],
+			[LOAD, [{ path: '/loaded', navigation: NAVIGATION }], WIDGETS, LOAD]);
+		// A plugin without the fields is told of as before them (`restarted` is the sample as it is)
+		assert.deepStrictEqual(Object.keys(await boot('restarted')), ['id', 'version', 'digest', 'state', 'icon', 'apiVersion', 'entry', 'pages', 'uses', 'coreApi']);
+		assert.deepStrictEqual((await boot('restarted')).pages, [{ path: '/screen-only' }]);
+	});
+
+	test('a declaration that cannot work is refused with its reason', async () => {
+		for (const [id, , reason] of REFUSED) {
+			const plugin = await listed(id);
+			assert.match(plugin.error, reason, id);
+			assert.strictEqual(plugin.declaration, null, id);
+		}
+	});
+
+	/** Two other connections, a signed-in one and a visitor, and when each was told that which plugin is off */
+	const listen = async () => {
+		const heard: { who: string; id: string; at: number }[] = [];
+		const sockets = await Promise.all(([['user', user, 'main'], ['visitor', null, 'localTimeline']] as const).map(async ([who, as, channel]) => {
+			const socket = await connectStream(as, channel, () => {});
+			socket.on('message', data => {
+				const message = JSON.parse(data.toString());
+				if (message.type === 'pluginDisabled') heard.push({ who, id: message.body.id, at: performance.now() });
+			});
+			return socket;
+		}));
+		return {
+			/** What arrived since the last call, after waiting for what is on its way */
+			taken: async () => {
+				await new Promise(resolve => setTimeout(resolve, 500));
+				return heard.splice(0).map(({ who, id }) => `${who}:${id}`).sort();
+			},
+			heard,
+			close: () => sockets.forEach(socket => socket.close()),
+		};
+	};
+	const ONCE = ['user:screen-only', 'visitor:screen-only'];
+
+	test('turning off or revoking tells every connection once, and only what turned the switch off', async () => {
+		assert.strictEqual(await approve('screen-only'), 204);
+		const connections = await listen();
+		try {
+			assert.strictEqual(await update('screen-only', { enabled: false }), 204);
+			assert.deepStrictEqual(await connections.taken(), ONCE);
+			// Off already
+			assert.strictEqual(await update('screen-only', { enabled: false }), 204);
+			assert.strictEqual(await update('screen-only', { revoke: true }), 204);
+			assert.deepStrictEqual(await connections.taken(), []);
+
+			assert.strictEqual(await approve('screen-only'), 204);
+			// Refused: nothing was written
+			assert.strictEqual(await update('screen-only', { enabled: false, declarationDigest: 'stale' }), 400);
+			assert.strictEqual(await update('screen-only', { enabled: false, configDigest: 'stale' }), 400);
+			assert.deepStrictEqual(await connections.taken(), []);
+
+			// Of requests at once, the one that turned it off tells
+			assert.deepStrictEqual(await Promise.all([1, 2, 3].map(() => update('screen-only', { enabled: false }))), [204, 204, 204]);
+			assert.deepStrictEqual(await connections.taken(), ONCE);
+
+			assert.strictEqual(await approve('screen-only'), 204);
+			assert.strictEqual(await update('screen-only', { revoke: true, enabled: false }), 204);
+			const answered = performance.now();
+			// Told as soon as it is written, and not after the wait before the answer
+			assert.ok(connections.heard.length === 2 && connections.heard.every(message => answered - message.at > 1000), JSON.stringify(connections.heard.map(message => answered - message.at)));
+			assert.deepStrictEqual(await connections.taken(), ONCE);
+
+			assert.strictEqual(await approve('screen-only'), 204);
+			assert.deepStrictEqual(await Promise.all([1, 2].map(() => update('screen-only', { revoke: true }))), [204, 204]);
+			assert.deepStrictEqual(await connections.taken(), ONCE);
+		} finally {
+			connections.close();
+		}
+	}, 1000 * 60);
 });

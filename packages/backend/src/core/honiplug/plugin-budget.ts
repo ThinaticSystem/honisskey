@@ -98,6 +98,12 @@ export const BUDGET = {
 		alternatives: 4,
 		/** Of one page or widget */
 		titles: 4,
+		/** Of one navigation item or widget */
+		policies: 8,
+		/** Of the key of an item of the navigation bar */
+		navKeyChars: 64,
+		/** Plugins whose navigation items one admin can put in order */
+		ordered: 1024,
 	},
 	/** `locale.<language>.json` */
 	locale: {

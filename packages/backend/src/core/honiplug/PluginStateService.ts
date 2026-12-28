@@ -14,7 +14,7 @@ import type { PluginStatesRepository, PluginUserSettingsRepository } from '@/mod
 import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
 import { approvalSubject, bootEntryOf, changedFiles, changedParts, clientCodeAllowed, componentHash, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginBootEntry, type PluginClient, type PluginManifest } from './plugin-registry.js';
-import { effectivePlacement, openedAt, pathsOf, placementDigestOf, type PluginPlacement } from './plugin-placement.js';
+import { effectivePlacement, isOrdered, openedAt, orderDigestOf, orderOf, pathsOf, placementDigestOf, type PluginPlacement } from './plugin-placement.js';
 import { configDigestOf, resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { inputProblem } from './plugin-budget.js';
@@ -43,6 +43,15 @@ export type ReplacedState = { enabled: boolean; approvedDigest: string | null; c
  * over, or a placement was sent for a plugin that is not approved
  */
 export type StateWritten = { ok: true; before: ReplacedState } | { ok: false; why: 'revoked' | 'config' | 'placement' | 'unapproved' };
+
+/** A plugin of which a reorder wrote another position, and the ones it had and has */
+export type Moved = { manifest: PluginManifest; before: number | undefined; after: number };
+
+/**
+ * Not written: the order is not the one the request was made over (`order`), or what was sent is not every plugin
+ * there is to put in order, each once (`plugins`)
+ */
+export type Reordered = { ok: true; moved: Moved[] } | { ok: false; why: 'order' | 'plugins' };
 
 /** A plugin that is not run because it kept failing */
 export type Halt = { at: Date; reason: string };
@@ -181,6 +190,7 @@ export class PluginStateService {
 	 * (the one its review was checked against), and anything is written only while the stored config still has
 	 * the mark `configDigest`, when one is given. A `placement` is written only for a plugin that is approved
 	 * as `declared` (or is approved by this write), and while the stored one has the mark `placementDigest`.
+	 * The stored `order` is kept: it is not part of what is written here, nor of the mark (see `reorder`).
 	 */
 	@bindThis
 	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown>; approve?: ApprovalSubject & { revocations: number }; configDigest?: string; placement?: { value: PluginPlacement; declared: string; placementDigest?: string } }): Promise<StateWritten> {
@@ -210,13 +220,14 @@ export class PluginStateService {
 					"config" = COALESCE($3::jsonb, "state"."config"),
 					"approvedDigest" = COALESCE($4, "state"."approvedDigest"),
 					"approvedDeclaration" = COALESCE($5::jsonb, "state"."approvedDeclaration"),
-					"placement" = COALESCE($8::jsonb, "state"."placement"),
+					-- The stored order stays as it is
+					"placement" = COALESCE($8::jsonb || jsonb_strip_nulls(jsonb_build_object('order', "state"."placement"->'order')), "state"."placement"),
 					"dataDeleted" = false
 				FROM "before"
 				WHERE "state"."name" = "before"."name"
 					AND ($6::integer IS NULL OR "before"."revocations" = $6::integer)
 					AND ($7::jsonb IS NULL OR "before"."config" = $7::jsonb)
-					AND ($9::jsonb IS NULL OR "before"."placement" = $9::jsonb)
+					AND ($9::jsonb IS NULL OR "before"."placement" - 'order' = $9::jsonb - 'order')
 					AND ($10::varchar IS NULL OR "before"."approvedDigest" = $10::varchar)
 				RETURNING "before"."enabled", "before"."approvedDigest", "before"."config", "before"."placement"
 			)
@@ -230,6 +241,35 @@ export class PluginStateService {
 		if (approvedAs !== null && now?.approvedDigest !== approvedAs) return { ok: false, why: 'unapproved' };
 		if (expectedPlacement !== null && placementDigestOf(now?.placement) !== placement.placementDigest) return { ok: false, why: 'placement' };
 		return { ok: false, why: 'config' };
+	}
+
+	/**
+	 * Puts every approved plugin that declares a navigation item in the order of `ids`, while the order still has
+	 * the mark `orderDigest` of the list. In one transaction: all of it is written, or nothing. The rows are locked
+	 * in the order of their names, so that of two requests over one mark one waits and is then refused
+	 */
+	@bindThis
+	public async reorder(ids: readonly string[], orderDigest: string): Promise<Reordered> {
+		const declared = installedPlugins().flatMap(({ manifest }) => manifest != null && isOrdered(manifest) ? [manifest] : []);
+		return await this.pluginStatesRepository.manager.transaction(async (manager): Promise<Reordered> => {
+			const rows: MiPluginState[] = await manager.query('SELECT * FROM "plugin_state" WHERE "name" = ANY($1) ORDER BY "name" FOR UPDATE', [declared.map(manifest => manifest.id)]);
+			const ordered = declared.flatMap(manifest => {
+				const row = rows.find(state => state.name === manifest.id);
+				return row?.approvedDigest === approvalSubject(manifest).digest ? [{ manifest, stored: row.placement }] : [];
+			});
+			if (orderDigestOf(ordered) !== orderDigest) return { ok: false, why: 'order' };
+			const byId = new Map(ordered.map(plugin => [plugin.manifest.id, plugin]));
+			if (ids.length !== byId.size || new Set(ids).size !== byId.size || !ids.every(id => byId.has(id))) return { ok: false, why: 'plugins' };
+			const moved: Moved[] = [];
+			for (const [after, id] of ids.entries()) {
+				const { manifest, stored } = byId.get(id)!;
+				const before = orderOf(manifest, stored);
+				if (before === after) continue;
+				await manager.query('UPDATE "plugin_state" SET "placement" = "placement" || jsonb_build_object(\'order\', $2::integer) WHERE "name" = $1', [id, after]);
+				moved.push({ manifest, before, after });
+			}
+			return { ok: true, moved };
+		});
 	}
 
 	/**
@@ -424,7 +464,7 @@ export class PluginStateService {
 		const found = await Promise.all(installedPlugins().map(async ({ manifest }) => {
 			if (manifest?.client == null) return null;
 			const { approved, usable, storedPlacement } = await statusOf(manifest);
-			return approved ? { manifest, client: manifest.client, usable, placement: effectivePlacement(manifest, storedPlacement) } : null;
+			return approved ? { manifest, client: manifest.client, usable, placement: effectivePlacement(manifest, storedPlacement), order: orderOf(manifest, storedPlacement) } : null;
 		}));
 		const holders = new Map<string, string>();
 		const screens = found.filter(screen => screen != null).map(screen => {
@@ -461,7 +501,7 @@ export class PluginStateService {
 	 */
 	@bindThis
 	public async pluginClientsMeta(): Promise<{ pluginClients?: PluginBootEntry[] }> {
-		const entries = (await this.listedScreens()).map(({ manifest, client, usable, pages, placement }) => bootEntryOf(manifest, client, usable ? 'on' : 'off', placement, pages));
+		const entries = (await this.listedScreens()).map(({ manifest, client, usable, pages, placement, order }) => bootEntryOf(manifest, client, usable ? 'on' : 'off', placement, pages, order));
 		return entries.length > 0 ? { pluginClients: entries } : {};
 	}
 

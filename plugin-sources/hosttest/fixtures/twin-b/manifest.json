@@ -15,7 +15,10 @@
 				"titles": [
 					"page.twin",
 					"page.twinLong"
-				]
+				],
+				"navigation": {
+					"before": "games"
+				}
 			}
 		],
 		"widgets": [
@@ -24,12 +27,15 @@
 				"titles": [
 					"widget.clock",
 					"widget.clockLong"
-				]
+				],
+				"page": "/twin"
 			}
 		],
 		"uses": [
 			"page",
-			"widget"
+			"navigation",
+			"widget",
+			"noteMenu"
 		]
 	}
 }

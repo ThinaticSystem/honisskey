@@ -12,5 +12,8 @@ const draw = (text) => (container) => {
 
 export function launch(host) {
 	host.page({ path: '/twin', title: 'Twin B', mount: draw('Twin B') });
+	host.navigation({ path: '/twin', title: 'Twin B', icon: 'ti ti-clock' });
 	host.widget({ name: 'clock', title: 'Clock B', mount: draw('Clock of twin B') });
+	// The second item fails later: the items of others and the one before it stay
+	host.noteMenu(() => [{ text: 'Twin B', icon: 'ti ti-clock', action: () => {} }, Promise.reject(new Error('Twin B could not make this item'))]);
 }

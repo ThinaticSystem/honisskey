@@ -337,4 +337,6 @@ export type BroadcastEvents = {
 	emojiUpdated: (payload: EmojiUpdated) => void;
 	emojiDeleted: (payload: EmojiDeleted) => void;
 	announcementCreated: (payload: AnnouncementCreated) => void;
+	/** A plugin of the server was turned off or its approval revoked */
+	pluginDisabled: (payload: { id: string }) => void;
 };

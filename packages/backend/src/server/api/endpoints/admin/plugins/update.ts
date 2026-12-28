@@ -12,7 +12,7 @@ import { changedConfigPaths, resolvePluginConfig, undeclaredConfig } from '@/cor
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { ModerationLogPayloads } from '@/types.js';
 import { inputProblem, unstorableProblem } from '@/core/honiplug/plugin-budget.js';
-import { effectivePlacement, placementProblem, samePlacement, type PluginPlacement } from '@/core/honiplug/plugin-placement.js';
+import { chosenIn, effectivePlacement, placementProblem, samePlacement, type PluginPlacement } from '@/core/honiplug/plugin-placement.js';
 import { validatorsOf } from '@/core/honiplug/plugin-validators.js';
 import { approvalSubject } from '@/core/honiplug/plugin-registry.js';
 
@@ -137,6 +137,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (ps.revoke === true) {
 					const before = await this.pluginStateService.revoke(ps.name);
 					if (before.enabled || before.approvedDigest != null) changes.push('revoke');
+					if (before.enabled) this.honiplugService.tellScreensOff(ps.name);
 					await this.honiplugService.revoke(ps.name, before.revocations);
 					if (manifest == null || (config === undefined && placement === undefined)) return;
 				}
@@ -187,12 +188,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 				if (chosen !== undefined && !samePlacement(before.placement, chosen)) {
 					changes.push('placement');
-					placed = { before: before.placement as PluginPlacement, after: chosen };
+					placed = { before: chosenIn(before.placement), after: chosen };
 				}
 				if (ps.retry === true) changes.push('retry');
 				// Choosing where a plugin appears changes nothing of how it runs: it does not try a halted one again
 				const onlyPlaced = placement !== undefined && ps.enabled === undefined && config === undefined && ps.retry !== true;
-				if (!onlyPlaced) await this.honiplugService.applyChanges(ps.name);
+				// The second argument: only the one request that turned the switch off tells the screens
+				if (!onlyPlaced) await this.honiplugService.applyChanges(ps.name, ps.enabled === false && before.enabled);
 			} finally {
 				if (changes.length > 0) {
 					await this.moderationLogService.log(me, 'updatePlugin', {

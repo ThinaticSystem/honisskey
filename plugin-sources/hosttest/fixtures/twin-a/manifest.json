@@ -6,6 +6,10 @@
 	"client": {
 		"apiVersion": 1,
 		"entry": "client/index.js",
+		"load": {
+			"signedIn": "shown",
+			"signedOut": "never"
+		},
 		"pages": [
 			{
 				"path": "/twin",
@@ -15,7 +19,13 @@
 				"titles": [
 					"page.twin",
 					"page.twinLong"
-				]
+				],
+				"navigation": {
+					"before": "games",
+					"policies": [
+						"canTwin"
+					]
+				}
 			}
 		],
 		"widgets": [
@@ -24,12 +34,25 @@
 				"titles": [
 					"widget.clock",
 					"widget.clockLong"
+				],
+				"page": "/twin",
+				"policies": [
+					"canTwin"
 				]
 			}
 		],
 		"uses": [
 			"page",
-			"widget"
+			"navigation",
+			"widget",
+			"noteMenu"
 		]
+	},
+	"policies": {
+		"canTwin": {
+			"type": "boolean",
+			"default": true,
+			"aggregate": "any"
+		}
 	}
 }

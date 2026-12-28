@@ -76,6 +76,7 @@ import type {
 	AdminMetaResponse,
 	AdminPluginsDeleteDataRequest,
 	AdminPluginsListResponse,
+	AdminPluginsReorderRequest,
 	AdminPluginsUpdateRequest,
 	AdminPromoCreateRequest,
 	AdminQueueClearRequest,
@@ -731,6 +732,7 @@ export type Endpoints = {
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
 	'admin/plugins/delete-data': { req: AdminPluginsDeleteDataRequest; res: EmptyResponse };
 	'admin/plugins/list': { req: EmptyRequest; res: AdminPluginsListResponse };
+	'admin/plugins/reorder': { req: AdminPluginsReorderRequest; res: EmptyResponse };
 	'admin/plugins/update': { req: AdminPluginsUpdateRequest; res: EmptyResponse };
 	'admin/promo/create': { req: AdminPromoCreateRequest; res: EmptyResponse };
 	'admin/queue/clear': { req: AdminQueueClearRequest; res: EmptyResponse };

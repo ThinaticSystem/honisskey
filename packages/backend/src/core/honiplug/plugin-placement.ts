@@ -7,9 +7,14 @@
 // a page is opened at and the word a page or widget is called by. A plugin always knows a page by its `path`, and
 // its stored keys never depend on these choices. Only what the installed manifest offers counts: anything else that
 // is stored is treated as not chosen.
+//
+// Beside them, under `order`, is where an admin put the plugin among the ones with navigation items. It is written
+// for all of them together (PluginStateService.reorder), so it is no part of the choices for one plugin: saving
+// those keeps it, and it is left out of their mark.
 
 import { canonicalJson, isObject } from './plugin-schema.js';
 import { configDigestOf } from './plugin-config.js';
+import { BUDGET } from './plugin-budget.js';
 import type { PluginClient, PluginManifest } from './plugin-registry.js';
 
 export type PluginPlacement = {
@@ -62,10 +67,30 @@ export function effectivePlacement(manifest: PluginManifest, stored: unknown): P
 	return { ...kept('pages'), ...kept('titles') };
 }
 
-/** Of the stored placement, so that a save does not undo another admin's */
-export const placementDigestOf = configDigestOf;
+/** A stored placement without `order`: what an admin chooses for one plugin */
+export function chosenIn(stored: unknown): PluginPlacement {
+	if (!isObject(stored)) return {};
+	const { order: _, ...chosen } = stored;
+	return chosen as PluginPlacement;
+}
 
-export const samePlacement = (a: unknown, b: unknown): boolean => canonicalJson(a ?? {}) === canonicalJson(b ?? {});
+/** Of the stored choices, so that a save does not undo another admin's */
+export const placementDigestOf = (stored: unknown): string => configDigestOf(chosenIn(stored));
+
+export const samePlacement = (a: unknown, b: unknown): boolean => canonicalJson(chosenIn(a)) === canonicalJson(chosenIn(b));
+
+/** Whether an admin can say where the navigation items of the plugin go: it declares one */
+export const isOrdered = (manifest: PluginManifest): boolean => manifest.client?.pages?.some(page => page.navigation !== undefined) ?? false;
+
+/** Where an admin put the plugin (0 is first), or undefined */
+export function orderOf(manifest: PluginManifest, stored: unknown): number | undefined {
+	const order = isObject(stored) ? stored.order : undefined;
+	return isOrdered(manifest) && typeof order === 'number' && Number.isSafeInteger(order) && order >= 0 && order < BUDGET.client.ordered ? order : undefined;
+}
+
+/** Of the order as it stands: which plugins there are to be put in order, and where each of them was put */
+export const orderDigestOf = (plugins: readonly { manifest: PluginManifest; stored: unknown }[]): string =>
+	configDigestOf(Object.fromEntries(plugins.map(({ manifest, stored }) => [manifest.id, orderOf(manifest, stored) ?? null])));
 
 const chosenTitle = (key: string, titles: readonly string[] | undefined, placement: PluginPlacement) =>
 	titles === undefined ? {} : { title: placement.titles?.[key] ?? titles[0] };
@@ -75,18 +100,21 @@ export const openedAt = (page: Page, placement: PluginPlacement): string => plac
 
 /**
  * What a client is told about a page. `as` only where it has alternatives, `title` (a key of `_manifest.names`)
- * only where it has titles, so that other pages are told as before.
+ * only where it has titles, `navigation` only where it is declared, so that other pages are told as before.
  */
 export const bootPageOf = (page: Page, placement: PluginPlacement) => ({
 	path: page.path,
 	...(page.replace === undefined ? {} : { replace: page.replace }),
 	...(page.alternatives === undefined ? {} : { as: openedAt(page, placement) }),
 	...chosenTitle(`page:${page.path}`, page.titles, placement),
+	...(page.navigation === undefined ? {} : { navigation: page.navigation }),
 });
 
 export const bootWidgetOf = (widget: Widget, placement: PluginPlacement) => ({
 	name: widget.name,
 	...chosenTitle(`widget:${widget.name}`, widget.titles, placement),
+	...(widget.page === undefined ? {} : { page: widget.page }),
+	...(widget.policies === undefined ? {} : { policies: widget.policies }),
 });
 
 /** The placement that makes what a client is told the longest: for the budget of what every document carries */

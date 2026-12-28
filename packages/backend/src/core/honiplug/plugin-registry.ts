@@ -17,7 +17,7 @@ import { BUDGET, declarationProblem, totalsProblem, type Totals } from './plugin
 import { canonicalJson, isObject, schemaProblem, secretFields, type ValueSchema } from './plugin-schema.js';
 import { readPluginFiles, type PluginFiles } from './plugin-files.js';
 import { CORE_EVENTS, type CoreEventName } from './core-events.js';
-import { bootPageOf, bootWidgetOf, longestPlacement, pathsOf, type PluginPlacement } from './plugin-placement.js';
+import { bootPageOf, bootWidgetOf, isOrdered, longestPlacement, pathsOf, type PluginPlacement } from './plugin-placement.js';
 import { rangesFor } from './plugin-scope.js';
 
 const Ajv = _Ajv.default;
@@ -60,17 +60,32 @@ export type PluginAchievement = {
 	frame: 'bronze' | 'silver' | 'gold' | 'platinum';
 };
 
+/**
+ * When a client loads the code of a screen: `start` with its own start (it waits shortly for it), `shown` once
+ * its screen is up, `opened` when a page or widget of the plugin is first drawn
+ */
+export const LOAD_TIMES = ['start', 'shown', 'opened'] as const;
+/** For visitors also: not at all */
+export const SIGNED_OUT_LOAD_TIMES = [...LOAD_TIMES, 'never'] as const;
+
 export type PluginClient = {
 	apiVersion: 1;
 	/** A module below `client/` */
 	entry: string;
+	/** `start` for each that is left out */
+	load?: { signedIn?: typeof LOAD_TIMES[number]; signedOut?: typeof SIGNED_OUT_LOAD_TIMES[number] };
 	/**
 	 * `replace`: takes the place of a page of the client. `alternatives`: other paths an admin can open it at.
 	 * `titles`: keys of `_manifest.names` an admin can call it by, the default first.
+	 * `navigation`: the page has an item in the navigation bar, shown before any code runs. `before`: the key of
+	 * the item of the client it wants to stand before. `policies`: only for who has one of these policies
 	 */
-	pages?: { path: string; replace?: boolean; alternatives?: string[]; titles?: string[] }[];
-	/** Widgets the screen adds, so that an admin can choose what they are called before any code runs */
-	widgets?: { name: string; titles?: string[] }[];
+	pages?: { path: string; replace?: boolean; alternatives?: string[]; titles?: string[]; navigation?: { before?: string; policies?: string[] } }[];
+	/**
+	 * Widgets the screen adds, so that an admin can choose what they are called before any code runs.
+	 * `page`: the `path` of the page the widget leads to. `policies` as of a navigation item
+	 */
+	widgets?: { name: string; titles?: string[]; page?: string; policies?: string[] }[];
 	uses?: (typeof CLIENT_USES)[number][];
 	/** Endpoints of core the screen calls besides the plugin's own */
 	coreApi?: string[];
@@ -168,6 +183,9 @@ const objectOf = (additionalProperties: unknown, maxProperties: number = BUDGET.
 const pagePath = { type: 'string', maxLength: 128, pattern: '^/' };
 /** Keys of `_manifest.names` */
 const titleKeys = { type: 'array', minItems: 1, maxItems: BUDGET.client.titles, uniqueItems: true, items: { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9._-]{0,63}$' } };
+/** Which values there are is checked in `inconsistency`, which can say them */
+const loadTime = { type: 'string', maxLength: 16 };
+const policyNames = { type: 'array', minItems: 1, maxItems: BUDGET.client.policies, uniqueItems: true, items: { type: 'string', pattern: localName } };
 
 const manifestSchema = {
 	type: 'object',
@@ -188,6 +206,7 @@ const manifestSchema = {
 			properties: {
 				apiVersion: { const: 1 },
 				entry: { type: 'string' },
+				load: { type: 'object', additionalProperties: false, properties: { signedIn: loadTime, signedOut: loadTime } },
 				pages: {
 					type: 'array',
 					maxItems: BUDGET.client.pages,
@@ -195,7 +214,14 @@ const manifestSchema = {
 						type: 'object',
 						additionalProperties: false,
 						required: ['path'],
-						properties: { path: pagePath, replace: { type: 'boolean' }, alternatives: { type: 'array', maxItems: BUDGET.client.alternatives, items: pagePath }, titles: titleKeys },
+						properties: {
+							path: pagePath, replace: { type: 'boolean' }, alternatives: { type: 'array', maxItems: BUDGET.client.alternatives, items: pagePath }, titles: titleKeys,
+							navigation: {
+								type: 'object',
+								additionalProperties: false,
+								properties: { before: { type: 'string', maxLength: BUDGET.client.navKeyChars, pattern: '^[A-Za-z][A-Za-z0-9_-]*$' }, policies: policyNames },
+							},
+						},
 					},
 				},
 				widgets: {
@@ -206,7 +232,7 @@ const manifestSchema = {
 						additionalProperties: false,
 						required: ['name'],
 						// What the client takes as the name of a widget
-						properties: { name: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,64}$' }, titles: titleKeys },
+						properties: { name: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,64}$' }, titles: titleKeys, page: pagePath, policies: policyNames },
 					},
 				},
 				uses: { type: 'array', maxItems: CLIENT_USES.length, uniqueItems: true, items: { enum: CLIENT_USES } },
@@ -371,6 +397,8 @@ export function clientSummaryOf(manifest: PluginManifest) {
 	const files = pluginFiles(manifest).client;
 	return {
 		entry: manifest.client.entry,
+		// Only where declared, so that the list of other plugins is as before
+		...(manifest.client.load === undefined ? {} : { load: manifest.client.load }),
 		pages: manifest.client.pages ?? [],
 		// Only where declared, so that the list of other plugins is as before
 		...(manifest.client.widgets === undefined ? {} : { widgets: manifest.client.widgets }),
@@ -388,7 +416,7 @@ export type PluginBootEntry = ReturnType<typeof bootEntryOf>;
  * What every visitor is told about an approved plugin that has a screen (`pluginClients` of `meta`): what a
  * client needs to start it. No words of `_manifest` and no list of files, whose size is up to the plugin.
  */
-export function bootEntryOf(manifest: PluginManifest, client: PluginClient, state: 'on' | 'off', placement: PluginPlacement, pages = client.pages ?? []) {
+export function bootEntryOf(manifest: PluginManifest, client: PluginClient, state: 'on' | 'off', placement: PluginPlacement, pages = client.pages ?? [], order?: number) {
 	return {
 		id: manifest.id,
 		version: manifest.version,
@@ -397,12 +425,15 @@ export function bootEntryOf(manifest: PluginManifest, client: PluginClient, stat
 		icon: manifest.icon ?? null,
 		apiVersion: client.apiVersion,
 		entry: client.entry,
+		...(client.load === undefined ? {} : { load: client.load }),
 		pages: pages.map(page => bootPageOf(page, placement)),
 		uses: client.uses ?? [],
 		coreApi: client.coreApi ?? [],
 		// Only where declared, so that the meta and documents of other plugins are as before
 		...(client.widgets === undefined ? {} : { widgets: client.widgets.map(widget => bootWidgetOf(widget, placement)) }),
 		...(manifest.achievements === undefined ? {} : { achievements: manifest.achievements }),
+		// Only once an admin has put the plugins in order
+		...(order === undefined ? {} : { order }),
 	};
 }
 
@@ -414,7 +445,7 @@ function takenBy(manifest: PluginManifest): Totals {
 		heldBytes: held.reduce((total, content) => total + content.length, 0),
 		listBytes: Buffer.byteLength(JSON.stringify([approvalSubject(manifest).declaration, manifest.config ?? null, clientSummaryOf(manifest), files.texts])),
 		// Also while the server does not serve screens, so that what loads does not depend on that
-		bootBytes: manifest.client == null ? 0 : Buffer.byteLength(htmlSafeJsonStringify(bootEntryOf(manifest, manifest.client, 'off', longestPlacement(manifest)))),
+		bootBytes: manifest.client == null ? 0 : Buffer.byteLength(htmlSafeJsonStringify(bootEntryOf(manifest, manifest.client, 'off', longestPlacement(manifest), undefined, isOrdered(manifest) ? BUDGET.client.ordered - 1 : undefined))),
 	};
 }
 
@@ -452,6 +483,25 @@ function descriptionProblem(manifest: PluginManifest, files: PluginFiles): strin
 	return language === undefined ? null : `description is in both manifest.json and locale.${language}.json`;
 }
 
+function loadProblem(manifest: PluginManifest): string | null {
+	for (const [who, times] of [['signedIn', LOAD_TIMES], ['signedOut', SIGNED_OUT_LOAD_TIMES]] as const) {
+		const time = manifest.client?.load?.[who];
+		if (time !== undefined && !(times as readonly string[]).includes(time)) return `client.load.${who}: ${JSON.stringify(time)} is not one of ${times.join(', ')}`;
+	}
+	return null;
+}
+
+/** Only a policy that says yes or no, and that this manifest declares, can decide whom a part is shown to */
+function shownToProblem(manifest: PluginManifest): string | null {
+	const listed = [
+		...(manifest.client?.pages ?? []).flatMap(page => (page.navigation?.policies ?? []).map(name => ({ where: 'client.pages', name }))),
+		...(manifest.client?.widgets ?? []).flatMap(widget => (widget.policies ?? []).map(name => ({ where: 'client.widgets', name }))),
+	];
+	const declared = manifest.policies ?? {};
+	const bad = listed.find(({ name }) => !Object.hasOwn(declared, name) || declared[name].type !== 'boolean');
+	return bad === undefined ? null : `${bad.where}: policies: "${bad.name}" is not a boolean policy that the manifest declares`;
+}
+
 /**
  * Why a manifest that has the right shape still cannot work, or null. This runs at boot for plugins nobody
  * has approved, so it only looks at the manifest's shape, in time linear in its size: no schema is compiled
@@ -485,10 +535,13 @@ function inconsistency(manifest: PluginManifest): string | null {
 		paths.add(path);
 	}
 	const widgets = new Set<string>();
-	for (const { name } of manifest.client?.widgets ?? []) {
+	for (const { name, page } of manifest.client?.widgets ?? []) {
 		if (widgets.has(name)) return `client.widgets: "${name}" is declared twice`;
 		widgets.add(name);
+		if (page !== undefined && !(manifest.client?.pages ?? []).some(declared => declared.path === page)) return `client.widgets: "${name}": page ${JSON.stringify(page)} is not the path of one of client.pages`;
 	}
+	const unfit = loadProblem(manifest) ?? shownToProblem(manifest);
+	if (unfit != null) return unfit;
 	const achievements = new Set<string>();
 	for (const { name } of manifest.achievements ?? []) {
 		if (achievements.has(name)) return `achievements: "${name}" is declared twice`;

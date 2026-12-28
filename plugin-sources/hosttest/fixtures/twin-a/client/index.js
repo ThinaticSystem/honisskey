@@ -12,5 +12,7 @@ const draw = (text) => (container) => {
 
 export function launch(host) {
 	host.page({ path: '/twin', title: 'Twin A', mount: draw('Twin A') });
+	host.navigation({ path: '/twin', title: 'Twin A', icon: 'ti ti-clock' });
 	host.widget({ name: 'clock', title: 'Clock A', mount: draw('Clock of twin A') });
+	host.noteMenu(() => [{ text: 'Twin A', icon: 'ti ti-clock', action: () => {} }]);
 }

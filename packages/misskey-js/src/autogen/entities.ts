@@ -79,6 +79,7 @@ export type AdminInviteListResponse = operations['admin___invite___list']['respo
 export type AdminMetaResponse = operations['admin___meta']['responses']['200']['content']['application/json'];
 export type AdminPluginsDeleteDataRequest = operations['admin___plugins___delete-data']['requestBody']['content']['application/json'];
 export type AdminPluginsListResponse = operations['admin___plugins___list']['responses']['200']['content']['application/json'];
+export type AdminPluginsReorderRequest = operations['admin___plugins___reorder']['requestBody']['content']['application/json'];
 export type AdminPluginsUpdateRequest = operations['admin___plugins___update']['requestBody']['content']['application/json'];
 export type AdminPromoCreateRequest = operations['admin___promo___create']['requestBody']['content']['application/json'];
 export type AdminQueueClearRequest = operations['admin___queue___clear']['requestBody']['content']['application/json'];

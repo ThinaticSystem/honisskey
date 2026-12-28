@@ -45,6 +45,10 @@ export interface BroadcastTypes {
 	announcementCreated: {
 		announcement: Packed<'Announcement'>;
 	};
+	/** A plugin of the server was turned off or its approval revoked: its screen stops everywhere */
+	pluginDisabled: {
+		id: string;
+	};
 }
 
 export interface MainEventTypes {

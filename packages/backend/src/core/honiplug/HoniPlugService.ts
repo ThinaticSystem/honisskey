@@ -43,7 +43,7 @@ import { ApiError } from '@/server/api/error.js';
 import type { IEndpoint } from '@/server/api/endpoints.js';
 import { afterTurnOffOf, approvalSubject, clientCodeAllowed, clientSummaryOf, componentHash, installedPlugins, isPluginId, outboundOf, pluginCacheRoot, pluginFiles, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
 import { configDigestOf, effectiveConfig, requirementsOf, withoutSecretValues } from './plugin-config.js';
-import { effectivePlacement, placementDigestOf } from './plugin-placement.js';
+import { effectivePlacement, isOrdered, orderDigestOf, orderOf, placementDigestOf } from './plugin-placement.js';
 import { canonicalJson, isObject, pickDeclared, secretFields, type ValueSchema } from './plugin-schema.js';
 import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
 import { rangeWithin } from './plugin-index.js';
@@ -534,15 +534,30 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		this.logger.info(`Plugin "${plugin.manifest.id}" ${plugin.manifest.version} started in ${Math.round(performance.now() - started)}ms`);
 	}
 
-	/** After an admin changed something: tries a failed or halted plugin again, and starts one that may now run */
+	/**
+	 * After an admin changed something: tries a failed or halted plugin again, and starts one that may now run.
+	 * `turnedOff`: the change that was just written turned the switch off
+	 */
 	@bindThis
-	public async applyChanges(pluginId: string): Promise<void> {
+	public async applyChanges(pluginId: string, turnedOff = false): Promise<void> {
+		// Also of one that no longer loads: a screen of it can still be open
+		if (turnedOff) this.tellScreensOff(pluginId);
 		const plugin = this.plugins.get(pluginId);
 		if (plugin == null) return;
 		await this.pluginStateService.clearHalt(pluginId);
 		this.tryAgain(pluginId);
 		this.globalEventService.publishInternalEvent('pluginRetried', { name: pluginId, from: this.processMark });
 		await this.startIfActive(plugin);
+	}
+
+	/**
+	 * Tells every screen that is open that the plugin was turned off or revoked, so that it stops there too.
+	 * Only the process that wrote it calls this, after the write (for a revocation before `revoke`, which waits),
+	 * and only when the write turned the switch off
+	 */
+	@bindThis
+	public tellScreensOff(pluginId: string): void {
+		this.globalEventService.publishBroadcastStream('pluginDisabled', { id: pluginId });
 	}
 
 	/**
@@ -880,8 +895,10 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		}));
 		const statusOf = (manifest: PluginManifest) => statuses.get(manifest)!;
 		const taken = new Map((await this.pluginStateService.listedScreens(statusOf)).map(screen => [screen.manifest.id, screen.taken]));
+		/** Of the plugins that can be put in order; every entry of the list carries it */
+		const orderDigest = orderDigestOf([...statuses].filter(([manifest, status]) => status.approved && isOrdered(manifest)).map(([manifest, status]) => ({ manifest, stored: status.storedPlacement })));
 		/** A plugin of which only a name and what is wrong can be said */
-		const notLoaded = (name: string, installed: boolean, error: string) => ({ name, installed, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null, requirements: null, configDigest: null, placement: null, placementDigest: null, runtime: notRunning });
+		const notLoaded = (name: string, installed: boolean, error: string) => ({ name, installed, version: null, description: null, icon: null, client: null, problems: [] as Problem[], texts: null, changedFiles: [], error, enabled: false, configured: false, usable: false, approval: null, declaration: null, declarationDigest: null, coreEvents: null, outbound: null, runs: 'nothing' as Runs, afterTurnOff: null, configSchema: null, config: null, requirements: null, configDigest: null, placement: null, placementDigest: null, orderDigest, runtime: notRunning });
 		// Stored data whose files are gone is listed, so that an admin can delete it
 		const present = new Set(installedPlugins().map(plugin => plugin.id));
 		const gone = (await this.pluginStateService.namesWithData()).filter(name => !present.has(name));
@@ -932,8 +949,9 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				config: withoutSecretValues(manifest, status.adminConfig),
 				requirements: requirementsOf(manifest, status.adminConfig),
 				configDigest: configDigestOf(status.adminConfig),
-				placement: effectivePlacement(manifest, status.storedPlacement),
+				placement: { ...effectivePlacement(manifest, status.storedPlacement), ...(orderOf(manifest, status.storedPlacement) === undefined ? {} : { order: orderOf(manifest, status.storedPlacement) }) },
 				placementDigest: placementDigestOf(status.storedPlacement),
+				orderDigest,
 				runtime: runtimeStateOf(status, runs, manifest.component != null),
 			};
 		})), ...gone.map(name => notLoaded(name, false, 'its files are not there: only its stored data is left'))];
@@ -952,6 +970,8 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		const before = await this.pluginStateService.revoke(name, installed);
 		if (before === undefined) return 'enabled';
 		revoked(before);
+		// Also of one whose files are gone while its switch is on
+		if (before.enabled) this.tellScreensOff(name);
 		await this.revoke(name, before.revocations);
 		await deletePluginKeys(this.redisClient, name);
 		await this.pluginStateService.deleteData(name, before.revocations);

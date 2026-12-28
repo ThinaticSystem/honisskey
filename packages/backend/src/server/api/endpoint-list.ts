@@ -65,6 +65,7 @@ export * as 'admin/invite/list' from './endpoints/admin/invite/list.js';
 export * as 'admin/meta' from './endpoints/admin/meta.js';
 export * as 'admin/plugins/delete-data' from './endpoints/admin/plugins/delete-data.js';
 export * as 'admin/plugins/list' from './endpoints/admin/plugins/list.js';
+export * as 'admin/plugins/reorder' from './endpoints/admin/plugins/reorder.js';
 export * as 'admin/plugins/update' from './endpoints/admin/plugins/update.js';
 export * as 'admin/promo/create' from './endpoints/admin/promo/create.js';
 export * as 'admin/queue/clear' from './endpoints/admin/queue/clear.js';
