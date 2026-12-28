@@ -318,6 +318,41 @@ describe('Mogomogo', () => {
 			await vi.waitFor(async () => assert.ok(!(await mogomogoingUserIds(root)).includes(alice.id)));
 		});
 
+		/** 止まったことが流れるのを見張る。返る関数は、ちょうど 1 回流れるのを待つ */
+		async function watchStopped(userId: string): Promise<() => Promise<void>> {
+			let told = 0;
+			const ws = await connectStream(root, MOGOMOGOING, msg => {
+				if (msg.type === 'stopped' && (msg.body as { userId: string }).userId === userId) told++;
+			});
+			return async () => {
+				await vi.waitFor(() => assert.ok(told > 0));
+				await new Promise(resolve => setTimeout(resolve, 1500));
+				assert.strictEqual(told, 1);
+				ws.close();
+			};
+		}
+
+		test('凍結でもアカウントの削除でも、止まったことは 1 回だけ流れる', async () => {
+			for (const [username, path] of [['mod_alice5', 'admin/suspend-user'], ['mod_alice6', 'admin/accounts/delete']] as const) {
+				const user = await signup({ username });
+				await startMogomogo(user);
+				const stoppedOnce = await watchStopped(user.id);
+
+				await api(path, { userId: user.id }, root);
+				await stoppedOnce();
+			}
+		});
+
+		test('通話サーバーに届かないときは、宣言したエラーを返す', async () => {
+			const alice = await signup({ username: 'mod_alice7' });
+			const unreachable = JSON.parse(JSON.stringify(sfu.config).replace(/127\.0\.0\.1:\d+/, '127.0.0.1:1'));
+			await api('admin/plugins/update', { name: 'mogomogo', config: unreachable }, root);
+
+			const res = await api('mogomogo/speak/start', OFFER, alice);
+			assert.strictEqual(castAsError(res.body).error.code, 'MOGOMOGO_UNAVAILABLE');
+			await api('admin/plugins/update', { name: 'mogomogo', config: sfu.config }, root);
+		});
+
 		test('モデレーターは止められ、モデレーションログに残る', async () => {
 			const alice = await signup({ username: 'mod_alice2' });
 			await startMogomogo(alice);
