@@ -5907,7 +5907,7 @@ export interface Locale extends ILocale {
         "revoke": string;
         /**
          * {name}の承認を取り消しますか？
-         * プラグインは止まります。すでに開いているタブでは、ページを読み込み直すまで、画面側のコードが動き続けます。
+         * プラグインは止まり、すでに開いているタブにも知らせます。プラグインの作りによっては、ページを読み込み直すまで、画面側のコードが動き続けることがあります。
          */
         "revokeConfirm": ParameterizedString<"name">;
         /**
