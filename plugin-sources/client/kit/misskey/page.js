@@ -29,8 +29,9 @@
  *     見分ける名（役が identifier）は、書かれたまま（本家の MkAcct。呼び名と同じ文字でも、出す）。
  *     値を埋める文言を持つ数は、その文（Misskey の語彙の絵が付いていれば、文の手前に）。ほかは、表示名と値
  * - 設定（操作のフォーム）: 入力が、選択肢 1 つだけで、その既定の値（いまの値）が分かっている操作。ラジオボタンの組にして、選んだら、すぐ実行する（実行の口は、出さない）
- *   - 選択肢が 4 つまでで、どの表示名も短ければ（12 字まで）、横に並べる（本家の MkRadios）。5 つ以上か、長い表示名があれば、折りたたみ（本家の MkFolder）の中に、縦に並べ（本家の MkRadios の vertical。
- *     選択肢の箱・丸・文字は、横に並べるときと同じ）、見出しの下に、いま選んでいるものを 1 行で出す
+ *   - 選択肢が 4 つまでで、どの表示名も短ければ（12 字まで）、横に並べる（本家の MkRadios）。5 つ以上か、長い表示名があるか、Misskey の語彙の folded が付いていれば、折りたたみ（本家の MkFolder）の中に、縦に並べ（本家の MkRadios の vertical。
+ *     選択肢の箱・丸・文字は、横に並べるときと同じ）、見出しの下に、いま選んでいるものを 1 行で出す（全文は、ホストの吹き出し。開けば、全部の表示名が並ぶ）
+ *   - 語彙の onOpen が付いていれば、折りたたみを開くたびに、同じ「もの」のその操作を実行する（口は出さない）
  *   - 待ちは、組を薄くして示す（窓は、出さない。口は disabled にしない: フォーカスを失わせない）。待ちのあいだの変更は、戻す。誤りは、窓で出す
  * - 設定の見出しの絵: 操作に、Misskey の語彙の絵が付いていれば、折りたたみの見出しの頭に出す（本家の MkFolder の icon）。選択肢ごとの絵（icons）は、選択肢の名前の手前に出す
  * - 実行（操作の口）: 主は、主の色の、丸いボタン。危険は、誤りの色の文字の、丸いボタン。重みの無いものは、ただのボタン。
@@ -43,7 +44,7 @@ import { INLINE_WAIT, courseWindow, expectCourse } from './course.js'
 import { icon, notice, spinner } from './mark.js'
 import { avatar, faceOf, handle, hideMenu, moveInMenu, showMenu, stillWaiting } from './parts.js'
 import { attachTooltip, hostHasTooltip } from './tooltip.js'
-import { avatarMarkOf, iconOf, iconsOf, userPreviewOf, waitOf } from './vocabulary.js'
+import { avatarMarkOf, foldedOf, iconOf, iconsOf, onOpenOf, userPreviewOf, waitOf } from './vocabulary.js'
 import { wordsFor } from './words.js'
 
 /**
@@ -59,7 +60,7 @@ export const INLINE_CHOICES_MAX = 4
 /**
  * 横に並べるラジオボタンの、表示名の長さの上限（字）。これより長い表示名が 1 つでもあれば、折りたたみの中に、縦に並べる
  * （本家の MkRadios の箱は、短い語に使われている。長い表示名は、幅 390 で、1 つが 1 行を取り、横並びにならない）。
- * NOTE: shortcut: 字の数で見ている（描いた幅では、ない）。短い名前の選択肢が 4 つまでなら、実行時に決まる選択肢（機器など）でも、横に並ぶ。折りたたむかを、作者が言う語は、無い
+ * NOTE: shortcut: 字の数で見ている（描いた幅では、ない）。実行時に決まる選択肢（機器など）は、作者が語彙の folded で、折りたたみにする
  */
 export const INLINE_LABEL_MAX = 12
 /** 閉じたヒントを覚える、保存場所の鍵の頭 */
@@ -317,6 +318,8 @@ export function actionsOf(requirement, tools, more = () => []) {
     return [set.key, set.current ?? (set.undetermined ? known.get(set.key) ?? null : null)]
   }))
   const away = new Set(sets.flatMap((set) => (sides.get(set.key) == null ? [] : set.members.filter((member) => member !== sides.get(set.key)))))
+  // 選択肢の折りたたみを開いた時に実行する操作（語彙の onOpen）は、口を出さない。フォームは、誤りの窓のために置き、setting の部品が送る
+  const onOpen = new Set(requirement.actions.flatMap((action) => action.fields.flatMap((field) => onOpenOf(field.shape) ?? [])))
   // 排他な操作の組（済むと、反対の側に替わる）は、待ちの窓を出さない（口を、押せなくするだけ）
   const flipping = new Set(sets.flatMap((set) => set.members))
   // 口は、事実に従う（実行の途中かでは、決めない）: 実行の途中に、事実が先に替わったら、替わった側の口は、すぐ押せる。いまの側を、読み直している途中も、前に分かっていた側の口を、押せる
@@ -342,8 +345,8 @@ export function actionsOf(requirement, tools, more = () => []) {
   // 入力のある操作を持つものは、操作を、中身の下に、縦に並べる
   const stacked = actions.some((action) => action.fields.length > 0)
   /** @param {FormRequirement} action @returns {string} 操作を置く箱のクラス */
-  const slot = (action) => [...(flipping.has(action.atom) ? [INLINE_WAIT] : []), ...(away.has(action.atom) ? ['mk-away'] : []), ...more(action)].join(' ')
-  const drawn = actions.length === 0 ? nothing : html`<div class="mk-row-actions" ${ref((holder) => { keepFocus(holder) })}>${repeat(actions, (action) => action.key, (action) => html`<div class=${slot(action)}>${draw(settled(action))}</div>`)}</div>`
+  const slot = (action) => [...(flipping.has(action.atom) || onOpen.has(action.atom) ? [INLINE_WAIT] : []), ...(away.has(action.atom) || onOpen.has(action.atom) ? ['mk-away'] : []), ...more(action)].join(' ')
+  const drawn = actions.length === 0 ? nothing : html`<div class="mk-row-actions" ${ref((holder) => { keepFocus(holder) })}>${repeat(actions, (action) => action.key, (action) => html`<div class=${slot(action)} data-mk-operation=${action.atom}>${draw(settled(action))}</div>`)}</div>`
   return { drawn, stacked }
 }
 
@@ -377,6 +380,22 @@ export const misskeyRowItem = {
 
 /** @type {WeakMap<HTMLElement, boolean>} 設定の部品の要素から、折りたたみが開いているかへ */
 const opened = new WeakMap()
+
+/**
+ * 折りたたみを開いた時の操作を、同じ「もの」の、隠してあるフォームから送る。断られた時の誤りの窓は、そのフォームの部品が出す。
+ * @param {HTMLElement} host 設定の部品の要素
+ * @param {string} operation 操作の名前
+ */
+function submitHidden(host, operation) {
+  const form = host.closest('.mk-row-actions')?.querySelector(`:scope > [data-mk-operation="${CSS.escape(operation)}"] form.mk-action`)
+  if (form instanceof HTMLFormElement) form.requestSubmit()
+}
+
+/**
+ * 折りたたみの見出しの下の文（いまの値）に、ホストの吹き出しを付ける。文は、出すたびに、要素から読む（値が替わる）
+ * @param {Element | undefined} element
+ */
+const captionTooltip = (element) => { attachTooltip(element, () => element?.textContent?.trim() || null) }
 
 /** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeySetting = {
@@ -418,7 +437,7 @@ export const misskeySetting = {
       if (!(group instanceof HTMLElement) || busy) return
       for (const input of group.querySelectorAll('input')) input.checked = input.value === current
     }
-    const folded = control.choices.length > INLINE_CHOICES_MAX || control.choices.some((choice) => [...choice.label].length > INLINE_LABEL_MAX)
+    const folded = foldedOf(field.shape) || control.choices.length > INLINE_CHOICES_MAX || control.choices.some((choice) => [...choice.label].length > INLINE_LABEL_MAX)
     const pictures = iconsOf(field.shape)
     const options = control.choices.map((choice) => {
       const chosen = choice.value === current
@@ -444,6 +463,8 @@ export const misskeySetting = {
     const toggle = () => {
       opened.set(host, !open)
       redraw(host)
+      const operation = onOpenOf(field.shape)
+      if (!open && operation !== null) submitHidden(host, operation)
     }
     const chosenLabel = control.choices.find((choice) => choice.value === current)?.label ?? ''
     return html`<form novalidate class="mk-setting mk-folder" @change=${change} @submit=${submit}>
@@ -451,7 +472,7 @@ export const misskeySetting = {
           ${iconOf(run) === null ? nothing : html`<span class="mk-folder-icon">${drawnIcon(run, tools)}</span>`}
           <span class="mk-folder-text">
             <span class="mk-folder-label" id=${labelId}>${field.label}</span>
-            <span class="mk-folder-caption" title=${chosenLabel}>${chosenLabel}</span>
+            <span class="mk-folder-caption" title=${hostHasTooltip() ? nothing : chosenLabel} ${ref(captionTooltip)}>${chosenLabel}</span>
           </span>
           <span class="mk-folder-right"><i class=${open ? 'ti ti-chevron-up' : 'ti ti-chevron-down'} aria-hidden="true"></i></span>
         </button>
@@ -582,7 +603,7 @@ form.mk-setting { display: block; margin: 0; justify-items: normal; }
 .mk-radio:hover { border-color: var(--MI_THEME-inputBorderHover, currentColor); }
 .mk-radio:has(:focus-visible) { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: -2px; }
 .mk-radio.mk-radio-checked { color: var(--MI_THEME-accent); border-color: var(--MI_THEME-accentedBg); background-color: var(--MI_THEME-accentedBg); cursor: default; }
-.mk-radio-mark { position: relative; display: inline-block; box-sizing: content-box; inline-size: 14px; block-size: 14px; border: solid 2px var(--MI_THEME-inputBorder, currentColor); border-radius: 100%; }
+.mk-radio-mark { position: relative; display: inline-block; flex: none; box-sizing: content-box; inline-size: 14px; block-size: 14px; border: solid 2px var(--MI_THEME-inputBorder, currentColor); border-radius: 100%; }
 .mk-radio-content { display: flex; align-items: center; gap: 6px; margin-inline-start: 8px; }
 .mk-radio-checked .mk-radio-mark { border-color: var(--MI_THEME-accent); }
 .mk-radio-checked .mk-radio-mark::after { content: ""; position: absolute; inset: 3px; border-radius: 100%; background: var(--MI_THEME-accent); }

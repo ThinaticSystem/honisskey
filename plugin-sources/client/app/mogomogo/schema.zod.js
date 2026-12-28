@@ -168,7 +168,9 @@ export function deviceChoice(t, current) {
     [DEFAULT_DEVICE, t.defaultDevice],
     ...current.devices.map((device, index) => [device.id, device.label === '' ? `${t.inputDevice} ${index + 1}` : device.label]),
   ])
-  return choice(t.inputDevice, labels).default(current.deviceId ?? DEFAULT_DEVICE)
+  // 機器の数と名前の長さは実行時に決まるので、いつも折りたたむ。開いた時に、マイクの許可を求めて一覧を取り直す。
+  // `?.` は、古いライブラリでも起動できるように（userPreview と同じ）
+  return choice(t.inputDevice, labels).meta({ ...misskey.folded?.(true), ...misskey.onOpen?.('loadInputDevices') }).default(current.deviceId ?? DEFAULT_DEVICE)
 }
 
 /**
