@@ -1,5 +1,5 @@
 /**
- * Misskey の見た目の部品のうち、利用者ごとの設定の面（面の site が settings。本家の「設定 → プラグイン」の中の、プラグインの節）のもの。
+ * Misskey の見た目の部品のうち、利用者ごとの設定の面（面の site が settings。本家の「設定 → HoniPlug」の中の、プラグインの節）のもの。
  * 要件の種類と、要件の事実だけで選ばれる（style.js。ものの名前・状態の名前・操作の名前は、見ない。どの作者の、どの宣言にも、同じ部品が当たる）。
  * 寸法と色は、本家の MkFolder・MkSwitch（MkSwitch.button）・MkInput（manualSave）の CSS を写した。本家の Vue の部品は、動かしていない。
  *
