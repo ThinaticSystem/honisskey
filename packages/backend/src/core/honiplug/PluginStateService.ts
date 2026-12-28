@@ -16,6 +16,7 @@ import { bindThis } from '@/decorators.js';
 import { approvalSubject, bootEntryOf, changedFiles, changedParts, clientCodeAllowed, componentHash, installedPlugins, setActivePluginProvider, type ApprovalSubject, type PluginBootEntry, type PluginClient, type PluginManifest } from './plugin-registry.js';
 import { effectivePlacement, isOrdered, openedAt, orderDigestOf, orderOf, pathsOf, placementDigestOf, type PluginPlacement } from './plugin-placement.js';
 import { configDigestOf, resolvePluginConfig, type ResolvedConfig } from './plugin-config.js';
+import { permissionNamesOfPlugin } from './plugin-permissions.js';
 import { pickDeclared, type ValueSchema } from './plugin-schema.js';
 import { inputProblem } from './plugin-budget.js';
 import { validatorsOf } from './plugin-validators.js';
@@ -191,6 +192,10 @@ export class PluginStateService {
 	 * the mark `configDigest`, when one is given. A `placement` is written only for a plugin that is approved
 	 * as `declared` (or is approved by this write), and while the stored one has the mark `placementDigest`.
 	 * The stored `order` is kept: it is not part of what is written here, nor of the mark (see `reorder`).
+	 *
+	 * An approval of a plugin that has none (never approved, or revoked) takes the permissions of the plugin from
+	 * every token, in the same statement: what a token was given before a revocation does not count after it, also
+	 * when another plugin is installed under the id. An approval over an approval (an update) leaves them.
 	 */
 	@bindThis
 	public async update(name: string, changes: { enabled?: boolean; config?: Record<string, unknown>; approve?: ApprovalSubject & { revocations: number }; configDigest?: string; placement?: { value: PluginPlacement; declared: string; placementDigest?: string } }): Promise<StateWritten> {
@@ -230,9 +235,14 @@ export class PluginStateService {
 					AND ($9::jsonb IS NULL OR "before"."placement" - 'order' = $9::jsonb - 'order')
 					AND ($10::varchar IS NULL OR "before"."approvedDigest" = $10::varchar)
 				RETURNING "before"."enabled", "before"."approvedDigest", "before"."config", "before"."placement"
+			),
+			"forgotten" AS (
+				UPDATE "access_token" SET "permission" = ARRAY(SELECT "held" FROM unnest("permission") AS "held" WHERE "held" <> ALL($11::varchar[]))
+				FROM "written"
+				WHERE "written"."approvedDigest" IS NULL AND $4::varchar IS NOT NULL AND "access_token"."permission" && $11::varchar[]
 			)
 			SELECT * FROM "written"
-		`, [name, enabled ?? null, json(config), approve?.digest ?? null, json(approve?.declaration), approve?.revocations ?? null, json(expectedConfig), json(placement?.value), json(expectedPlacement), approvedAs]);
+		`, [name, enabled ?? null, json(config), approve?.digest ?? null, json(approve?.declaration), approve?.revocations ?? null, json(expectedConfig), json(placement?.value), json(expectedPlacement), approvedAs, permissionNamesOfPlugin(name)]);
 		this.activeCache = null;
 		if (before !== undefined) return { ok: true, before };
 		if (approve !== undefined && await this.revocations(name) !== approve.revocations) return { ok: false, why: 'revoked' };

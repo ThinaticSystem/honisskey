@@ -51,7 +51,7 @@ import { PluginStateService, reviewDigest, type PluginStatus, type Revoked } fro
 import { PluginRuntime } from './plugin-runtime.js';
 import { PluginHostCalls, type Invocation } from './plugin-host-calls.js';
 import { permitOf, revocationWaitMs, type PermitRead } from './plugin-permit.js';
-import { deletePluginKeys } from './plugin-data.js';
+import { deletePluginKeys, followDeletedMark } from './plugin-data.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
 import { EventList, eventListKey, pauseMs, readEvent, writeEvent, type PluginEvent } from './plugin-events.js';
 import { CORE_EVENTS, onCoreEvent, type CoreEventName, type CoreEvents } from './core-events.js';
@@ -88,7 +88,9 @@ const unavailableFallback = {
 };
 
 /** Every instance is at work. Answered before any error a plugin declared for not being available */
-const busy = {
+export const pluginBusy = {
+	/** No code ran for the call: it does not count against the rate limit of the endpoint */
+	notRun: true,
 	message: 'This feature is busy. Please try again.',
 	code: 'PLUGIN_BUSY',
 	id: '6a1f0b3c-2d8e-4c97-b5a4-9e0f7c13d8a2',
@@ -508,12 +510,15 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 
 	/**
 	 * After an admin changed something: tries a failed or halted plugin again, and starts one that may now run.
-	 * `turnedOff`: the change that was just written turned the switch off
+	 * `turnedOff`: the change that was just written turned the switch off. `approvedAt`: it approved the plugin, at
+	 * this number of revocations
 	 */
 	@bindThis
-	public async applyChanges(pluginId: string, turnedOff = false): Promise<void> {
+	public async applyChanges(pluginId: string, turnedOff = false, approvedAt?: number): Promise<void> {
 		// Also of one that no longer loads: a screen of it can still be open
 		if (turnedOff) this.tellScreensOff(pluginId);
+		// Before anything of this approval is started
+		if (approvedAt !== undefined) await followDeletedMark(this.redisClient, pluginId, approvedAt);
 		const plugin = this.plugins.get(pluginId);
 		if (plugin == null) return;
 		await this.pluginStateService.clearHalt(pluginId);
@@ -815,7 +820,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 			// not known. Every reason but `busy`, and a fault, is answered alike
 			const what = err instanceof PluginNotRun ? 'cannot run' : 'was not answered by its runner';
 			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" ${what}: ${err instanceof Error ? err.message : String(err)}`);
-			throw err instanceof PluginNotRun && err.why === 'busy' ? new ApiError(busy) : unavailable(declared, meta.errors);
+			throw err instanceof PluginNotRun && err.why === 'busy' ? new ApiError(pluginBusy) : unavailable(declared, meta.errors);
 		}
 		if (reply.ok) {
 			const admitted = admitOutput('result', reply.value);
@@ -951,7 +956,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		// Also of one whose files are gone while its switch is on
 		if (before.enabled) this.tellScreensOff(name);
 		await this.revoke(name, before.revocations);
-		await deletePluginKeys(this.redisClient, name);
+		await deletePluginKeys(this.redisClient, name, before.revocations);
 		await this.pluginStateService.deleteData(name, before.revocations);
 		this.tryAgain(name);
 		return 'deleted';

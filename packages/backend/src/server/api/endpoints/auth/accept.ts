@@ -9,6 +9,8 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { AuthSessionsRepository, AppsRepository, AccessTokensRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
+import { isPluginPermission, withoutUngrantablePluginPermissions } from '@/core/honiplug/plugin-permissions.js';
+import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
@@ -49,6 +51,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private accessTokensRepository: AccessTokensRepository,
 
 		private idService: IdService,
+		private pluginStateService: PluginStateService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Fetch token
@@ -61,6 +64,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const accessToken = secureRndstr(32);
 
+			const app = await this.appsRepository.findOneByOrFail({ id: session.appId });
+			// The permissions of core of such a token are the app's. Those of plugins it holds itself (AuthenticateService)
+			const pluginPermissions = await withoutUngrantablePluginPermissions(this.pluginStateService, app.permission.filter(isPluginPermission));
+
 			// Fetch exist access token
 			const exist = await this.accessTokensRepository.exists({
 				where: {
@@ -70,8 +77,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			if (!exist) {
-				const app = await this.appsRepository.findOneByOrFail({ id: session.appId });
-
 				// Generate Hash
 				const sha256 = crypto.createHash('sha256');
 				sha256.update(accessToken + app.secret);
@@ -86,7 +91,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					userId: me.id,
 					token: accessToken,
 					hash: hash,
+					permission: pluginPermissions,
 				});
+			} else if (pluginPermissions.length > 0) {
+				// The token is used again: it gets what its user accepts now. Added to what it holds when written
+				await this.accessTokensRepository.query(
+					'UPDATE "access_token" SET "permission" = ARRAY(SELECT DISTINCT unnest("permission" || $3::varchar[])) WHERE "appId" = $1 AND "userId" = $2',
+					[session.appId, me.id, pluginPermissions]);
 			}
 
 			// Update session

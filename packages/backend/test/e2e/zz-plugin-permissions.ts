@@ -11,7 +11,7 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import pkceChallenge from 'pkce-challenge';
 import { afterAll, beforeAll, describe, test } from 'vitest';
@@ -172,6 +172,26 @@ describe('permissions of plugins for other apps', () => {
 		await approveMogomogo();
 	});
 
+	/** The app authorization of before MiAuth: a registered app, a session that the user accepts, and the app's secret */
+	const registeredApp = async (permission: string[]) => {
+		const name = randomUUID();
+		const made = (await call('app/create', { name, description: '', permission })).body as { secret: string };
+		const authorize = async () => {
+			const session = (await call('auth/session/generate', { appSecret: made.secret })).body.token as string;
+			// What the screen is told: an authorized app is accepted without the user being asked
+			const authorized = (await call('auth/session/show', { token: session }, admin)).body.app.isAuthorized as boolean;
+			assert.strictEqual((await call('auth/accept', { token: session }, admin)).status, 204);
+			const { accessToken } = (await call('auth/session/userkey', { appSecret: made.secret, token: session })).body;
+			return { authorized, token: createHash('sha256').update(accessToken + made.secret).digest('hex') };
+		};
+		return { name, authorize };
+	};
+
+	const runProbe = async (token: string) => {
+		const res = await call('probe/run', { op: 'me' }, { token, bearer: true });
+		return res.status === 200 ? 'ran' : res.body?.error?.code as string;
+	};
+
 	test('a token keeps what it was given, and the plugin answers it as it answers its user', async () => {
 		const { name, token } = await accessToken([READ, WRITE]);
 		const speak = { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] };
@@ -194,18 +214,69 @@ describe('permissions of plugins for other apps', () => {
 		assert.deepStrictEqual(await granted(name), [READ, WRITE]);
 
 		await approveMogomogo();
-		assert.strictEqual((await use('mogomogo/config', token)).status, 200);
+		// Taken from the token by the approval that followed the revocation
+		assert.strictEqual(await refusedFor('mogomogo/config', token), 'PERMISSION_DENIED');
+		assert.deepStrictEqual(await granted(name), []);
+		const again = await accessToken([READ, WRITE]);
+		assert.strictEqual((await use('mogomogo/config', again.token)).status, 200);
 
 		// What was approved is not what is installed, as after an update of the plugin
 		assert.strictEqual((await describable('en-US')).length, 3);
 		await db.query('UPDATE "plugin_state" SET "approvedDigest" = $1 WHERE "name" = $2', ['0'.repeat(64), 'mogomogo']);
-		assert.notStrictEqual((await use('mogomogo/config', token)).status, 200);
+		assert.notStrictEqual((await use('mogomogo/config', again.token)).status, 200);
 		// Changed behind this process's back, as by another process: what is given goes by what is stored now
 		assert.deepStrictEqual((await accessToken([READ])).permission, []);
 		// Approved again: the same token works, without the app asking again
 		await approveMogomogo();
-		assert.strictEqual((await use('mogomogo/config', token)).status, 200);
-		assert.ok((await use('mogomogo/speak/stop', token)).status < 300);
+		assert.strictEqual((await use('mogomogo/config', again.token)).status, 200);
+		assert.ok((await use('mogomogo/speak/stop', again.token)).status < 300);
+	});
+
+	test('an app of the authorization of before gets those permissions of plugins that can be given when its user accepts it', async () => {
+		const app = await registeredApp(['read:account', READ, 'write:plugin:probe']);
+		const first = await app.authorize();
+		assert.strictEqual(first.authorized, false);
+		assert.deepStrictEqual(await granted(app.name), ['read:account', READ]);
+		assert.strictEqual((await use('mogomogo/config', first.token)).status, 200);
+
+		await approve('probe');
+		assert.strictEqual(await runProbe(first.token), 'PERMISSION_DENIED');
+		// The screen asks again, and the same token gets it
+		const second = await app.authorize();
+		assert.deepStrictEqual([second.authorized, second.token], [false, first.token]);
+		assert.strictEqual(await runProbe(first.token), 'ran');
+		assert.deepStrictEqual(await granted(app.name), ['read:account', READ, 'write:plugin:probe']);
+		assert.strictEqual((await app.authorize()).authorized, true);
+	});
+
+	test('what a token was given of a plugin does not count after a revocation or a deletion of its data', async () => {
+		const tokens = [await miauth(['read:account', READ, 'write:plugin:probe']), await oauth(['read:account', READ])];
+		const app = await registeredApp(['read:account', READ]);
+		const { token: ofApp } = await app.authorize();
+		const kept = await accessToken(['read:account', READ, 'write:plugin:probe']);
+
+		await change('mogomogo', { revoke: true });
+		await approveMogomogo();
+
+		for (const token of [...tokens.map(made => made.token), ofApp]) {
+			assert.strictEqual(await refusedFor('mogomogo/config', token), 'PERMISSION_DENIED');
+			// The permissions of core stay
+			assert.strictEqual((await use('i', token)).status, 200);
+		}
+		// As those of other plugins
+		assert.strictEqual(await runProbe(kept.token), 'ran');
+		assert.deepStrictEqual(await granted(kept.name), ['read:account', 'write:plugin:probe']);
+
+		// Given again by the user, it works again
+		assert.strictEqual((await use('mogomogo/config', (await miauth([READ])).token)).status, 200);
+		assert.deepStrictEqual(await app.authorize(), { authorized: false, token: ofApp });
+		assert.strictEqual((await use('mogomogo/config', ofApp)).status, 200);
+
+		const beforeDeletion = await accessToken([READ]);
+		await change('mogomogo', { enabled: false });
+		assert.strictEqual((await call('admin/plugins/delete-data', { name: 'mogomogo' }, admin)).status, 204);
+		await approveMogomogo();
+		for (const token of [beforeDeletion.token, ofApp]) assert.strictEqual(await refusedFor('mogomogo/config', token), 'PERMISSION_DENIED');
 	});
 
 	test('the words of a plugin come as one line of plain text', async () => {

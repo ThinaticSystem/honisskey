@@ -157,6 +157,44 @@ describe('mogomogo: a slow call server, and browsers that go away', () => {
 		assert.strictEqual(stoppedOf(speaker).length, 1);
 	}, 60_000);
 
+	test('a moderator who stops it just as its time runs out, while the call server is slow, has it said once', async () => {
+		const [speaker] = await users('load_twice', 1);
+		await configure(INTERVAL_SEC);
+		await speak(speaker);
+		sfu.control.delayMs = operation => operation === 'closeTrack' ? 4_000 : 0;
+		// Half a second before its time is up: the clean-up comes while the call server is still being told
+		await sleep(3.5 * INTERVAL_SEC * 1000 - 500);
+		assert.strictEqual((await call('admin/mogomogo/stop', { userId: speaker.id }, root)).status, 200);
+		await sleep(2_500);
+		assert.strictEqual(stoppedOf(speaker).length, 1);
+	}, 60_000);
+
+	test('who starts again while the call server is still told of the end of the last one stays', async () => {
+		const [speaker] = await users('load_again', 1);
+		await configure();
+		await speak(speaker);
+		/** The closes the call server had answered when the speaker was told of the moderator */
+		const told: number[] = [];
+		const own = await connectStream(speaker, 'main', message => {
+			if ((message.type as string) === 'mogomogo:mogomogoStoppedByModerator') told.push(sfu.control.closed);
+		});
+		try {
+			sfu.control.delayMs = operation => operation === 'closeTrack' ? 4_000 : 0;
+			const stopping = call('admin/mogomogo/stop', { userId: speaker.id }, root);
+			await sleep(1_500);
+			const sessionId = await speak(speaker);
+			assert.strictEqual((await stopping).status, 200);
+			assert.strictEqual((await call('mogomogo/speak/keep-alive', { sessionId }, speaker)).status, 200);
+			assert.strictEqual((await call('mogomogo/show', { userId: speaker.id }, viewer)).body.isMogomogoing, true);
+			// Told once each, the speaker before the call server had answered
+			assert.deepStrictEqual([stoppedOf(speaker).length, told], [1, [0]]);
+		} finally {
+			own.close();
+			sfu.control.delayMs = () => 0;
+			await call('mogomogo/speak/stop', {}, speaker);
+		}
+	}, 60_000);
+
 	test('a server that stored the time limit of before asks for the approval again, then runs without it', async () => {
 		await configure();
 		const db = await initTestDb(true);

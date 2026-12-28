@@ -194,7 +194,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				// Choosing where a plugin appears changes nothing of how it runs: it does not try a halted one again
 				const onlyPlaced = placement !== undefined && ps.enabled === undefined && config === undefined && ps.retry !== true;
 				// The second argument: only the one request that turned the switch off tells the screens
-				if (!onlyPlaced) await this.honiplugService.applyChanges(ps.name, ps.enabled === false && before.enabled);
+				if (!onlyPlaced) await this.honiplugService.applyChanges(ps.name, ps.enabled === false && before.enabled, approve?.revocations);
 			} finally {
 				if (changes.length > 0) {
 					await this.moderationLogService.log(me, 'updatePlugin', {

@@ -69,7 +69,7 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 | `params` | 必須<br>引数の型<br>`format: "misskey:id"` は利用者の id |
 | `requireCredential`、`requireModerator`、`requireAdmin` | 呼べる人 |
 | `permission` | `read`・`write`・`write:admin`<br>`<permission>:plugin:<id>` の権限になる |
-| `limit` | `durationMs` の間に `max` 回まで |
+| `limit` | `durationMs` の間に `max` 回まで<br>混雑（`PLUGIN_BUSY`）で動かなかった呼び出しは数えない |
 | `errors`、`unavailableError` | 断る時の code、id、message |
 | `whenDisabled` | 無効の時: `reject`（既定）・`run-if-configured`・`run` |
 | `reachableForSec` | 呼んだ人を、この秒数だけ相手にできる（1時間まで<br>ログインが必要な `write` だけ） |
@@ -123,6 +123,8 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 | `logger` | サーバーのログ |
 
 ファイル、ソケット、DB には触れない
+
+データを削除した後は、削除の前の承認で走っている呼び出しの `kv`、`scored-index` への書き込みは残らない（`kv` の `set` は書かなかったと返す）
 
 ## 画面側の口
 
