@@ -2,6 +2,7 @@
   "_manifest": {
     "title": "ハロー",
     "description": "設定した挨拶を出す、ひな型のプラグイン",
+    "names": { "page.hello": "ハロー" },
     "config": { "greeting": { "title": "挨拶" } },
     "permissions": { "read:plugin:hello": "挨拶を読む" }
   }

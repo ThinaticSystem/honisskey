@@ -8,7 +8,7 @@
     "apiVersion": 1,
     "entry": "client/index.js",
     "load": { "signedIn": "shown", "signedOut": "never" },
-    "pages": [{ "path": "/hello", "navigation": {} }],
+    "pages": [{ "path": "/hello", "titles": ["page.hello"], "navigation": {} }],
     "uses": ["page", "navigation", "api"]
   },
   "config": {

@@ -7,7 +7,7 @@
 export function launch(host) {
 	host.page({
 		path: '/hello',
-		title: 'Hello',
+		title: host.titleOf('/hello') ?? 'Hello',
 		mount: (container) => {
 			const line = document.createElement('p');
 			container.append(line);
