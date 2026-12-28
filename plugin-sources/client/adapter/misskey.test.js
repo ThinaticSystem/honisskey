@@ -370,6 +370,40 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
       assert.deepEqual(drawn.slice(2), ['外す b', `b ${JSON.stringify([COLD])}`])
     })
 
+    test('印の状態の読める条件が、登録の後で成り立つ（利用者の決まりが届く）と、読み直して、印を出す。偽のあいだは、読みに行かない', async () => {
+      const policy = { mayList: false }
+      /** @type {string[]} */
+      const reads = []
+      /** @type {() => void} 決まりが変わったことが、届く */
+      let announce = () => {}
+      const fake = createFakeHost({ origin: 'http://127.0.0.1:1', user: ALPHA })
+      const definition = app('desk', () => {
+        const member = entity('member', fields({ id: id('利用者ID'), here: z.boolean().meta({ title: '居る', ...lantern.glow('warm') }) }))
+        const mayList = state('mayList', z.boolean(), { read: () => policy.mayList })
+        const members = state('members', z.array(member), {
+          when: derived([caller, mayList], ([who, allowed]) => who.identity !== null && allowed === true),
+          read: async () => {
+            reads.push('members')
+            return [{ id: 'u2', here: true }]
+          },
+        })
+        const sync = operation('sync', { changes: [mayList], run: () => {} })
+        announce = () => { void sync.invoke() }
+        present(members, { name: '当番' })
+      })(undefined)
+      misskeyPlugin(fake.host, { follow: fake.follow, avatarMark: () => () => {} }).mount(definition, { avatarMark: { members: 'here' } })
+      await settled()
+      assert.deepEqual([fake.openPlace('avatar', { id: 'u2' }).length, reads], [0, []])
+
+      policy.mayList = true
+      announce()
+      await settled()
+      announce()
+      await settled()
+
+      assert.deepEqual([fake.openPlace('avatar', { id: 'u2' }).length, reads], [1, ['members']], '読むのは、条件が成り立った時の 1 度だけ')
+    })
+
     test('ナビゲーションの項目の印と、同じ状態を指しても、その状態を読むのは、1 度だけ', async () => {
       const { roster } = onDuty({ settings: { page: { path: '/duty', state: 'members' }, navigation: { indicated: { members: 'here' } }, avatarMark: { members: 'here' } } })
       await settled()

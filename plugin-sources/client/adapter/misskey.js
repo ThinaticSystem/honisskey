@@ -787,6 +787,7 @@ function watchNavigation(definition, views, { indicated, operations, drawn }, wh
 /**
  * 定義の状態を、印（ナビゲーションの項目の印と、アバターの印）のために、読んで、見続ける口を作る。セッションは、要るときに、1 つだけ繋ぎ、同じ状態は、1 度だけ読む
  * （印ごとに読むと、同じ状態を、2 度読む）。あとは、変更の通知のたびに、セッションの覚えを見る（外から届く変化は、状態の受ける口が、覚えに入れる）。
+ * 呼び出し元の許可が無くて読めなかった状態だけは、読める条件が成り立つ側に変わった時に読み直す（コアは読み直さない）。
  * NOTE: 読みは、待たない。読めなければ（断り）、その状態からは、印が付かないだけ
  * @param {Definition} definition
  * @param {Caller} who いまの利用者
@@ -801,15 +802,34 @@ function watcherOf(definition, who) {
     const connected = (session ??= definition.connect(who))
     connected.subscribe(update)
     for (const name of names) {
-      // 許可の条件が使う状態を読み終える前に読むと、断られることが、まれに在る。断られた時だけ、少し後で 1 度読み直す
-      // （ウィジェットを置いた画面で、アバターの印が出なくなる）。本当に許可の無い状態は、もう 1 度断られて終わる（サーバーへは送らない）
-      const reading = reads.get(name) ?? connected.load(name).then((result) => (result.ok || result.error.code !== 'not_permitted' ? result
-        : new Promise((resolve) => { setTimeout(resolve, 300) }).then(() => connected.load(name))))
-      reads.set(name, reading)
+      let reading = reads.get(name)
+      if (reading === undefined) {
+        reading = connected.load(name)
+        reads.set(name, reading)
+        rereadWhenPermitted(connected, name)
+      }
       void reading.then(update)
     }
     return connected
   }
+}
+
+/**
+ * 利用者の決まりは、画面を開いた後に届くことがある（本体は、保存していた利用者の情報を先に使い、後から取り直す）。
+ * 届く前に許可が無くて断られた状態を、条件が成り立った時に読み直す。
+ * @param {Session} session
+ * @param {string} name 状態の名前
+ */
+function rereadWhenPermitted(session, name) {
+  const barred = () => session.loaded(name).refusal?.code === 'not_permitted'
+  let was = barred()
+  session.subscribe(() => {
+    const now = barred()
+    const permitted = was && !now
+    // 読むと、ここがもう 1 度呼ばれるので、先に控える
+    was = now
+    if (permitted) void session.load(name)
+  })
 }
 
 /**
