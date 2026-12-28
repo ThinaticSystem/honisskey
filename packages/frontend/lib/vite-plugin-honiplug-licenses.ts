@@ -36,7 +36,7 @@ export default function pluginHoniplugLicenses(): Plugin {
 		name: 'honiplug-licenses',
 		apply: 'build',
 		generateBundle() {
-			const msie = path.join(sources, 'msie');
+			const msie = fs.realpathSync(path.join(sources, 'client/node_modules/msie'));
 			const lit = directoryOf('lit', msie);
 			const directories = [
 				msie,
