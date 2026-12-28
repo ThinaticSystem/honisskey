@@ -75,6 +75,8 @@ const hostFetch = (async (input: URL | string, init: { method?: string; headers?
 }) as unknown as typeof fetch;
 
 const keepAliveIntervalSec = (current: Config): number => current.keepAliveIntervalSec ?? KEEP_ALIVE_INTERVAL_SEC;
+// Half an interval more than the tries, so that the last of them can still arrive
+const sessionTimeoutMs = (current: Config): number => keepAliveIntervalSec(current) * 1000 * (KEEP_ALIVE_TRIES + 0.5);
 
 const callServer = (current: Config): WebRtcServerProvider => createWebRtcServerProvider({ config: current, fetch: hostFetch });
 
@@ -88,8 +90,7 @@ const createCore = (
 	webRtcServerProvider,
 	storageProvider,
 	config: {
-		// Half an interval more than the tries, so that the last of them can still arrive
-		sessionTimeout: keepAliveIntervalSec(current) * 1000 * (KEEP_ALIVE_TRIES + 0.5),
+		sessionTimeout: sessionTimeoutMs(current),
 		reportError: error => warn('Recovered from a mogomogo error', error),
 	},
 });
@@ -119,18 +120,34 @@ const allowed = (policy: 'canMogomogo' | 'canListenMogomogo'): boolean => JSON.p
 /** The user blocks the caller (or is gone): look as if they were not mogomogo-ing */
 const isHiddenFromCaller = (userId: string): boolean => visibleToCaller([userId], false).length === 0;
 
-const publishStopped = (hostId: string) => publish(CHANNEL, 'stopped', JSON.stringify({ userId: hostId }), undefined);
+/** Says once of each broadcast that it has ended, whichever call finds that out and however many do */
+const tellStopped = (hostId: string, sessionId: string) => {
+	if (set(`mogomogo:told:${sessionId}`, '1', DAY_MS, true)) publish(CHANNEL, 'stopped', JSON.stringify({ userId: hostId }), undefined);
+};
 
 /**
  * Closes the mogomogo of a user and says so, also when its time was already up: once its record is gone, the
- * clean-up would not say it any more.
+ * clean-up would not say it any more. `closing` is for what else to say when it was open.
+ *
+ * Not `closeMogomogo` of the library: that deletes the record once more after the call server has answered,
+ * also when the user has started again by then. The record goes first here, and all is said before the call
+ * server is told, which can take long.
  */
-const closeAndTell = async (userId: string): Promise<{ wasOpen: boolean }> => {
+const closeAndTell = async (userId: string, closing?: () => void): Promise<{ wasOpen: boolean }> => {
 	const mogomogo = core();
-	const existed = await new RedisStorageProvider(storageOptions()).loadMogomogo(userId) !== null;
-	const closed = await mogomogo.closeMogomogo({ mogomogoKey: userId });
-	if (existed) publishStopped(userId);
-	return closed;
+	const storage = new RedisStorageProvider(storageOptions());
+	const record = await storage.loadMogomogo(userId);
+	if (record === null) return { wasOpen: false };
+	const wasOpen = record.lastActiveAt.getTime() >= Date.now() - sessionTimeoutMs(readConfig());
+	await storage.deleteMogomogo(userId);
+	tellStopped(userId, record.muttererMogomogoSessionId);
+	if (wasOpen) closing?.();
+	try {
+		await mogomogo.stopMuttering({ mogomogoSessionId: record.muttererMogomogoSessionId });
+	} catch (error) {
+		if (!isMogomogoSessionNotFoundError(error)) throw error;
+	}
+	return { wasOpen };
 };
 
 type Close = Parameters<WebRtcServerProvider['closeTrack']>[0];
@@ -148,14 +165,21 @@ const closingLater = (server: WebRtcServerProvider): WebRtcServerProvider => ({
 
 /** For the clean-up: tells of each mogomogo as soon as it is found gone, before anything else can fail */
 class CleaningStorage extends RedisStorageProvider {
+	#olderThan = new Date(0);
+
 	override async listOutdatedMogomogos(olderThan: Date) {
+		this.#olderThan = olderThan;
 		return (await super.listOutdatedMogomogos(olderThan)).slice(0, MAX_CLOSED_MOGOMOGOS);
 	}
 
 	override async deleteMogomogo(mogomogoKey: string): Promise<void> {
+		// Looked at again: since it was listed it may have been started anew, or closed by a call that says so
+		const record = await this.loadMogomogo(mogomogoKey);
+		if (record !== null && record.lastActiveAt.getTime() >= this.#olderThan.getTime()) return;
 		await super.deleteMogomogo(mogomogoKey);
+		if (record === null) return;
 		try {
-			publishStopped(mogomogoKey);
+			tellStopped(mogomogoKey, record.muttererMogomogoSessionId);
 		} catch (error) {
 			warn('Failed to tell that a mogomogo is gone', error);
 		}
@@ -276,7 +300,7 @@ const stop: Endpoint = async (params, me) => {
 		// Refuse to stop the session of somebody else
 		await mogomogo.keepMutteringAlive({ mogomogoSessionId: params.sessionId, mogomogoKey: me });
 		const { closedMogomogoKey } = await mogomogo.stopMuttering({ mogomogoSessionId: params.sessionId });
-		if (closedMogomogoKey !== null) publishStopped(me);
+		if (closedMogomogoKey !== null) tellStopped(me, params.sessionId);
 	} catch (error) {
 		if (!isMogomogoSessionNotFoundError(error)) warn('Failed to stop mogomogo', error);
 	}
@@ -367,9 +391,9 @@ const keepListeningAlive: Endpoint = async (params, me) => {
 const stopByModerator: Endpoint = async params => {
 	const userId = params.userId ?? '';
 	if (!exists(userId)) throw new Declared('NO_SUCH_USER');
-	const { wasOpen } = await closeAndTell(userId);
+	// Told before the call server is: one who starts again meanwhile must not take it to be about the new one
+	const { wasOpen } = await closeAndTell(userId, () => sendToUser(userId, 'mogomogoStoppedByModerator', '{}'));
 	if (!wasOpen) return { wasMogomogoing: false };
-	sendToUser(userId, 'mogomogoStoppedByModerator', '{}');
 	moderationLog('stopMogomogo', userId, '{}');
 	return { wasMogomogoing: true };
 };
