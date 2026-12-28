@@ -419,7 +419,7 @@ export function getNoteMenu(props: {
 
 		menuItems.push({ type: 'divider' });
 
-		menuItems.push(...noteMenuItems(appearNote, statePromise) ?? [statePromise.then(state => state.isFavorited ? {
+		menuItems.push(statePromise.then(state => state.isFavorited ? {
 			icon: 'ti ti-star-off',
 			text: i18n.ts.unfavorite,
 			action: () => toggleFavorite(false),
@@ -427,7 +427,9 @@ export function getNoteMenu(props: {
 			icon: 'ti ti-star',
 			text: i18n.ts.favorite,
 			action: () => toggleFavorite(true),
-		})]);
+		}));
+
+		menuItems.push(...noteMenuItems(appearNote, statePromise));
 
 		menuItems.push({
 			type: 'parent',
