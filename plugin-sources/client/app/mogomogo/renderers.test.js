@@ -35,6 +35,10 @@
  * - 自分のモゴモゴに、事実の項目「どこかでモゴモゴ中」（listed。サーバーの一覧に自分が居る。アバターの印だけが読む）を足した。足したものと同じ扱いで、除いて比べる
  * 元に残っていた 4 つを足す回で、意図して変えた所:
  * - 状態 3 つ（playback・lookedUp・inputLost）と操作 3 つ（resumePlayback・lookUp・switchToDefaultDevice）を足した。足したものと同じ扱いで、除いて比べる（lookedUp・inputLost・操作 3 つは本人向けで、cli にだけ出る）
+ * 機器の選び方を元に合わせる回で、意図して変えた所:
+ * - 注釈の鍵が、2 つ増えた（Misskey の語彙の、いつも折りたたむ x-misskey-folded = true と、開いた時の操作 x-misskey-onOpen = "loadInputDevices"。入力の機器の選択肢に付く）
+ * - モゴモゴの宣言に、操作 1 つ（機器の一覧を取り直す loadInputDevices）を足した。本人向けで、cli にだけ出る。足したものと同じ扱いで、除いて比べる（cli の added が 20 → 21）。
+ *   先に実行できる操作の並びに加わる名前も、除いて戻す（holder が 7 → 9）
  * 聞けないモデレーターが止められるようにした回で、意図して変えた所:
  * - 状態 1 つ（moderatable。管理の利用者のページの口の指す先。本人向けで、cli にだけ出る）を足した。足したものと同じ扱いで、除いて比べる（cli の added が 19 → 20）
  * 待ちを元に合わせる回で、意図して変えた所:
@@ -64,7 +68,7 @@ describe('語彙を知らないレンダラーの出力は、語彙と属性を�
     }
     assert.deepEqual(changed, {
       // 足したコマンド 10（on-air・listening・set-ears-volume、管理の利用者のページの回の stop-as-moderator、利用者の設定の回の 5 つ、終わりの知らせの ended-notice = 本人向けなので、webmcp と rest には出ない）と、自分のモゴモゴを指す入力 4 つ・モゴモゴ中の人を指す入力 3 つの説明
-      'mogomogo cli help': { page: 0, added: 20, holder: 7, live: 0, connecting: 0, listed: 0, confirm: 0 },
+      'mogomogo cli help': { page: 0, added: 21, holder: 9, live: 0, connecting: 0, listed: 0, confirm: 0 },
       // 自分のモゴモゴに足した、アバターの印のための事実（どこかでモゴモゴ中）の行 1 つ
       'mogomogo cli broadcast': { page: 0, added: 0, holder: 0, live: 0, connecting: 0, listed: 1, confirm: 0 },
       // 一覧の 2 人ぶんの行（ページと、モゴモゴ中）と、モゴモゴ中の人の形（一覧の項目）の項目
@@ -129,6 +133,9 @@ const EXPECTED = [
   'x-current = "intervalMinutes"',
   'x-value-text = "{n}分ごと"',
   'x-unit-text = "分"',
+  // 機器の選び方を元に合わせる回: 入力の機器の選択肢の、Misskey の語彙の、いつも折りたたむ印と、開いた時の操作
+  'x-misskey-folded = true',
+  'x-misskey-onOpen = "loadInputDevices"',
 ].sort()
 
 /** @typedef {{ page: number, added: number, holder: number, live: number, connecting: number, confirm: number }} Counter */
@@ -179,7 +186,7 @@ function withoutLive(value, counter) {
 /** どのページにも残る面の回に足した、状態と操作の名前（宣言の名前と、cli のコマンドの名前）と、管理の利用者のページの回に足した、操作 1 つ（モデレーターが止める stopAsModerator）と、利用者の設定の回の、状態 2 つと操作 3 つ。元に追いつく回 (b2) に足した状態 account は、追いつく回 (c) で、外した */
 const PLAYER = Object.freeze({
   names: ['onAir', 'listening', 'setEarsVolume', 'stopAsModerator', 'reminder', 'setReminder', 'setReminderInterval', 'statusNotification', 'setStatusNotification', 'reminderNotice', 'endedNotice', 'statusNotice', 'foldAllEars', 'playback', 'resumePlayback', 'lookedUp', 'lookUp', 'inputLost', 'switchToDefaultDevice', 'moderatable'],
-  commands: ['on-air', 'listening', 'set-ears-volume', 'stop-as-moderator', 'reminder', 'set-reminder', 'set-reminder-interval', 'status-notification', 'set-status-notification', 'reminder-notice', 'ended-notice', 'status-notice', 'fold-all-ears', 'playback', 'resume-playback', 'looked-up', 'look-up', 'input-lost', 'switch-to-default-device', 'moderatable'],
+  commands: ['load-input-devices', 'on-air', 'listening', 'set-ears-volume', 'stop-as-moderator', 'reminder', 'set-reminder', 'set-reminder-interval', 'status-notification', 'set-status-notification', 'reminder-notice', 'ended-notice', 'status-notice', 'fold-all-ears', 'playback', 'resume-playback', 'looked-up', 'look-up', 'input-lost', 'switch-to-default-device', 'moderatable'],
   schemas: ['reminderSettings', 'statusNotificationSettings', 'reminderNotice', 'endedNotice', 'statusNotice', 'inputLost'],
 })
 
@@ -203,7 +210,11 @@ function withoutPlayer(output, counter) {
       if (added) counter.added += 1
       return !added
     })
-    return /** @type {never} */ (heldBefore(kept.join('\n\n')))
+    // 先に実行できるコマンドの並びから、足したコマンドの名前を除く
+    return /** @type {never} */ (heldBefore(kept.join('\n\n')).replace(/、load-input-devices/g, () => {
+      counter.holder += 1
+      return ''
+    }))
   }
   if (Array.isArray(output)) {
     return /** @type {never} */ (output.flatMap((/** @type {{ name: string, description: string }} */ tool) => {
