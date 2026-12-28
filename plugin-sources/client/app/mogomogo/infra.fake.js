@@ -155,12 +155,13 @@ async function stored(work) {
  * @param {readonly string[]} [options.broadcasting] 初めからモゴモゴ中の、偽の利用者の id（先頭が、いちばん新しく始めた人）。元のプレビューは、popo と yuzu
  * @param {readonly (InputDevice & { channels?: number })[]} [options.devices] 入力の機器
  * @param {string | null} [options.savedDeviceId] 前に選んだ機器（端末が覚えている値）
+ * @param {'granted' | 'prompt'} [options.devicePermission] マイクの許可。'prompt' なら、許可を求める読み（loadDevices の requestPermission）が通るまで、機器の一覧は空（ブラウザーが、名前も id も出さない）
  * @param {number} [options.listenedBy] 自分が聞いている相手を、聞いている人数（自分を含む）。省くと、自分の 1 人
  * @param {() => Promise<void>} [options.wait] 通信と、機器の支度の待ち。省くと、待たない（次のマイクロタスク）
  * @param {Clock} [options.clock] お知らせの時計。省くと、実行環境の時刻とタイマー
  * @returns {MogomogoInfra & { control: FakeControl }}
  */
-export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true, availability = { speak: true, listen: true }, moderator = false, muted = [], volumeAdjustable = true, origin = 'https://honisskey.invalid', hosts = HOSTS, broadcasting = ['yuzu', 'popo'], devices = DEVICES, savedDeviceId = null, listenedBy = 1, wait = () => Promise.resolve(), storage = memoryStorage(), notificationFacts = browserNotificationFacts, clock = systemClock } = {}) {
+export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true, availability = { speak: true, listen: true }, moderator = false, muted = [], volumeAdjustable = true, origin = 'https://honisskey.invalid', hosts = HOSTS, broadcasting = ['yuzu', 'popo'], devices = DEVICES, savedDeviceId = null, devicePermission = 'granted', listenedBy = 1, wait = () => Promise.resolve(), storage = memoryStorage(), notificationFacts = browserNotificationFacts, clock = systemClock } = {}) {
   /** @type {'idle' | 'starting' | 'live' | 'stopping'} */
   let status = 'idle'
   let listeners = 0
@@ -169,6 +170,7 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
   let deviceUnavailable = false
   let changingInput = false
   let known = devices
+  let permitted = devicePermission === 'granted'
   /** @type {Map<string, ChannelMode>} 機器ごとの、送るチャンネル（鍵は、機器の id。既定の機器は、空の文字） */
   const modes = new Map()
   /** @type {string[]} モゴモゴ中の、偽の利用者の id（先頭が、いちばん新しい） */
@@ -378,7 +380,7 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
       // この画面で始めた分のほかに、一覧に自分が居ることは、偽物には無い
       listed: () => status === 'live' || status === 'stopping',
       inputs: () => ({
-        devices: known.map(({ id, label }) => ({ id, label })),
+        devices: permitted ? known.map(({ id, label }) => ({ id, label })) : [],
         deviceId,
         channelMode: mode(),
         monoInput: status === 'live' && (known.find((device) => device.id === deviceId) ?? known[0])?.channels === 1,
@@ -426,9 +428,11 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
         listeners = 0
         changed()
       },
-      // 偽の機器は、初めから名前を持つので、許可を求める所は、仕込まれた失敗だけ
       loadDevices: async ({ requestPermission = false } = {}) => {
-        if (requestPermission) await pass('loadDevices')
+        if (!requestPermission) return
+        await pass('loadDevices')
+        permitted = true
+        changed()
       },
       selectInputDevice: async (chosen) => {
         changingInput = true

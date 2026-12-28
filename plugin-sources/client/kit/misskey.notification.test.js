@@ -6,6 +6,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { openPage } from '../test-browser/harness.js'
+import { misskeyNotifications } from './misskey/notification.js'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -60,7 +61,7 @@ describe('Misskey の知らせと許可の求めを、パン屋の窯の宣言�
     await control(page, 'ring', 2)
     await eventually(() => record(page), [['notification', 'パンが焼けました', {
       body: '2 回めが焼けました', badge: '/static-assets/tabler-badges/bell.png', tag: 'honiplug:bakery.ready', renotify: true,
-      data: { type: 'honiplug:notification', url: `${new URL(page.url()).origin}/bakery` },
+      data: { type: 'honiplug:notification', userId: 'me', url: `${new URL(page.url()).origin}/bakery` },
     }]])
     assert.equal(await page.locator('.mk-toast').count(), 0)
 
@@ -130,5 +131,97 @@ describe('Misskey の知らせと許可の求めを、パン屋の窯の宣言�
     await control(page, 'progress', '残り 3 分')
     await new Promise((resolve) => { setTimeout(resolve, 1_500) })
     assert.deepEqual(await record(page), [])
+  })
+})
+
+/**
+ * 通知の本文の押下（notification-sw.js）。Service Worker の受け口だけを、偽の `self` で動かす。タブは、`who` に利用者の id を答える偽物。
+ * 端末の通知の押下そのもの（OS の操作）は、ここでは起こせない
+ */
+describe('通知の本文を押すと、通知を出した利用者のタブが前に出る', () => {
+  const ORIGIN = 'https://misskey.example'
+
+  /**
+   * @param {(string | null)[]} users 開いているタブの利用者（null は、答えないタブ）。先頭が、直前に使ったタブ
+   * @param {{ url?: string, userId?: string, keep?: boolean }} data 押された通知の data
+   */
+  async function clicked(users, data) {
+    /** @type {Record<string, (event: unknown) => void>} */
+    const handlers = {}
+    /** @type {string[]} */
+    const opened = []
+    /** @type {string[]} */
+    const focused = []
+    /** @type {[number, unknown][]} タブへ届いた「行き先」（タブの番号と、中身） */
+    const sent = []
+    let closed = false
+    const tabs = users.map((userId, index) => ({
+      postMessage: (/** @type {any} */ message, /** @type {MessagePort[]} */ ports) => {
+        if (message.who === true) {
+          if (userId !== null) ports[0].postMessage({ userId })
+        } else sent.push([index, message.url])
+      },
+      focus: async () => { focused.push(index.toString()) },
+    }))
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'self')
+    Object.defineProperty(globalThis, 'self', { configurable: true, value: {
+      location: { origin: ORIGIN },
+      addEventListener: (/** @type {string} */ type, /** @type {(event: unknown) => void} */ handler) => { handlers[type] = handler },
+      skipWaiting: () => {},
+      clients: { matchAll: async () => tabs, openWindow: async (/** @type {string} */ url) => { opened.push(url) } },
+    } })
+    try {
+      // 毎回、新しい module として読む（偽の self に、受け口を登録させる）
+      await import(`./misskey/notification-sw.js?case=${Math.random()}`)
+      /** @type {Promise<unknown>} */
+      let done = Promise.resolve()
+      handlers.notificationclick({ action: '', notification: { data: { type: 'honiplug:notification', ...data }, close: () => { closed = true } }, waitUntil: (/** @type {Promise<unknown>} */ promise) => { done = promise } })
+      await done
+      return { opened, focused, sent, closed }
+    } finally {
+      if (before === undefined) Reflect.deleteProperty(globalThis, 'self')
+      else Object.defineProperty(globalThis, 'self', before)
+    }
+  }
+
+  test('2 つの利用者のタブが在れば、通知を出した利用者のタブへ行き先を知らせて、前に出す（直前に使ったのが、別の利用者のタブでも）', async () => {
+    const result = await clicked(['alice', 'bob'], { url: `${ORIGIN}/mogomogo`, userId: 'bob' })
+    assert.deepEqual(result, { opened: [], focused: ['1'], sent: [[1, `${ORIGIN}/mogomogo`]], closed: true })
+  })
+
+  test('その利用者のタブが無ければ、別の利用者のタブには知らせず、?loginId= を付けて開く', async () => {
+    const result = await clicked(['alice', null], { url: `${ORIGIN}/mogomogo?x=1`, userId: 'bob' })
+    assert.deepEqual(result, { opened: [`${ORIGIN}/mogomogo?x=1&loginId=bob`], focused: [], sent: [], closed: true })
+  })
+
+  test('タブが 1 つも無くても、?loginId= を付けて開く', async () => {
+    const result = await clicked([], { url: `${ORIGIN}/mogomogo`, userId: 'bob' })
+    assert.deepEqual(result.opened, [`${ORIGIN}/mogomogo?loginId=bob`])
+  })
+
+  test('出し続ける通知は、閉じずに、同じ決まりでタブを選ぶ', async () => {
+    const result = await clicked(['alice', 'bob'], { url: `${ORIGIN}/mogomogo`, userId: 'alice', keep: true })
+    assert.deepEqual(result, { opened: [], focused: ['0'], sent: [[0, `${ORIGIN}/mogomogo`]], closed: false })
+  })
+
+  test('利用者の分からない通知（前の版が出した物）は、開いているタブへ知らせる。別の origin の行き先は、開かない', async () => {
+    assert.deepEqual(await clicked(['alice'], { url: `${ORIGIN}/mogomogo` }), { opened: [], focused: ['0'], sent: [[0, `${ORIGIN}/mogomogo`]], closed: true })
+    assert.deepEqual(await clicked([], { url: 'https://elsewhere.example/', userId: 'bob' }), { opened: [], focused: [], sent: [], closed: true })
+  })
+
+  test('タブは、聞かれたら、自分の利用者の id を答える（通知を出す前でも）', async () => {
+    const container = Object.assign(new EventTarget(), { startMessages: () => {} })
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { serviceWorker: container } })
+    try {
+      misskeyNotifications(() => {}, () => 'bob')
+      const channel = new MessageChannel()
+      const answer = new Promise((resolve) => { channel.port1.onmessage = (event) => { resolve(event.data) } })
+      container.dispatchEvent(new MessageEvent('message', { data: { type: 'honiplug:notification', who: true }, ports: [channel.port2] }))
+      assert.deepEqual(await answer, { userId: 'bob' })
+      channel.port1.close()
+    } finally {
+      if (before !== undefined) Object.defineProperty(globalThis, 'navigator', before)
+    }
   })
 })

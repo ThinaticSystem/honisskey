@@ -86,9 +86,11 @@ export const ref = /* @__PURE__ */ pick('ref')
 export const richText = /* @__PURE__ */ pick('richText')
 // kit/misskey/vocabulary.js
 export const avatarMarkOf = /* @__PURE__ */ pick('avatarMarkOf')
+export const foldedOf = /* @__PURE__ */ pick('foldedOf')
 export const iconOf = /* @__PURE__ */ pick('iconOf')
 export const iconsOf = /* @__PURE__ */ pick('iconsOf')
 export const misskey = /* @__PURE__ */ pick('misskey')
+export const onOpenOf = /* @__PURE__ */ pick('onOpenOf')
 export const userPreviewOf = /* @__PURE__ */ pick('userPreviewOf')
 export const waitOf = /* @__PURE__ */ pick('waitOf')
 // zod

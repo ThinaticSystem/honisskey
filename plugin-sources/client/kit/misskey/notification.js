@@ -231,9 +231,10 @@ async function registered() {
  * 出し続ける通知 1 つ。
  * @param {string} name ほかの口と分ける名前
  * @param {(action: string) => void} act ボタンが押された
+ * @param {() => { userId?: string }} owner 通知に添える、このタブの利用者
  * @returns {PinnedHandle & { ring: (title: string) => Promise<boolean> }} ring は、出ていれば、見出しを替えて鳴らす（鳴らせたか）
  */
-function pinnedNotification(name, act) {
+function pinnedNotification(name, act, owner) {
   const prefix = `honiplug:pinned:${name}:`
   const tag = `${prefix}${TAB}`
   /** @type {Pinned | null} 出したい中身 */
@@ -251,7 +252,7 @@ function pinnedNotification(name, act) {
     /** @type {NotificationOptions & { renotify: boolean, actions: Pinned['actions'] }} */
     const options = {
       body, ...(icon === undefined ? {} : { icon }), badge: BADGE, tag, silent: !alert, renotify: alert, actions,
-      data: { type: TYPE, tabId: TAB, keep: true, ...(url === undefined ? {} : { url }) },
+      data: { type: TYPE, tabId: TAB, keep: true, ...owner(), ...(url === undefined ? {} : { url }) },
     }
     await registration.showNotification(title, options)
   }
@@ -329,9 +330,10 @@ function pinnedNotification(name, act) {
 /**
  * Misskey の知らせのポートを作る。
  * @param {(path: string) => void} navigate ホストの、クライアントの中の経路へ移る口
+ * @param {() => string | null} [userId] このタブの利用者の id。通知に添えて、本文の押下で、同じ利用者のタブを前に出す（notification-sw.js）
  * @returns {Notifier}
  */
-export function misskeyNotifications(navigate) {
+export function misskeyNotifications(navigate, userId = () => null) {
   /** @param {string} url 同じ origin の行き先へ移る */
   const go = (url) => {
     const target = new URL(url, location.origin)
@@ -344,10 +346,21 @@ export function misskeyNotifications(navigate) {
     if (listening || container === null) return
     listening = true
     container.addEventListener('message', (event) => {
-      const data = /** @type {{ type?: unknown, url?: unknown } | null} */ (event.data)
-      if (data?.type === TYPE && typeof data.url === 'string') go(data.url)
+      const data = /** @type {{ type?: unknown, url?: unknown, who?: unknown } | null} */ (event.data)
+      if (data?.type !== TYPE) return
+      // Service Worker が、このタブの利用者を聞く（通知を出した利用者のタブを選ぶため）
+      if (data.who === true) event.ports[0]?.postMessage({ userId: userId() })
+      else if (typeof data.url === 'string') go(data.url)
     })
     container.startMessages()
+  }
+  // 通知を出す前（前に開いたタブが出した通知の押下）にも、聞かれたら答える
+  listen()
+
+  /** @returns {{ userId?: string }} 通知の data に添える、このタブの利用者（分からなければ、何も添えない） */
+  const owner = () => {
+    const id = userId()
+    return id === null ? {} : { userId: id }
   }
 
   /** @type {Map<string, Set<(title: string) => Promise<boolean>>>} 持ち主から、その出し続ける通知を鳴らす口へ */
@@ -368,10 +381,9 @@ export function misskeyNotifications(navigate) {
     /** @type {NotificationOptions & { renotify: boolean }} 同じ印でも、鳴らし直す */
     const options = {
       body, ...(icon === undefined ? {} : { icon }), badge: BADGE, tag, renotify: true,
-      data: { type: TYPE, ...(url === undefined ? {} : { url }) },
+      data: { type: TYPE, ...owner(), ...(url === undefined ? {} : { url }) },
     }
     try {
-      listen()
       const found = await libraryWorker()
       if (found !== null) {
         await found.showNotification(title, options)
@@ -401,8 +413,7 @@ export function misskeyNotifications(navigate) {
     fail: (message) => { windowed('error', null, message, (words) => [[words.gotIt, true]], () => {}) },
     askable,
     pin: (group, name, act) => {
-      listen()
-      const pinned = pinnedNotification(name, act)
+      const pinned = pinnedNotification(name, act, owner)
       const known = ringers.get(group) ?? new Set()
       ringers.set(group, known.add(pinned.ring))
       return { set: pinned.set }
