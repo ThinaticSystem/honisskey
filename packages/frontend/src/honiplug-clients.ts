@@ -16,7 +16,7 @@ import { declaredPageOf, isPagePath, openedPathOf, routeKey, translatePath } fro
 import { i18n } from '@/i18n.js';
 import type { ClientPage } from '@/honiplug-placement.js';
 import { claimPluginAchievement } from '@/honiplug-achievements.js';
-import { createClientPorts, isPluginStopped, onPluginStopped, watchServerForDisabled } from '@/honiplug-ports.js';
+import { closedOnStop, createClientPorts, isPluginStopped, onPluginStopped, watchServerForDisabled } from '@/honiplug-ports.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 import { page as lazyPage, ROUTE_DEF } from '@/router.definition.js';
@@ -316,6 +316,7 @@ function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, 
 		...host,
 		...ports,
 		...createClientPorts(id),
+		dialog: closedOnStop(id, host.dialog),
 		pathOf,
 		titleOf: pageTitle,
 		place: (name, provider) => host.place(name, provider, id),

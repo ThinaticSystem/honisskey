@@ -66,9 +66,19 @@ const standIns = new Map<string, ShallowRef<Component | null>>();
 // 本体のウィジェットの名前（WidgetName）は、ビルド時に決まる一覧。プラグインが足す名前は、同じ所で同じように扱えるよう、その型として渡す
 const registeredNames = shallowRef<WidgetName[]>([]);
 const hiddenNames = shallowRef<ReadonlySet<string>>(new Set());
+/** 止まったプラグインの id */
+const stoppedPlugins = shallowRef<ReadonlySet<string>>(new Set());
+
+/** 止まったプラグインのコードが足した物。宣言だけで出している物は、有効でない文の枠になるので、数えない */
+const isStopped = (name: string): boolean => titles.has(name) && stoppedPlugins.value.has(name.slice(NAME_PREFIX.length).split(':')[0]);
+
+/** プラグインを切った時に、そのコードが足したウィジェットを、一覧と置いた先から外す（保存された並びには残る） */
+export function stopWidgets(pluginId: string): void {
+	stoppedPlugins.value = new Set([...stoppedPlugins.value, pluginId]);
+}
 
 /** プラグインが足したウィジェットのうち、いま出しているものの名前。足された順。本体が、この機能を使えないサーバーでウィジェットを出さないのと同じように、プラグインが隠したウィジェットは、一覧にも置いた先にも出さない（MkWidgets.vue） */
-export const pluginWidgetNames = computed<WidgetName[]>(() => registeredNames.value.filter(name => !hiddenNames.value.has(name) && (declaredWidgets.get(name)?.allowed() ?? true)));
+export const pluginWidgetNames = computed<WidgetName[]>(() => registeredNames.value.filter(name => !hiddenNames.value.has(name) && !isStopped(name) && (declaredWidgets.get(name)?.allowed() ?? true)));
 
 /** プラグインが足したウィジェットの、表示する名前。プラグインが足した名前でなければ undefined */
 export function pluginWidgetTitle(name: string): string | undefined {

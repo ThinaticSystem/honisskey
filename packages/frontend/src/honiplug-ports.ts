@@ -5,6 +5,7 @@
 
 import { watch } from 'vue';
 import type * as Misskey from 'misskey-js';
+import type * as HoniPlugDialogsModule from '@/honiplug-dialogs.js';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
@@ -101,6 +102,46 @@ export function tellPluginDisabled(id: string): void {
 	stopped.add(id);
 	for (const listener of stopListeners) safely(() => listener(id));
 	for (const turnedOff of [...disabledWatchers.get(id) ?? []]) safely(turnedOff);
+}
+
+type Dialogs = Pick<typeof HoniPlugDialogsModule, 'confirm' | 'alert' | 'waiting'>;
+
+/** プラグインが出した窓を、そのプラグインを切った時に閉じる。閉じた窓は覚えない */
+export function closedOnStop(id: string, dialog: Dialogs): Dialogs {
+	const open = new Set<() => void>();
+	onPluginStopped(stoppedId => {
+		if (stoppedId === id) for (const close of [...open]) safely(close);
+	});
+	const remember = <T extends { close: () => void; }>(opened: T, ended: Promise<unknown>): T => {
+		open.add(opened.close);
+		void ended.then(() => open.delete(opened.close));
+		return opened;
+	};
+
+	return {
+		confirm: (options) => {
+			const opened = dialog.confirm(options);
+			return remember(opened, opened.answered);
+		},
+		alert: (options) => {
+			const opened = dialog.alert(options);
+			return remember(opened, opened.closed);
+		},
+		waiting: (options) => {
+			const opened = dialog.waiting(options);
+			open.add(opened.close);
+			return {
+				done: (label) => {
+					open.delete(opened.close);
+					opened.done(label);
+				},
+				close: () => {
+					open.delete(opened.close);
+					opened.close();
+				},
+			};
+		},
+	};
 }
 
 function watchDisabled(id: string, turnedOff: () => void): () => void {

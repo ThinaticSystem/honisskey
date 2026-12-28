@@ -29,7 +29,7 @@ import { onPluginStopped } from '@/honiplug-ports.js';
 import { routeKey } from '@/honiplug-placement.js';
 import { popup } from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
-import { declareWidget, registerMissingWidgets, registerWidget } from '@/honiplug-widget.js';
+import { declareWidget, registerMissingWidgets, registerWidget, stopWidgets } from '@/honiplug-widget.js';
 import { launchPluginClients, preparePluginClients } from '@/honiplug-clients.js';
 import { i18n } from '@/i18n.js';
 import { pluginTips } from '@/tips.js';
@@ -494,6 +494,7 @@ async function launchAll(app: App): Promise<void> {
 	try {
 		// 止まったプラグインの置き場所は、描かない
 		onPluginStopped(stopPlaces);
+		onPluginStopped(stopWidgets);
 		launchAfterScreen = await launchPluginClients({
 			host: createHost(app),
 			createPluginPorts,
