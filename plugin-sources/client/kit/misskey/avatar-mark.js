@@ -1,7 +1,7 @@
 /**
  * アバターの印（Misskey の語彙の avatarMark）。顔の絵の上に、作者が指した絵文字を重ねる、飾り。こちらの部品が描く顔（parts.js の avatar）と、
  * ホストが描くアバターの上の置き場所（ホストの口 place の avatar。組み立てる側が、Misskey のアダプターへ、placeAvatarMarks を渡す）が、同じ関数で描く。
- * 本家には、アバターに絵文字を舞わせる部品が無い。動きと寸法は、元の画面（honisskey の feature/mogomogo、0a570c577）の、ただ 1 つの実物
+ * 本家には、アバターに絵文字を舞わせる部品が無い。動きと寸法は、元の画面（honisskey の feature/mogomogo）の、ただ 1 つの実物
  * components/MkMogomogoNotes.vue（と utility/mogomogo/note-spawn.ts）を、絵文字を引数にして写した。本家の Vue の部品は、動かしていない。
  *
  * - 動きの設定が入: 絵文字 1 つにつき、2 つの印が、アバターの上の縁から湧いて、左右に揺れながら上へ飛んで、消える（3.6 秒で 1 周。等間隔に湧く。1 周ごとに、湧く位置と動きを選び直す）。

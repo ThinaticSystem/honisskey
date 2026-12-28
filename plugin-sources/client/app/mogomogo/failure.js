@@ -1,6 +1,6 @@
 /**
  * モゴモゴのポート（port.js）が投げる失敗。わけ（reason）を持つ例外。文言は、持たない（宣言が、わけから、いまの言語の文言を選ぶ）。
- * わけの集まりは、元（honisskey 0a570c577 の packages/frontend/src/utility/mogomogo/api.ts の errorText）が、文言を引き分けている種類
+ * わけの集まりは、元（honisskey の feature/mogomogo の packages/frontend/src/utility/mogomogo/api.ts の errorText）が、文言を引き分けている種類
  */
 
 /**

@@ -5,14 +5,14 @@
  * 文字の出力（cli）は、1 文字も変わらない。
  * 意図して変えた所は、もう 1 つ: モゴモゴ中の人に、項目「ページ」（利用者のページの場所。項目の役 url）を足した。この項目は、どのレンダラーにも出る（cli の一覧に 1 行、
  * JSON Schema に 1 項目）。比べるときは、この項目を除く（withoutPage）。除いた数も、見る。
- * 見分ける名の回（I1〜I4）で、意図して変えた所:
+ * 見分ける名を足した変更で、意図して変えた所:
  * - 注釈の鍵の値が、1 つ増えた（x-itemprop = "identifier"。利用者名）
- * どのページにも残る面の回で、意図して変えた所:
+ * どのページにも残る面を足した変更で、意図して変えた所:
  * - 注釈の鍵が、2 つ増えた（値を埋める文言の短い形 x-short-value-text、入力の、いまの値の出どころ x-current）
  * - モゴモゴの宣言に、状態 2 つ（配信中の自分のモゴモゴ onAir・聞いている相手 listening）と、操作 1 つ（音量 setEarsVolume）を足した。これは、どのレンダラーにも出る
  *   （cli のコマンド 3 つ、webmcp のツール 3 つ、rest の経路 3 つ）。自分のモゴモゴと、モゴモゴ中の人を持つ状態が、1 つずつ増えたので、それを指す入力の説明の、
  *   「…にあるもの」「…が返すもの」に、足した状態の名前が、1 つずつ加わる。比べるときは、足したものを除き、説明を、前の形に戻す（withoutPlayer）。除いた数（added）と、戻した数（holder）も、見る
- * アバターの印の回で、意図して変えた所:
+ * アバターの印を足した変更で、意図して変えた所:
  * - 注釈の鍵が、1 つ増えた（Misskey の語彙の、アバターの印 x-misskey-avatarMark = "🎶"。自分のモゴモゴと、モゴモゴ中の人の「モゴモゴ中」に付く）
  * - モゴモゴ中の人に、事実の項目「モゴモゴ中」（live。一覧に居るあいだ、真）を足した。この項目は、どのレンダラーにも出る（cli の一覧に 1 行、JSON Schema に 1 項目）。
  *   比べるときは、この項目を除く（withoutLive・withoutLiveLines）。除いた数（live）も、見る。印（語彙）は、どのレンダラーも、読まない
@@ -22,12 +22,12 @@
  * - モゴモゴの宣言に、操作 1 つ（モデレーターが、モゴモゴ中の人のモゴモゴを止める stopAsModerator。確かめつき）を足した。どのレンダラーにも出る（cli のコマンド 1 つ、webmcp のツール 1 つ、rest の経路 1 つ）。
  *   同じ扱いで、除いて比べる（除いた数 added が、4 → 5）
  * 元に追いつく回 (c) で、意図して変えた所:
- * - モゴモゴの宣言から、状態 account を外した（元の 9bf26d94d で、その知らせが消えた）。除いて比べる数 added が、5 → 4（cli のコマンド・webmcp のツール・rest の経路が、1 つずつ減る）
- * 利用者の設定の回 1 で、意図して変えた所:
+ * - モゴモゴの宣言から、状態 account を外した（元の版から、その知らせが消えたため）。除いて比べる数 added が、5 → 4（cli のコマンド・webmcp のツール・rest の経路が、1 つずつ減る）
+ * 利用者の設定を足した初めの変更で、意図して変えた所:
  * - 注釈の鍵が、1 つ増えた（数の単位 x-unit-text = "分"）。値を埋める文言 x-value-text と、いまの値の出どころ x-current の値が、増えた
  * - モゴモゴの宣言に、状態 2 つ（通知の設定 reminder・statusNotification）と、操作 3 つ（setReminder・setReminderInterval・setStatusNotification）を足した。どのレンダラーにも出る
  *   （cli のコマンド 5 つ、webmcp のツール 5 つ、rest の経路 5 つ）。足した状態・操作と同じ扱いで、除いて比べる（除いた数 added が、4 → 9。rest は、「もの」の形 2 つも数えて 11）
- * 利用者の設定の回 2 で、意図して変えた所:
+ * 利用者の設定を足した次の変更で、意図して変えた所:
  * - モゴモゴの宣言に、配信中のお知らせ（状態 reminderNotice）・続いていること（状態 statusNotice）・聞き耳を全部畳む操作（foldAllEars）を足した。
  *   2 つの状態は、本人にだけ（cli に出る。webmcp と rest には出ない）。操作は、どれにも出る。足したものと同じ扱いで、除いて比べる
  *   （除いた数 added: cli は 9 → 12、webmcp は 9 → 10、rest は 11 → 12）
@@ -67,7 +67,7 @@ describe('語彙を知らないレンダラーの出力は、語彙と属性を�
       if (Object.values(counter).some((count) => count > 0)) changed[name] = counter
     }
     assert.deepEqual(changed, {
-      // 足したコマンド 10（on-air・listening・set-ears-volume、管理の利用者のページの回の stop-as-moderator、利用者の設定の回の 5 つ、終わりの知らせの ended-notice = 本人向けなので、webmcp と rest には出ない）と、自分のモゴモゴを指す入力 4 つ・モゴモゴ中の人を指す入力 3 つの説明
+      // 足したコマンド 10（on-air・listening・set-ears-volume、管理の利用者のページの stop-as-moderator、利用者の設定の 5 つ、終わりの知らせの ended-notice = 本人向けなので、webmcp と rest には出ない）と、自分のモゴモゴを指す入力 4 つ・モゴモゴ中の人を指す入力 3 つの説明
       'mogomogo cli help': { page: 0, added: 21, holder: 9, live: 0, connecting: 0, listed: 0, confirm: 0 },
       // 自分のモゴモゴに足した、アバターの印のための事実（どこかでモゴモゴ中）の行 1 つ
       'mogomogo cli broadcast': { page: 0, added: 0, holder: 0, live: 0, connecting: 0, listed: 1, confirm: 0 },
@@ -109,26 +109,26 @@ describe('語彙を知らないレンダラーの出力は、語彙と属性を�
 
 /** いまの出力に在る、注釈の鍵と値（どのレンダラーの、どの位置かは、問わない）。操作に付けた語彙の印（present に書いたもの）は、JSON Schema には出ない */
 const EXPECTED = [
-  // モゴモゴ（V2）。identifier は、見分ける名の回（I2・I3）: 利用者名
+  // モゴモゴ（V2）。identifier は、見分ける名: 利用者名
   'x-itemprop = "identifier"',
   'x-itemprop = "image"',
   'x-itemprop = "url"',
   'x-misskey-icon = "ti ti-ear"',
-  // 途中の知らせの回: つながりの乱れの事実の絵（注意の調子は、前から在る x-tone）
+  // 途中の知らせ: つながりの乱れの事実の絵（注意の調子は、前から在る x-tone）
   'x-misskey-icon = "ti ti-refresh"',
   'x-misskey-icon = "ti ti-wifi-off"',
   'x-tone = "warning"',
   'x-value-text = "{n}人が聞き耳を立てています"',
-  // どのページにも残る面の回: 人数の短い形と、音量の入力の、いまの値の出どころ
+  // どのページにも残る面: 人数の短い形と、音量の入力の、いまの値の出どころ
   'x-short-value-text = "{n}人"',
   'x-current = "volume"',
-  // アバターの印の回: 自分のモゴモゴと、モゴモゴ中の人の「モゴモゴ中」に付けた、Misskey の語彙の印
+  // アバターの印: 自分のモゴモゴと、モゴモゴ中の人の「モゴモゴ中」に付けた、Misskey の語彙の印
   'x-misskey-avatarMark = "🎶"',
   // 待ちを元に合わせる回: モゴモゴ中の人の「接続中…」に付けた、Misskey の語彙の、待ちの事実
   'x-misskey-wait = true',
-  // 紹介の窓の回: モゴモゴ中の人の絵に付けた、Misskey の語彙の、利用者の絵の印
+  // 紹介の窓: モゴモゴ中の人の絵に付けた、Misskey の語彙の、利用者の絵の印
   'x-misskey-user = true',
-  // 利用者の設定の回 1: 通知の設定の入力の、いまの値の出どころと、間隔の要約の文・単位
+  // 利用者の設定: 通知の設定の入力の、いまの値の出どころと、間隔の要約の文・単位
   'x-current = "enabled"',
   'x-current = "intervalMinutes"',
   'x-value-text = "{n}分ごと"',
@@ -183,7 +183,7 @@ function withoutLive(value, counter) {
   })))
 }
 
-/** どのページにも残る面の回に足した、状態と操作の名前（宣言の名前と、cli のコマンドの名前）と、管理の利用者のページの回に足した、操作 1 つ（モデレーターが止める stopAsModerator）と、利用者の設定の回の、状態 2 つと操作 3 つ。元に追いつく回 (b2) に足した状態 account は、追いつく回 (c) で、外した */
+/** どのページにも残る面で足した、状態と操作の名前（宣言の名前と、cli のコマンドの名前）と、管理の利用者のページで足した操作 1 つ（モデレーターが止める stopAsModerator）と、利用者の設定の、状態 2 つと操作 3 つ。元に合わせるために足した状態 account は、後で元から消えたので、外した */
 const PLAYER = Object.freeze({
   names: ['onAir', 'listening', 'setEarsVolume', 'stopAsModerator', 'reminder', 'setReminder', 'setReminderInterval', 'statusNotification', 'setStatusNotification', 'reminderNotice', 'endedNotice', 'statusNotice', 'foldAllEars', 'playback', 'resumePlayback', 'lookedUp', 'lookUp', 'inputLost', 'switchToDefaultDevice', 'moderatable'],
   commands: ['load-input-devices', 'on-air', 'listening', 'set-ears-volume', 'stop-as-moderator', 'reminder', 'set-reminder', 'set-reminder-interval', 'status-notification', 'set-status-notification', 'reminder-notice', 'ended-notice', 'status-notice', 'fold-all-ears', 'playback', 'resume-playback', 'looked-up', 'look-up', 'input-lost', 'switch-to-default-device', 'moderatable'],

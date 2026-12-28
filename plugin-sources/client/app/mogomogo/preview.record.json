@@ -2,14 +2,14 @@
   "元": {
     "repository": "ThinaticSystem/honisskey",
     "branch": "feature/mogomogo",
-    "commit": "d9be77287e2fe239db4bba583af50e7dfc437f9c",
+    "version": "プレビューが在る最後の版",
     "preview": "packages/frontend/mogomogo-preview（pnpm --filter frontend build:mogomogo-preview）",
     "builtWithNode": "v24.24.0"
   },
   "取り方": {
     "取った日": "2026-12-23",
     "Chromium": "148.0.7778.96",
-    "道具": "app/mogomogo/preview.test.js（本体の木 ca8f390 の次のコミット）",
+    "道具": "作者の操作感プレビューを Chromium で動かして取る道具（この repository には無い）",
     "幅": "390 と 1280（高さ 844）。ヘッドレス。マウスとキーボード",
     "場面の起こし方": [
       "だれかが始める・止める、自分を聞いている人数: プレビューの「デモ操作」のタブの口を押した",

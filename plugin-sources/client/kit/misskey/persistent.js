@@ -1,7 +1,7 @@
 /**
  * Misskey の見た目の部品のうち、どのページにも残る面（面の置かれる所が persistent）のものと、つまみ（範囲のある数の入力 1 つの、いまの値を変える操作）。
  * どちらも、要件の種類と、要件の事実だけで選ばれる（style.js。ものの名前・状態の名前・操作の名前は、見ない。どの作者の、どの宣言にも、同じ部品が当たる）。
- * 本家には、浮いた面の、共通の部品が無い。寸法と余白は、元の画面（honisskey の feature/mogomogo、ab3aa584f）の、ただ 1 つの実物
+ * 本家には、浮いた面の、共通の部品が無い。寸法と余白は、元の画面（honisskey の feature/mogomogo）の、ただ 1 つの実物
  * components/MkMogomogoPlayer.vue の CSS と、そこが使う共通の決まり（style.scss の ._acrylic・._button・hr・a、components/global/MkAvatar.vue の箱）から写した。
  * つまみの見た目は、本家の components/MkMediaRange.vue（動画・音声の再生と同じつまみ）から写した。
  * 本家の Vue の部品は、動かしていない。置き場所（どの層に、どの角に）は、ホストが決める（ここは、置く先の要素の中を、箱ごと描く）。

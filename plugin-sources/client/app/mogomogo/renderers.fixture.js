@@ -74,7 +74,7 @@ export async function unawareOutputs() {
   }
 }
 
-/** 注釈の鍵（語彙の印と、この回に足した汎用の属性）と、流用していた標準の鍵。JSON Schema から、これを除くと、足す前と同じになる */
+/** 注釈の鍵（語彙の印と、後から足した汎用の属性）と、流用していた標準の鍵。JSON Schema から、これを除くと、足す前と同じになる */
 const ANNOTATIONS = /^x-(misskey-|itemprop$|value-text$|short-value-text$|tone$|current$|unit-text$)|^contentMediaType$/
 
 /**

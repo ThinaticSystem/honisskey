@@ -1,13 +1,13 @@
 /**
  * モゴモゴの、偽のインフラ層。通信も、マイクも、通話も使わず、手元の値だけで、ポート（port.js の MogomogoSession）を満たす。Node でも、ブラウザーでも動く。
- * 出どころ: honisskey（ThinaticSystem/honisskey）の feature/mogomogo、コミット d9be77287e2fe239db4bba583af50e7dfc437f9c（プレビューが在る最後のコミット。中身は f92b31c17 から変わっていない）の、作者の操作感プレビュー
+ * 出どころ: honisskey（ThinaticSystem/honisskey）の feature/mogomogo に在った、作者の操作感プレビュー（後で消えたので、在る最後の版）
  * packages/frontend/mogomogo-preview/fake/backend.ts（偽のサーバーの振る舞い: 呼ばれる API の名前、始めた・止めたの知らせ、聞いている人数）と
  * fake/users.ts（偽の利用者 4 人と、絵の作り方）を元に、書き直したもの。AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）。
  * 元と違う所: 元は、本物の mogomogo のサーバーのコアと、mogomogo/client を、偽の通話サーバーに繋いで動かす。ここは、それらを使わず、状態の移り変わりだけを写した。
  * 音は、出さない（元は、合成した曲を流す）。キープアライブ（mogomogo/speak/keep-alive・mogomogo/listen/keep-alive）は、送ったことにしない（聞いている人数は、control から変える）。
  * 元の画面の側の決まり（utility/mogomogo/ の muttering.ts・ears.ts・users.ts）のうち、ここが写しているもの: 前に選んだ機器が無ければ、既定の機器で始めて、知らせる。
  * 機器ごとに、送るチャンネルを覚える。聞いている相手が止めたら、聞くのをやめる。もう止めていた相手を聞こうとしたら、一覧から外して、断る。
- * ロールの決まり（モゴモゴ出来るか・聞けるか。別々の真偽）は、プレビューの偽物には無い。元のバックエンド（ab3aa584f の endpoints/mogomogo/speak/start.ts・mogomogo/listen/start.ts）が断る名前
+ * ロールの決まり（モゴモゴ出来るか・聞けるか。別々の真偽）は、プレビューの偽物には無い。元のバックエンド（endpoints/mogomogo/speak/start.ts・mogomogo/listen/start.ts）が断る名前
  * （MOGOMOGO_NOT_ALLOWED・MOGOMOGO_LISTEN_NOT_ALLOWED）に合わせて、ここで足した（ソースの読み）
  */
 import { failed, reasonOf } from './failure.js'

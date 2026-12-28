@@ -3,7 +3,7 @@
  * 面の部品は、要件の種類と、要件の事実だけで選ばれる（style.js。ものの名前・状態の名前・操作の名前は、見ない。どの作者の、どの宣言にも、同じ部品が当たる）。
  * 置き場所（どの画面の、どこに）は、ホストが決める。ここは、置く先の要素の中の、口だけを描く。見た目は、ホストの置き場所の名前（面の site。約束は adapter/misskey.contract.js の Places）ごとに選ぶ:
  * - user.header（利用者のページの頭。写真の上の、半透明の帯の中）: 白い文字の、半透明の口。本家の、同じ並びの「…」の口（pages/user/home.vue の .actions > .menu）と、高さ（31px）と、文字の影を揃える。
- *   帯の中に、絵と短い名前を持つ口は、本家には無い（「…」は絵だけ、フォローは MkFollowButton）。寸法は、元の画面（honisskey の feature/mogomogo、ab3aa584f）が、この並びに足した口
+ *   帯の中に、絵と短い名前を持つ口は、本家には無い（「…」は絵だけ、フォローは MkFollowButton）。寸法は、元の画面（honisskey の feature/mogomogo）が、この並びに足した口
  *   （pages/user/home.vue の .actions > .mogomogo）から写した
  * - user.popup（利用者の小窓の右上）: 枠つきの、丸い口。本家の、同じ並びの「…」の口（components/MkUserPopup.vue の .menu。panel の色の丸）に、主題の色の枠を足した形。
  *   排他な操作の組の、主の操作（重みが primary）の反対の側（主の操作が、もう済んでいる = 入っている）は、主題の色で塗る。寸法は、元の画面が、この並びに足した口（components/MkUserPopup.vue の .mogomogo・.mogomogoListening）から写した

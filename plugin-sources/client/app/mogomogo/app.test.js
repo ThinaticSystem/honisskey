@@ -3,7 +3,7 @@
  * コアごしに、状態（自分のモゴモゴ・入力の設定・モゴモゴ中の人・聞いているか）と、操作（始める・止める・入力の機器・送るチャンネル・聞く・聞くのをやめる）と、
  * 断り（誤りの種類と文言）と、外から届く変化（聞いている人数、だれかが始めた・止めた）が通ること。
  * 同じ宣言が、cli と webmcp のアダプターで出ること、Misskey のプラグインのアダプターが、ページとナビゲーションの項目（印つき）と、どのページにも残る面を、ホストの口へ登録すること。
- * ページを描く所は、plugin.page.test.js（Chromium）が確かめる。元（honisskey の feature/mogomogo）との対応は、木の直下の MOGOMOGO.md
+ * ページを描く所は、plugin.page.test.js（Chromium）が確かめる。元は、honisskey の feature/mogomogo。
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -679,7 +679,7 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     assert.equal(await shown({ availability: { speak: false, listen: false } }), false, 'どちらも出来ない')
   })
 
-  test('項目に、印（点）は、付かない（元の ab3aa584f で、消えた）。配信中でも、だれかを聞いていても', async (t) => {
+  test('項目に、印（点）は、付かない（元の版にも無い）。配信中でも、だれかを聞いていても', async (t) => {
     const { fake, run } = await hosted(t)
     await settled()
     const indicated = () => fake.navigations[0].indicated

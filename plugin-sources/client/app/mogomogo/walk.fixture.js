@@ -21,7 +21,7 @@ import { isDeepStrictEqual } from 'node:util'
  * @property {(root: import('playwright-core').Locator, name: string) => import('playwright-core').Locator} [channelOption] 送るチャンネルの選択肢の口。省くと、その名前のラジオボタン
  * @property {(root: import('playwright-core').Locator) => { list: import('playwright-core').Locator, options: import('playwright-core').Locator, chosen: import('playwright-core').Locator }} [devices]
  *   機器の一覧（折りたたみを開いたあと）の探し方。list は、開いたことを見る要素。options は、選択肢の全部。chosen は、選ばれている選択肢の、キーボードが届く口。
- *   省くと、名前の付いた radiogroup と、その中の radio（こちらの側と、元の 0a570c577 まで）。元の ab3aa584f は、本家の MkRadios（radiogroup が無い）なので、自分の探し方を渡す
+ *   省くと、名前の付いた radiogroup と、その中の radio（こちらの側と、以前の元の版）。今の元は、本家の MkRadios（radiogroup が無い）なので、自分の探し方を渡す
  * @property {(page: Page, target: import('playwright-core').Locator) => Promise<void>} [press] 場面の歩で、口をマウスで押す。省くと、そのまま押す
  * @property {(page: Page) => Promise<void>} [settled] 場面を控える前に、待つこと（絵が読めるまで、など。その側の事情）。省くと、待たない
  * @property {string} [player] どのページにも残る面（元の、浮いたプレイヤー）のセレクター（影の木を持つ要素なら、その中を読む）。面の歩（walkPlayer）を流す側だけが、持つ
@@ -1400,7 +1400,7 @@ export async function walkWidgetDisabled(page, side, shot = async () => {}) {
   const widget = page.locator(side.widget.panel)
   if ((page.viewportSize()?.width ?? 0) <= 500) await page.locator(WIDGET_DRAWER).first().click()
   await page.locator(WIDGET_EDIT).waitFor()
-  // 画面が、落ち着くまで（プラグインの管理の回の前は、こちらが、サーバーの設定を読めてから、隠していた）。待っても出たままなら、そのまま、数に出る
+  // 画面が、落ち着くまで（以前は、こちらが、サーバーの設定を読めてから、隠していた）。待っても出たままなら、そのまま、数に出る
   await until(async () => (await widget.count()) === 0, '置いてあるウィジェットが、出ていない', 5_000).catch(() => {})
   await sleep(1_000)
   channels['無効・ウィジェット／置いた先の箱の数'] = [String(await widget.count())]
@@ -1523,7 +1523,7 @@ async function moreItems(page, side) {
 /**
  * 歩 I: ナビゲーションの、モゴモゴの項目（元は navbar.ts の mogomogo。こちらは、ホストの口 navigation で足した項目）。幅の広い画面の、横の帯。
  * 既定のメニュー（項目は「もっと！」の中）で、止まっている → 配信中（「もっと！」の口の印）→ 止める →「もっと！」の中の項目。
- * そのあと、利用者が、メニューに、項目を足した端末にして（この端末の設定。読み込み直す）、止まっている → 配信中の、項目と印（元の ab3aa584f は、項目に、印 = 点を付けない）。
+ * そのあと、利用者が、メニューに、項目を足した端末にして（この端末の設定。読み込み直す）、止まっている → 配信中の、項目と印（元の版は、項目に、印 = 点を付けない）。
  * @param {Page} page モゴモゴのページ
  * @param {Side} side addToMenu を持つ側
  * @param {UserShot} [shot]
@@ -1704,9 +1704,9 @@ export const USER_WALKS = Object.freeze([
 
 /**
  * 何も押さない場面。shown は、文言（TEXTS.ja）から、出るはずの文を取る関数（読み込みが済んだことを、これで見る）。fake は、こちらの偽のインフラ層の選択肢。
- * served は、作者の操作感プレビュー（元の d9be77287。ロールの決まりは 3 値）の配り方。previewShown は、そのプレビュー（古い元）の画面で、出るはずの文（無ければ、shown と同じ）。
+ * served は、作者の操作感プレビュー（古い版。ロールの決まりは 3 値）の配り方。previewShown は、そのプレビュー（古い元）の画面で、出るはずの文（無ければ、shown と同じ）。
  * 「無効」の fake は、無い（null）: こちらは、サーバーで無効のとき、ホストが、プラグインを起こさないので、この場面のページが、無い（偽のインフラ層の選択肢では、作れない）。
- * 元の 9bf26d94d は、ロールで制限された人に、できないことを伝えない: 聞くだけの人には、知らせが無く、モゴモゴ中の人の一覧だけ（読み込みが済んだことは、一覧の先頭の人の名前で見る）。
+ * 元の版は、ロールで制限された人に、できないことを伝えない: 聞くだけの人には、知らせが無く、モゴモゴ中の人の一覧だけ（読み込みが済んだことは、一覧の先頭の人の名前で見る）。
  * 知らせは、話せない かつ 聞けない人にだけ
  */
 export const STILL_SCENES = Object.freeze(/** @type {const} */ ([
@@ -1716,8 +1716,8 @@ export const STILL_SCENES = Object.freeze(/** @type {const} */ ([
 ]))
 
 /**
- * 何も押さない場面のうち、元の ab3aa584f で足された、4 つめの組み合わせ（モゴモゴは出来るが、聞けない）。作者の操作感プレビュー（元の d9be77287）には、無いので、
- * 本物の honisskey との比べ（honisskey.fixture.js）だけが、流す。元の ed8b42309 からは、知らせが無く、モゴモゴ中の人の一覧も出ない（始める口の文で、読み込みが済んだことを見る）
+ * 何も押さない場面のうち、元の版で後から足された、4 つめの組み合わせ（モゴモゴは出来るが、聞けない）。作者の操作感プレビューには、無いので、
+ * 本物の honisskey との比べだけが、流す。今の元は、知らせが無く、モゴモゴ中の人の一覧も出ない（始める口の文で、読み込みが済んだことを見る）
  */
 export const SPEAK_ONLY_SCENE = Object.freeze({ name: '話すだけ', shot: 'speak-only', fake: { availability: { speak: true, listen: false } }, shown: (/** @type {{ start: string }} */ t) => t.start })
 

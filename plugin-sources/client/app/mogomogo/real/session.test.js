@@ -271,7 +271,7 @@ describe('自分のモゴモゴ（配信中は、この画面で始めた分だ�
     assert.equal(owns.length, before + 2)
   })
 
-  test('開く前からほかの端末で配信中でも、同じ（L-01: 0 人とは出さない）', async () => {
+  test('開く前からほかの端末で配信中でも、同じ（0 人とは出さない）', async () => {
     const { session } = await opened({ users: [lite('me')] })
     assert.deepEqual(session.own(), idle)
     assert.equal(session.listed(), true)

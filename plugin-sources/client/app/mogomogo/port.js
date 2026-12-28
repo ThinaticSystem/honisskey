@@ -3,7 +3,7 @@
  * 音そのもの（マイク・通話・再生）と、サーバーとの通信は、UI ではないので、このポートの向こうに置く。宣言が言うのは、状態と操作だけ。
  * 実装は 2 つ: 偽物（infra.fake.js。元の作者の操作感プレビューの偽のバックエンドを元にした、通信もマイクも使わないもの）と、
  * 本物（real/。プラグイン版の mogomogo の API と、ライブラリ mogomogo/client に繋ぐ）。
- * 元との対応（元は honisskey 9bf26d94d の packages/frontend/src/utility/mogomogo/。muttering.ts・ears.ts・users.ts・config.ts ほか）は、木の直下の MOGOMOGO.md
+ * 元は honisskey の feature/mogomogo の packages/frontend/src/utility/mogomogo/（muttering.ts・ears.ts・users.ts・config.ts ほか）
  */
 
 /**

@@ -103,7 +103,7 @@ for (const width of [390, 1280]) {
     test('マウス: 開く → 入力を選ぶ → 始める → 配信中（人数が変わる）→ 止める → 聞く → やめる。だれかが始めた・止めたが、届く', async (t) => {
       const opened = await open(t, { width })
       const { page } = opened
-      // 利用者の設定の回 1: ホストの置き場へ、設定の面を 1 つ足すのが、初めに増えた（起こしただけでは、保存を読まない）
+      // 利用者の設定: ホストの置き場へ、設定の面を 1 つ足すのが、初めに増えた（起こしただけでは、保存を読まない）
       assert.deepEqual(await page.evaluate(() => globalThis.fakeHost.calls()), [['settings', 'mogomogo'], ['persistent'], ['page', PATH], ['navigation', PATH], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'broadcasters']])
       assert.deepEqual(await navigations(page), [{ path: PATH, title: T.mogomogo, icon: 'ti ti-microphone', indicated: false }])
       await eventually(() => lines(page), IDLE)
@@ -122,7 +122,7 @@ for (const width of [390, 1280]) {
       await eventually(async () => (await lines(page)).slice(5, 6), [LISTENERS(0)])
       await page.evaluate(() => globalThis.mogomogoFake.setListeners(3))
       await eventually(async () => (await lines(page)).slice(5, 6), [LISTENERS(3)])
-      assert.equal((await navigations(page))[0].indicated, false, '配信中でも、ナビゲーションの項目に、印（点）は、付かない（元の ab3aa584f で、消えた）')
+      assert.equal((await navigations(page))[0].indicated, false, '配信中でも、ナビゲーションの項目に、印（点）は、付かない（元の版にも無い）')
       assert.equal(await button(page, T.start).count(), 0)
 
       // 止める

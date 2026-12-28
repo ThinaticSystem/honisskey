@@ -2,7 +2,7 @@
  * ポート（port.js）を満たす本物。モゴモゴ中の人の一覧とモデレーターの「止める」はここ、配信は muttering.js、聞き耳は ears.js、通知の設定は settings.js。
  * API と知らせは、ホストの口（api・stream）。ロールの決まりと通知の設定は、ホストの口の account（起こす時に `i` を呼ばない）。ブラウザーの外への口は transport.js。
  * マイクと接続は、通話のライブラリ mogomogo/client（束の入口が `client` で渡す。ライブラリを持たない入口では、始める・聞くは
- * 「このブラウザーでは使えません」で断る）。振る舞いの元は、honisskey（67e73321）の packages/frontend/src/utility/mogomogo/ の users.ts・init.ts・config.ts ほか。
+ * 「このブラウザーでは使えません」で断る）。振る舞いの元は、honisskey の feature/mogomogo の packages/frontend/src/utility/mogomogo/ の users.ts・init.ts・config.ts ほか。
  * AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）
  *
  * NOTE: 「自分が配信中か」は、この画面で始めた配信だけ（元の utility/mogomogo/muttering.ts の myMogomogo と同じ）。ほかの端末・タブ・API で始めた分は、

@@ -1,11 +1,10 @@
 /**
  * 作者の操作感プレビューが、本家の部品の代わり（shims）で描いている所と、プレビューの枠の事情の、一覧。プレビューを動かして取った控えを、「本家の部品なら、こう出る」に、読み替える。
  * 読み替えは、どれも、ソースの読み（動かして取ったものではない）。読んだ所は、代わりの側（shim）と、本家の側（real）の、ファイル・その行に在る文字で持つ。
- * source.test.js が、固定した木に、その文字が在ることを確かめる（元が変わると、落ちる）。
- * - プレビューは、元の 22dfe770f で、消えた。代わりの側（shim）は、プレビューが在る最後のコミット（PREVIEW_COMMIT）の木から、本家の側（real）は、固定した木の先頭から読む
+ * - プレビューは、後で元から消えた。代わりの側（shim）は、プレビューが在る最後の版の、本家の側（real）は、固定した版の、ファイルを指す
  * - shim の file は、元の木の packages/frontend/mogomogo-preview/ から。real の file は、packages/frontend/src/ から
  *   （MkRadios・MkFolder・MkInfo・MkTip・MkDialog の template は、フォークの木 = Misskey 2026.9.0 のものと、同じ）
- * - 合わせる先は、本家の部品（プレビューの代わりの部品では、ない）。ただし、本家の部品より、こちらのほうが、読み上げ・キーボードに正しい所は、合わせない（plugin-mogomogo/differences.json に、わけを書く）
+ * - 合わせる先は、本家の部品（プレビューの代わりの部品では、ない）。ただし、本家の部品より、こちらのほうが、読み上げ・キーボードに正しい所は、合わせない（preview.differences.json に、わけを書く）
  * - 読みでは決められなかったので、読み替えていないもの（控えのまま）: 本家の MkRadios の中の、見えないラジオボタン（input type="radio"）が、Tab で止まるか・支援技術にどう出るか、
  *   本家の誤りの窓を閉じたあとの、フォーカスの行き先
  */
@@ -20,9 +19,6 @@
  * @property {string} differs 違い
  * @property {(channels: Channels) => void} correct 控え（の写し）を、本家の部品の出方に、書き換える
  */
-
-/** 元の木で、作者の操作感プレビューが在る、最後のコミット（控えを取る相手。次のコミット 22dfe770f で、プレビューは消えた） */
-export const PREVIEW_COMMIT = 'd9be77287e2fe239db4bba583af50e7dfc437f9c'
 
 const CHANNEL_LABELS = ['L', 'R', 'L+R(モノラル)', 'L+R(ステレオ)']
 const DEVICE = '入力デバイス'
@@ -88,7 +84,7 @@ export const SHIMS = Object.freeze([
     name: 'MkButton（待ちのあいだの口）',
     shim: { file: 'shims/components/MkButton.vue', has: '<span v-if="wait" :class="$style.spinner"><i class="ti ti-loader-2"></i></span>' },
     real: { file: 'components/MkButton.vue', has: 'disabled: props.disabled || props.wait,' },
-    differs: '代わりは、wait のあいだ、口の中に、待ちの印（ti-loader-2）を出す。本家は、口を押せなくして（薄くなる）、マウスの形を「待ち」にするだけで、待ちの印は、出さない（components/MkButton.vue:302。本物の honisskey を動かした控え plugin-mogomogo/honisskey/record.json の「待ち」でも、出ていない）',
+    differs: '代わりは、wait のあいだ、口の中に、待ちの印（ti-loader-2）を出す。本家は、口を押せなくして（薄くなる）、マウスの形を「待ち」にするだけで、待ちの印は、出さない（components/MkButton.vue:302。本物の honisskey を動かした「待ち」でも、出ていない）',
     correct: (channels) => {
       // 上の MkRadios の読み替え（待ちの印を出している相に、選択肢が押せないことを足す）の、あとで
       for (const [name, list] of Object.entries(channels)) if (name.startsWith('待ち／')) rewrite(list, (state) => state.replaceAll(' [押せない] [待ちの印]', ' [押せない]'))
