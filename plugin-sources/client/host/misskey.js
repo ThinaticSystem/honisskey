@@ -45,6 +45,7 @@ function lending(host) {
     page: (page) => { host.page(lent(page)) },
     persistent: (surface) => host.persistent(lent(surface)),
     widget: (widget) => host.widget(lent(widget)),
+    ...(host.timelineButton === undefined ? {} : { timelineButton: (button) => host.timelineButton(lent(button)) }),
   }
 }
 

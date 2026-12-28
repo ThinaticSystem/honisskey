@@ -496,6 +496,7 @@ const SEEN = Object.freeze({ operation: 'lookUp', input: 'user', state: 'lookedU
  * その 3 つの所が利用者を出したら調べる操作を呼ぶ（seen。ミュートしている人は一覧に出ないので、モゴモゴ中かはここで分かる）。
  * 入力の機器が使えなくなったら、確かめの窓で問う（notification.question。元の askToSwitchInputDevice）
  * モゴモゴ中の人は、ウィジェットにもする（元の widgets/WidgetMogomogo.vue。題は、状態の表示名。題の帯の右に、ページへのリンク）。聞けない人には、出ない（その状態を、読めない）
+ * 自分のモゴモゴの区画（ページの「モゴモゴオプション」）は、タイムラインの見出しのボタンの窓にも出す
  * 通知の設定は、設定の面（settings）に出す（元の「設定 → 通知」の折りたたみ。置き場所は、依頼主の決定で「設定 → プラグイン」）
  * 配信中か聞き耳中は、端末の通知を 1 件出し続ける（notification.status。ボタンは、止めると、聞き耳を全部畳む = 元の status.ts の actions）
  * 終わりの知らせは、画面の中の知らせ（notification.toast。画面を見ていなくても、端末の通知にはしない = 元の announce.ts の notice）にする。
@@ -513,6 +514,7 @@ export const mogomogoSettings = (language) => Object.freeze({
     userActions: { operations: ['prickEars', 'foldEars'], page: 'broadcast', seen: SEEN },
     adminUserActions: { operations: ['stopAsModerator'], seen: SEEN, only: ['moderatable'] },
     widget: { state: 'broadcasters', icon: 'ti ti-microphone' },
+    timelineButton: { state: 'broadcast' },
     settings: ['reminder', 'statusNotification'],
     notification: {
       status: { state: 'statusNotice', operations: ['stop', 'foldAllEars'] },

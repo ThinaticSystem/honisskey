@@ -57,6 +57,9 @@
  * 条件（when。状態の名前から、項目の名前へ）のどれかが、値を持って真のときだけ求める。条件の状態をまだ読めていないあいだは、求める。
  * 条件の状態は、その操作の在る面を置いたときに、許可をこれから求められる端末でだけ、読む（押してから読むと、利用者の操作の中で、許可を求められない）。
  *
+ * タイムラインの見出しのボタン（ログインしているときだけ）: 設定で指された状態 1 つと、それを指す操作を、ボタンを押すと開く小さな窓に描く（ホストに口があるときだけ）。ページの、状態を 1 つ指したときと同じ絞り方。
+ * ボタンは、ウィジェットと同じ条件で隠す。
+ *
  * ウィジェット: 設定で指された状態 1 つを、ホストのウィジェットにする。ホストに、名前（定義の名前と、状態の名前）・題（状態の表示名）・絵・ページへのリンクを渡し、ホストが、置かれたウィジェットごとに、
  * 置く先の要素を渡して呼んだら、dom アダプターで、その状態の区画だけを描く（ページの、状態を 1 つ指したときと、同じ絞り方。面の site は widget。箱の中での見た目は、スタイルが選んだ部品が、面の site から決める）。
  * 枠（題の帯・設定・並べ替え・外す・高さ）は、ホストが描く。
@@ -130,7 +133,8 @@ import { dom } from 'msie/adapter/dom.js'
  *   口の名前は、操作の表示名。ものを指す操作は、指せるものが 1 つのときに、それを指す。accept がものを指さなければ、定義の全体を描くページには描かない。失敗は、誤りの窓にする）。
  *   ask は、許可を求める時（operations の操作を面で始める前）と、わけの文（reason）と、求める条件（when。状態の名前から、項目の名前へ。どれかが値を持って真なら求める）
  * @typedef {{ page?: PageSettings, noteMenu?: NoteMenuSettings, navigation?: NavigationSettings, persistent?: PersistentSettings, avatarMark?: AvatarMarkSettings,
- *   userActions?: UserActionsSettings, adminUserActions?: AdminUserActionsSettings, widget?: WidgetSettings, settings?: readonly string[], notification?: NotificationSettings }} MisskeyPluginSettings
+ *   userActions?: UserActionsSettings, adminUserActions?: AdminUserActionsSettings, widget?: WidgetSettings, timelineButton?: { state: string }, settings?: readonly string[],
+ *   notification?: NotificationSettings }} MisskeyPluginSettings
  *   このアダプター宛ての設定。書いていない差し込み口へは、何も出さない。
  *   settings は、利用者ごとの設定の面に描く状態の名前（書いた順）。状態 1 つが、設定 1 組（折りたたみ 1 つ）で、変える操作は、そのものに結ぶ。
  *   値の無い状態（null = この端末では使えない設定、など）は、何も描かれない
@@ -171,7 +175,7 @@ export function misskeyPlugin(host, assembly = {}) {
     name: 'misskeyPlugin',
     // ホストの口を受け取っているので、動ける。文書（DOM）が要るのは、ホストが、ページの置く先の要素を渡したときだけ
     available: () => true,
-    mount: (definition, { page, noteMenu, navigation, persistent, avatarMark, userActions, adminUserActions, widget, settings, notification } = {}) => {
+    mount: (definition, { page, noteMenu, navigation, persistent, avatarMark, userActions, adminUserActions, widget, timelineButton, settings, notification } = {}) => {
       const views = definition.connect(person()).describe()
       const watch = watcherOf(definition, person())
       // 面に出す定義は、許可の求めを、操作の前に挟む（ほかは、定義のまま）
@@ -215,6 +219,11 @@ export function misskeyPlugin(host, assembly = {}) {
       if (widget !== undefined) {
         const handle = host.widget(widgetOf(definition, views, widget, () => person().identity, assembly, host, shown, surfaced, persistent?.only ?? []))
         watchWidget(widget, person(), handle, watch)
+      }
+      // この口の無いホスト（古い版）では、置かない
+      if (timelineButton !== undefined && host.timelineButton !== undefined && person().identity !== null) {
+        const handle = host.timelineButton(timelineButtonOf(definition, views, timelineButton, () => person().identity, assembly, host, surfaced, persistent?.only ?? []))
+        watchWidget(timelineButton, person(), handle, watch)
       }
     },
   }
@@ -316,6 +325,36 @@ function widgetOf(definition, views, { state: stateName, icon }, identify, { sty
       keepInClient(holder, host)
       // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
       void dom({ container: holder, identify, site: 'widget', ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
+      return () => { holder.remove() }
+    },
+  }
+}
+
+/**
+ * @param {Definition} definition
+ * @param {readonly View[]} views 登録のときの describe() の結果
+ * @param {{ state: string }} settings
+ * @param {() => string | null} identify 身元を返すポート
+ * @param {Assembly} assembly
+ * @param {MisskeyHost} host ホストの口（リンクの動き）
+ * @param {Surfaced} surfaced
+ * @param {readonly string[]} apart ほかの面にだけ置く操作の名前。窓には、描かない
+ * @returns {import('./misskey.contract.js').HostTimelineButton}
+ * @throws 設定の状態が、定義に無いとき
+ */
+function timelineButtonOf(definition, views, { state: stateName }, identify, { style }, host, surfaced, apart) {
+  const view = views.find((candidate) => candidate.type === 'state' && candidate.name === stateName)
+  if (view === undefined) throw new Error(`設定 timelineButton.state の ${stateName} という状態が、定義 ${definition.name} にありません`)
+  const narrowed = narrowedTo(definition, (all) => regionOf(all, [stateName]).filter((view) => !apart.includes(view.name)))
+  return {
+    title: view.text.name,
+    mount: (container) => {
+      // ページと同じに、自分の入れ物を 1 つ挟んで、入れ物ごと外す
+      const holder = document.createElement('div')
+      container.append(holder)
+      keepInClient(holder, host)
+      // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
+      void dom({ container: holder, identify, ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
       return () => { holder.remove() }
     },
   }
@@ -956,7 +995,12 @@ function watchAvatarMarks(definition, views, settings, who, watch, add) {
   const session = watch(sources.map((source) => source.name), () => { refresh() })
   refresh = add(() => {
     // 印は「だれがそうか」を見せる。その一覧の状態を、呼び出し元に読むことが許されていないあいだは、同じ印を、ほかの出どころ（自分の 1 件など）からも出さない
-    const withheld = new Set(sources.flatMap(({ name, shape, things }) => (unwrap(shape).kind === 'list' && session.loaded(name).error?.code === 'not_permitted' ? things.map((thing) => JSON.stringify(thing.marked)) : [])))
+    // 断られて読めなかった時（error）と、読んだ後に許されなくなった時（refusal。前の値は残っている）の両方。許されれば、また出る
+    const barred = (/** @type {string} */ name) => {
+      const { error, refusal } = session.loaded(name)
+      return error?.code === 'not_permitted' || refusal?.code === 'not_permitted'
+    }
+    const withheld = new Set(sources.flatMap(({ name, shape, things }) => (unwrap(shape).kind === 'list' && barred(name) ? things.map((thing) => JSON.stringify(thing.marked)) : [])))
     return sources.flatMap(({ name, field, shape, things }) => {
       const { value } = session.loaded(name)
       return things.filter((found) => !withheld.has(JSON.stringify(found.marked))).flatMap(({ entity, key, marked }) => instancesOf(shape, value, entity).flatMap(/** @returns {(readonly [string, Marked])[]} */ (thing) => {
@@ -1036,6 +1080,9 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
   let linking = new Set()
   /** @type {Map<string, number>} 置いてある面で、操作の成り行き（実行の途中・開いている窓）が、まだ終わっていない利用者の id から、その面の数へ。指せなくなっても、終わるまで、置く先の要素を残す */
   const held = new Map()
+  /** @type {Set<() => void>} 見えない所で生かしている面を、外す関数。答えの来ない要求の面は、プラグインが切られるまで残る */
+  const stranded = new Set()
+  host.watchDisabled?.(() => { for (const drop of [...stranded]) drop() })
   let told = ''
   const refresh = () => {
     acting = new Set(subjects.flatMap(({ name, field }) => session.candidates(name, field).filter((id) => session.can(name, { [field]: id }))))
@@ -1099,13 +1146,18 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
           if (rest > 0) held.set(id, rest)
           else held.delete(id)
         }
+        const drop = () => {
+          stranded.delete(drop)
+          release()
+          holder.remove()
+        }
         const settle = () => {
           if (flights > 0 || polling !== null) return
           polling = setInterval(() => {
             // 面が描き直しを控えている間は、まだ出ていない窓が在りうる
             if (flights > 0 || hasOpenWindow(holder) || /** @type {{ isUpdatePending?: boolean } | null} */ (holder.firstElementChild)?.isUpdatePending === true) return
-            release()
-            if (kept) holder.remove()
+            if (kept) drop()
+            else release()
             if (!acting.has(id)) for (const listener of [...listeners]) listener()
           }, COURSE_POLL_IN_MS)
         }
@@ -1141,6 +1193,7 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
           holder.setAttribute('data-surface-kept', '')
           holder.hidden = true
           document.body.append(holder)
+          stranded.add(drop)
           settle()
         }
       },

@@ -43,6 +43,29 @@ globalThis.fakeHost = {
     leave = fake.openPage(target, document.querySelector('main'))
     while (document.querySelector(`main ${SURFACE}`) === null) await new Promise((resolve) => { requestAnimationFrame(resolve) })
   },
+  /** 本家が、タイムラインのボタンの窓を開いて、中身を main に置く */
+  openTimelineButton: async () => {
+    fake.openTimelineButton(document.querySelector('main'))
+    while (document.querySelector(`main ${SURFACE}`) === null) await new Promise((resolve) => { requestAnimationFrame(resolve) })
+  },
+  /** 本家が、利用者の小窓を出して、置き場所を描く。返るのは、置けた数。小窓は closePopup で閉じる */
+  openPopup: (userId) => {
+    const box = document.createElement('div')
+    box.id = 'popup'
+    document.body.prepend(box)
+    const undo = fake.openPlace('user.popup', { id: userId }).map((mount) => {
+      const container = document.createElement('div')
+      box.append(container)
+      return mount(container)
+    })
+    globalThis.fakeHost.closePopup = () => {
+      for (const remove of undo) remove()
+      box.remove()
+    }
+    return undo.length
+  },
+  /** 管理者が、このプラグインを切る */
+  turnOff: () => { fake.turnOff() },
   /** 本家が、その経路から離れる */
   leavePage: () => {
     leave?.()

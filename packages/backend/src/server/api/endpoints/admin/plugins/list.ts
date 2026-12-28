@@ -73,6 +73,13 @@ export const meta = {
 								},
 							},
 						},
+						timelineButton: {
+							type: 'object', optional: true, nullable: false,
+							description: 'A button in the header of the timeline. Left out for a plugin that declares none',
+							properties: {
+								policies: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+							},
+						},
 						uses: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 						coreApi: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 						files: {
@@ -313,11 +320,11 @@ export const meta = {
 					properties: {
 						pages: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
 						titles: { type: 'object', optional: true, nullable: false, additionalProperties: { type: 'string' } },
-						order: { type: 'integer', optional: true, nullable: false, description: 'Where the plugin was put among those with navigation items, from 0' },
+						order: { type: 'integer', optional: true, nullable: false, description: 'Where the plugin was put among those with navigation items or a timeline button, from 0' },
 					},
 				},
 				placementDigest: { type: 'string', optional: false, nullable: true },
-				orderDigest: { type: 'string', optional: false, nullable: false, description: 'Of the order of the approved plugins with navigation items: for `admin/plugins/reorder`. The same in every entry' },
+				orderDigest: { type: 'string', optional: false, nullable: false, description: 'Of the order of the approved plugins with navigation items or a timeline button: for `admin/plugins/reorder`. The same in every entry' },
 				runtime: {
 					type: 'object',
 					optional: false, nullable: false,

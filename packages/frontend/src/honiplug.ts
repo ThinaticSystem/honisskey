@@ -30,6 +30,8 @@ import { routeKey } from '@/honiplug-placement.js';
 import { popup } from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
 import { declareWidget, registerMissingWidgets, registerWidget, stopWidgets } from '@/honiplug-widget.js';
+import { declareTimelineButton, registerTimelineButton, removeTimelineButton, stopTimelineButtons } from '@/honiplug-timeline.js';
+import type { HostTimelineButton, TimelineButtonHandle } from '@/honiplug-timeline.js';
 import { launchPluginClients, preparePluginClients } from '@/honiplug-clients.js';
 import { i18n } from '@/i18n.js';
 import { pluginTips } from '@/tips.js';
@@ -131,6 +133,8 @@ export type Host = {
 	place: typeof registerPlace;
 	/** ウィジェットを1つ足す（honiplug-widget.ts）。ウィジェットの一覧に名前が出て、ユーザーが置くと、本体のウィジェットと同じ枠の中に描画される */
 	widget: (widget: HostWidget, owner: string) => WidgetHandle;
+	/** 宣言した（timelineButton）タイムラインの見出しのボタンに、押すと開く小さな窓の中身を足す（honiplug-timeline.ts） */
+	timelineButton: (button: HostTimelineButton, owner: string) => TimelineButtonHandle;
 	/** アニメーションの設定。falseなら、動く装飾を止まった形にする */
 	animation: () => boolean;
 	/** 要素に本家の吹き出し（v-tooltip と同じ箱・同じ間）を付ける。文は出すたびに読み、null なら出さない */
@@ -370,6 +374,7 @@ const createHost = (app: App): Host => ({
 	},
 	place: registerPlace,
 	widget: (widget, owner) => registerWidget(app, owner, widget),
+	timelineButton: (button, owner) => registerTimelineButton(owner, button, useLent().parts.getPersistentScope(app, mainRouter)),
 	animation: () => prefer.s.animation,
 	tooltip: attachTooltip,
 	openLink: (event, link, path) => useLent().parts.openPluginLink(event, link, path, mainRouter),
@@ -495,6 +500,7 @@ async function launchAll(app: App): Promise<void> {
 		// 止まったプラグインの置き場所は、描かない
 		onPluginStopped(stopPlaces);
 		onPluginStopped(stopWidgets);
+		onPluginStopped(stopTimelineButtons);
 		launchAfterScreen = await launchPluginClients({
 			host: createHost(app),
 			createPluginPorts,
@@ -505,6 +511,8 @@ async function launchAll(app: App): Promise<void> {
 			declareNavigation: (key, item, declared) => { putNavigationItem(key, item, declared); },
 			removeNavigation: removeNavigationItem,
 			declareWidget: (pluginId, widget) => declareWidget(app, pluginId, widget),
+			declareTimelineButton,
+			removeTimelineButton,
 		});
 	} catch (err) {
 		console.error('Failed to launch honiplug plugins:', err);

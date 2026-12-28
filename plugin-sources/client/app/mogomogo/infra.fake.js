@@ -37,6 +37,7 @@ import { REMINDER_INTERVAL_MINUTES } from './port.js'
  * @property {string[]} requests 本物なら送る API の名前。送った順（キープアライブは、入らない）
  * @property {(count: number) => void} setListeners 自分を聞いている人数を変える（配信中だけ）
  * @property {(userId: string, on: boolean) => void} setBroadcasting 偽の利用者が、始める・止める（流れてくる更新の、started・stopped）
+ * @property {(next: Availability) => void} setAvailability ロールの決まりを変える（管理者がロールを変えて、利用者の情報が届き直した）
  * @property {(work: Work, reason: FailureReason) => void} failNext 次の 1 回だけ、その口を、そのわけで失敗させる
  * @property {(work: Work, reason: FailureReason | null) => void} failAlways その口を、null を渡すまで、毎回、そのわけで失敗させる
  * @property {(work: Work, ms: number) => void} holdNext 次の 1 回だけ、その口の答えを、その長さ（ミリ秒）遅らせる（要求が長引く）
@@ -599,6 +600,10 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
       setListeners: (count) => {
         if (status !== 'live') return
         listeners = count
+        changed()
+      },
+      setAvailability: (next) => {
+        availability = next
         changed()
       },
       setBroadcasting: (userId, on) => {

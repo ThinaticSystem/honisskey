@@ -44,7 +44,7 @@ export type PluginEndpointDeclaration = {
  * Shown to the admin who approves; the server does not enforce it.
  */
 export const CLIENT_USES = [
-	'page', 'navigation', 'widget', 'persistent', 'noteMenu',
+	'page', 'navigation', 'widget', 'persistent', 'noteMenu', 'timelineButton',
 	'place:avatar', 'place:user.header', 'place:user.popup', 'place:admin.user',
 	'api', 'stream', 'policies', 'deviceStore', 'userSettings', 'onLeave', 'notifications',
 	'microphone', 'webrtc', 'audioPlayback',
@@ -86,6 +86,11 @@ export type PluginClient = {
 	 * `page`: the `path` of the page the widget leads to. `policies` as of a navigation item
 	 */
 	widgets?: { name: string; titles?: string[]; page?: string; policies?: string[] }[];
+	/**
+	 * A button in the header of the timeline, shown before any code runs, that opens a part of the screen in a
+	 * small window. `policies` as of a navigation item
+	 */
+	timelineButton?: { policies?: string[] };
 	uses?: (typeof CLIENT_USES)[number][];
 	/** Endpoints of core the screen calls besides the plugin's own */
 	coreApi?: string[];
@@ -235,6 +240,7 @@ const manifestSchema = {
 						properties: { name: { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,64}$' }, titles: titleKeys, page: pagePath, policies: policyNames },
 					},
 				},
+				timelineButton: { type: 'object', additionalProperties: false, properties: { policies: policyNames } },
 				uses: { type: 'array', maxItems: CLIENT_USES.length, uniqueItems: true, items: { enum: CLIENT_USES } },
 				coreApi: { type: 'array', maxItems: BUDGET.client.coreApi, items: { type: 'string', maxLength: 128, pattern: '^[A-Za-z0-9/_-]+$' } },
 			},
@@ -402,6 +408,7 @@ export function clientSummaryOf(manifest: PluginManifest) {
 		pages: manifest.client.pages ?? [],
 		// Only where declared, so that the list of other plugins is as before
 		...(manifest.client.widgets === undefined ? {} : { widgets: manifest.client.widgets }),
+		...(manifest.client.timelineButton === undefined ? {} : { timelineButton: manifest.client.timelineButton }),
 		uses: manifest.client.uses ?? [],
 		coreApi: manifest.client.coreApi ?? [],
 		files: [...files],
@@ -431,6 +438,7 @@ export function bootEntryOf(manifest: PluginManifest, client: PluginClient, stat
 		coreApi: client.coreApi ?? [],
 		// Only where declared, so that the meta and documents of other plugins are as before
 		...(client.widgets === undefined ? {} : { widgets: client.widgets.map(widget => bootWidgetOf(widget, placement)) }),
+		...(client.timelineButton === undefined ? {} : { timelineButton: client.timelineButton }),
 		...(manifest.achievements === undefined ? {} : { achievements: manifest.achievements }),
 		// Only once an admin has put the plugins in order
 		...(order === undefined ? {} : { order }),
@@ -496,6 +504,7 @@ function shownToProblem(manifest: PluginManifest): string | null {
 	const listed = [
 		...(manifest.client?.pages ?? []).flatMap(page => (page.navigation?.policies ?? []).map(name => ({ where: 'client.pages', name }))),
 		...(manifest.client?.widgets ?? []).flatMap(widget => (widget.policies ?? []).map(name => ({ where: 'client.widgets', name }))),
+		...(manifest.client?.timelineButton?.policies ?? []).map(name => ({ where: 'client.timelineButton', name })),
 	];
 	const declared = manifest.policies ?? {};
 	const bad = listed.find(({ name }) => !Object.hasOwn(declared, name) || declared[name].type !== 'boolean');

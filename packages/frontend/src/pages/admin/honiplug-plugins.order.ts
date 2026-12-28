@@ -11,8 +11,8 @@ import type { AdminPlugin } from './honiplug-plugins.state.js';
 
 const navigationOf = (plugin: AdminPlugin) => plugin.client?.pages.find(x => x.navigation !== undefined)?.navigation;
 
-/** 並び順に出すのは、承認済みで、ナビの項目を宣言した物（サーバーも、この全部を求める） */
-export const isOrderable = (plugin: AdminPlugin): boolean => plugin.approval?.status === 'approved' && navigationOf(plugin) !== undefined;
+/** 並び順に出すのは、承認済みで、ナビの項目かタイムラインのボタンを宣言した物（サーバーも、この全部を求める） */
+export const isOrderable = (plugin: AdminPlugin): boolean => plugin.approval?.status === 'approved' && (navigationOf(plugin) !== undefined || plugin.client?.timelineButton !== undefined);
 
 /** いま利用者の画面に出る順の、プラグインの名前。coreKeys は、本体のナビの鍵 */
 export function currentOrderOf(plugins: readonly AdminPlugin[], coreKeys: readonly string[]): string[] {

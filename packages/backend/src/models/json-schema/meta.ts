@@ -378,6 +378,13 @@ export const packedMetaDetailedOnlySchema = {
 							},
 						},
 					},
+					timelineButton: {
+						type: 'object', optional: true, nullable: false,
+						description: 'A button in the header of the timeline, to be shown before the code is loaded. Left out for a plugin that declares none',
+						properties: {
+							policies: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Only for who has one of these policies of the plugin' },
+						},
+					},
 					uses: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 					coreApi: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
 					achievements: {
@@ -392,7 +399,7 @@ export const packedMetaDetailedOnlySchema = {
 							},
 						},
 					},
-					order: { type: 'integer', optional: true, nullable: false, description: 'Where an admin put the plugin among those with navigation items, from 0. Left out until they are put in order' },
+					order: { type: 'integer', optional: true, nullable: false, description: 'Where an admin put the plugin among those with navigation items or a timeline button, from 0. Left out until they are put in order' },
 				},
 			},
 		},

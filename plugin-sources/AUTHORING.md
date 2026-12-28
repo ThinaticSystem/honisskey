@@ -85,6 +85,7 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 | `load` | 読む時<br>`signedIn`・`signedOut` に `start`（起動の時）・`shown`（画面が出た後）・`opened`（開いた時）<br>`signedOut` は `never` も選べる<br>省くと `start` |
 | `pages` | `path`、`replace`、`alternatives`、`titles`、`navigation`（`before`、`policies`） |
 | `widgets` | `name`、`titles`、`page`、`policies` |
+| `timelineButton` | タイムラインの見出し（チャンネルの右）のボタン。ログイン中だけ<br>`policies`（持つ人にだけ出す）。絵は `icon`、名前は `title`。並びは管理画面の「並び順」 |
 | `uses` | 使う場所と機能<br>管理者に見せる申告 |
 | `coreApi` | プラグインの API のほかに呼ぶ本体の API<br>申告 |
 
@@ -130,6 +131,7 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 | 口 | 役割 |
 | --- | --- |
 | `page`、`navigation`、`widget`、`persistent` | ページ、ナビの項目、ウィジェット、どのページにも残る面 |
+| `timelineButton` | 宣言したタイムラインのボタンに、押すと開く小さな窓の中身を足す（`title`、`mount`） |
 | `noteMenu`、`place` | ノートのメニュー、アバターや利用者のページの決まった置き場所 |
 | `settings` | 設定 → プラグインの節 |
 | `api`、`stream`、`account`、`watchAccount` | このサーバーの API とイベント、自分のロールと設定 |
@@ -140,7 +142,8 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 | `user`、`language`、`origin`、`token`、`animation` | 使っている人と画面の状態 |
 | `claimAchievement`、`watchDisabled` | 実績、無効にされた時の後片付け |
 
-`page` と `widget` の `mount(container)` は、外す時の関数を返す
+`page` と `widget` の `mount(container)` は、外す時の関数を返す  
+`timelineButton` の `mount` は、初めて窓を開いた時に1回だけ呼び、窓を閉じても外さない
 無効にされたら、`watchDisabled` で通信や再生を止める
 
 ## 扱える相手の範囲

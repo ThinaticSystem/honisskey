@@ -24,7 +24,7 @@ export const meta = {
 			id: '4f7a0c92-6b1e-4d35-a8c4-91e2d5b0736a',
 		},
 		invalidOrder: {
-			message: 'Name every approved plugin with a navigation item, each once.',
+			message: 'Name every approved plugin with a navigation item or a timeline button, each once.',
 			code: 'INVALID_ORDER',
 			id: 'd05b3e18-2a7f-4c96-b4d1-6f83a9c2e150',
 		},
@@ -34,7 +34,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		/** The approved plugins that declare a navigation item, in the order they are to be shown */
+		/** The approved plugins that declare a navigation item or a timeline button, in the order they are to be shown */
 		ids: { type: 'array', maxItems: BUDGET.client.ordered, items: { type: 'string' } },
 		/** `orderDigest` of the list. Nothing is written when another order is stored now */
 		orderDigest: { type: 'string' },

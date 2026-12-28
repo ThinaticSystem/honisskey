@@ -30,7 +30,7 @@ import { pluginText } from '@/honiplug-plugin-words.js';
 import { i18n } from '@/i18n.js';
 import { navbarItemDef } from '@/navbar.js';
 
-// プラグインのナビの項目を、管理者が並べる。「上へ」「下へ」で並べて、保存する。ほかの管理者が先に変えたら、サーバーが断り、今の順に戻る
+// プラグインのナビの項目とタイムラインのボタンを、管理者が並べる。「上へ」「下へ」で並べて、保存する。ほかの管理者が先に変えたら、サーバーが断り、今の順に戻る
 
 const props = defineProps<{
 	plugins: readonly AdminPlugin[];

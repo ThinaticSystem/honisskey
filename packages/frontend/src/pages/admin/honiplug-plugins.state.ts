@@ -20,6 +20,8 @@ export type AdminPlugin = Readonly<{
 		/** alternatives は開ける別の経路、titles は `_manifest.names` の鍵（先頭が既定） */
 		pages: readonly Readonly<{ path: string; replace?: boolean; alternatives?: readonly string[]; titles?: readonly string[]; navigation?: Readonly<{ before?: string; }>; }>[];
 		widgets?: readonly Readonly<{ name: string; titles?: readonly string[]; }>[];
+		/** タイムラインの見出しのボタン（宣言のあるプラグインだけ） */
+		timelineButton?: Readonly<{ policies?: readonly string[]; }>;
 		uses: readonly string[];
 		coreApi: readonly string[];
 		fileCount: number;

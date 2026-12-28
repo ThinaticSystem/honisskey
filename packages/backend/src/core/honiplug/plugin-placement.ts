@@ -8,7 +8,8 @@
 // its stored keys never depend on these choices. Only what the installed manifest offers counts: anything else that
 // is stored is treated as not chosen.
 //
-// Beside them, under `order`, is where an admin put the plugin among the ones with navigation items. It is written
+// Beside them, under `order`, is where an admin put the plugin among the ones with navigation items or a timeline
+// button. It is written
 // for all of them together (PluginStateService.reorder), so it is no part of the choices for one plugin: saving
 // those keeps it, and it is left out of their mark.
 
@@ -79,8 +80,8 @@ export const placementDigestOf = (stored: unknown): string => configDigestOf(cho
 
 export const samePlacement = (a: unknown, b: unknown): boolean => canonicalJson(chosenIn(a)) === canonicalJson(chosenIn(b));
 
-/** Whether an admin can say where the navigation items of the plugin go: it declares one */
-export const isOrdered = (manifest: PluginManifest): boolean => manifest.client?.pages?.some(page => page.navigation !== undefined) ?? false;
+/** Whether an admin can say where the items of the plugin go: it declares a navigation item or a timeline button */
+export const isOrdered = (manifest: PluginManifest): boolean => manifest.client?.timelineButton !== undefined || (manifest.client?.pages?.some(page => page.navigation !== undefined) ?? false);
 
 /** Where an admin put the plugin (0 is first), or undefined */
 export function orderOf(manifest: PluginManifest, stored: unknown): number | undefined {

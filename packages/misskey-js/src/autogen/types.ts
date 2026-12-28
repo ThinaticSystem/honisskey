@@ -5679,6 +5679,11 @@ export type components = {
                     /** @description Only for who has one of these policies of the plugin */
                     policies?: string[];
                 }[];
+                /** @description A button in the header of the timeline, to be shown before the code is loaded. Left out for a plugin that declares none */
+                timelineButton?: {
+                    /** @description Only for who has one of these policies of the plugin */
+                    policies?: string[];
+                };
                 uses: string[];
                 coreApi: string[];
                 achievements?: {
@@ -5688,7 +5693,7 @@ export type components = {
                     /** @enum {string} */
                     frame: 'bronze' | 'silver' | 'gold' | 'platinum';
                 }[];
-                /** @description Where an admin put the plugin among those with navigation items, from 0. Left out until they are put in order */
+                /** @description Where an admin put the plugin among those with navigation items or a timeline button, from 0. Left out until they are put in order */
                 order?: number;
             }[];
             features?: {
@@ -9862,6 +9867,10 @@ export interface operations {
                                 page?: string;
                                 policies?: string[];
                             }[];
+                            /** @description A button in the header of the timeline. Left out for a plugin that declares none */
+                            timelineButton?: {
+                                policies?: string[];
+                            };
                             uses: string[];
                             coreApi: string[];
                             files: {
@@ -10012,11 +10021,11 @@ export interface operations {
                             titles?: {
                                 [key: string]: string;
                             };
-                            /** @description Where the plugin was put among those with navigation items, from 0 */
+                            /** @description Where the plugin was put among those with navigation items or a timeline button, from 0 */
                             order?: number;
                         } | null;
                         placementDigest: string | null;
-                        /** @description Of the order of the approved plugins with navigation items: for `admin/plugins/reorder`. The same in every entry */
+                        /** @description Of the order of the approved plugins with navigation items or a timeline button: for `admin/plugins/reorder`. The same in every entry */
                         orderDigest: string;
                         /** @description How the running of the plugin stands, as the process that answers sees it */
                         runtime: {

@@ -28,6 +28,7 @@ const HOSTILE_PAGE = '/</script><!--';
 const LOAD = { signedIn: 'shown', signedOut: 'never' };
 const NAVIGATION = { before: 'games', policies: ['canSee'] };
 const WIDGETS = [{ name: 'w', page: '/loaded', policies: ['canSee'] }];
+const TIMELINE_BUTTON = { policies: ['canSee'] };
 const flag = { type: 'boolean', default: true, aggregate: 'any' };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -50,6 +51,8 @@ const REFUSED: [string, (manifest: any) => void, RegExp][] = [
 	['before-shape', m => { m.client.pages[0].navigation = { before: 'a b' }; }, /\/navigation\/before must match pattern/],
 	['navigation-field', m => { m.client.pages[0].navigation = { after: 'games' }; }, /\/navigation must NOT have additional properties/],
 	['widget-page', m => { m.client.widgets = [{ name: 'w', page: '/elsewhere' }]; }, /client\.widgets: "w": page "\/elsewhere" is not the path of one of client\.pages/],
+	['button-policy', m => { m.client.timelineButton = { policies: ['nope'] }; }, /client\.timelineButton: policies: "nope" is not a boolean policy/],
+	['button-field', m => { m.client.timelineButton = { icon: 'x' }; }, /\/client\/timelineButton must NOT have additional properties/],
 ];
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -69,6 +72,13 @@ describe('HoniPlug: what browsers get of a plugin', () => {
 			manifest.client.load = LOAD;
 			manifest.client.pages = [{ path: '/loaded', navigation: NAVIGATION }];
 			manifest.client.widgets = WIDGETS;
+		});
+		// A button in the header of the timeline, and no navigation item
+		install(root, 'buttoned', (_, manifest) => {
+			manifest.policies = { canSee: flag };
+			manifest.client.timelineButton = TIMELINE_BUTTON;
+			manifest.client.pages = [];
+			manifest.client.uses = ['timelineButton'];
 		});
 		for (const [id, change] of REFUSED) install(root, id, (_, manifest) => change(manifest));
 		install(root, 'markup', (_, manifest) => {
@@ -225,6 +235,17 @@ describe('HoniPlug: what browsers get of a plugin', () => {
 		// A plugin without the fields is told of as before them (`restarted` is the sample as it is)
 		assert.deepStrictEqual(Object.keys(await boot('restarted')), ['id', 'version', 'digest', 'state', 'icon', 'apiVersion', 'entry', 'pages', 'uses', 'coreApi']);
 		assert.deepStrictEqual((await boot('restarted')).pages, [{ path: '/screen-only' }]);
+	});
+
+	test('a timeline button is told as declared, and is put in order with the navigation items', async () => {
+		assert.strictEqual(await approve('buttoned'), 204);
+		assert.deepStrictEqual((await boot('buttoned')).timelineButton, TIMELINE_BUTTON);
+		assert.deepStrictEqual((await listed('buttoned')).client.timelineButton, TIMELINE_BUTTON);
+		const { orderDigest } = await listed('buttoned');
+		// Without the plugin that has only a button, the order is not of every one
+		assert.strictEqual((await call('admin/plugins/reorder', { ids: ['loaded'], orderDigest }, admin)).status, 400);
+		assert.strictEqual((await call('admin/plugins/reorder', { ids: ['buttoned', 'loaded'], orderDigest }, admin)).status, 204);
+		assert.deepStrictEqual([(await boot('buttoned')).order, (await boot('loaded')).order], [0, 1]);
 	});
 
 	test('a declaration that cannot work is refused with its reason', async () => {

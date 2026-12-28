@@ -11,6 +11,11 @@
  */
 
 /**
+ * @typedef {{ title: string, mount: (container: Element) => () => void }} HostTimelineButton
+ *   タイムラインの見出しのボタンを押すと開く、小さな窓の中身。title は、窓の題。mount は、初めて窓を開いた時に 1 度だけ呼ぶ（窓を閉じても、外さない）
+ */
+
+/**
  * ホストの口。
  *
  * @typedef {{ readonly id: string, readonly [key: string]: unknown }} HostNote
@@ -148,6 +153,9 @@
  * @property {(widget: HostWidget) => WidgetHandle} widget
  *   ウィジェットを 1 つ足す。ウィジェットの一覧に、名前が出て、利用者が置くと、本家のウィジェットと同じ枠の中に、描かれる。同じ名前は、1 度だけ足せる（2 度めは、投げる）。
  *   ホストは、中身（何の一覧か、どの機能か）を知らない
+ * @property {(button: HostTimelineButton) => WidgetHandle} [timelineButton]
+ *   タイムラインの見出し（チャンネルの右）のボタンに、押すと開く小さな窓の中身を足す。ボタン自体（絵と名前）は、manifest の client.timelineButton の宣言から、ホストが出す。
+ *   返るのは、ボタンを出す・隠すの口。宣言の無いプラグインの分は、何もしない。古いホストには無い
  * @property {(settings: HostSettings) => void} [settings]
  *   利用者ごとの設定の面を 1 つ足す。この口と storage は、プラグインごとに束ねて渡す（起こす口 launch が受け取る host だけが持つ。古いホストと、古い形の入口には、無い）
  * @property {HostStorage} [storage] このプラグインの保存の置き場

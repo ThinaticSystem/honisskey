@@ -418,7 +418,7 @@ describe('プラグインとしての記述（plugin.js）', () => {
     test('記述は、名前・版・絵・表示名・説明と、新しく足すページの経路。経路は、載せ方の設定のページの経路と、同じ', () => {
       const about = mogomogoPlugin('ja')
 
-      assert.deepEqual(about, { name: 'mogomogo', version: '0.13.0', icon: 'ti ti-microphone', path: '/mogomogo', title: T.mogomogo, description: T.own.about })
+      assert.deepEqual(about, { name: 'mogomogo', version: '0.14.0', icon: 'ti ti-microphone', path: '/mogomogo', title: T.mogomogo, description: T.own.about })
       assert.equal(mogomogoSettings('ja').misskeyPlugin.page.path, about.path)
     })
   })
@@ -593,7 +593,7 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
 
   test('新しい経路 /mogomogo のページ（題は「モゴモゴ」、絵はマイク）と、そこへ移るナビゲーションの項目を、登録する', async (t) => {
     const { fake } = await hosted(t)
-    assert.deepEqual(fake.calls, [['persistent'], ['page', '/mogomogo'], ['navigation', '/mogomogo'], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'broadcasters']])
+    assert.deepEqual(fake.calls, [['persistent'], ['page', '/mogomogo'], ['navigation', '/mogomogo'], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'broadcasters'], ['timelineButton', 'モゴモゴオプション']])
     assert.deepEqual(fake.pages.map(({ path, title, icon }) => ({ path, title, icon })), [{ path: '/mogomogo', title: T.mogomogo, icon: 'ti ti-microphone' }])
     assert.deepEqual(fake.navigations, [{ item: { path: '/mogomogo', title: T.mogomogo, icon: 'ti ti-microphone' }, indicated: false }])
   })
@@ -733,6 +733,36 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     const [{ mount: _mount, ...data }] = fake.widgets
     assert.deepEqual(data, { name: 'broadcasters', title: 'モゴモゴしているユーザー', icon: 'ti ti-microphone', link: { path: '/mogomogo', title: 'モゴモゴ' } })
     assert.deepEqual(control.requests, ['mogomogo/users'], '起動の 1 つのまま')
+  })
+
+  test('タイムラインの見出しのボタン: ホストに、自分のモゴモゴの窓の中身を 1 つ足す（題は、状態の表示名）。配信できなくなると隠し、できるようになると出す', async (t) => {
+    const { fake, control } = await hosted(t)
+    await settled()
+    assert.deepEqual(fake.calls.filter(([name]) => name === 'timelineButton'), [['timelineButton', 'モゴモゴオプション']])
+    const [placed] = fake.timelineButtons
+    assert.equal(placed.shown, true)
+    control.setAvailability({ speak: false, listen: true })
+    await settled()
+    assert.equal(placed.shown, false)
+    control.setAvailability({ speak: true, listen: true })
+    await settled()
+    assert.equal(placed.shown, true)
+  })
+
+  test('アバターの印: 聞く許可が無くなると、開いたままの画面でも消える（始めていた人の分も、後から始めた人の分も）。戻ると、また出る', async (t) => {
+    const { fake, control } = await hosted(t)
+    await settled()
+    const wanted = () => ['yuzu', 'popo', 'nyanko'].map((userId) => fake.openPlace('avatar', { id: userId }).length)
+    assert.deepEqual(wanted(), [1, 1, 0])
+    control.setAvailability({ speak: true, listen: false })
+    await settled()
+    assert.deepEqual(wanted(), [0, 0, 0], '許可が無くなった')
+    control.setBroadcasting('nyanko', true)
+    await settled()
+    assert.deepEqual(wanted(), [0, 0, 0], '後から始めた人')
+    control.setAvailability({ speak: true, listen: true })
+    await settled()
+    assert.deepEqual(wanted(), [1, 1, 1], '戻った')
   })
 
   test('利用者のページの頭と、利用者の小窓: モゴモゴ中の人の所にだけ、描くものが在ると答える（聞いているあいだも）。始めた・止めたが届くと、ホストへ知らせる。そのための読みは、無い', async (t) => {

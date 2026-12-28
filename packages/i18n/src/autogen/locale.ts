@@ -5939,6 +5939,10 @@ export interface Locale extends ILocale {
          */
         "replacedPages": string;
         /**
+         * タイムラインの見出しに置くボタン
+         */
+        "timelineButton": string;
+        /**
          * 表示する場所と使う機能（プラグインの申告）
          */
         "uses": string;
@@ -6112,7 +6116,7 @@ export interface Locale extends ILocale {
          */
         "orderTitle": string;
         /**
-         * 「もっと！」などに出る、プラグインの項目の順です。利用者が自分で並べたナビゲーションバーは変わりません。保存した内容は、ページを読み込み直すと反映されます。
+         * 「もっと！」やタイムラインの見出しに出る、プラグインの項目の順です。利用者が自分で並べたナビゲーションバーは変わりません。保存した内容は、ページを読み込み直すと反映されます。
          */
         "orderCaption": string;
         /**
@@ -6280,6 +6284,10 @@ export interface Locale extends ILocale {
              * ウィジェット
              */
             "widget": string;
+            /**
+             * タイムラインの見出しのボタン
+             */
+            "timelineButton": string;
             /**
              * ページを移動しても残る表示
              */

@@ -9,6 +9,7 @@ import type { Component, ShallowRef, PropType } from 'vue';
 import type { Host, HostPage, PlacementPorts, PluginPorts } from '@/honiplug.js';
 import type { NavigationItemContent, NavigationPlace } from '@/honiplug-navigation.js';
 import type { DeclaredWidget } from '@/honiplug-widget.js';
+import type { DeclaredTimelineButton } from '@/honiplug-timeline.js';
 import type { ClientPorts } from '@/honiplug-ports.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import { $i } from '@/i.js';
@@ -66,6 +67,8 @@ type PluginClient = Readonly<{
 	pages: readonly ScreenPage[];
 	/** 宣言のままの名前と、選ばれた題の鍵。page は行き先（pages の path）、policies はロールの決まりの名前 */
 	widgets: readonly Readonly<{ name: unknown; title?: string; page?: string; policies?: readonly string[]; }>[];
+	/** タイムラインの見出しのボタン。宣言が無ければ undefined */
+	timelineButton: Readonly<{ policies?: readonly string[]; }> | undefined;
 	/** 宣言のままの実績（honiplug-achievements.ts が読む） */
 	achievements: readonly unknown[];
 }>;
@@ -104,6 +107,9 @@ export type PluginClientPorts = {
 	removeNavigation: (key: string) => void;
 	/** code を読む前に出す、ウィジェットの枠。返るのは、一覧から外す関数 */
 	declareWidget: (pluginId: string, widget: DeclaredWidget) => () => void;
+	/** code を読む前に出す、タイムラインの見出しのボタン */
+	declareTimelineButton: (pluginId: string, button: DeclaredTimelineButton) => void;
+	removeTimelineButton: (pluginId: string) => void;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -145,6 +151,7 @@ function readList(value: unknown): PluginClient[] {
 			order: typeof item.order === 'number' && Number.isInteger(item.order) && item.order >= 0 ? item.order : undefined,
 			pages: Array.isArray(item.pages) ? item.pages.filter(isRecord).map(x => ({ path: x.path, replace: x.replace === true, as: x.as, title: typeof x.title === 'string' ? x.title : undefined, navigation: navigationOf(x.navigation) })) : [],
 			widgets: Array.isArray(item.widgets) ? item.widgets.filter(isRecord).map(x => ({ name: x.name, title: typeof x.title === 'string' ? x.title : undefined, page: typeof x.page === 'string' ? x.page : undefined, policies: namesOf(x.policies) })) : [],
+			timelineButton: isRecord(item.timelineButton) ? { policies: namesOf(item.timelineButton.policies) } : undefined,
 			achievements: Array.isArray(item.achievements) ? item.achievements : [],
 		});
 	}
@@ -341,6 +348,9 @@ function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, 
 			}, id);
 		},
 		navigate: (path) => host.navigate(pathOf(path)),
+		timelineButton: (button) => (client.timelineButton === undefined || isPluginStopped(id)
+			? (console.warn('honiplug: ignored a timeline button of plugin:', id), { show: () => {} })
+			: host.timelineButton(button, id)),
 		// 自分の宣言にある名前は、このプラグインの実績。ほかは本体の名前として扱う
 		claimAchievement: (name) => declares(name) ? claimPluginAchievement(id, name) : host.claimAchievement(name),
 	};
@@ -503,7 +513,7 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<(()
 			const words = await ready.words(client);
 			if (isAllowed(client) && !isPluginStopped(client.id)) {
 				await module.launch(createClientHost(host, createPluginPorts({ name: client.id, title: words.title }), client, slots, words));
-				// code が足さなかったウィジェットは、一覧から外す
+				// code が足さなかったウィジェットとタイムラインのボタンは、外す
 				declarations.drop(client.id);
 				settle(client.id, 'done');
 			} else {
@@ -528,8 +538,8 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<(()
 	};
 
 	const declarations = (() => {
-		/** 宣言から出した物の、外す関数。プラグインの id と、項目の鍵から */
-		const made = new Map<string, { id: string; remove: () => void; widget: boolean; }>();
+		/** 宣言から出した物の、外す関数。プラグインの id と、項目の鍵から。unused は、code が足さなければ外す物 */
+		const made = new Map<string, { id: string; remove: () => void; unused: boolean; }>();
 		const declare = (next: readonly PluginClient[]): void => {
 			const kept = new Set<string>();
 			for (const client of $i == null ? [] : next.filter(isUsable)) {
@@ -554,8 +564,30 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<(()
 						allowed: allowedBy(id, navigation.policies),
 						place: { pluginId: id, index, before: navigation.before, order: client.order },
 					});
-					made.set(key, { id, widget: false, remove: () => ports.removeNavigation(key) });
+					made.set(key, { id, unused: false, remove: () => ports.removeNavigation(key) });
 				});
+
+				if (client.timelineButton !== undefined) {
+					void ready.icons();
+					wordsNow(client);
+					const key = `${id}:timeline`;
+					kept.add(key);
+					const { policies } = client.timelineButton;
+					const current = (): PluginClient => listed.find(x => x.id === id) ?? client;
+					// 呼び直すたびに、並びと条件を替える
+					ports.declareTimelineButton(id, {
+						title: () => wordsNow(client).title,
+						icon: client.icon,
+						order: client.order,
+						before: client.pages.find(page => page.navigation !== undefined)?.navigation?.before,
+						allowed: allowedBy(id, policies),
+						state: () => outcomeOf(id).value,
+						open: () => {
+							if (current().load === 'opened') screens.open(id);
+						},
+					});
+					made.set(key, { id, unused: true, remove: () => ports.removeTimelineButton(id) });
+				}
 
 				for (const widget of client.widgets) {
 					const { name, page, policies } = widget;
@@ -570,7 +602,7 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<(()
 					const current = (): PluginClient => listed.find(x => x.id === id) ?? client;
 					made.set(key, {
 						id,
-						widget: true,
+						unused: true,
 						remove: ports.declareWidget(id, {
 							name,
 							title,
@@ -595,10 +627,10 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<(()
 				made.delete(key);
 			}
 		};
-		/** code が起きた後に残っている、足されなかったウィジェットの枠を、一覧から外す */
+		/** code が起きた後に残っている、足されなかったウィジェットの枠やボタンを、外す */
 		const drop = (id: string): void => {
 			for (const item of made.values()) {
-				if (item.id === id && item.widget) item.remove();
+				if (item.id === id && item.unused) item.remove();
 			}
 		};
 		return { declare, drop };

@@ -104,7 +104,7 @@ for (const width of [390, 1280]) {
       const opened = await open(t, { width })
       const { page } = opened
       // 利用者の設定: ホストの置き場へ、設定の面を 1 つ足すのが、初めに増えた（起こしただけでは、保存を読まない）
-      assert.deepEqual(await page.evaluate(() => globalThis.fakeHost.calls()), [['settings', 'mogomogo'], ['persistent'], ['page', PATH], ['navigation', PATH], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'broadcasters']])
+      assert.deepEqual(await page.evaluate(() => globalThis.fakeHost.calls()), [['settings', 'mogomogo'], ['persistent'], ['page', PATH], ['navigation', PATH], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'broadcasters'], ['timelineButton', T.options]])
       assert.deepEqual(await navigations(page), [{ path: PATH, title: T.mogomogo, icon: 'ti ti-microphone', indicated: false }])
       await eventually(() => lines(page), IDLE)
 
@@ -724,6 +724,43 @@ for (const width of [390, 1280]) {
     })
   })
 }
+
+describe('タイムラインの見出しのボタンの窓の中身（偽のホスト、幅 390）', () => {
+  test('ページの「モゴモゴオプション」と同じ口だけ（ヒントと、モゴモゴ中の人は、出ない）。窓で始めると、面も「やめる」になる', async (t) => {
+    const opened = await openPage(t, 'mogomogoPlugin', { width: 390, files: HOST_FILES, page: { fake: {}, latencyInMs: 30 }, permissions: ['notifications'] })
+    const { page } = opened
+    await page.evaluate(() => globalThis.fakeHost.openTimelineButton())
+    await eventually(() => lines(page), [...SETTINGS, T.start])
+    await button(page, T.start).click()
+    await button(page, T.stop).waitFor()
+    await player(page).getByRole('button', { name: T.stop, exact: true }).waitFor()
+    await button(page, T.stop).click()
+    await eventually(() => lines(page), [...SETTINGS, T.start])
+    assert.deepEqual((await requests(page)).filter((name) => name === 'mogomogo/speak/start'), ['mogomogo/speak/start'])
+    assertQuiet(opened)
+  })
+})
+
+describe('利用者の小窓の面（偽のホスト、幅 390）', () => {
+  test('答えの来ない要求の途中で小窓が閉じると、面は見えない所に残る。プラグインが切られると、外れる', async (t) => {
+    const opened = await openPage(t, 'mogomogoPlugin', { width: 390, files: HOST_FILES, page: { fake: {}, latencyInMs: 30 }, permissions: ['notifications'] })
+    const { page } = opened
+    await eventually(() => page.evaluate(() => {
+      globalThis.fakeHost.closePopup?.()
+      const placed = globalThis.fakeHost.openPopup('popo')
+      return placed
+    }), 1)
+    await page.evaluate(() => { globalThis.mogomogoFake.holdNext('listen', 600_000) })
+    await page.locator('#popup').getByRole('button', { name: T.prickEars }).click()
+    await eventually(async () => (await requests(page)).includes('mogomogo/listen/start'), true)
+    await page.evaluate(() => { globalThis.fakeHost.closePopup() })
+    const kept = () => page.evaluate(() => document.querySelectorAll('[data-surface-kept]').length)
+    assert.equal(await kept(), 1)
+    await page.evaluate(() => { globalThis.fakeHost.turnOff() })
+    await eventually(kept, 0)
+    assertQuiet(opened)
+  })
+})
 
 describe('どのページにも残る面の、ほかの場面（偽のホスト、幅 390）', () => {
   test('ログインしていなければ、面を足さない', async (t) => {

@@ -64,18 +64,19 @@ test('manifest は、サーバー側の宣言（版も）と WASM を変えず�
     ['mogomogoListeners5', '/fluent-emoji/1f442.png', '#ffe486', '#ffa8fc', 'silver'],
   ])
   assert.equal(typeof description, 'string')
-  assert.deepEqual({ apiVersion: client.apiVersion, entry: client.entry, load: client.load, pages: client.pages, widgets: client.widgets, coreApi: client.coreApi }, {
+  assert.deepEqual({ apiVersion: client.apiVersion, entry: client.entry, load: client.load, pages: client.pages, widgets: client.widgets, timelineButton: client.timelineButton, coreApi: client.coreApi }, {
     apiVersion: 1,
     entry: 'client/index.js',
     load: { signedIn: 'shown', signedOut: 'opened' },
     pages: [{ path: '/mogomogo', navigation: { before: 'games', policies: ['canMogomogo', 'canListenMogomogo'] } }],
     widgets: [{ name: 'broadcasters', titles: ['widget.broadcasters'], page: '/mogomogo', policies: ['canListenMogomogo'] }],
+    timelineButton: { policies: ['canMogomogo'] },
     coreApi: ['i/plugin-settings/update'],
   })
   // 宣言の決まりは、サーバーの宣言にある真偽の決まりで、ウィジェットの題の鍵は訳語に在る
   const declared = read(join(out, 'manifest.json'))
-  assert.deepEqual([...client.pages[0].navigation.policies, ...client.widgets[0].policies].filter((name) => declared.policies[name]?.type !== 'boolean'), [])
-  assert.deepEqual(client.uses, ['page', 'navigation', 'widget', 'persistent', 'place:avatar', 'place:user.header', 'place:user.popup', 'place:admin.user', 'api', 'stream', 'policies', 'deviceStore', 'userSettings', 'onLeave', 'notifications', 'microphone', 'webrtc', 'audioPlayback'])
+  assert.deepEqual([...client.pages[0].navigation.policies, ...client.widgets[0].policies, ...client.timelineButton.policies].filter((name) => declared.policies[name]?.type !== 'boolean'), [])
+  assert.deepEqual(client.uses, ['page', 'navigation', 'widget', 'timelineButton', 'persistent', 'place:avatar', 'place:user.header', 'place:user.popup', 'place:admin.user', 'api', 'stream', 'policies', 'deviceStore', 'userSettings', 'onLeave', 'notifications', 'microphone', 'webrtc', 'audioPlayback'])
   assert.equal(sha256(join(out, 'plugin.component.wasm')), sha256(join(server, 'plugin.component.wasm')))
 })
 
@@ -100,7 +101,7 @@ test('訳語は texts.js の文の全部と _manifest で、2 つの言語の形
     assert.deepEqual(about, { title: TEXTS[short].mogomogo, description: TEXTS[short].own.about, ...names, names: { 'widget.broadcasters': TEXTS[short].mogomogoingUsers } })
     assert.deepEqual(Object.fromEntries(Object.entries(achievements).map(([name, words]) => [name, Object.values(/** @type {Record<string, string>} */ (words))])), earned)
     const manifest = read(join(out, 'manifest.json'))
-    assert.equal(manifest.version, '0.13.0')
+    assert.equal(manifest.version, '0.14.0')
     assert.deepEqual(Object.keys(names.policies), Object.keys(manifest.policies))
     assert.deepEqual(Object.keys(names.moderationLogTypes), manifest.moderationLogTypes)
     // サーバーが口の宣言から作る権限の名前の全部に、説明が在る

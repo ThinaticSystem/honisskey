@@ -23,7 +23,7 @@ import { wordsFor } from '../kit/misskey/words.js'
  */
 
 /**
- * @typedef {['linkMenu', string] | ['noteMenu'] | ['page', string] | ['navigation', string] | ['claimAchievement', string] | ['follow', string] | ['navigate', string] | ['persistent'] | ['place', string] | ['widget', string] | ['settings', string] | ['readStorage', string] | ['writeStorage', string]} Call
+ * @typedef {['linkMenu', string] | ['noteMenu'] | ['page', string] | ['navigation', string] | ['claimAchievement', string] | ['follow', string] | ['navigate', string] | ['persistent'] | ['place', string] | ['widget', string] | ['timelineButton', string] | ['settings', string] | ['readStorage', string] | ['writeStorage', string]} Call
  *   呼ばれた口の名前と、控える引数（page と navigation と navigate は経路、claimAchievement は実績の名前、follow は操作の名前、place は置き場所の名前、widget はウィジェットの名前、settings と保存の口はプラグインの名前）
  * @typedef {{ ok: true } | { ok: false, failure: Failure }} Outcome
  *   follow で始めた実行の成り行き。failure は、断りを、Failure の形（出どころがあれば、その code と id。無ければ、コアの断りの種類と null）にしたもの
@@ -48,6 +48,9 @@ import { wordsFor } from '../kit/misskey/words.js'
  *   どの登録も、描くものが無いと答えたら、空（本物のホストは、置く先の要素を、作らない）
  * @property {(name: keyof import('../adapter/misskey.contract.js').Places, changed: () => void) => void} watchPlace その名前の置き場所の登録の、答えが変わったら、changed を呼ばせる（本物のホストは、出ている置き場所を、聞き直す）
  * @property {import('../adapter/misskey.contract.js').HostWidget[]} widgets 足されたウィジェット。足された順
+ * @property {{ button: import('../adapter/misskey.contract.js').HostTimelineButton, shown: boolean }[]} timelineButtons 足されたタイムラインのボタンの中身と、いま、出ているか
+ * @property {(container: Element) => () => void} openTimelineButton 本家が、ボタンの窓を初めて開いて、中身を置くことにする。返るのは、外す関数
+ * @property {() => void} turnOff 管理者が、このプラグインを切ったことにする（watchDisabled の相手を呼ぶ）
  * @property {(name: string) => boolean} widgetShown その名前のウィジェットが、いま、出ているか（一覧と、置いた先。足されていない名前は、偽）
  * @property {(name: string, container: Element) => () => void} openWidget
  *   本家が、その名前のウィジェットを、置くことにする（利用者が、欄に置いた）。container は、置く先の要素。返るのは、外す関数
@@ -250,6 +253,10 @@ export function createFakeHost({ origin, user = null, token = null, language = '
   const widgets = []
   /** @type {Set<string>} 隠されているウィジェットの名前 */
   const hiddenWidgets = new Set()
+  /** @type {FakeHost['timelineButtons']} */
+  const timelineButtons = []
+  /** @type {Set<() => void>} このプラグインが切られた時に呼ぶ相手 */
+  const disabledWatchers = new Set()
   /** @type {FakeHost['settingsSurfaces']} */
   const settingsSurfaces = []
   /** @type {Map<string, unknown>} */
@@ -347,6 +354,16 @@ export function createFakeHost({ origin, user = null, token = null, language = '
           },
         }
       },
+      timelineButton: (button) => {
+        calls.push(['timelineButton', button.title])
+        const placed = { button, shown: true }
+        timelineButtons.push(placed)
+        return { show: (on) => { placed.shown = on } }
+      },
+      watchDisabled: (turnedOff) => {
+        disabledWatchers.add(turnedOff)
+        return () => { disabledWatchers.delete(turnedOff) }
+      },
       animation: () => animation,
       claimAchievement: (name) => { calls.push(['claimAchievement', name]) },
       navigate: (path) => { calls.push(['navigate', path]) },
@@ -372,6 +389,13 @@ export function createFakeHost({ origin, user = null, token = null, language = '
     lent,
     tipWatchers,
     settingsSurfaces,
+    timelineButtons,
+    openTimelineButton: (container) => {
+      const [placed] = timelineButtons
+      if (placed === undefined) throw new Error('タイムラインのボタンは、足されていません')
+      return owning(container, placed.button.mount(container))
+    },
+    turnOff: () => { for (const watcher of [...disabledWatchers]) watcher() },
     stored,
     writeStorage,
     calls,

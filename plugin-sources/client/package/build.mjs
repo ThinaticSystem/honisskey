@@ -60,7 +60,7 @@ const MANIFEST_NAMES = {
   },
 }
 /** 画面側のコードが宣言する、ホストの口とブラウザーの機能（サーバーの CLIENT_USES の名前）。実際に使うものだけ */
-const USES = ['page', 'navigation', 'widget', 'persistent', 'place:avatar', 'place:user.header', 'place:user.popup', 'place:admin.user', 'api', 'stream', 'policies',
+const USES = ['page', 'navigation', 'widget', 'timelineButton', 'persistent', 'place:avatar', 'place:user.header', 'place:user.popup', 'place:admin.user', 'api', 'stream', 'policies',
   'deviceStore', 'userSettings', 'onLeave', 'notifications', 'microphone', 'webrtc', 'audioPlayback']
 /** プラグインの口（mogomogo/…）のほかに呼ぶ、本体の口 */
 const CORE_API = ['i/plugin-settings/update']
@@ -158,6 +158,8 @@ export async function buildPackage(tree, server, out) {
         load: { signedIn: 'shown', signedOut: 'opened' },
         pages: [{ path: '/mogomogo', navigation: { before: 'games', policies: ['canMogomogo', 'canListenMogomogo'] } }],
         widgets: [{ name: 'broadcasters', titles: ['widget.broadcasters'], page: '/mogomogo', policies: ['canListenMogomogo'] }],
+        // 配信できる人にだけ（窓は、自分のモゴモゴの区画）
+        timelineButton: { policies: ['canMogomogo'] },
         uses: USES,
         coreApi: CORE_API,
       },

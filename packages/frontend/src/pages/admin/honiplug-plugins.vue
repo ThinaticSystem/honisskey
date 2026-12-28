@@ -248,6 +248,7 @@ function reviewOf(plugin: AdminPlugin): ReviewItem[] {
 	if (client != null) {
 		add('pages', labels.pages, client.pages.filter(x => !x.replace).map(x => x.path));
 		add('replaced', labels.replacedPages, client.pages.filter(x => x.replace).map(x => x.path));
+		add('timelineButton', labels.timelineButton, client.timelineButton === undefined ? [] : [text('title') ?? plugin.name]);
 		// 名前はホストが決めた物。知らない名前はそのまま出す
 		add('uses', labels.uses, client.uses.length === 0 ? [] : [client.uses.map(name => named(labels._uses, name.replace(/[:.]/g, '_')) ?? name).join(labels.listSeparator)]);
 		add('coreApi', labels.coreApi, client.coreApi.length === 0 ? [] : [client.coreApi.join(', ')]);
