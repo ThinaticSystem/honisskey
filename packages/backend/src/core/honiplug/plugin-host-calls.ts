@@ -25,6 +25,7 @@ import type { UserEntityService } from '@/core/entities/UserEntityService.js';
 import type { PluginManifest } from './plugin-registry.js';
 import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
 import { rangeWithin } from './plugin-index.js';
+import { writePluginData } from './plugin-data.js';
 import { HoniPlugError } from './plugin-error.js';
 import type { PluginStateService, PluginStatus } from './PluginStateService.js';
 import { rangesFor, usersInRanges, type RangeContext } from './plugin-scope.js';
@@ -82,7 +83,7 @@ export class PluginHostCalls {
 
 	/** Notes that the user used the plugin now: it can reach them for `forSec` seconds */
 	public async markReachable(pluginId: string, userId: string, revocations: number, forSec: number): Promise<void> {
-		await this.redisClient.set(this.reachableKey(pluginId, userId), reachMark(revocations), 'EX', forSec);
+		await writePluginData(this.redisClient, pluginId, revocations, 'SET', this.reachableKey(pluginId, userId), reachMark(revocations), 'EX', forSec);
 	}
 
 	/**
@@ -187,14 +188,13 @@ export class PluginHostCalls {
 			case 'kv.get': return await this.redisClient.get(key(args[0])) ?? undefined;
 			case 'kv.set': {
 				const [name, value, ttlMs, onlyIfAbsent] = args as [string, string, bigint | undefined, boolean];
-				const result = ttlMs === undefined
-					? (onlyIfAbsent ? await this.redisClient.set(key(name), value, 'NX') : await this.redisClient.set(key(name), value))
-					: (onlyIfAbsent ? await this.redisClient.set(key(name), value, 'PX', Number(ttlMs), 'NX') : await this.redisClient.set(key(name), value, 'PX', Number(ttlMs)));
-				return result !== null;
+				const options = [...(ttlMs === undefined ? [] : ['PX', Number(ttlMs)]), ...(onlyIfAbsent ? ['NX'] : [])];
+				// Not written either when the data of the plugin was deleted while this call ran
+				return await writePluginData(this.redisClient, pluginId, status.revocations, 'SET', key(name), value, ...options) !== null;
 			}
 			case 'kv.delete': return (args[0] as string[]).length === 0 ? 0 : await this.redisClient.del(...(args[0] as string[]).map(key));
 			case 'kv.expire': return await this.redisClient.pexpire(key(args[0]), Number(args[1])) === 1;
-			case 'index.add': await this.redisClient.zadd(key(args[0]), args[1] as number, args[2] as string); return undefined;
+			case 'index.add': await writePluginData(this.redisClient, pluginId, status.revocations, 'ZADD', key(args[0]), args[1] as number, args[2] as string); return undefined;
 			case 'index.remove': return (args[1] as string[]).length === 0 ? 0 : await this.redisClient.zrem(key(args[0]), ...(args[1] as string[]));
 			case 'index.count': return await this.redisClient.zcount(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
 			case 'index.range': {

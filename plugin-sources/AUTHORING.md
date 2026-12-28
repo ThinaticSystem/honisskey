@@ -123,6 +123,8 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 
 ファイル、ソケット、DB には触れない
 
+データを削除した後は、削除の前の承認で走っている呼び出しの `kv`、`scored-index` への書き込みは残らない（`kv` の `set` は書かなかったと返す）
+
 ## 画面側の口
 
 `launch(host)` に渡る `host`
