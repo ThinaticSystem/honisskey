@@ -21,6 +21,10 @@ const BUSY_FIRST_WAIT_MS = 100;
 const BUSY_MAX_WAIT_MS = 1_000;
 const BUSY_GIVE_UP_MS = 8_000;
 
+/** 切られた物を確かめる一覧が取れない時の、次に取るまでの間。失敗のたびに倍にする */
+const LIST_FIRST_WAIT_MS = 2_000;
+const LIST_MAX_WAIT_MS = 60_000;
+
 export type ChannelHandlers = {
 	message?: (type: string, body: unknown) => void;
 	/** サーバーが channel に入れた（本体の channel は、つながった）。これより後の知らせは届く */
@@ -159,8 +163,8 @@ function watchDisabled(id: string, turnedOff: () => void): () => void {
 let watchingServer = false;
 
 /**
- * 全部の画面に届く知らせ（pluginDisabled）を受ける。切れていた間の分は届かないので、つなぎ直したら一覧を取り直し、
- * running のうち、もう動かせない物を切る。2 回目からは何もしない
+ * 全部の画面に届く知らせ（pluginDisabled）を受ける。つながる前と切れていた間の分は届かないので、つながるたび（最初も）に一覧を取り直し、
+ * running のうち、もう動かせない物を切る。一覧が取れなければ、間を空けて取り直す。2 回目からは何もしない
  */
 export function watchServerForDisabled(running: () => readonly string[], stillOn: () => Promise<ReadonlySet<string> | null>): void {
 	// リアルタイムモードを切っている利用者では、本体と同じく、WebSocket を開かない（次のキープアライブで止まる）
@@ -169,16 +173,33 @@ export function watchServerForDisabled(running: () => readonly string[], stillOn
 
 	const stream = useStream();
 	stream.on('pluginDisabled', ({ id }) => tellPluginDisabled(id));
-	let lost = false;
-	stream.on('_disconnected_', () => { lost = true; });
-	stream.on('_connected_', () => {
-		if (!lost) return;
-		lost = false;
+
+	/** つながり直すか切れるたびに進め、前の確かめの答えは捨てる */
+	let generation = 0;
+	let retry: number | null = null;
+	const abandon = (): void => {
+		generation++;
+		if (retry !== null) window.clearTimeout(retry);
+		retry = null;
+	};
+	const check = (waitOnFailureInMs: number): void => {
+		const own = generation;
 		void stillOn().then(on => {
-			if (on == null) return;
+			if (own !== generation) return;
+			if (on == null) {
+				retry = window.setTimeout(() => check(Math.min(waitOnFailureInMs * 2, LIST_MAX_WAIT_MS)), waitOnFailureInMs);
+				return;
+			}
 			for (const id of running()) if (!on.has(id)) tellPluginDisabled(id);
 		});
-	});
+	};
+	const checkAfresh = (): void => {
+		abandon();
+		check(LIST_FIRST_WAIT_MS);
+	};
+	stream.on('_disconnected_', abandon);
+	stream.on('_connected_', checkAfresh);
+	if (stream.state === 'connected') checkAfresh();
 }
 
 type Joined = {

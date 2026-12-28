@@ -293,8 +293,8 @@ function claimRoutes(slots: Map<string, Slot>, listed: readonly PluginClient[], 
 	}
 }
 
-/** 自分のものでないパスへのページと導線は、例外にせず、記録して無視する（起動を途中で止めない） */
-function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, slots: ReadonlyMap<string, Slot>, words: PluginWords): Host & PluginPorts & ClientPorts & PlacementPorts {
+/** 自分のものでないパスへのページと導線、宣言に無いウィジェットは、例外にせず、記録して無視する（起動を途中で止めない） */
+export function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, slots: ReadonlyMap<string, Slot>, words: PluginWords): Host & PluginPorts & ClientPorts & PlacementPorts {
 	const { id } = client;
 	const declares = (name: string): boolean => client.achievements.some(x => isRecord(x) && x.name === name);
 	/** プラグインが path と呼ぶページの、経路の持ち主の欄。at は開く経路 */
@@ -332,6 +332,10 @@ function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, 
 			return host.navigation({ ...item, path: owned.at, title: pageTitle(item.path) ?? item.title }, `${id}:${item.path}`);
 		},
 		widget: (widget) => {
+			if (!client.widgets.some(x => x.name === widget.name)) {
+				console.warn('honiplug: the manifest does not declare this widget of plugin:', id, widget.name);
+				return { show: () => {} };
+			}
 			const { link } = widget;
 			const owned = link == null ? null : own(link.path);
 			return host.widget({

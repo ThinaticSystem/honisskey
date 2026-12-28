@@ -8,9 +8,11 @@ import MkDialog from '@/components/MkDialog.vue';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
+import { asPlainMfm } from '@/pages/admin/honiplug-plugins.state.js';
 
 // honiplug のプラグインへ貸す、本体の確かめ・誤り・待ちの窓とトースト
 // 本体の窓には役割も名前も無く、閉じた後のフォーカスも戻らないので、ここで補う
+// 本体の確かめ・誤りの窓は、文を MFM で描くので、プラグインの文は文字のまま出す（待ちの窓とトーストは、もともと文字のまま）
 
 export const toast = (text: string): void => os.toast(text);
 
@@ -136,8 +138,8 @@ export function confirm({ title, text, ok, cancel }: { title?: string; text: str
 	};
 	const { dispose } = os.popup(MkDialog, {
 		type: 'warning',
-		title,
-		text,
+		title: title == null ? undefined : asPlainMfm(title),
+		text: asPlainMfm(text),
 		okText: ok,
 		cancelText: cancel,
 		showCancelButton: true,
@@ -164,8 +166,8 @@ export function alert({ title, text }: { title?: string; text: string; }): { clo
 	};
 	const { dispose } = os.popup(MkDialog, {
 		type: 'error',
-		title,
-		text,
+		title: title == null ? undefined : asPlainMfm(title),
+		text: asPlainMfm(text),
 		...windowAttributes(opened.id, 'alertdialog', title, text),
 	}, {
 		done: settle,
