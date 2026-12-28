@@ -8,10 +8,12 @@ import * as Misskey from 'misskey-js';
 import { lang, isSafeMode } from '@@/js/config.js';
 import type { App, Component, Ref } from 'vue';
 import type { SuperMenuDef } from '@/components/MkSuperMenu.vue';
-import type { MenuItem } from '@/types/menu.js';
+import type { MenuItem, MenuLabel } from '@/types/menu.js';
 import type { RouteDef } from '@/lib/nirax.js';
 import type { HostWidget, WidgetHandle } from '@/honiplug-widget.js';
 import type { SearchIndexItem } from '@/utility/inapp-search.js';
+import type * as HoniPlugPartsModule from '@/honiplug-parts.js';
+import type * as HoniPlugDialogsModule from '@/honiplug-dialogs.js';
 import { $i, iAmAdmin } from '@/i.js';
 import { useStream } from '@/stream.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -30,6 +32,7 @@ import { isTouchUsing } from '@/utility/touch.js';
 import { registerMissingWidgets, registerWidget } from '@/honiplug-widget.js';
 import { launchPluginClients, preparePluginClients } from '@/honiplug-clients.js';
 import { i18n } from '@/i18n.js';
+import { pluginTips } from '@/tips.js';
 import XPage from '@/pages/honiplug.vue';
 
 // honiplug のプラグインに渡すホストの口
@@ -102,7 +105,9 @@ export type PluginPorts = {
 	/** 「設定 → プラグイン」の、このプラグインの表示名の節の中に描画するものを登録する */
 	settings: (settings: SettingsPart) => void;
 	storage: HostStorage;
-};
+	/** 本体の「ヒントとコツ」の保存先（鍵はプラグインの中の名前） */
+	tips: ReturnType<typeof pluginTips>;
+} & ReturnType<typeof HoniPlugPartsModule.createPartPorts>;
 
 export type Host = {
 	user: () => { id: string; username: string; name: string | null; avatarUrl: string | null; isAdmin: boolean; isModerator: boolean; } | null;
@@ -132,6 +137,12 @@ export type Host = {
 	tooltip: (element: HTMLElement, text: () => string | null) => void;
 	/** 要素に本家の利用者の紹介の窓（v-user-preview と同じ）を付ける。返るのは、外す関数。タッチの端末では出さない */
 	userPreview: (element: HTMLElement, userId: string) => () => void;
+	/** クライアントの中のリンクの、押した時（click）と右クリック（contextmenu）の動きを、本体の MkA と同じにする。path は開く経路 */
+	openLink: (event: MouseEvent, link: HTMLAnchorElement, path: string) => void;
+	/** 本体の確かめ・誤り・待ちの窓 */
+	dialog: Pick<typeof HoniPlugDialogsModule, 'confirm' | 'alert' | 'waiting'>;
+	/** 本体のトースト（見るためだけの物） */
+	toast: (text: string) => void;
 	claimAchievement: (name: string) => void;
 	/** クライアント内のパスへ、ページを読み込み直さずに移る */
 	navigate: (path: string) => void;
@@ -196,7 +207,7 @@ export function withPluginSettingsIndex(index: SearchIndexItem[]): SearchIndexIt
 	return combined;
 }
 
-let noteMenuProvider: NoteMenuProvider | null = null;
+const noteMenuProviders: NoteMenuProvider[] = [];
 
 // どのページにも残る面の置き場所。足された面を、同じ角に縦に積む
 // ホストが決めるのは置き場所だけで、箱の見た目（背景・影・角丸・余白・幅）はプラグインが描画する
@@ -209,7 +220,9 @@ let persistentStack: HTMLElement | null = null;
 function placePersistentStack(stack: HTMLElement): void {
 	// スマホ表示ではフッターメニューの上、PC表示では左のナビゲーションバーを避けて右下に置く
 	const isMobile = deviceKind === 'smartphone' || window.innerWidth <= MOBILE_THRESHOLD;
-	const bottomSpacing = isMobile ? 'var(--MI-minBottomSpacing, 0px)' : '0px';
+	// デッキは下のナビゲーションバーやメニューの高さを --MI-deckBottomSpacing で知らせる（ui/deck.vue）
+	const deckSpacing = 'var(--MI-deckBottomSpacing, 0px)';
+	const bottomSpacing = isMobile ? `calc(var(--MI-minBottomSpacing, 0px) + ${deckSpacing})` : deckSpacing;
 	stack.style.left = isMobile ? `${PERSISTENT_MARGIN}px` : 'auto';
 	stack.style.right = isMobile ? 'auto' : `${PERSISTENT_MARGIN}px`;
 	stack.style.bottom = `calc(${bottomSpacing} + ${PERSISTENT_MARGIN}px)`;
@@ -310,14 +323,28 @@ function attachTooltip(element: HTMLElement, text: () => string | null): void {
 	element.addEventListener('selectstart', event => event.preventDefault());
 }
 
+// 貸す部品・窓・リンクの動きは、起こすプラグインがあるサーバーでだけ読む。起こす前に読み終える
+let lent: { parts: typeof HoniPlugPartsModule; dialogs: typeof HoniPlugDialogsModule } | null = null;
+let lentLoading: Promise<void> | null = null;
+
+function loadLent(): Promise<void> {
+	lentLoading ??= Promise.all([import('@/honiplug-parts.js'), import('@/honiplug-dialogs.js')]).then(([parts, dialogs]) => {
+		lent = { parts, dialogs };
+	});
+	return lentLoading;
+}
+
+function useLent(): NonNullable<typeof lent> {
+	if (lent == null) throw new Error('honiplug: the lent parts are not loaded');
+	return lent;
+}
+
 const createHost = (app: App): Host => ({
 	user: () => $i == null ? null : { id: $i.id, username: $i.username, name: $i.name, avatarUrl: $i.avatarUrl, isAdmin: $i.isAdmin, isModerator: $i.isModerator },
 	language: () => lang,
 	origin: window.location.origin,
 	token: () => $i?.token ?? null,
-	noteMenu: (provide) => {
-		noteMenuProvider = provide;
-	},
+	noteMenu: addNoteMenuProvider,
 	page: (page) => {
 		const component = defineComponent(() => () => h(XPage, { page }));
 		const route: RouteDef | undefined = ROUTE_DEF.find(x => x.path === page.path);
@@ -361,6 +388,7 @@ const createHost = (app: App): Host => ({
 		const container = window.document.createElement('div');
 		container.style.cssText = 'display: none; flex-direction: column; min-height: 0;';
 		getPersistentStack().appendChild(container);
+		useLent().parts.getPersistentScope(app, mainRouter).own(container);
 		surface.mount(container);
 
 		return {
@@ -374,6 +402,13 @@ const createHost = (app: App): Host => ({
 	animation: () => prefer.s.animation,
 	tooltip: attachTooltip,
 	userPreview: attachUserPreview,
+	openLink: (event, link, path) => useLent().parts.openPluginLink(event, link, path, mainRouter),
+	dialog: {
+		confirm: (options) => useLent().dialogs.confirm(options),
+		alert: (options) => useLent().dialogs.alert(options),
+		waiting: (options) => useLent().dialogs.waiting(options),
+	},
+	toast: (text) => useLent().dialogs.toast(text),
 	claimAchievement: (name) => {
 		const type = ACHIEVEMENT_TYPES.find(x => x === name);
 		if (type != null) claimAchievement(type);
@@ -390,6 +425,8 @@ const createPluginPorts = ({ name, title }: { name: string; title: string; }): P
 			? [...pluginSettings.value, { name, title, parts: [part] }]
 			: pluginSettings.value.map(x => x === listed ? { ...x, parts: [...x.parts, part] } : x);
 	},
+	...useLent().parts.createPartPorts(),
+	tips: pluginTips(name),
 	storage: {
 		read: async () => {
 			// i/registry/get はキーがないとエラーになるので、まとめて読む
@@ -420,16 +457,29 @@ export function honiplugAdminItems(routeName: string | undefined): SuperMenuDef[
 	return iAmAdmin ? [{ icon: 'ti ti-plug', text: i18n.ts._honiplug.title, to: '/admin/plugins', active: routeName === 'plugins' }] : [];
 }
 
-/** ノートメニューの「お気に入り」の位置に出す項目。プラグインが登録していなければ null */
-export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknown>): MenuItem[] | null {
-	if (noteMenuProvider == null) return null;
+/** ノートメニューへ項目を足す口。プラグインがいくつ登録してもよい */
+export function addNoteMenuProvider(provide: NoteMenuProvider): void {
+	noteMenuProviders.push(provide);
+}
 
-	try {
-		return [...noteMenuProvider({ note, state })];
-	} catch (err) {
-		console.error('Failed to get note menu items from honiplug plugin:', err);
-		return null;
-	}
+function failedMenuItem(err: unknown): MenuLabel {
+	console.error('Failed to get a note menu item from honiplug plugin:', err);
+	return { type: 'label', text: i18n.ts.unavailable };
+}
+
+/**
+ * ノートメニューの「お気に入り」の後に足す、全部のプラグインの項目。1 つが失敗しても、ほかは出す
+ * 後から失敗する項目は、本体のメニューが待ちの表示のまま残すので、ここで受けて替える
+ */
+export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknown>): MenuItem[] {
+	return noteMenuProviders.flatMap((provide) => {
+		try {
+			return provide({ note, state }).map((item): MenuItem => 'then' in item ? Promise.resolve(item).catch(failedMenuItem) : item);
+		} catch (err) {
+			console.error('Failed to get note menu items from honiplug plugin:', err);
+			return [];
+		}
+	});
 }
 
 /**
@@ -452,7 +502,7 @@ async function loggingUncaughtErrors(run: () => Promise<void>): Promise<void> {
 export function prepareHoniPlug(): void {
 	// プラグインのまわりで何が起きても、本体の起動は続ける
 	try {
-		preparePluginClients(loadAllIcons);
+		if (preparePluginClients(loadAllIcons) != null) loadLent().catch(() => {});
 	} catch (err) {
 		console.error('Failed to prepare honiplug plugins:', err);
 	}
@@ -465,6 +515,7 @@ export async function launchHoniPlug(app: App): Promise<void> {
 async function launchAll(app: App): Promise<void> {
 	// プラグインのまわりで何が起きても、画面は開く
 	try {
+		if (preparePluginClients(loadAllIcons) != null) await loadLent();
 		await launchPluginClients({
 			host: createHost(app),
 			createPluginPorts,

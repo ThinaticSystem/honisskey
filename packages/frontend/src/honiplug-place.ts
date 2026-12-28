@@ -6,11 +6,12 @@
 import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, triggerRef } from 'vue';
 import type { PropType, ShallowRef } from 'vue';
 import type * as Misskey from 'misskey-js';
+import { HoniPlugParts, useHoniPlugScope } from '@/honiplug-scope.js';
 
 // honiplug のプラグインが、本体の画面の決まった場所（名前つきの置き場所）に描画するための枠
 // ホストが持つのは置き場所（どこに・どの大きさで・押せるか）だけで、中身はプラグインが描画する。何が描画されるのか（どの機能の何の印か）は知らない
 // 本体のコンポーネントには、置き場所ごとに <HoniPlugPlace name="…" :pointed="…"/> を1行置く
-// 多くのコンポーネントから読み込まれるので、本体のほかのモジュールには依存しない
+// 多くのコンポーネントから読み込まれるので、本体のほかのモジュールには依存しない（honiplug-scope.ts は vue と @/di.js だけを読む）
 
 /** 置き場所の名前と、そこで指されるもの */
 type Pointed = {
@@ -80,10 +81,12 @@ const XContainer = defineComponent({
 	},
 	setup(props) {
 		const containerEl = shallowRef<HTMLElement | null>(null);
+		const scope = useHoniPlugScope();
 		let unmount: (() => void) | null = null;
 
 		onMounted(() => {
 			if (containerEl.value == null) return;
+			scope.own(containerEl.value);
 			try {
 				unmount = props.provider.mount(containerEl.value, props.pointed);
 			} catch (err) {
@@ -95,7 +98,7 @@ const XContainer = defineComponent({
 			unmount?.();
 		});
 
-		return () => h('div', { ref: containerEl, ...PLACE[props.name].container });
+		return () => [h('div', { ref: containerEl, ...PLACE[props.name].container }), h(HoniPlugParts, { scope })];
 	},
 });
 

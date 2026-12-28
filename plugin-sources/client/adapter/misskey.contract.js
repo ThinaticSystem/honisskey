@@ -84,6 +84,25 @@
  *   settings は、利用者ごとの設定（本家の `$i.pluginSettings` の、このプラグインの分。保存していなければ null）
  * @typedef {{ readonly id: string, readonly [key: string]: unknown }} HostUser
  *   本家の形のままの利用者。アダプターが読むのは id だけ（HostNote と同じ扱い）
+ * @typedef {{ userId: string, link?: boolean, preview?: boolean }} PartProps
+ *   貸す部品の中身。userId の利用者を描く。link と preview は、avatar だけが読む（本家の MkAvatar と同じ: 利用者のページへのリンクと、乗せると出る紹介の窓）
+ * @typedef {{ update: (props: PartProps) => void, remove: () => void }} PartHandle
+ *   update は、中身を差し替える（知らない利用者になったら、何も描かない）。remove は、外す（2 度呼んでもよい）
+ * @typedef {{ answered: Promise<boolean | null>, close: () => void }} ConfirmHandle
+ *   answered は、実行する口が押されたら true、やめる口・Esc・外の押下なら false、close で閉じたら null（答えを返さずに閉じた）
+ * @typedef {{ closed: Promise<void>, close: () => void }} AlertHandle
+ * @typedef {{ done: (label?: string) => void, close: () => void }} WaitingHandle
+ *   done は、済んだ印を 1 秒出してから閉じる（label は、読み上げの文。省くと「完了」）。close は、すぐ閉じる
+ * @typedef {object} HostDialog 本家の確かめ・誤り・待ちの窓。題と文は、本家と同じく MFM として描く。
+ *   窓を閉じると、フォーカスは開く前の要素へ戻る（消えていれば、いちばん近い口へ）
+ * @property {(options: { title?: string, text: string, ok?: string, cancel?: string }) => ConfirmHandle} confirm 注意の図の確かめの窓
+ * @property {(options: { title?: string, text: string }) => AlertHandle} alert 誤りの窓（役割は alertdialog）
+ * @property {(options: { label: string, text?: string }) => WaitingHandle} waiting 回る印の窓。Esc と外の押下では閉じない
+ * @typedef {object} HostTips 本家の「ヒントとコツ」の保存先。key は、プラグインの中の名前（ホストが `honiplug:<id>:` を付ける）
+ * @property {(key: string) => boolean} isClosed もう閉じたか（本家の「全部隠す」の後も true）
+ * @property {(key: string) => void} close 閉じたことを覚える
+ * @property {() => void} closeAll 本家の「全部隠す」と同じ
+ * @property {(changed: () => void) => () => void} watch 保存が変わったら呼ぶ。返るのは、やめる関数
  * @typedef {{ avatar: HostUser, 'user.header': HostUser, 'user.popup': HostUser, 'admin.user': HostUser }} Places
  *   名前つきの置き場所（本家の画面の中の、決まった所）の名前から、そこで指されるものへ。名前は、閉じた一覧（足すのは、本家の機能でも、使い道を 2 つ以上言える所だけ）。
  *   - avatar: 利用者のアバター（本家の MkAvatar）の中。オンラインの印の次。アバターが出る所の、どこにでも在る（タイムライン・通知・一覧・プロフィール・ナビゲーション）。
@@ -147,6 +166,21 @@
  *   要素が文書から外れたら、出ている吹き出しは消す。この口の無いホストでは、部品は title 属性を使う
  * @property {(element: HTMLElement, userId: string) => () => void} [userPreview] 要素に、本家の利用者の紹介の窓（v-user-preview と同じ MkUserPopup・同じ間・同じ触り方。タッチの端末では出さない）を付ける。返るのは、外す関数。
  *   要素が文書から外れたら、出ている窓は消す（1 秒以内）。この口の無いホストでは、窓は出ない
+ * @property {(element: HTMLElement, name: 'avatar' | 'userName', props: PartProps) => PartHandle | null} [part]
+ *   本家の部品（MkAvatar・MkUserName）を 1 つ、element の中に描く。大きさは element が決める（avatar は element いっぱい）。
+ *   知らない利用者（knowUsers で知らせていず、自分でもない）か、element がホストの置き場の外にあれば null。
+ *   element は、ホストが渡した置く先の要素（か、その中の要素の子孫）で、呼ぶ時には、そこに入っていること（文書に繋がっていなくてよい）。
+ *   影の木の中の `<slot>` に見せるなら、element は、影の木を持つ要素の子にする（本家の CSS は、影の木の中に届かない）
+ * @property {(users: readonly HostUser[]) => void} [knowUsers]
+ *   このプラグインが、いま画面に出しうる利用者の全部（本家の UserLite のまま）。呼ぶたびに置き換わる。自分はホストが足す。
+ *   サーバーの一覧で起こすプラグインにだけ渡る（起こす口 launch が受け取る host。古いホストには無い）
+ * @property {(event: MouseEvent, link: HTMLAnchorElement, path: string) => void} [openLink]
+ *   クライアントの中のリンクの動きを、本家の MkA と同じにする。path は、開く経路（pathOf で読み替えた物）。click と contextmenu の両方を渡す
+ *   （click は、置かれた画面の中で移る。Ctrl などはブラウザーに任せ、Shift はウィンドウで開く。contextmenu は、本家と同じメニュー）。
+ *   呼ぶのは、同じ origin の、別の窓でも保存でもないリンクだけ
+ * @property {HostDialog} [dialog]
+ * @property {(text: string) => void} [toast] 本家のトースト。見るためだけの物（読み上げはしない）
+ * @property {HostTips} [tips] サーバーの一覧で起こすプラグインにだけ渡る
  * @property {(path: string) => string} [pathOf]
  *   プラグインが名乗った経路（`?` や `#` が付いていてもよい）を、開く経路へ読み替える。管理者が、ほかのプラグインとの重なりを避けて、別の経路を選んだ時に違う。
  *   page・navigation・navigate・ウィジェットの link は、ホストが読み替えるので、ここを呼ぶのは、画面の中の `<a href>` を作る時だけ。名乗っていない経路は、そのまま返る。

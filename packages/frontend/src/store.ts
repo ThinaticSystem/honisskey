@@ -22,7 +22,7 @@ export const store = markRaw(new Pizzax('base', {
 	},
 	tips: {
 		where: 'device',
-		default: {} as Partial<Record<typeof TIPS[number], boolean>>, // true = 既読
+		default: {} as Partial<Record<typeof TIPS[number] | `honiplug:${string}` | '*', boolean>>, // true = 既読。'*' はプラグインのヒントを全部隠す印
 	},
 	memo: {
 		where: 'account',

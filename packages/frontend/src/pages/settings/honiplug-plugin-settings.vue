@@ -13,6 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-for="(part, i) in plugin.parts" :key="i" v-plugin-settings="{ part, marked: markedKey(plugin.name, i, part) }"></div>
 		</div>
 	</FormSection>
+	<HoniPlugParts :scope="scope"/>
 </FormSection>
 </template>
 
@@ -23,6 +24,9 @@ import FormSection from '@/components/form/section.vue';
 import { DI } from '@/di.js';
 import { i18n } from '@/i18n.js';
 import { fromPluginItems, pluginSettings, pluginSettingsMarkerId } from '@/honiplug.js';
+import { HoniPlugParts, useHoniPlugScope } from '@/honiplug-scope.js';
+
+const scope = useHoniPlugScope();
 
 // 設定の検索の結果から開いたときの印（本体の SearchMarker と同じ読み方）。示し方は、プラグインが描画する
 const injectedMarkerId = inject(DI.inAppSearchMarkerId, null);
@@ -33,6 +37,7 @@ const markedKey = (name: string, part: number, surface: { items?: readonly { key
 const unmounts = new WeakMap<Element, () => void>();
 const vPluginSettings: Directive<HTMLElement, { part: { mount: (container: Element, marked?: string | null) => () => void; }; marked: string | null; }> = {
 	mounted: (el, { value }) => {
+		scope.own(el);
 		unmounts.set(el, value.part.mount(el, value.marked));
 	},
 	// 示す項目が替わったら、描き直す
@@ -43,6 +48,7 @@ const vPluginSettings: Directive<HTMLElement, { part: { mount: (container: Eleme
 	},
 	unmounted: (el) => {
 		unmounts.get(el)?.();
+		scope.release(el);
 	},
 };
 </script>

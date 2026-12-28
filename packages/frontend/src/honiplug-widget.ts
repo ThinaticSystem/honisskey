@@ -13,6 +13,7 @@ import MkContainer from '@/components/MkContainer.vue';
 import MkA from '@/components/global/MkA.vue';
 import { tooltipDirective } from '@/directives/tooltip.js';
 import { i18n } from '@/i18n.js';
+import { HoniPlugParts, useHoniPlugScope } from '@/honiplug-scope.js';
 
 // honiplug のプラグインが、ウィジェットを足すための枠
 // ホストが持つのは、ウィジェットの一覧に出す名前と、置いた先の枠（ヘッダーのアイコン・タイトル・リンク、「ヘッダーを表示」「高さ」の設定、編集モードでの並べ替え・設定・削除）だけで、中身はプラグインが描画する。何のウィジェットなのかは知らない
@@ -86,10 +87,12 @@ function createWidgetComponent(widget: HostWidget, name: WidgetName) {
 			} satisfies WidgetComponentExpose);
 
 			const containerEl = shallowRef<HTMLElement | null>(null);
+			const scope = useHoniPlugScope();
 			let unmount: (() => void) | null = null;
 
 			onMounted(() => {
 				if (containerEl.value == null) return;
+				scope.own(containerEl.value);
 				try {
 					unmount = widget.mount(containerEl.value);
 				} catch (err) {
@@ -110,7 +113,7 @@ function createWidgetComponent(widget: HostWidget, name: WidgetName) {
 					h(MkA, { to: link.path, class: buttonStyleClass, 'aria-label': link.title }, () => h('i', { class: 'ti ti-arrow-right', 'aria-hidden': 'true' })),
 					[[tooltipDirective, link.title]],
 				),
-				default: () => h('div', { ref: containerEl }),
+				default: () => [h('div', { ref: containerEl }), h(HoniPlugParts, { scope })],
 			});
 		},
 	});
