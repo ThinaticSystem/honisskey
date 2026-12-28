@@ -69,7 +69,7 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 | `params` | 必須<br>引数の型<br>`format: "misskey:id"` は利用者の id |
 | `requireCredential`、`requireModerator`、`requireAdmin` | 呼べる人 |
 | `permission` | `read`・`write`・`write:admin`<br>`<permission>:plugin:<id>` の権限になる |
-| `limit` | `durationMs` の間に `max` 回まで |
+| `limit` | `durationMs` の間に `max` 回まで<br>混雑（`PLUGIN_BUSY`）で動かなかった呼び出しは数えない |
 | `errors`、`unavailableError` | 断る時の code、id、message |
 | `whenDisabled` | 無効の時: `reject`（既定）・`run-if-configured`・`run` |
 | `reachableForSec` | 呼んだ人を、この秒数だけ相手にできる（1時間まで<br>ログインが必要な `write` だけ） |

@@ -88,7 +88,9 @@ const unavailableFallback = {
 };
 
 /** Every instance is at work. Answered before any error a plugin declared for not being available */
-const busy = {
+export const pluginBusy = {
+	/** No code ran for the call: it does not count against the rate limit of the endpoint */
+	notRun: true,
 	message: 'This feature is busy. Please try again.',
 	code: 'PLUGIN_BUSY',
 	id: '6a1f0b3c-2d8e-4c97-b5a4-9e0f7c13d8a2',
@@ -818,7 +820,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 			// not known. Every reason but `busy`, and a fault, is answered alike
 			const what = err instanceof PluginNotRun ? 'cannot run' : 'was not answered by its runner';
 			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" ${what}: ${err instanceof Error ? err.message : String(err)}`);
-			throw err instanceof PluginNotRun && err.why === 'busy' ? new ApiError(busy) : unavailable(declared, meta.errors);
+			throw err instanceof PluginNotRun && err.why === 'busy' ? new ApiError(pluginBusy) : unavailable(declared, meta.errors);
 		}
 		if (reply.ok) {
 			const admitted = admitOutput('result', reply.value);
