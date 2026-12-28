@@ -3,11 +3,19 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { describe, expect, test } from 'vitest';
-import { ref } from 'vue';
+import { describe, expect, test, vi } from 'vitest';
+import { render } from '@testing-library/vue';
+import { defineComponent, ref } from 'vue';
+import type { Component } from 'vue';
 import type { HoniPlugScope } from '@/honiplug-scope.js';
 import { declareTimelineButton, pluginTimelineTabs, registerTimelineButton, removeTimelineButton, stopTimelineButtons } from '@/honiplug-timeline.js';
 import type { DeclaredTimelineButton } from '@/honiplug-timeline.js';
+
+const popups = vi.hoisted(() => [] as { component: unknown; props: Record<string, unknown> }[]);
+vi.mock('@/os.js', () => ({ popup: (component: unknown, props: Record<string, unknown>) => { popups.push({ component, props }); return { dispose: () => {} }; } }));
+vi.mock('@/router.js', () => ({ mainRouter: { useListener: () => {} } }));
+// 窓の枠は、中身を描くだけの物に替える
+vi.mock('@/components/MkModal.vue', () => ({ default: defineComponent({ setup: (_, { slots }) => () => slots.default?.({ type: 'popup' }) }) }));
 
 const scope = { own: () => {}, release: () => {} } as unknown as HoniPlugScope;
 const button = (title: string) => ({ title, mount: () => () => {} });
@@ -60,6 +68,21 @@ describe('タイムラインの見出しに、プラグインが置くボタン'
 		stopTimelineButtons('used');
 		declareTimelineButton('used', declared('used'));
 		expect(titles()).toStrictEqual([]);
+	});
+
+	test('窓の題と中身の間は、中身の先頭のアバターの飾り（絵の大きさの半分まで上へ出る）が収まるだけ空ける', () => {
+		declareTimelineButton('decorated', declared('decorated'));
+		registerTimelineButton('decorated', button('window title'), scope);
+		void pluginTimelineTabs.value[0].onClick?.({ currentTarget: window.document.body } as unknown as PointerEvent);
+		const opened = popups.at(-1)!;
+		const rendered = render(opened.component as Component, { props: opened.props });
+
+		const title = rendered.getByRole('heading', { name: 'window title' });
+		const body = title.nextElementSibling as HTMLElement;
+		// 題の下の余白（8px）と合わせて、64px のアイコンの半分
+		expect(Number.parseFloat(body.style.paddingTop)).toBeGreaterThanOrEqual(24);
+		rendered.unmount();
+		stopTimelineButtons('decorated');
 	});
 
 	test('宣言の無いプラグインの code は、ボタンを足せない', () => {

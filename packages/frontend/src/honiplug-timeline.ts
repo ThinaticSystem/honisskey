@@ -208,7 +208,8 @@ const XTimelineWindow = defineComponent({
 					].join(' '),
 				}, [
 					h('h2', { style: 'margin: 0; padding: 12px 16px 8px; font-size: 1em;' }, title),
-					h('div', { ref: body, style: 'padding: 0 12px 12px;' }),
+					// 中身の先頭がアバターでも、本体の飾り（絵の大きさの半分まで上へはみ出す）が題に重ならない分だけ、空ける
+					h('div', { ref: body, style: 'padding: 24px 12px 12px;' }),
 					status(),
 				]),
 			});
