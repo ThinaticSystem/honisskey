@@ -164,8 +164,6 @@
  * @property {() => boolean} animation 動きの設定（本家の「アニメーション」。偽なら、利用者が、動きを減らしている）。Misskey の部品が、動く飾りを、止まった形に替える
  * @property {(element: HTMLElement, text: () => string | null) => void} [tooltip] 要素に、本家の吹き出し（v-tooltip と同じ箱・同じ間・同じ触り方）を付ける。text は出すたびに読み、null なら出さない。
  *   要素が文書から外れたら、出ている吹き出しは消す。この口の無いホストでは、部品は title 属性を使う
- * @property {(element: HTMLElement, userId: string) => () => void} [userPreview] 要素に、本家の利用者の紹介の窓（v-user-preview と同じ MkUserPopup・同じ間・同じ触り方。タッチの端末では出さない）を付ける。返るのは、外す関数。
- *   要素が文書から外れたら、出ている窓は消す（1 秒以内）。この口の無いホストでは、窓は出ない
  * @property {(element: HTMLElement, name: 'avatar' | 'userName', props: PartProps) => PartHandle | null} [part]
  *   本家の部品（MkAvatar・MkUserName）を 1 つ、element の中に描く。大きさは element が決める（avatar は element いっぱい）。
  *   知らない利用者（knowUsers で知らせていず、自分でもない）か、element がホストの置き場の外にあれば null。

@@ -133,7 +133,7 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 | `noteMenu`、`place` | ノートのメニュー、アバターや利用者のページの決まった置き場所 |
 | `settings` | 設定 → プラグインの節 |
 | `api`、`stream`、`account`、`watchAccount` | このサーバーの API とイベント、自分のロールと設定 |
-| `dialog`、`toast`、`tooltip`、`userPreview` | 本体の窓、知らせ、吹き出し、利用者の紹介 |
+| `dialog`、`toast`、`tooltip` | 本体の窓、知らせ、吹き出し |
 | `knowUsers`、`part` | 本体の部品（アバター、利用者の名前）を借りる |
 | `storage`、`tips` | 利用者ごとの保存、ヒントの既読 |
 | `navigate`、`pathOf`、`titleOf`、`openLink` | ページを移る<br>経路と題は、管理者の選び直しを反映する |
