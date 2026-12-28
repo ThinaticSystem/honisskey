@@ -3,11 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// HoniPlug: turns manifests into API endpoints, stream channels and timers, runs the WASM components,
-// and implements the host interfaces (WIT `honiplug:host`). Nothing here knows what a plugin is for.
-//
-// Every host function that concerns a user is bound to the invocation: the component can only name the caller,
-// user ids that came in as validated params or with a core event, and users who recently used the plugin.
+// HoniPlug: turns manifests into API endpoints, stream channels and timers, and runs the WASM components. What
+// a running component may ask of the server is in plugin-host-calls.ts. Nothing here knows what a plugin is for.
 //
 // A plugin receives only what it declares: request params, config values and user settings are picked out by
 // its schemas, and errors of the host's own parts are not passed on.
@@ -22,11 +19,10 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import * as Redis from 'ioredis';
-import { In } from 'typeorm';
 import { DI } from '@/di-symbols.js';
 import type { MiMeta } from '@/models/Meta.js';
 import type { Config } from '@/config.js';
-import type { MiLocalUser, MiUser } from '@/models/User.js';
+import type { MiLocalUser } from '@/models/User.js';
 import type { BlockingsRepository, UsersRepository } from '@/models/_.js';
 import type Logger from '@/logger.js';
 import { bindThis } from '@/decorators.js';
@@ -46,7 +42,6 @@ import { configDigestOf, effectiveConfig, requirementsOf, withoutSecretValues } 
 import { effectivePlacement, isOrdered, orderDigestOf, orderOf, placementDigestOf } from './plugin-placement.js';
 import { canonicalJson, isObject, pickDeclared, secretFields, type ValueSchema } from './plugin-schema.js';
 import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
-import { rangeWithin } from './plugin-index.js';
 import { prepareValidators, validatorsOf } from './plugin-validators.js';
 import { LogBudget, oneLine } from './plugin-log.js';
 import { HoniPlugError } from './plugin-error.js';
@@ -54,26 +49,13 @@ import { isServerSide, ServerHealth } from './plugin-failures.js';
 import { haltNotice, haltReason } from './plugin-halt.js';
 import { PluginStateService, reviewDigest, type PluginStatus, type Revoked } from './PluginStateService.js';
 import { PluginRuntime } from './plugin-runtime.js';
+import { PluginHostCalls, type Invocation } from './plugin-host-calls.js';
 import { permitOf, revocationWaitMs, type PermitRead } from './plugin-permit.js';
-import { rangesFor, usersInRanges, type RangeContext } from './plugin-scope.js';
 import { deletePluginKeys } from './plugin-data.js';
 import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
-import { sendPluginHttp, type PluginHttpRequest } from './plugin-http.js';
 import { EventList, eventListKey, pauseMs, readEvent, writeEvent, type PluginEvent } from './plugin-events.js';
 import { CORE_EVENTS, onCoreEvent, type CoreEventName, type CoreEvents } from './core-events.js';
 import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-
-type Invocation = {
-	manifest: PluginManifest;
-	status: PluginStatus;
-	caller: MiLocalUser | null;
-	/** User ids the request itself names (validated `misskey:id` params, or the users of a core event) */
-	subjects: ReadonlySet<string>;
-	/** Set while a core event is handled: a message can then be addressed only to a user the event names */
-	event: CoreEventName | null;
-	/** True only inside an endpoint that requires a moderator */
-	asModerator: boolean;
-};
 
 /** The permit of the status that was read with a request or an event */
 const permitFrom = (status: PluginStatus) => permitOf(status.revocations, status.readAt);
@@ -88,9 +70,6 @@ const positiveNumber = (value: string | undefined, fallback: number) => Number(v
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms).unref());
 
-/** What is stored of who used a plugin: a server of before stored a bare number that is not this one */
-const reachMark = (revocations: number) => `r${revocations}`;
-
 /** Something about this server that keeps a part of a plugin from working. More kinds may be added */
 type Problem =
 	| { kind: 'clientCodeNotAllowed' }
@@ -99,11 +78,6 @@ type Problem =
 	 * `as` is the path it would be opened at now, `free` the choices that no plugin holds
 	 */
 	| { kind: 'pagePathTaken'; path: string; by: string; as?: string; free?: string[] };
-
-type Bound = { tag: 'unbounded' } | { tag: 'inclusive' | 'exclusive'; val: number };
-
-const redisBound = (bound: Bound, side: 'min' | 'max'): string | number =>
-	bound.tag === 'unbounded' ? (side === 'min' ? '-inf' : '+inf') : bound.tag === 'exclusive' ? `(${bound.val}` : bound.val;
 
 class PluginEndpoint extends Endpoint<any, any> {}
 
@@ -130,13 +104,6 @@ const tooLarge = (reason: string) => new ApiError({
 	code: 'INVALID_PARAM',
 	id: '3d81ceae-475f-4600-b2a8-2bc116157532',
 }, { reason });
-
-/** A JSON text a component passes to a host function: measured, then parsed */
-const messageFrom = (text: unknown, as: 'message' | 'directMessage' = 'message'): unknown => {
-	const admitted = admitOutput(as, text);
-	if (!admitted.ok) throw new HoniPlugError(`refused: ${admitted.problem}`);
-	return admitted.value;
-};
 
 /** The declared error to answer with when an endpoint may not run */
 const unavailable = (declared: PluginEndpointDeclaration, errors: EndpointErrors) => new ApiError(
@@ -195,6 +162,8 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	private logBudget = new LogBudget();
 	/** What the database and Valkey are seen to do: a failure that is theirs is not counted against a plugin */
 	private health: ServerHealth;
+	/** What the code of a plugin may ask of the server */
+	private readonly hostCalls: PluginHostCalls;
 	/** The plugins that this process has halted and that it has not yet seen being tried again */
 	private haltedHere = new Set<string>();
 	/** Tells its own words apart from those of the other processes */
@@ -232,6 +201,9 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	) {
 		this.logger = this.loggerService.getLogger('plugin');
 		this.health = new ServerHealth([() => this.pluginStateService.probe(), async () => this.redisClient.ping()]);
+		this.hostCalls = new PluginHostCalls(config, redisClient, meta, usersRepository, cacheService, globalEventService,
+			userEntityService, roleService, moderationLogService, httpRequestService, pluginStateService,
+			(pluginId, level, message) => this.pluginLog(pluginId, level, message));
 	}
 
 	@bindThis
@@ -262,7 +234,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				{ componentPath: `${installed.dir}/${manifest.component}`, componentSha256: componentHash(manifest), cacheRoot, pluginsDir: root },
 				limits,
 				async () => this.notingFailure(() => this.systemInvocation(manifest)),
-				this.hostCall,
+				this.hostCalls.call,
 				(_, level, message, attributes) => this.writeLog(manifest.id, level, message, attributes),
 				(reason, halted) => {
 					this.pluginStateService.setFailure(manifest.id, reason);
@@ -823,7 +795,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		}
 
 		if (me != null && declared.reachableForSec != null) {
-			await this.redisClient.set(this.reachableKey(pluginId, me.id), reachMark(status.revocations), 'EX', declared.reachableForSec);
+			await this.hostCalls.markReachable(pluginId, me.id, status.revocations, declared.reachableForSec);
 		}
 
 		let reply: PluginReply;
@@ -880,6 +852,12 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	public async isUsable(pluginId: string): Promise<boolean> {
 		const plugin = this.plugins.get(pluginId);
 		return plugin != null && (await this.pluginStateService.status(plugin.manifest)).usable;
+	}
+
+	/** Whether `blockerId` blocks `blockeeId` at this moment, asked of the database: caches can be a minute old */
+	@bindThis
+	public async blocksNow(blockerId: string, blockeeId: string): Promise<boolean> {
+		return this.blockingsRepository.existsBy({ blockerId, blockeeId });
 	}
 
 	//#endregion
@@ -982,245 +960,6 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	@bindThis
 	public manifest(pluginId: string): PluginManifest | null {
 		return this.plugins.get(pluginId)?.manifest ?? null;
-	}
-
-	//#endregion
-
-	//#region Host interfaces
-
-	private reachableKey(pluginId: string, userId: string): string {
-		return `plugin:${pluginId}:reachable:${userId}`;
-	}
-
-	/**
-	 * Stored of who used a plugin is the number of revocations of then, so what was stored before a revocation does
-	 * not count after it. A server of before stored the number Valkey counted them with (`reach-epoch`), which need
-	 * not be the database's: what it stored counts only for a plugin that neither of the two has seen revoked
-	 */
-	private async reachableAmongStored({ manifest, status }: Invocation, userIds: string[]): Promise<Set<string>> {
-		const [revokedOfBefore, ...stored] = await this.redisClient.mget(`plugin:${manifest.id}:reach-epoch`, ...userIds.map(id => this.reachableKey(manifest.id, id)));
-		const asBefore = status.revocations === 0 && revokedOfBefore == null;
-		return new Set(userIds.filter((_, i) => stored[i] === reachMark(status.revocations) || (asBefore && stored[i] === '0')));
-	}
-
-	/** An instance may still be running when the approval is revoked: nothing of it leaves the server then */
-	private async requireStillApproved({ manifest, status }: Invocation): Promise<void> {
-		const now = await this.pluginStateService.status(manifest);
-		if (!now.approved || now.revocations !== status.revocations) throw new HoniPlugError('the plugin is not approved any more');
-	}
-
-	/** What of an invocation the ranges of users are decided by (plugin-scope.ts) */
-	private rangeContext(invocation: Invocation): RangeContext {
-		return {
-			callerId: invocation.caller?.id ?? null,
-			subjects: invocation.subjects,
-			reachable: userIds => this.reachableAmongStored(invocation, userIds),
-		};
-	}
-
-	/** The ids among `userIds` this invocation may name */
-	private async inScope(invocation: Invocation, userIds: string[]): Promise<string[]> {
-		// As `reachableAmongStored`, all of them in one command: one for each would take the thread by the number of ids
-		const found = await usersInRanges(this.rangeContext(invocation), userIds, rangesFor('name'));
-		const allowed = userIds.filter(id => found.has(id));
-		const dropped = userIds.length - allowed.length;
-		if (dropped > 0) this.pluginLog(invocation.manifest.id, 'warn', `Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
-		return allowed;
-	}
-
-	/** Whether the user is in one of the ranges named */
-	private async inRanges(invocation: Invocation, userId: string, ranges: readonly string[]): Promise<boolean> {
-		return (await usersInRanges(this.rangeContext(invocation), [userId], ranges)).has(userId);
-	}
-
-	/** Who a message on a channel can be for (and, for a filtered one, about) when it is for one user */
-	private async directPartyAllowed(invocation: Invocation, userId: string): Promise<boolean> {
-		return this.inRanges(invocation, userId, rangesFor(invocation.event != null ? 'addressInEvent' : 'address'));
-	}
-
-	/** Whether `blockerId` blocks `blockeeId` at this moment, asked of the database: caches can be a minute old */
-	@bindThis
-	public async blocksNow(blockerId: string, blockeeId: string): Promise<boolean> {
-		return this.blockingsRepository.existsBy({ blockerId, blockeeId });
-	}
-
-	/** Either of the two blocks the other */
-	private async blockBetween(userId: string, otherId: string): Promise<boolean> {
-		const [blocked, otherBlocked] = await Promise.all([
-			this.cacheService.userBlockingCache.fetch(userId),
-			this.cacheService.userBlockingCache.fetch(otherId),
-		]);
-		return blocked.has(otherId) || otherBlocked.has(userId);
-	}
-
-	private async visibleToCaller(invocation: Invocation, userIds: string[], excludeMuted: boolean): Promise<string[]> {
-		const me = invocation.caller;
-		if (me == null && this.meta.ugcVisibilityForVisitor === 'none') return [];
-		const ids = await this.inScope(invocation, userIds);
-		if (ids.length === 0) return [];
-		const [users, blockers, mutees] = await Promise.all([
-			this.usersRepository.findBy({ id: In(ids), isSuspended: false }),
-			me ? this.cacheService.userBlockedCache.fetch(me.id) : new Set<string>(),
-			me && excludeMuted ? this.cacheService.userMutingsCache.fetch(me.id) : new Set<string>(),
-		]);
-		const visible = new Set(users
-			.filter(user => me != null || this.meta.ugcVisibilityForVisitor !== 'local' || user.host == null)
-			.map(user => user.id));
-		return ids.filter(id => visible.has(id) && !blockers.has(id) && !mutees.has(id));
-	}
-
-	private async getLite(invocation: Invocation, userIds: string[]): Promise<string[]> {
-		if (userIds.length > BUDGET.getLiteUsers) throw new HoniPlugError(`at most ${BUDGET.getLiteUsers} users at once`);
-		const ids = await this.inScope(invocation, userIds);
-		if (ids.length === 0) return [];
-		const users = await this.usersRepository.findBy({ id: In(ids), isSuspended: false });
-		// The server's rule for visitors holds even if the plugin does not ask through `visible-to-caller`.
-		// The users an event between signed-in users names are not shown to a visitor by that
-		const betweenUsers = invocation.event != null && CORE_EVENTS[invocation.event].betweenUsers;
-		const shown = users.filter(user => invocation.caller != null || (betweenUsers && invocation.subjects.has(user.id)) || this.meta.ugcVisibilityForVisitor === 'all'
-			|| (this.meta.ugcVisibilityForVisitor === 'local' && user.host == null));
-		const packed = await this.userEntityService.packMany(shown as MiUser[], invocation.caller);
-		return ids.flatMap(id => packed.filter(user => user.id === id)).map(user => JSON.stringify(user));
-	}
-
-	@bindThis
-	private async hostCall(invocation: Invocation, method: string, args: any[]): Promise<unknown> {
-		const admitted = admitOutput('arguments', args);
-		if (!admitted.ok) throw new HoniPlugError(`refused: ${admitted.problem}`);
-		const { manifest, status, caller } = invocation;
-		const pluginId = manifest.id;
-		const key = (name: string) => `plugin:${pluginId}:data:${name}`;
-		const config = () => {
-			if (!status.config.ok) throw new HoniPlugError(status.config.error);
-			return status.config;
-		};
-
-		switch (method) {
-			case 'kv.get': return await this.redisClient.get(key(args[0])) ?? undefined;
-			case 'kv.set': {
-				const [name, value, ttlMs, onlyIfAbsent] = args as [string, string, bigint | undefined, boolean];
-				const result = ttlMs === undefined
-					? (onlyIfAbsent ? await this.redisClient.set(key(name), value, 'NX') : await this.redisClient.set(key(name), value))
-					: (onlyIfAbsent ? await this.redisClient.set(key(name), value, 'PX', Number(ttlMs), 'NX') : await this.redisClient.set(key(name), value, 'PX', Number(ttlMs)));
-				return result !== null;
-			}
-			case 'kv.delete': return (args[0] as string[]).length === 0 ? 0 : await this.redisClient.del(...(args[0] as string[]).map(key));
-			case 'kv.expire': return await this.redisClient.pexpire(key(args[0]), Number(args[1])) === 1;
-			case 'index.add': await this.redisClient.zadd(key(args[0]), args[1] as number, args[2] as string); return undefined;
-			case 'index.remove': return (args[1] as string[]).length === 0 ? 0 : await this.redisClient.zrem(key(args[0]), ...(args[1] as string[]));
-			case 'index.count': return await this.redisClient.zcount(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
-			case 'index.range': {
-				const [name, min, max, descending, offset, limit] = args as [string, Bound, Bound, boolean, number, number | undefined];
-				// An index grows over many calls: what one call gets of it is bounded in members and in length
-				const budget = BUDGET.indexRange;
-				const most = budget.arrayItems;
-				const [from, to] = descending ? [redisBound(max, 'max'), redisBound(min, 'min')] : [redisBound(min, 'min'), redisBound(max, 'max')];
-				const found = await rangeWithin(this.redisClient, key(name), { command: descending ? 'zrevrangebyscore' : 'zrangebyscore', from, to, offset, count: Math.min(limit ?? most + 1, most + 1) }, budget.bytes, most);
-				// A refusal is paid like the largest answer: what was asked for was read before it was refused
-				const largest = { items: most, bytes: budget.bytes };
-				if (found === 'bytes') throw new HoniPlugError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`, largest);
-				if (found === 'members') throw new HoniPlugError(`more than ${most} members: ask with a limit`, largest);
-				const problem = inputProblem(found, budget);
-				if (problem != null) throw new HoniPlugError(problem, largest);
-				return found;
-			}
-			case 'index.removeRange': return await this.redisClient.zremrangebyscore(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));
-
-			case 'events.sendToUser': {
-				const [userId, type, body] = args as [string, string, string];
-				const declared = Object.hasOwn(manifest.userEvents ?? {}, type) ? manifest.userEvents![type] : null;
-				if (declared == null) throw new HoniPlugError(`undeclared user event: ${type}`);
-				await this.requireStillApproved(invocation);
-				if (!await this.inRanges(invocation, userId, declared.to)) throw new HoniPlugError('recipient is outside the declared scope');
-				// Dropped without telling the component, which would otherwise learn who blocks whom.
-				// A moderator's action reaches its target whatever they block.
-				if (caller != null && caller.id !== userId && !invocation.asModerator && await this.blockBetween(userId, caller.id)) return undefined;
-				this.globalEventService.publishMainStream(userId, `${pluginId}:${type}` as never, messageFrom(body) as never);
-				return undefined;
-			}
-			case 'events.publish': {
-				const [channel, type, body, subject] = args as [string, string, string, string | undefined];
-				const events = Object.hasOwn(manifest.channels ?? {}, channel) ? manifest.channels![channel].events : {};
-				const declared = Object.hasOwn(events, type) ? events[type] : null;
-				if (declared == null) throw new HoniPlugError(`undeclared channel event: ${channel}/${type}`);
-				await this.requireStillApproved(invocation);
-				if (declared.filter === 'subject' && (subject === undefined || !await this.inRanges(invocation, subject, rangesFor('address')))) {
-					throw new HoniPlugError('a filtered event needs the caller or a reachable user as its subject');
-				}
-				this.globalEventService.publishPluginStream(`${pluginId}:${channel}`, type, {
-					body: messageFrom(body),
-					subject: declared.filter === 'subject' ? subject! : null,
-					actor: declared.filter === 'subject' && !invocation.asModerator ? caller?.id ?? null : null,
-					to: null,
-				});
-				return undefined;
-			}
-			case 'events.publishTo': {
-				const [userId, channel, type, body, subject] = args as [string, string, string, string, string | undefined];
-				const events = Object.hasOwn(manifest.channels ?? {}, channel) ? manifest.channels![channel].events : {};
-				const declared = Object.hasOwn(events, type) ? events[type] : null;
-				if (declared == null) throw new HoniPlugError(`undeclared channel event: ${channel}/${type}`);
-				// The admin approves which events can be addressed to one user
-				if (declared.toOne !== true) throw new HoniPlugError(`channel event not declared for one user (toOne): ${channel}/${type}`);
-				await this.requireStillApproved(invocation);
-				if (!await this.directPartyAllowed(invocation, userId)) throw new HoniPlugError('recipient is outside the scope of the request');
-				if (declared.filter === 'subject' && (subject === undefined || !await this.directPartyAllowed(invocation, subject))) {
-					throw new HoniPlugError('a filtered event needs a user in the scope of the request as its subject');
-				}
-				this.globalEventService.publishPluginStream(`${pluginId}:${channel}`, type, {
-					body: messageFrom(body, 'directMessage'),
-					subject: declared.filter === 'subject' ? subject! : null,
-					// Whatever the filter: a message for one user does not cross a block with whoever caused it
-					actor: !invocation.asModerator ? caller?.id ?? null : null,
-					to: userId,
-				});
-				return undefined;
-			}
-
-			case 'users.exists': return (await this.inScope(invocation, [args[0]])).length === 1 && await this.usersRepository.existsBy({ id: args[0] });
-			case 'users.visibleToCaller': return this.visibleToCaller(invocation, args[0], args[1]);
-			case 'users.getLite': return this.getLite(invocation, args[0]);
-
-			case 'policies.getOfCaller': {
-				if (!Object.hasOwn(manifest.policies ?? {}, args[0])) throw new HoniPlugError(`undeclared policy: ${args[0]}`);
-				// Also while the plugin is off: its cleanup endpoints may ask
-				const policies = await this.roleService.getUserPolicies(caller?.id ?? null, pluginId) as unknown as Record<string, unknown>;
-				return JSON.stringify(policies[`${pluginId}:${args[0]}`]);
-			}
-
-			case 'config.get': return JSON.stringify(config().forPlugin());
-			case 'config.isSet': return config().isSet(args[0]);
-			case 'config.isEnabled': return status.usable;
-
-			case 'userSettings.get': {
-				// Stricter than the other `users` calls: an id the caller merely put in a param is not enough
-				if (!await this.inRanges(invocation, args[0], rangesFor('address'))) throw new HoniPlugError('user is outside the scope of the request');
-				return JSON.stringify(await this.pluginStateService.userSettings(args[0], manifest));
-			}
-
-			case 'moderation.log': {
-				const [type, targetUserId, info] = args as [string, string | undefined, string];
-				if (!manifest.moderationLogTypes?.includes(type)) throw new HoniPlugError(`undeclared moderation log type: ${type}`);
-				if (!invocation.asModerator || caller == null) throw new HoniPlugError('only a moderator endpoint can write the moderation log');
-				await this.requireStillApproved(invocation);
-				const target = targetUserId === undefined ? null : await this.usersRepository.findOneByOrFail({ id: (await this.inScope(invocation, [targetUserId]))[0] ?? '' });
-				// Who was acted on is filled in by the host, never taken from the plugin
-				const { userId: _id, userUsername: _username, userHost: _host, ...rest } = messageFrom(info) as Record<string, unknown>;
-				await this.moderationLogService.log(caller, `${pluginId}:${type}` as never, {
-					...rest,
-					...(target ? { userId: target.id, userUsername: target.username, userHost: target.host } : {}),
-				} as never);
-				return undefined;
-			}
-
-			case 'httpOut.send': {
-				const [requestMethod, url, headers, body] = args as [string, string, PluginHttpRequest['headers'], string | undefined];
-				await this.requireStillApproved(invocation);
-				return sendPluginHttp(manifest, config(), { method: requestMethod, url, headers, body }, { httpRequestService: this.httpRequestService, config: this.config });
-			}
-
-			default: throw new HoniPlugError(`unknown host function: ${method}`);
-		}
 	}
 
 	//#endregion

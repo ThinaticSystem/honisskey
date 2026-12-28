@@ -310,7 +310,7 @@ describe('HoniPlug: the users an invocation may name', () => {
 	async function scope() {
 		const { service, logged } = await host();
 		const commands: string[][] = [];
-		const hidden = service as unknown as Hidden;
+		const hidden = (service as unknown as { hostCalls: Hidden }).hostCalls;
 		hidden.redisClient = { mget: async (...keys: string[]) => { commands.push(keys); return keys.map(key => stored[key] ?? null); } };
 		const invocation = { manifest: { id: 'p' }, status: { revocations: 2 }, caller: { id: 'me' }, subjects: new Set(['s']) };
 		return { hidden, invocation, commands, logged };
