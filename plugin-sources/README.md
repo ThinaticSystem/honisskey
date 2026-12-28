@@ -27,7 +27,11 @@ AiScript のプラグインとは別の物で、利用者ではなく管理者�
 | `plugins/` | 各プラグインのサーバー側（`hello` はひな型、`mogomogo` は1つめの本物、ほかは試験用） |
 | `client/` | 画面側のライブラリと、モゴモゴの画面 |
 | `wit/` | サーバー側の部品とホストの境目 |
-| `msie/` | 画面の部品を1つの宣言から作るライブラリ（[説明](msie/README.md)） |
 | `hosttest/` | ホストの確認に使う道具と試験用プラグイン |
+
+画面の部品を1つの宣言から作るライブラリ [MSIE](https://github.com/ThinaticSystem/multi-surface-interface-exposer) は別のリポジトリで、`client/package.json` がコミットを固定して読む
+
+MSIE の版を上げる時は、`client/package.json` の `msie` の URL のコミット（全桁）を替え、`pnpm install` で `pnpm-lock.yaml` を作り直す
+型の定義は `client` の `prepare`（`tools/msie-types.mjs`）が作る。URL で読む依存の側の `prepare` は動かないため
 
 ホスト本体は、サーバーの `packages/backend/src/core/honiplug/` と、画面の `packages/frontend/src/honiplug*.ts` にある

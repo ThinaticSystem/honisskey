@@ -13,7 +13,6 @@ packages:
   - packages/misskey-bubble-game
   - packages-private/*
   - plugin-sources/client
-  - plugin-sources/msie
 allowBuilds:
   '@nestjs/core': true
   '@parcel/watcher': true

@@ -9,7 +9,6 @@ on:
       - packages/frontend/**
       # bundled into the frontend
       - plugin-sources/client/**
-      - plugin-sources/msie/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -23,7 +22,6 @@ on:
       - packages/frontend/**
       # bundled into the frontend
       - plugin-sources/client/**
-      - plugin-sources/msie/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
