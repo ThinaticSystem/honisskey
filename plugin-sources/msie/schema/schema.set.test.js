@@ -1,5 +1,5 @@
 /**
- * 語の一式（段 1）の語を、3つのスキーマの道具（zod・valibot・arktype）で書いた、同じ宣言が、コアに、同じに読まれることの仕様。
+ * 続き・空の文・呼び名などの語を、3つのスキーマの道具（zod・valibot・arktype）で書いた、同じ宣言が、コアに、同じに読まれることの仕様。
  * 確かめるのは、ものの呼び名（entity の name と、種類の表示名）と、同じものの別の形を読む状態（引数が、ものを指す入力1つで、スキーマが、そのものの別の形）。
  * NOTE: ものの名前は、プロセスに1つの表で持つので、道具ごとの宣言は、1つずつ順に組み立てて、使い終えてから、次を組み立てる
  */
@@ -101,7 +101,7 @@ async function readingOf(library) {
   return { described, named, first, beforeRead, borrowed, refused, afterRead, calls: world.calls }
 }
 
-describe('語の一式（段 1）の語を、3つの道具で書いた、同じ宣言', () => {
+describe('続き・空の文・呼び名などの語を、3つの道具で書いた、同じ宣言', () => {
   /** @type {Awaited<ReturnType<typeof readingOf>>[]} */
   const readings = []
   test('3つの道具のどれでも、組み立てて、読める', async () => {

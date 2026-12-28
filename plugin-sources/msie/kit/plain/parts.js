@@ -1,6 +1,6 @@
 /**
  * 素の DOM で書いた部品（Lit も、ほかのライブラリも使わないカスタム要素）。区画（子を持つ部品）と、実行。
- * 部品の約束（PART-CONTRACT.md）を、手で書いた例。読み込むのは、約束として公開されているもの（adapter/dom.contract.js）だけ。
+ * 部品の約束（adapter/dom.contract.js）を、手で書いた例。読み込むのは、約束として公開されているもの（adapter/dom.contract.js）だけ。
  * どの要件に選ぶかは、スタイルの側（style.js）が書く。
  *
  * クラスは、関数の中で作る（Node で読み込んでも落ちないため。HTMLElement は、ブラウザーにしか無い）。

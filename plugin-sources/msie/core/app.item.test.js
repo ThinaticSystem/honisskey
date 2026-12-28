@@ -19,7 +19,7 @@ const viewOf = (session, name) => session.describe().find((view) => view.name ==
 /** @param {import('./app.js').Session} session @param {string} name その操作の結果を渡せる操作を「操作.項目」の並びで */
 const takers = (session, name) => takersOf(session.describe(), viewOf(session, name)).map((taker) => `${taker.operation}.${taker.field}`)
 
-// 第6版: 指すのは、必ず、もの。メモを、ものとして宣言する（前は、ただの形で、入力は、一覧の状態を指していた）
+// 指すのは、必ず、もの。メモを、ものとして宣言する（前は、ただの形で、入力は、一覧の状態を指していた）
 const note = entity('memo', z.object({ id: z.string().meta({ ...itemKey, title: 'メモID' }), body: z.string().meta({ title: '本文' }) }))
 /** @param {typeof note} thing ものを1つ指す入力 */
 const pointing = (thing) => z.object({ note: ref(thing, 'メモ') })
@@ -110,7 +110,7 @@ describe('結果が一覧の項目である操作（yields: itemOf(一覧の状�
       assert.deepEqual(takers(definition.connect(agent), 'write'), ['pin.note'])
     })
 
-    // 第6版: 「この一覧の項目だけ」は、書けない。同じ形の、別の一覧の項目は、別の名前のものとして宣言する（同じものにすると、archive も、渡せる操作に入る）
+    // 「この一覧の項目だけ」は、書けない。同じ形の、別の一覧の項目は、別の名前のものとして宣言する（同じものにすると、archive も、渡せる操作に入る）
     test('同じものを指す入力を持つ操作が無ければ、渡せる操作は無い（別のものを指す操作は、入らない）', () => {
       const session = notebook({ more: () => {
         const other = entity('otherMemo', z.object({ id: z.string().meta({ ...itemKey, title: 'メモID' }), body: z.string().meta({ title: '本文' }) }))
@@ -133,7 +133,7 @@ describe('結果が一覧の項目である操作（yields: itemOf(一覧の状�
       assert.deepEqual(await lastOf(session.invoke('peek', { note: 'note-1' })), { last: true, value: { id: 'note-1', body: 'a' } })
     })
 
-    // 第6版で変わった所: 前は、メモが、ただの形だったので、渡せる操作は無かった。メモが、ものになったので、yields に、ものを書いても、itemOf(一覧) を書いても、渡せる操作は同じ
+    // 変わった所: 前は、メモが、ただの形だったので、渡せる操作は無かった。メモが、ものになったので、yields に、ものを書いても、itemOf(一覧) を書いても、渡せる操作は同じ
     test('yields に、もの（スキーマ）を渡す書き方は、いまのまま使えて、表現の itemOf は null。渡せる操作は、itemOf(一覧) と同じ', () => {
       const session = notebook({ declare: () => note, more: ({ notes }) => {
         present(operation('erase', { input: pointing(note), changes: [notes], run: () => {} }), { name: '消す' })
@@ -146,7 +146,7 @@ describe('結果が一覧の項目である操作（yields: itemOf(一覧の状�
   })
 
   describe('特殊', () => {
-    // 第5版までの期待に戻した（第6版では、渡せる操作 erase が出た）。定義は、第6版の形（指すのは、もの）のまま。
+    // いったん変えた期待を、もとに戻した（一時は、渡せる操作 erase が出た）。定義は、いまの形（指すのは、もの）のまま。
     // その呼び出し元は、そのものを含む一覧が見えないので、渡しても、指す先を探せずに断られる（最後の行）。だから、渡せる操作として出さない
     test('一覧が、その呼び出し元に present されていなければ、表現の itemOf は null で（見えないものの名前を出さない）、渡せる操作も無い。結果の形と実行は、変わらない', async () => {
       const definition = notebook({ listTo: [actor.person], more: ({ notes }) => {

@@ -1,5 +1,5 @@
 /**
- * 呼び出し元のせいの断り（not_permitted）の、cli・rest・webmcp での出方の仕様（試し書き 第6版）。
+ * 呼び出し元のせいの断り（not_permitted）の、cli・rest・webmcp での出方の仕様。
  * 実行条件（when）の derived が、caller に依っていて偽のとき、コアは、状態のせいの断り（unavailable）と分けて、not_permitted で断る（core/app.caller.test.js）。
  * cli と webmcp は、コアの code と文言を、そのまま伝える。rest は、利用者IDが無ければ 401、あれば 403 にする。
  * 相手は、この場で書いた小さな定義（窓口）だけ。待ち受けは 127.0.0.1。
@@ -101,7 +101,7 @@ describe('呼び出し元のせいの断り（not_permitted）', () => {
       const post = await served(t)
 
       assert.deepEqual(await post('/operations/stamp'), { status: 401, body: { error: { ...NOT_PERMITTED, first: ['unlock'] } } })
-      // 困る例: 利用者IDはあり、足りないのは、門が開いていること（状態）だけ。それでも、呼び出し元のせいの断り（403）になる。第5版までは 409（unavailable）
+      // 困る例: 利用者IDはあり、足りないのは、門が開いていること（状態）だけ。それでも、呼び出し元のせいの断り（403）になる。前は 409（unavailable）
       assert.deepEqual(await post('/operations/stamp', 'placeholder-alpha'), { status: 403, body: { error: { ...NOT_PERMITTED, first: ['unlock'] } } })
       await post('/operations/unlock')
       assert.deepEqual(await post('/operations/stamp', 'placeholder-alpha'), { status: 204, body: null })

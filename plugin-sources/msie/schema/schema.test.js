@@ -11,7 +11,7 @@ import * as arktype from './arktype.js'
 const jsonOf = (schema) => schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })
 const accepts = (schema, value) => schema['~standard'].validate(value).issues === undefined
 
-/** 部品に渡す、状態のハンドル。ref に渡すと、例外になる（第6版: 指すのは、必ず、もの） */
+/** 部品に渡す、状態のハンドル。ref に渡すと、例外になる（指すのは、必ず、もの） */
 const jobsHandle = () => {
   /** @type {import('../core/app.js').StateHandle | undefined} */
   let handle

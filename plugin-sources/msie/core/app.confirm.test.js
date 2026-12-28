@@ -1,5 +1,5 @@
 /**
- * 実行の前の確かめ（operation の confirm）と、操作の重み（present の weight）の仕様。試し書き: 語の一式・段 2。
+ * 実行の前の確かめ（operation の confirm）と、操作の重み（present の weight）の仕様。
  * 確かめを宣言した操作は、確かめ済みの印（Session の invoke の3つ目の confirmed）なしで呼ぶと、実行せずに、問いの文を付けた断り（confirmation_required）を返す。
  * 重みは、コアの定数（weight.primary・weight.danger）で書き、表現（describe）に載る。危険は、確かめとは別。
  */

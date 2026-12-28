@@ -1,7 +1,7 @@
 /**
- * 済むと成り立つこと（operation の ensures）の仕様。試し書き: 語の一式・段 2。
+ * 済むと成り立つこと（operation の ensures）の仕様。
  * 操作に、指したものについて、済んだあとに成り立つ事実を書くと、コアは、最後の結果が出たあと、このセッションの覚え（そのものの、別の形を読む状態の覚え）を書き換える。
- * 追補: もう成り立っているときは already_done で断る（追 1）。読んだ値に入っている別の形を、覚えに入れる（追 2）。ensures で決まった形は、読み直さない（追 3）。
+ * 追補: もう成り立っているときは already_done で断る。読んだ値に入っている別の形を、覚えに入れる。ensures で決まった形は、読み直さない。
  * 導くもの: 同じ事実についての、排他な操作の組（exclusiveSetsOf）。
  */
 import { describe, test } from 'node:test'
@@ -177,7 +177,7 @@ describe('済むと成り立つこと（ensures）', () => {
     })
   })
 
-  describe('通常: もう成り立っているとき（追 1）', () => {
+  describe('通常: もう成り立っているとき', () => {
     test('指したものが、条件に合わず、合わなかった項目が、ensures の値を、もう満たしていれば、already_done で断る。文言は、済んでいることを言う', async () => {
       const world = worldOf()
       const session = libraryOf(world).connect(alpha)
@@ -216,7 +216,7 @@ describe('済むと成り立つこと（ensures）', () => {
     })
   })
 
-  describe('通常: 読んだ値に入っている、別の形（追 2）', () => {
+  describe('通常: 読んだ値に入っている、別の形', () => {
     test('外から読む一覧の項目が、別の形の項目を持っていれば、一覧を読んだだけで、その形の覚えに入る（操作の前に、読みに行かない）', async () => {
       const world = worldOf()
       const session = libraryOf(world).connect(alpha)
@@ -252,8 +252,8 @@ describe('済むと成り立つこと（ensures）', () => {
     })
   })
 
-  describe('通常: 読み直さない（追 3）', () => {
-    // 試し書き（語の一式・段 4a の 減 2）で、期待を変えた。前は「changes に書いた、ほかの状態は、読み直す」（コアが、棚を読み直した）
+  describe('通常: 読み直さない', () => {
+    // 期待を変えた。前は「changes に書いた、ほかの状態は、読み直す」（コアが、棚を読み直した）
     test('見ているセッションでも、操作のあと、ensures で値が決まった形は、古くならない（新しい値として覚える）。changes に書いた、ほかの状態は、古くなった印が付くだけ（コアは、読み直さない）', async () => {
       const world = worldOf()
       const session = libraryOf(world).connect(alpha)
@@ -270,7 +270,7 @@ describe('済むと成り立つこと（ensures）', () => {
       assert.equal(session.loaded('shelf').stale, true)
     })
 
-    // 試し書き（語の一式・段 4a の 減 2）で、期待を変えた。前は「見ているセッションは、指したものの別の形を、読み直す」
+    // 期待を変えた。前は「見ているセッションは、指したものの別の形を、読み直す」
     test('ensures を書いていない操作は、指したものの別の形の覚えを、古くする（見ているセッションでも、コアは、読み直さない）', async () => {
       const world = worldOf()
       const session = libraryOf(world, { ensured: false }).connect(alpha)
@@ -302,7 +302,7 @@ describe('済むと成り立つこと（ensures）', () => {
       assert.deepEqual(world.calls, ['hold b1'])
     })
 
-    // 試し書き（語の一式・段 4a の 減 2）で、期待を変えた。前は「見ているセッションは、その形を、読み直す」（コアが、読み直して、行き先が、覚えに入った）
+    // 期待を変えた。前は「見ているセッションは、その形を、読み直す」（コアが、読み直して、行き先が、覚えに入った）
     test('見ているセッションでも、コアは、その形を、読み直さない（古くなった印が付く）。行き先は、読めば分かる', async () => {
       const world = worldOf()
       const session = libraryOf(world).connect(alpha)
@@ -456,7 +456,7 @@ describe('済むと成り立つこと（ensures）', () => {
       assert.deepEqual(seen, [{ id: 't1', done: false }, { id: 't1', done: true }])
     })
 
-    // 試し書き（語の一式・段 4a の 減 1）で「覚えは、古くなる」→「古くならない」に変え、その直し（REFUSAL-FRESHNESS.md）で、もう1度、変えた。
+    // 「覚えは、古くなる」→「古くならない」に変え、指したものを新しくなくする直しで、もう1度、変えた。
     // 状態のせいの断り（ここは already_done）は、指した本の分だけを、古くする。値は、前のまま残り、次に条件が掛かれば、読んでから確かめる
     test('run が断ったら、書かない（値は、前のまま残り、指したものの覚えには、古くなった印が付く）', async () => {
       const world = worldOf()

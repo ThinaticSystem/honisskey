@@ -85,7 +85,7 @@ export function vocabulary(name, { id, keywords }) {
 /**
  * 値の形が、閉じていることを確かめる。閉じた形 = 選択肢（enum・const）、真偽、両端を留めた pattern の文字、それらを値に持つ対応（additionalProperties）と、候補の並び（anyOf）。
  * 自由な文字・数・配列・項目の決まった object は、書けない。
- * NOTE: 止められないもの: 何にでも合う pattern（^.*$）と、部品の名前を選択肢にした鍵。語彙を足すときの確かめで守る（VOCABULARY.md）
+ * NOTE: 止められないもの: 何にでも合う pattern（^.*$）と、部品の名前を選択肢にした鍵。語彙を足すときに、足す側が確かめて守る
  * @param {string} at
  * @param {unknown} json 値の形の JSON Schema
  */

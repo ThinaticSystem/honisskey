@@ -335,7 +335,7 @@ describe('reservation アプリ', () => {
     })
   })
 
-  describe('呼び出し元に依る条件（試し書き 第4版: caller を依存先にした derived）', () => {
+  describe('呼び出し元に依る条件（caller を依存先にした derived）', () => {
     test('取消の入力の条件は、呼び出し元ごとに違う。身元の無い呼び出し元には、どれにも合わない、と出る。ほかの呼び出し元の身元は、どこにも出ない', async () => {
       const { definition } = assemble()
       await collect(definition.connect(alpha).invoke('reserve', { slot: 'morning', quantity: 1 }))
@@ -372,7 +372,7 @@ describe('reservation アプリ', () => {
   })
 
   describe('身元のない呼び出し元', () => {
-    test('reserve は、呼び出し元のせいの断り（not_permitted。第6版: 前は unavailable）になり、在庫は変わらない', async () => {
+    test('reserve は、呼び出し元のせいの断り（not_permitted。前は unavailable）になり、在庫は変わらない', async () => {
       const session = assemble().definition.connect(anonymous)
 
       const last = await lastOf(session.invoke('reserve', { slot: 'morning', quantity: 1 }))

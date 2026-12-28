@@ -1,10 +1,10 @@
 /**
- * 試し書き（第4版）: 呼び出し元を、derived の依存先（caller）として読むことと、形を狭めたスキーマを返す derived を、
+ * 呼び出し元を、derived の依存先（caller）として読むことと、形を狭めたスキーマを返す derived を、
  * ものの条件（ref(もの, 表示名, ...条件) の条件と、present(一覧の状態, { where })）に書くことの仕様。
  * コアは、derived が返したスキーマを、JSON Schema に直して、自分で確かめる。描画の側（指せるもの、実行できるか、読む、表現）では、derived の関数は、
- * 依存先の状態を変えると宣言した操作が、結果を出したときだけ走る。試し書き（第5版）: 実行は、覚えた条件を使わず、必ず作り直す。
+ * 依存先の状態を変えると宣言した操作が、結果を出したときだけ走る。実行は、覚えた条件を使わず、必ず作り直す。
  * 3つの検証ライブラリで、同じ結果になること、断り方、describe への出し方、誤りの分かり方、描画の側に古い条件が残る所を確かめる。
- * present していない状態に依る derived の条件は、第4版では、その状態の値を、表現と、断る文言に出していた。第5版では、組み立てのときの例外になる（app.shown.test.js）。
+ * present していない状態に依る derived の条件は、前は、その状態の値を、表現と、断る文言に出していた。いまは、組み立てのときの例外になる（app.shown.test.js）。
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -43,7 +43,7 @@ function operationView(session, name) {
 }
 
 const UNAVAILABLE = { code: 'unavailable', message: 'いまはこの操作を実行できません' }
-/** 第6版: 実行条件の derived が、caller に依っていて偽のときの断り（呼び出し元のせい）。前は、UNAVAILABLE と同じだった */
+/** 実行条件の derived が、caller に依っていて偽のときの断り（呼び出し元のせい）。前は、UNAVAILABLE と同じだった */
 const NOT_PERMITTED = { code: 'not_permitted', message: 'この呼び出し元は、この操作を実行できません' }
 
 describe('呼び出し元を、derived の依存先に書く（caller）', () => {
@@ -137,7 +137,7 @@ describe('呼び出し元を、derived の依存先に書く（caller）', () =>
 
       assert.deepEqual(operationView(person, 'stamp')[FIRST], ['unlock'])
       assert.deepEqual(errorOf(await finish(person, 'stamp')), { ...NOT_PERMITTED, [FIRST]: ['unlock'] })
-      // 困る例（第6版）: エージェントは、門が閉じているだけ（状態のせい）でも、呼び出し元のせいの断りになる。前は unavailable
+      // 困る例: エージェントは、門が閉じているだけ（状態のせい）でも、呼び出し元のせいの断りになる。前は unavailable
       assert.deepEqual(errorOf(await finish(definition.connect(robot), 'stamp')), { ...NOT_PERMITTED, [FIRST]: ['unlock'] })
       await finish(person, 'unlock')
       assert.deepEqual(errorOf(await finish(person, 'stamp')), { ...NOT_PERMITTED, [FIRST]: ['unlock'] }, '門を開けても、人は押印できず、同じ案内が出る')
@@ -461,7 +461,7 @@ describe('形を狭めたスキーマを返す derived を、ものの条件に�
           present(state('own', tools.list, { read: () => items }), { name: '自分の箱', where: listed ? broken : null })
           present(operation('open', { input: tools.input(tools.ref(tools.box, '箱', broken)), changes: [], run: () => {} }), { name: '開ける' })
           present(operation('flip', { changes: [flag], run: () => {} }), { name: '切り替える' })
-          // 条件が依る状態は、条件を見せる相手に、見せておく（第5版の決まり）
+          // 条件が依る状態は、条件を見せる相手に、見せておく（そうしないと、組み立てのときの例外になる）
           present(flag, { name: '旗' })
         })(undefined)
       }

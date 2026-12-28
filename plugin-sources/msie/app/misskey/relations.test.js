@@ -1,6 +1,6 @@
 /**
  * misskey の関係（relations.js）から決まる配置の仕様。通信はしない。
- * relations.js の表は、仕様（STRUCTURE-SPEC-2.md の「作者の書き方」）の表そのままで、ここは、それが読めて、期待した配置になることを確かめる。
+ * relations.js の表は、作者の書き方の見本そのままで、ここは、それが読めて、期待した配置になることを確かめる。
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'

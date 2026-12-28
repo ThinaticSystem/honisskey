@@ -1,5 +1,5 @@
 /**
- * 部品の約束（PART-CONTRACT.md）を、3通りの作り方の部品で確かめる。同じ画面（misskey。関係あり）を、部品だけを替えて描き、同じ観察をする。
+ * 部品の約束（adapter/dom.contract.js）を、3通りの作り方の部品で確かめる。同じ画面（misskey。関係あり）を、部品だけを替えて描き、同じ観察をする。
  * - (a) part の宣言（既定のスタイル。Lit で短く書く形）
  * - (b) 素のカスタム要素（kit/plain。区画と、実行）
  * - (c) 自分で LitElement を継いで書いた要素（kit/lit。実行と、一行の入力）
@@ -306,7 +306,7 @@ describe('部品の約束を、3通りの作り方の部品で確かめる', () 
       for (const name of ['dom.js', 'dom.style.js', 'dom.requirement.js', 'dom.parts.js', 'dom.compact.js', 'dom.contract.js']) {
         assert.deepEqual(imported(read('adapter', name)).filter((specifier) => /^lit\b/.test(specifier)), [], name)
       }
-      // 語の一式・段 2: 確かめの窓（dialog 要素）を開くために、描いた要素を受け取る ref を足した
+      // 確かめの窓（dialog 要素）を開くために、描いた要素を受け取る ref を足した
       assert.deepEqual(imported(read('adapter', 'dom.lit.js')), ['./dom.contract.js', 'lit', 'lit/directives/ref.js', 'lit/directives/repeat.js'])
       assert.equal(imported(read('adapter', 'dom.js')).includes('./dom.lit.js'), false, 'レンダラーは、Lit で書く形を知らない')
     })

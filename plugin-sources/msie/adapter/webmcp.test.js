@@ -556,7 +556,7 @@ describe('webmcp アダプター', () => {
       assert.deepEqual(await tool('probe_refuse').execute({}), { ok: false, error: { code: 'failed', message: '在庫が足りません' } })
     })
 
-    test('身元が無いと、身元を求める操作は、呼び出し元のせいの断り（not_permitted。第6版: 前は unavailable）の失敗が返る', async () => {
+    test('身元が無いと、身元を求める操作は、呼び出し元のせいの断り（not_permitted。前は unavailable）の失敗が返る', async () => {
       const { tool } = await mountTools(probe())
 
       const result = await tool('probe_sign').execute({})

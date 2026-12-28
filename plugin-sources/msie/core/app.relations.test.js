@@ -385,7 +385,7 @@ ${entrance}      |${supports}     :`
       }, 'relations(shelf) の 2番目の relate の 2行目: マスが 1 個です（列は 2 個）')
     })
 
-    test('細部7: 列に観点を置くと、何行目の何列目かと、置かれたものを言う例外になる', () => {
+    test('列に観点を置くと、何行目の何列目かと、置かれたものを言う例外になる', () => {
       throwsExactly((a) => {
         const [first, second] = three(a)
         relate` | ${first} : ${supports}
@@ -393,7 +393,7 @@ ${entrance}      |${supports}     :`
       }, 'relations(shelf) の 1番目の relate の 1行目の2列目: 行と列には、まとまりを書きます（書かれたのは、観点 supports）')
     })
 
-    test('細部7: 行の名前に原子を置くと、何行目かと、その原子の名前を言う例外になる', () => {
+    test('行の名前に原子を置くと、何行目かと、その原子の名前を言う例外になる', () => {
       throwsExactly((a) => {
         const [first] = three(a)
         relate` | ${first}
@@ -401,7 +401,7 @@ ${entrance}      |${supports}     :`
       }, 'relations(shelf) の 1番目の relate の 2行目の行の名前: 行と列には、まとまりを書きます（書かれたのは、原子 add（状態か操作））')
     })
 
-    test('細部7: マスにまとまりを置くと、何行目の何列目かと、そのまとまりの名前を言う例外になる', () => {
+    test('マスにまとまりを置くと、何行目の何列目かと、そのまとまりの名前を言う例外になる', () => {
       throwsExactly((a) => {
         const [first, second] = three(a)
         relate` | ${first}
@@ -409,7 +409,7 @@ ${entrance}      |${supports}     :`
       }, 'relations(shelf) の 1番目の relate の 2行目の1列目: マスには、観点（supports）を書きます（書かれたのは、まとまり group「一」）')
     })
 
-    test('細部7: マスに文字列を置くと、その文字列を言う例外になる', () => {
+    test('マスに文字列を置くと、その文字列を言う例外になる', () => {
       throwsExactly((a) => {
         const [first, second] = three(a)
         relate` | ${first}
@@ -417,7 +417,7 @@ ${entrance}      |${supports}     :`
       }, 'relations(shelf) の 1番目の relate の 2行目の1列目: マスには、観点（supports）を書きます（書かれたのは、文字列 "supports"）')
     })
 
-    test('細部7: 列に文字列を、マスに別の種類の値を置くと、例外になる', () => {
+    test('列に文字列を、マスに別の種類の値を置くと、例外になる', () => {
       throwsExactly((a) => {
         const [first] = three(a)
         relate` | ${'一'}

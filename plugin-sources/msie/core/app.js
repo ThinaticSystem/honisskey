@@ -1,14 +1,14 @@
 /**
  * 宣言の語彙（app / state / target / operation / present / actor / derived / refTo / reread / itemOf）と、宣言から作る定義オブジェクト。
  * 呼び出し元ごとの見える範囲の強制、入力の検証、項目参照の解決、実行条件の評価、結果の列、変更通知を担う。
- * 試し書き: 指したものの条件は、ものを指す入力に並べる。形を狭めたスキーマ（宣言の条件）は、コアが、JSON Schema として自分で確かめる（condition.js。検証ライブラリには確かめさせない）。
+ * 指したものの条件は、ものを指す入力に並べる。形を狭めたスキーマ（宣言の条件）は、コアが、JSON Schema として自分で確かめる（condition.js。検証ライブラリには確かめさせない）。
  * 宣言で書けない条件は、check(説明文, 関数) で書き、コアが、指したもの1つだけを渡して呼ぶ。断る文言は、コアが、項目の表示名と、狭め方か説明文から作る。
- * 試し書き（第4版）: 呼び出し元は、コアが用意する、呼び出しごとの値（caller）として、derived の依存先に書く。実行条件（when）は、derived だけ（関数では書けない）。
+ * 呼び出し元は、コアが用意する、呼び出しごとの値（caller）として、derived の依存先に書く。実行条件（when）は、derived だけ（関数では書けない）。
  * ものの条件と、一覧の絞り込み（present の where）には、形を狭めたスキーマを返す derived も書ける。コアは、依存先の状態を変えると宣言した操作が結果を出したときだけ、
  * derived を計算し直し、返ったスキーマを JSON Schema に直して読む（呼び出し元に依る derived は、呼び出し元ごとに覚える）。
- * 試し書き（第5版）: 覚えた条件を使うのは、描画の側（can・candidates・describe・read・refusal）だけ。操作の実行は、derived の条件を、必ず作り直す（描画は先読み、実行が正）。
+ * 覚えた条件を使うのは、描画の側（can・candidates・describe・read・refusal）だけ。操作の実行は、derived の条件を、必ず作り直す（描画は先読み、実行が正）。
  * derived で書いた条件が、その操作（一覧）を present している相手に、見せていない状態に依ると、組み立てのときの例外にする（caller は、本人の値なので、対象外）。
- * 試し書き（第6版）: 入力が指すのは、必ず、もの（entity が返した値）。一覧の状態を指す書き方（ref(状態)）は無く、渡すと、組み立てのときの例外にする。
+ * 入力が指すのは、必ず、もの（entity が返した値）。一覧の状態を指す書き方（ref(状態)）は無く、渡すと、組み立てのときの例外にする。
  * 実行条件（when）の derived が、呼び出し元（caller）に依っていて偽のときは、状態のせいの断り（unavailable）と分けて、not_permitted で断る。
  * 操作の changes の変え方（how）を解釈するのも、ここだけ（changedNames / isReadOnly）。
  * 操作の実行条件（when）と changes の宣言から、先に済ませる操作を読むのも、ここ（断るときのエラーと、describe の操作の表現に添える）。
@@ -50,8 +50,8 @@ import { createMemory, edgesOf, fresh, joined, memoryKey, phaseOf, withArrived }
 
 /**
  * @typedef {'not_presented' | 'invalid_input' | 'unresolved_reference' | 'unavailable' | 'not_permitted' | 'rate_limited' | 'already_done' | typeof CONFIRMATION_REQUIRED | 'failed'} ErrorCode
- *   試し書き（語の一式・段 1）: rate_limited（待てば通る）は、作者の断り（refuse）だけが使う種類。
- *   試し書き（語の一式・段 2）: already_done（もう済んでいる）は、作者の断りのほかに、コアも使う。指したものが、条件に合わず、合わなかった項目が、
+ *   rate_limited（待てば通る）は、作者の断り（refuse）だけが使う種類。
+ *   already_done（もう済んでいる）は、作者の断りのほかに、コアも使う。指したものが、条件に合わず、合わなかった項目が、
  *   その操作の ensures に書いた項目だけで、どれも、ensures の値を、もう満たしているとき。
  *   confirmation_required は、確かめ（操作の confirm）が要るのに、確かめ済みの印なしで呼ばれたとき。実行していない。問いの文（question）を持つ
  *   invalid_input・unavailable・not_permitted は、コアの確かめの断りと、作者の断りの、どちらにも使う
@@ -248,7 +248,7 @@ import { createMemory, edgesOf, fresh, joined, memoryKey, phaseOf, withArrived }
  *   外から届く変化を受けている、状態と引数1組。members は、それを見ているセッションの覚え。stop は、受けるのをやめる関数
  * @typedef {{ state: StateEntry, input: Record<string, unknown> }} WantedRead 条件を確かめるために読む状態と、その引数
  * @typedef {{ keys: ReadonlySet<string>, holders: readonly Remembered[] }} Doubt
- *   指したものの、新しくない項目（試し書き: 語の一式・段 4a の 直 1）。keys は、新しくない覚えから来た項目の名前。holders は、そのものを持つ、新しくない覚え（読み直せば、新しい値が分かる）
+ *   指したものの、新しくない項目。keys は、新しくない覚えから来た項目の名前。holders は、そのものを持つ、新しくない覚え（読み直せば、新しい値が分かる）
  * @typedef {{ instance: Record<string, unknown>, key: string, source: Remembered | null }} Pooled
  *   手元のもの1つ。key は、見分ける項目の名前。source は、出どころの覚えが、新しくない（古くなった）とき、その覚え。同期に読む状態の値と、新しい覚えの値は null
  * @typedef {{ type: 'target', name: string }} TargetEntry
@@ -486,7 +486,7 @@ const declaredEntities = new Map()
 /** @type {WeakMap<object, readonly { name: string, key: string }[]>} 読んだ形か JSON Schema から、その中にあるものへ。同じものを、読むたびに数え直さない */
 const heldCache = new WeakMap()
 /**
- * 指したもの（解決のたびに作る写し）から、その新しくない項目へ（試し書き: 語の一式・段 4a の 直 1）。新しくない覚えの中にしか無いものを、解決したときにだけ書く。
+ * 指したもの（解決のたびに作る写し）から、その新しくない項目へ。新しくない覚えの中にしか無いものを、解決したときにだけ書く。
  * @type {WeakMap<object, Doubt>}
  */
 const doubtful = new WeakMap()
@@ -640,7 +640,7 @@ function assertCallerFree(where, declared) {
  *   このものの条件として、derived が返したスキーマを、コアが読める形にする道具。スキーマの中の関数の検査を見つけて例外にすることと、
  *   JSON Schema にできる形に包むこと（valibot）を担う。コアは、スキーマの中を見ないので、検証ライブラリごとの道具が渡す。省くと、そのまま
  * @param {{ name?: ((thing: never) => unknown) | null }} [options]
- *   name は、ものの値から、呼び名を作る関数（試し書き: 語の一式・段 1）。コアが呼んで、文字にして運ぶ（アダプターは、関数を見ない）。
+ *   name は、ものの値から、呼び名を作る関数。コアが呼んで、文字にして運ぶ（アダプターは、関数を見ない）。
  *   同じものの別の形に書いたら、あとに書いたものを使う。ものの種類の表示名は、ここではなく、形のスキーマの title に書く
  * @returns {TSchema} attach が返したスキーマ
  * @throws 名前が、名前の形でないとき。すでに宣言したものでない値を渡したとき。attach がスキーマを返さないとき。name が関数でないとき
@@ -744,7 +744,7 @@ export const functionInCondition = (found) => new Error(
 /**
  * ものを指す入力の鍵。入力の文字列の項目のメタデータに展開して渡す。
  * 運ぶのは、ものの名前と、指すものの条件。宣言したものかどうかは、操作の入力を読むときに確かめる。
- * 試し書き（第6版）: 指すのは、必ず、もの。一覧の状態を渡す書き方（ref(状態)）は、無い（例外）。操作は、そのものが出る、すべての一覧に付く。
+ * 指すのは、必ず、もの。一覧の状態を渡す書き方（ref(状態)）は、無い（例外）。操作は、そのものが出る、すべての一覧に付く。
  * 条件は「この入力は、これらの条件に、すべて合うものを指す」と読む。並べられるのは、ものの形を狭めたスキーマ（宣言の条件）と、check(説明文, 関数)。
  * 宣言の条件は、JSON Schema に直して運び、コアが、その JSON Schema で、ものの値を確かめる（検証ライブラリの検証には通さない）。
  * check は、説明文を運ぶ（項目の、標準の description と、目印の独自キー）。関数は、ここで覚え、操作の入力を読むときに、ものの名前と説明文から引く。
@@ -929,7 +929,7 @@ function rememberCheck(entityName, part) {
 /**
  * 読める対象を宣言する。
  * 一覧（object の配列）の要素の項目に x-key: true（itemKey）を付けると、それが項目を見分ける項目（key）になる。
- * 試し書き（語の一式・段 1）: 選択肢に input・pages・watch・when のどれか1つでも書くか、read を async 関数で書くと、外から読む状態になる。
+ * 選択肢に input・pages・watch・when のどれか1つでも書くか、read を async 関数で書くと、外から読む状態になる。
  * 外から読む状態は、セッションの読む口（load）で、引数とページを渡して、非同期に読む。読んだ値は、セッションごとに、コアが覚える（アプリの状態の置き場は、持たない）。
  * 引数が、もの X を指す入力1つだけで、スキーマが、X の別の形（entity(すでに宣言したもの, 形)）である状態は、「X の、その形を読む状態」になる。
  * 操作の ref の条件が、手元のものに無い項目についてのものなら、コアは、実行の前に、その形を読む状態を読んでから、条件を確かめる。
@@ -1138,7 +1138,7 @@ export function resultOf(view) {
 
 /**
  * 操作が、どのものの操作か。入力の、ものを1つ指す項目のうち、最初に書いたもの。
- * NOTE: 2つのものを指す操作の「主」を書く語は無いので、入力に書いた順で決めている（試し書きの仮の決まり）
+ * NOTE: 2つのものを指す操作の「主」を書く語は無いので、入力に書いた順で決めている（仮の決まり）
  * @param {OperationView} view
  * @returns {{ field: string, entity: string } | null} 入力の項目の名前と、ものの名前。ものを1つ指す項目が無ければ null
  */
@@ -1156,7 +1156,7 @@ export function subjectOf(view) {
  */
 
 /**
- * 同じ事実についての、排他な操作の組（試し書き: 語の一式・段 2。作者は、何も足さない）。表現（describe）から読む。
+ * 同じ事実についての、排他な操作の組（作者は、何も足さない）。表現（describe）から読む。
  * 組に入るのは、次のすべてに合う操作。済むと成り立つこと（ensures）を、ものを1つ指す入力（最初に書いたもの。subjectOf と同じ決まり）に書いている。
  * その入力に、ものの同じ項目についての条件を書いている。ensures をスキーマで書いた操作は、その項目を、ensures に書いている（関数で書いた操作は、問わない）。
  * そのうえで、2つ以上の操作の、その項目についての条件が、どの2つも、重ならない（同時には、合わない）とき、組になる。重なる条件が1つでもあれば、組にしない。
@@ -1293,25 +1293,25 @@ function questionOf(entry, input) {
  * @param {Derived<unknown> | null} [options.when]
  *   実行条件。状態と、呼び出し元に依る条件を、derived で書く（真とみなせる値のあいだ、実行できる）。省く（null も同じ）と、いつでも実行できる。
  *   依存先の状態を変える、ほかの操作が、先に済ませる操作として読まれる（caller は、状態ではないので、caller だけに依る条件には、先に済ませる操作が無い）。
- *   試し書き（第6版）: 依存先に caller を書いた条件が偽のときは、not_permitted（呼び出し元のせい）で断る。状態だけに依る条件は、unavailable。
+ *   依存先に caller を書いた条件が偽のときは、not_permitted（呼び出し元のせい）で断る。状態だけに依る条件は、unavailable。
  *   条件が2つ以上なら、1つの derived の依存先に並べる（配列では書けない）。成り立たないときは、指す先を探すより先に、先に済ませる操作を添えて断る。
- *   試し書き: 指したものに依る条件は、ここには書かない。ものを指す入力（ref(もの, 表示名, ...条件)）の3つ目からあとに書く。
- *   試し書き（第4版）: 関数では書けない（組み立てのときの例外）。呼び出し元に依る条件は、derived([caller], …) で書く
+ *   指したものに依る条件は、ここには書かない。ものを指す入力（ref(もの, 表示名, ...条件)）の3つ目からあとに書く。
+ *   関数では書けない（組み立てのときの例外）。呼び出し元に依る条件は、derived([caller], …) で書く
  * @param {readonly (StateHandle | TargetHandle | Reread | object)[]} options.changes
  *   対象ごとの変え方。state / target をそのまま書くと「変える」、reread(state) と書くと「外から読み直すだけで、外は変えない」。
- *   試し書き: もの（entity が返したスキーマ）をそのまま書くと「そのものを変える」。そのものを含む状態が、すべて、変わる対象になる。
+ *   もの（entity が返したスキーマ）をそのまま書くと「そのものを変える」。そのものを含む状態が、すべて、変わる対象になる。
  *   読み直しの項目だけ（空を含む）なら、読むだけの操作。同じ対象は一度だけ書く。
  *   書いた中身が、run の実際の振る舞いと合っているかは検査しない
  * @param {Schema | Derived<Schema> | ItemOf | null} [options.yields]
  *   結果の要素のスキーマ。省く（null も同じ）と値なし。itemOf(一覧の状態) と書くと、結果は、その一覧の項目（形は、その一覧の要素の形）
  * @param {EnsuresOf<TInput> | null} [options.ensures]
- *   済むと成り立つこと（試し書き: 語の一式・段 2）。{ ものを指す入力の名前: 形を狭めたスキーマ } か、{ ものを指す入力の名前: (入力) => 形を狭めたスキーマ }。
+ *   済むと成り立つこと。{ ものを指す入力の名前: 形を狭めたスキーマ } か、{ ものを指す入力の名前: (入力) => 形を狭めたスキーマ }。
  *   書き方は、ref に並べる条件と同じ（ものの形に無い項目は、例外）。項目ごとに、1つの値（決まる）か、いくつかの値のどれか（決まらない）を書く。
  *   コアは、最後の結果が出たあと、値が1つに決まる項目は、このセッションの覚え（そのものの、別の形を読む状態の覚え）を、その値に書き換え、
  *   決まらない項目は「まだ分からない」に戻す。指したものが、条件に合わず、合わなかった項目が、ここに書いた項目だけで、どれも、ここに書いた値を、もう満たしていれば、
  *   already_done で断る。run が、書いたとおりにするかは、確かめない
  * @param {string | Derived<string> | ((input: InputOf<TInput>) => string | null) | null} [options.confirm]
- *   実行の前の確かめ（試し書き: 語の一式・段 2）。問いの文。文字か、derived か、入力を受けて、問いの文（確かめないなら null）を返す関数。
+ *   実行の前の確かめ。問いの文。文字か、derived か、入力を受けて、問いの文（確かめないなら null）を返す関数。
  *   確かめ済みの印（Session の invoke の options.confirmed）なしで呼ばれたら、コアは、ほかの確かめ（入力・実行条件・指したものの条件）を通ったあと、
  *   実行せずに、問いの文を付けた断り（confirmation_required）を返す。アプリ内部からの呼び出し（handle.invoke）は、確かめない
  * @param {Run} options.run
@@ -1392,12 +1392,12 @@ export function operation(name, { input = /** @type {TInput} */ (null), when = n
  * @property {Schema | Derived<unknown> | Check<never> | null} [where]
  *   一覧状態の項目の絞り込み。この条件に合う項目だけが、見える。省く（null も同じ）と絞り込まない。
  *   要素の形を狭めたスキーマ（コアが、JSON Schema に直して、自分で確かめる）か、それを返す derived（null を返すあいだは、絞り込まない）か、check(説明文, 関数)。
- *   試し書き（第4版）: 関数では書けない（組み立てのときの例外）。呼び出し元ごとの絞り込みは、derived([caller], …) で書く
+ *   関数では書けない（組み立てのときの例外）。呼び出し元ごとの絞り込みは、derived([caller], …) で書く
  * @property {string | Derived<string> | null} [empty]
- *   空のときの文（試し書き: 語の一式・段 1）。一覧の状態を、読めて 0 件のときに出す文。文字か derived。省く（null も同じ）と、アダプターの既定の文。
+ *   空のときの文。一覧の状態を、読めて 0 件のときに出す文。文字か derived。省く（null も同じ）と、アダプターの既定の文。
  *   読む前・読んでいる途中・断りのときは、出さない
  * @property {Weight | null} [weight]
- *   操作の重み（試し書き: 語の一式・段 2）。weight.primary（主）か、weight.danger（危険）。コアの定数で書く。省く（null も同じ）と、重みなし。
+ *   操作の重み。weight.primary（主）か、weight.danger（危険）。コアの定数で書く。省く（null も同じ）と、重みなし。
  *   危険は、確かめ（operation の confirm）とは別
  * @property {string | Derived<string> | null} [shortName]
  *   操作の短い名前（仮の名前。Web App Manifest の short_name にならった）。場所の狭い所で、name の代わりに見せる文言。name は、正式な名前のまま
@@ -1895,7 +1895,7 @@ function keyOf(stateName, shape) {
 
 /**
  * 続きのある一覧（pages）の、項目を見分ける項目の名前。keyOf と同じだが、種類ごとに形の違う項目の一覧も読む（どの種類も、同じ名前の、必須の文字列の、見分ける項目を1つ持つとき）。
- * NOTE: 語の一式・段 3 で、通知（種類ごとに形の違うものの一覧）に pages を書くために足した。状態の表現の key（keyOf）は、変えていない（書き直していない宣言の出力を、前と同じに保つため）
+ * NOTE: 通知（種類ごとに形の違うものの一覧）に pages を書くために足した。状態の表現の key（keyOf）は、変えていない（書き直していない宣言の出力を、前と同じに保つため）
  * @param {string} stateName
  * @param {Shape} shape 状態のスキーマを読んだ形
  * @returns {string | null}
@@ -2253,7 +2253,7 @@ function keyFor(registry, entry, input) {
 }
 
 /**
- * 外から読む状態の引数のうち、ものを指す入力（試し書き: 語の一式・段 4a の 減 3）。操作が古くする範囲を、指したものの分に狭めるときの、結び付け先。
+ * 外から読む状態の引数のうち、ものを指す入力。操作が古くする範囲を、指したものの分に狭めるときの、結び付け先。
  * NOTE: 最初に要るときに、1度だけ読む（引数のスキーマが derived でも、どの項目が、どのものを指すかは、変わらないものとして扱う。formStates と同じ）
  * @param {Registry} registry
  * @param {StateEntry} entry
@@ -2579,7 +2579,7 @@ function told(registry, entry, watching, change) {
   for (const { remembered } of watching.members) {
     remembered.revision += 1
     if (change === undefined) {
-      // 試し書き（語の一式・段 4a の 減 2）: 古くなった印を付けて、知らせるだけ。読み直すのは、値が要る側（画面、読む人、条件を確かめる実行）
+      // 古くなった印を付けて、知らせるだけ。読み直すのは、値が要る側（画面、読む人、条件を確かめる実行）
       remembered.stale = true
     } else if (Array.isArray(arrived)) {
       const keyName = /** @type {string} */ (pageKeyOf(entry.name, entry.slot().shape))
@@ -2630,7 +2630,7 @@ function formsOf(registry, entityName, caller) {
 
 /**
  * 手元のものに、このセッションが覚えている、別の形の項目を足す。覚えが無い（まだ読んでいない、古くなった）形は、足さない。
- * 試し書き（語の一式・段 4a の 直 1）: 手元のものが、新しくない覚えの中にしか無いとき（stale に、その覚えを渡す）、その項目の値は、条件を確かめるのに使わない。
+ * 手元のものが、新しくない覚えの中にしか無いとき（stale に、その覚えを渡す）、その項目の値は、条件を確かめるのに使わない。
  * 別の形の項目は、新しい覚えがあれば、その値を使い、無ければ、まだ分からないものとして外す（その形を読む状態を読めば、分かる）。
  * ほかの項目は、値を残したまま、新しくない項目として記す（doubtful。解決には使える。条件が掛かれば、そのものを持つ状態を、読んでから確かめる）。
  * @param {Registry} registry セッションの覚えを持つ写し（覚えの無い宣言そのものなら、何も足さない）
@@ -2702,7 +2702,7 @@ function remember(registry, form, instance, id, value, caller) {
 }
 
 /**
- * 読んだ値の中の、ものの、別の形の項目を、その形の覚えに入れる（試し書き: 語の一式・段 2 の 追 2）。
+ * 読んだ値の中の、ものの、別の形の項目を、その形の覚えに入れる。
  * 値の中の、ものの実体が、別の形の項目を、すべて持っていれば、その形を読んだのと同じに覚える。1つでも欠けていれば、何もしない（まだ分からないまま）。
  * @param {Registry} registry セッションの覚えを持つ写し
  * @param {Shape} shape 値の形（状態のスキーマか、操作の結果のスキーマを読んだもの）
@@ -2761,7 +2761,7 @@ function claim(registry, ensured, resolved, caller) {
  * 済むと成り立つこと（ensures）を、このセッションの覚えに書く支度をする。操作の最後の結果が出たときに、古くする印（touch）の前に呼び、返した関数を、あとに呼ぶ。
  * 前: 指したものが、手元に、別の形の項目をすべて持っていて、覚えが無ければ、その値を覚えに写す（このあと、古くなったことを、覚えが運べるようにする）。
  * あと: 指したものの、別の形ごとに、
- * - その形の項目（見分ける項目を除く）が、すべて、1つの値に決まれば、その値を、読んだのと同じに覚える（読み直さない。追 3）
+ * - その形の項目（見分ける項目を除く）が、すべて、1つの値に決まれば、その値を、読んだのと同じに覚える（読み直さない）
  * - 一部だけが決まれば、覚えている値の、その項目だけを書き換える（古くなったかは、changes の宣言のとおり）
  * - いくつかの値のどれか、としか決まらない項目があれば、その形の覚えを、古くする（まだ分からない、に戻す）
  * @param {Registry} registry セッションの覚えを持つ写し
@@ -3301,7 +3301,7 @@ function assertRefsShown(registry, entry, refs) {
 }
 
 /**
- * 決まり（第5版）: derived で書いた条件（ref の条件と、present の where）は、その操作（一覧）を present している相手の種類それぞれに、見せている状態にだけ依れる。
+ * 決まり: derived で書いた条件（ref の条件と、present の where）は、その操作（一覧）を present している相手の種類それぞれに、見せている状態にだけ依れる。
  * 表示指示（present）のない状態は非公開なので、その値が、条件を通して外へ出ないようにする。依存先の caller は、状態ではなく、本人の値なので、確かめない。
  * @param {Registry} registry
  * @param {StateEntry | OperationEntry} entry 条件を書いた操作か、一覧の状態。present している相手が、確かめる相手
@@ -3503,7 +3503,7 @@ function unmetOf(registry, refs, resolved, caller, final) {
     const requirements = conditionsNow(registry, ref, caller).flatMap((condition) => condition.requirements)
     return pointedBy(ref, resolved).flatMap((thing, index) => {
       const at = [ref.field, ...(ref.many ? [index] : [])]
-      // 新しくない項目（試し書き: 段 4a の 直 1）についての条件は、合うとも、合わないとも言わず、そのものを持つ状態を、読んでから確かめる。
+      // 新しくない項目についての条件は、合うとも、合わないとも言わず、そのものを持つ状態を、読んでから確かめる。
       // 関数の条件は、ものの全体を受け取るので、新しくない項目が1つでもあれば、同じ。読んだあとの確かめ（final）では、手元の値で決める
       const doubt = final ? undefined : doubtful.get(thing)
       const doubted = doubt === undefined ? [] : requirements.filter((requirement) => narrowedKeys(requirement.narrowing).some((key) => doubt.keys.has(key)))
@@ -3638,7 +3638,7 @@ function admit(registry, entry, refs, ids, caller, final, complete = false) {
 
 /**
  * 確かめて、まだ読んでいない項目についての条件が残ったら、その形を読む状態を読んでから、もう1度確かめる。
- * 試し書き（語の一式・段 3 の 追 4）: 指す入力を解決できなかったら、そのものを項目に持つ、外から読む状態のうち、引数なしで読めるものを、先に読んでから（初めのページだけ）、もう1度、解決する。
+ * 指す入力を解決できなかったら、そのものを項目に持つ、外から読む状態のうち、引数なしで読めるものを、先に読んでから（初めのページだけ）、もう1度、解決する。
  * 読むものが無ければ、同期に結果を返す（前と同じ。確かめと run の呼び出しのあいだに、ほかの操作が割り込まない）。
  * @param {Registry} registry セッションの覚えを持つ写し
  * @param {(OperationEntry | StateEntry) & Gated} entry
@@ -3670,7 +3670,7 @@ function admitOrRead(registry, entry, refs, ids, caller, final, complete = false
 }
 
 /**
- * 指す入力を解決できなかったときに、先に読む状態（試し書き: 語の一式・段 3 の 追 4）。
+ * 指す入力を解決できなかったときに、先に読む状態。
  * 手元（同期に読む状態と、セッションの覚え）に無いものを指した入力ごとに、そのものを項目に持つ、外から読む状態のうち、
  * 呼び出し元に見えていて、引数なしで読めて（引数が無いか、何も渡さなくても検証を通る）、読める条件に合い、まだ読めていない（読んでいない・断られた・古くなった）ものを集める。
  * 読めていて、古くなっていない状態は、読み直さない（覚えている分に無いものは、指せないまま）。同じものの別の形を読む状態は、数えない。
@@ -3720,7 +3720,7 @@ function isReadable(registry, entry, caller) {
 }
 
 /**
- * 「もう済んでいる」か（試し書き: 語の一式・段 2 の 追 1）。指したものが条件に合わず、合わなかった条件が、どれも、その操作の ensures に書いた入力の、
+ * 「もう済んでいる」か。指したものが条件に合わず、合わなかった条件が、どれも、その操作の ensures に書いた入力の、
  * ensures に書いた項目についてのもので、指したものが、その項目の ensures の値を、もう満たしているとき、済んでいることを言う文言を返す。
  * @param {Registry} registry
  * @param {OperationEntry} entry
@@ -3762,7 +3762,7 @@ function doneAlready(registry, entry, refs, ids, resolved, unmet, caller, comple
 /**
  * 操作を実行する。入力の検証が同期に終われば、確認（入力 → 状態に依る条件 → 参照 → 指したものの宣言の条件と関数の条件）と run の呼び出しまでを同期に済ませる。
  * 検証が Promise のときはそれを待つが、条件・参照の解決・run の呼び出しは一続きで同期に行うので、その間にほかの操作は割り込まない。
- * 試し書き（語の一式・段 1）: 指したものの条件が、手元のものに無い項目についてのもので、その形を読む状態があるときは、その状態を読んでから（待ってから）、もう1度確かめて、run を呼ぶ。
+ * 指したものの条件が、手元のものに無い項目についてのもので、その形を読む状態があるときは、その状態を読んでから（待ってから）、もう1度確かめて、run を呼ぶ。
  * @param {Registry} declared
  * @param {OperationEntry | null} entry null は、この呼び出し元に present されていない操作
  * @param {RunCaller} caller
@@ -3820,7 +3820,7 @@ function execute(declared, entry, caller, input, confirmed = false) {
       touch(registry, entry, pointed)
       settle?.()
       if (entry.yields !== null && formStates(registry).length > 0) absorb(registry, shapeOf(entry.yields().json), value, caller)
-      // 試し書き（語の一式・段 4a の 減 2）: 古くなった覚えを、コアは、読み直さない。通知を受けた側が、古くなった印（覚えの写しの stale）を見て、要るものを読む
+      // 古くなった覚えを、コアは、読み直さない。通知を受けた側が、古くなった印（覚えの写しの stale）を見て、要るものを読む
       notify(registry)
     }
     /** @param {unknown} error */
@@ -3828,7 +3828,7 @@ function execute(declared, entry, caller, input, confirmed = false) {
       // 作者の断り（refuse）は、種類と添えたものを、そのまま運ぶ。ほかの例外は、failed
       const refusal = errorOf(error)
       channel.push({ last: true, error: refusal })
-      // 試し書き（語の一式・段 4a の 減 1）: 作者の断りは、何も変えなかったものとして扱い、changes に書いた状態の全体は、古くしない。ほかの例外は、変更のあとの失敗が、ありうるので、古くする。
+      // 作者の断りは、何も変えなかったものとして扱い、changes に書いた状態の全体は、古くしない。ほかの例外は、変更のあとの失敗が、ありうるので、古くする。
       // 状態のせいの断り（unavailable・already_done）は、サーバーが「手元の値は違う」と教えたものなので、指したものの分だけを、古くする（次に条件が掛かれば、読んでから確かめる）
       if (!isRefusal(error)) touch(registry, entry, pointed)
       else if (refusal.code === 'unavailable' || refusal.code === 'already_done') touch(registry, entry, pointed, true)
@@ -3932,7 +3932,7 @@ function createChannel() {
 }
 
 /**
- * 操作が指したもの（試し書き: 語の一式・段 4a の 減 3）。入力が指したものと、その中に入っている、ほかの種類のもの（申請の中のユーザー、など）の、見分ける値を集める。
+ * 操作が指したもの。入力が指したものと、その中に入っている、ほかの種類のもの（申請の中のユーザー、など）の、見分ける値を集める。
  * @param {Registry} registry
  * @param {readonly EntityRef[]} refs 操作の入力の、ものを指す項目
  * @param {Record<string, unknown>} values 検証を済ませた入力（ものを指す入力は、見分ける値）
@@ -3969,8 +3969,8 @@ function pointedIds(registry, refs, values, resolved) {
 /**
  * 操作が結果を出したことを、その操作が変えると宣言した対象（読み直すだけのものも含む）に、記す。derived の条件は、これを見て、計算し直すかを決める。
  * 外から読む状態の覚えは、これを見て、古くなったかを決める。
- * 試し書き（語の一式・段 4a の 減 3）: 状態が、引数に、ものを指す入力を持ち、操作が、同じ種類のものを指していれば（指したものの中に、その種類のものが入っている場合を含む）、
- * そのものを引数にした覚えだけを、古くする（段 1 は、同じものの別の形を読む状態だけ、こうしていた）。引数の無い状態と、結び付かない引数の状態は、全部を古くする。
+ * 状態が、引数に、ものを指す入力を持ち、操作が、同じ種類のものを指していれば（指したものの中に、その種類のものが入っている場合を含む）、
+ * そのものを引数にした覚えだけを、古くする（前は、同じものの別の形を読む状態だけ、こうしていた）。引数の無い状態と、結び付かない引数の状態は、全部を古くする。
  * @param {Registry} registry
  * @param {OperationEntry} entry
  * @param {ReadonlyMap<string, readonly unknown[]>} pointed その操作が指した、ものの見分ける値（ものの名前から）

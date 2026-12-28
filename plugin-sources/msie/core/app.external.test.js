@@ -277,7 +277,7 @@ describe('外から読む状態', () => {
     })
 
     test('このセッションが読んでいないものを指すと、コアが、引数なしで読める一覧を、先に読む。初めのページに無いものは、指せない（unresolved_reference）', async () => {
-      // 段 3 の 追 4 で、期待を変えた（前は、読んでいないものは、どれも unresolved_reference）。細かい仕様は app.listed.test.js
+      // 期待を変えた（前は、読んでいないものは、どれも unresolved_reference）。細かい仕様は app.listed.test.js
       const world = worldOf()
       const session = library(world).connect(alpha)
 
@@ -373,7 +373,7 @@ describe('外から読む状態', () => {
     })
 
     test('アプリの内部からの呼び出し（handle.invoke）は、セッションを持たないが、引数なしで読める一覧を、その実行のあいだだけ読んで、中のものを指せる', async () => {
-      // 段 3 の 追 4 で、期待を変えた（前は、unresolved_reference）
+      // 期待を変えた（前は、unresolved_reference）
       const world = worldOf()
       /** @type {import('./app.js').OperationHandle | undefined} */
       let handle
@@ -392,7 +392,7 @@ describe('外から読む状態', () => {
   })
 
   describe('通常: 古くなることと、読み直し', () => {
-    // 試し書き（語の一式・段 4a の 減 2）で、期待を変えた。前は「見ているセッションは、読み直す」（コアが、読み直して、古くなった印が消えた）
+    // 期待を変えた。前は「見ているセッションは、読み直す」（コアが、読み直して、古くなった印が消えた）
     test('操作の changes に書かれた状態の覚えは、古くなる。通知を受けている（見ている）セッションでも、コアは、読み直さない（古くなった印が付くだけ）', async () => {
       const world = worldOf()
       const session = library(world).connect(alpha)
@@ -512,7 +512,7 @@ describe('外から読む状態', () => {
       assert.equal(one.loaded('lending', { book: 'b12' }).stale, false)
     })
 
-    // 試し書き（語の一式・段 4a の 減 2）で、期待を変えた。前は「見ているセッションは、読み直す」
+    // 期待を変えた。前は「見ているセッションは、読み直す」
     test('tell() は「古くなった」。見ているセッションの覚えに、古くなった印が付く（コアは、読み直さない）', async () => {
       const world = worldOf()
       const session = library(world).connect(alpha)
@@ -749,7 +749,7 @@ describe('外から読む状態', () => {
       assert.deepEqual(idsOf(session.loaded('books').value), ['b04', 'b03', 'b02', 'b01'])
     })
 
-    // 試し書き（語の一式・段 4a の 減 2）で、期待を変えた。前は「見ているセッションは、読み終わったあとに、もう1度読む」（読みは 2 回で、古くなった印は消えた）
+    // 期待を変えた。前は「見ているセッションは、読み終わったあとに、もう1度読む」（読みは 2 回で、古くなった印は消えた）
     test('読んでいる途中に、操作が、その状態を変えたら、読み終わっても、古くなった印が残る（コアは、もう1度は読まない）', async () => {
       const world = worldOf()
       const session = library(world).connect(alpha)

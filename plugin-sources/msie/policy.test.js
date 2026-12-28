@@ -320,7 +320,7 @@ describe('決めごと（ソースの検査）', () => {
       assert.equal(/\blinks\b/.test(withoutComments(read('adapter', 'rest.js'))), false, 'OpenAPI の標準の links は、使わない')
     })
 
-    test('試し書き: 4題の app.js のどれも、yields に itemOf を書いていない（reservation と job は、結果を、もの（予約、ジョブ）で書く）', () => {
+    test('4題の app.js のどれも、yields に itemOf を書いていない（reservation と job は、結果を、もの（予約、ジョブ）で書く）', () => {
       const itemYields = (/** @type {string} */ title) => (read('app', title, 'app.js').match(/\byields:\s*itemOf\((\w+)\)/g) ?? [])
       assert.deepEqual(['reservation', 'job', 'misskey', 'csv'].map(itemYields), [[], [], [], []])
       assert.deepEqual(read('app', 'reservation', 'app.js').match(/\byields:\s*\w+/g), ['yields: held', 'yields: held'])
@@ -336,7 +336,7 @@ describe('決めごと（ソースの検査）', () => {
       assert.match(source, /\{ \.\.\.last\.error, \[FIRST\]: /)
     })
 
-    test('4題の app.js のうち、実行条件を持つのは misskey と csv と reservation で、どれも derived。job は実行条件を持たない。試し書き（第4版）: reservation の reserve は、呼び出し元に依る derived（signedIn）で、関数の実行条件と、関数の where は、どこにも無い', () => {
+    test('4題の app.js のうち、実行条件を持つのは misskey と csv と reservation で、どれも derived。job は実行条件を持たない。reservation の reserve は、呼び出し元に依る derived（signedIn）で、関数の実行条件と、関数の where は、どこにも無い', () => {
       const derivedWhen = (/** @type {string} */ title) => /\bwhen:\s*(configured|exportable|signedIn)\b/.test(read('app', title, 'app.js'))
       /** @param {string} title @returns {string[]} コメントを除いた、when: のあとに書かれたもの */
       const whens = (title) => [...read('app', title, 'app.js').replace(/^\s*(\/\*\*|\*).*$/gm, '').replace(/\/\/.*$/gm, '').matchAll(/\bwhen:\s*(.*)$/gm)].map((match) => match[1])

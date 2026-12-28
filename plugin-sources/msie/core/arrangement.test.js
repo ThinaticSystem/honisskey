@@ -89,7 +89,7 @@ describe('配置（Session の arrange）', () => {
         fulfilled: false,
         primary: null,
         emphasized: false,
-        // 第6版: ものの操作（lend・swap）は、まとまりに書いたかに依らず、そのものを含む状態に、ほかの付いた原子のあとに付く。2つ指す操作（swap）は、1つ目の入力のものに付く
+        // ものの操作（lend・swap）は、まとまりに書いたかに依らず、そのものを含む状態に、ほかの付いた原子のあとに付く。2つ指す操作（swap）は、1つ目の入力のものに付く
         items: [{ name: 'books', attached: [{ name: 'refresh', at: 'whole' }, { name: 'lend', at: 'each' }, { name: 'swap', at: 'each' }] }],
       }])
       assert.deepEqual(zones.at(-1), {
@@ -124,7 +124,7 @@ describe('配置（Session の arrange）', () => {
       })
 
       assert.deepEqual(zones.map((zone) => zone.name), ['貸し出し', null, '会員の管理'])
-      // 第6版: swap（本を2つ指す）は、ものの操作として、books の各項目に付くので、名前の無い区画には出ない
+      // swap（本を2つ指す）は、ものの操作として、books の各項目に付くので、名前の無い区画には出ない
       assert.deepEqual(zoneOf(zones, null).items.map((item) => item.name), ['refresh', 'count', 'total', 'sync', 'search', 'audit', 'register'])
     })
 
@@ -405,7 +405,7 @@ describe('配置（Session の arrange）', () => {
 
         test('輪になっていても、片方がいま使えれば進められ、済んだ後は、輪のどちらも前提にされているので、どの主な操作も強調されない', async () => {
           // 窓口は印刷機を（recount が pages に依る）、印刷機は窓口を（print が account に依る）前提にする。
-          // 第6版: 前は、stamp（書類を指す操作）で書いていた。ものの操作は、区画の原子に入らず、その実行条件は、まとまりの前提に数えないので、recount に替えた
+          // 前は、stamp（書類を指す操作）で書いていた。ものの操作は、区画の原子に入らず、その実行条件は、まとまりの前提に数えないので、recount に替えた
           const session = officeBy((a) => {
             group([a.signIn, a.account, a.recount, a.forms], { name: '窓口' })
             group([a.print], { name: '印刷機' })
@@ -548,7 +548,7 @@ describe('配置（Session の arrange）', () => {
       })
     })
 
-    // 第6版: 項目を指す操作は、ものの操作になった。ものの操作は、ものの所に付き、区画の原子に入らないので、使えるかにも、まとまりの前提にも数えない
+    // 項目を指す操作は、ものの操作になった。ものの操作は、ものの所に付き、区画の原子に入らないので、使えるかにも、まとまりの前提にも数えない
     describe('まとまりがいま使えるか: 区画の操作（ものの操作を除く）が、1つでも実行できる', () => {
       /**
        * members のまとまり（手続き）が、受付を前提にする。まとまりが使えなければ、受付が待たれる。
@@ -576,7 +576,7 @@ describe('配置（Session の arrange）', () => {
       test('ものの操作しか無いまとまりは、その操作が実行できなくても、使えるものとして扱う。ものの操作の実行条件は、まとまりの前提にも数えない', () => {
         const session = officeBy(requiredBy('forms', 'stamp'))
 
-        // 第6版で変わった所: 前は、stamp の実行条件（account に依る）から、受付が前提にされ、受付の主な操作は強調されなかった（偽）
+        // 変わった所: 前は、stamp の実行条件（account に依る）から、受付が前提にされ、受付の主な操作は強調されなかった（偽）
         assert.deepEqual([usable(session), session.arrange().find((zone) => zone.name === '受付').emphasized], [true, true], '受付は、前提にされなくなった')
       })
 
@@ -615,7 +615,7 @@ describe('配置（Session の arrange）', () => {
       test('どの操作でも、いま実行できるかは、Session の can が返す値と一致する', () => {
         for (const flags of [{}, { signedIn: true }, { printing: true }, { signedIn: true, printing: true }]) {
           for (const name of ['submit', 'recount', 'print']) {
-            // 第6版: 前は、stamp（項目を指すので、使えるかに数えない）を、受付を前提にするためだけに入れていた。ものの操作は、前提にも数えないので、
+            // 前は、stamp（項目を指すので、使えるかに数えない）を、受付を前提にするためだけに入れていた。ものの操作は、前提にも数えないので、
             // 確かめる操作そのものを、account にも依らせる（print）。前提を作れない操作（fragile・staffOnly）は、上の2つのテストが確かめる
             const session = officeBy(requiredBy(name), { ...flags, needs: { print: ['account', 'power'] } })
             assert.equal(usable(session), session.can(name), `${name} ${JSON.stringify(flags)}`)
@@ -649,7 +649,7 @@ describe('配置（Session の arrange）', () => {
           const notice = group([a.guide], { name: '案内板' })
           group([a.print], { name: '印刷機' })
           group([a.signIn, a.account], { name: '受付' })
-          // 第6版: 前は、stamp（書類を指す操作）だけのまとまりだった。ものの操作だけのまとまりは、区画にならないので、recount（何にも依らせない）に替えた
+          // 前は、stamp（書類を指す操作）だけのまとまりだった。ものの操作だけのまとまりは、区画にならないので、recount（何にも依らせない）に替えた
           const stamps = group([a.recount], { name: '押印台' })
           const work = group([a.submit, a.forms], { name: '手続き' })
           relate`      | ${work}
@@ -851,7 +851,7 @@ describe('配置（Session の arrange）', () => {
   })
 
   describe('規則4 付き方: 付く先が同じ区画に見えているときだけ付く', () => {
-    // 第6版: 一覧の項目を指す書き方（ref(状態)）が無くなり、項目を指す操作は、すべて、ものの操作になった。
+    // 一覧の項目を指す書き方（ref(状態)）が無くなり、項目を指す操作は、すべて、ものの操作になった。
     // ものの操作は、「同じ区画に見えているときだけ」の決まりの外で、そのものを含む、見えている状態すべてに付く（まとまりに書いたかにも、依らない）
     describe('ものを指す操作（ものの操作）は、そのものを含む一覧の各項目に付く', () => {
       test('同じ区画に一覧があれば、各項目に付く（まとまりに書いていない、ものの操作も付く）', () => {
@@ -945,7 +945,7 @@ describe('配置（Session の arrange）', () => {
       assert.deepEqual(layoutOf(assemble(undefined).connect(agent).arrange()[0]), ['list(size@whole, pick@each)'])
     })
 
-    // 第5版までの期待に戻した（第6版では、pick が、配置のどこにも置かれなかった）。定義は、第6版の形（指すのは、もの）のまま。
+    // いったん変えた期待を、もとに戻した（一時は、pick が、配置のどこにも置かれなかった）。定義は、いまの形（指すのは、もの）のまま。
     // そのものを含む状態（filtered）が、別の状態（base）に付いているので、ものの操作（pick）は、付く先が無く、区画に、じかに置かれる
     test('付く先が別の原子に付いているときは、付かない（付いたものには付けない）', () => {
       const chained = app('chained', () => {
@@ -1010,14 +1010,14 @@ describe('配置（Session の arrange）', () => {
     test('区画に置く原子は、members に書いた順ではなく、present の順に並ぶ', () => {
       const zones = arrangedBy((a) => { group([a.register, a.audit, a.members, a.swap], { name: '逆に書いた' }) })
 
-      // 第6版: swap は、ものの操作として、books（別の区画）の各項目に付くので、この区画には置かれない
+      // swap は、ものの操作として、books（別の区画）の各項目に付くので、この区画には置かれない
       assert.deepEqual(layoutOf(named(zones)), ['members', 'audit', 'register'])
     })
 
     test('付いた原子は、付く先の所に、present の順に並ぶ', () => {
       const zones = arrangedBy((a) => { group([a.count, a.refresh, a.books, a.lend, a.audit], { name: '本棚' }) })
 
-      // 第6版: ものの操作は、ほかの付いた原子のあとに並ぶ（present の順ではない）
+      // ものの操作は、ほかの付いた原子のあとに並ぶ（present の順ではない）
       assert.deepEqual(layoutOf(named(zones)), ['books(refresh@whole, count@whole, lend@each, swap@each)', 'audit'])
     })
   })

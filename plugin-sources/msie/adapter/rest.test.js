@@ -414,7 +414,7 @@ describe('rest アダプター', () => {
           await post(url, '/operations/refuse', {}),
         ]
 
-        // 第6版: 身元の無い sign は、409（unavailable）から、401（not_permitted）になった
+        // 身元の無い sign は、409（unavailable）から、401（not_permitted）になった
         assert.deepEqual(responses.map((response) => response.status), [400, 404, 409, 401, 422])
         for (const response of responses) {
           assert.deepEqual(violations(responseSchema(document, '/operations/echoProbe', 'post', String(response.status)), response.body, document), [])
@@ -523,7 +523,7 @@ describe('rest アダプター', () => {
         await post(url, '/operations/sign', {}, { 'x-client-id': 'alpha', 'x-identity': 'alpha' }),
       ]
 
-      // 第6版: 呼び出し元のせいの断り。利用者IDが無いので 401（前は 409 unavailable）
+      // 呼び出し元のせいの断り。利用者IDが無いので 401（前は 409 unavailable）
       assert.deepEqual(responses.map((response) => [response.status, response.body.error.code]), [[401, 'not_permitted'], [401, 'not_permitted'], [401, 'not_permitted']])
       assert.deepEqual((await post(url, '/operations/sign', {}, as('token-alpha'))).body, 'alpha')
     })
