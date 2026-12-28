@@ -81,11 +81,12 @@ describe('始めた時の読み上げの文（元の muttering.ts の start の 
 })
 
 describe('モゴモゴの宣言が言うこと', () => {
-  test('見えるのは、状態 14（自分のモゴモゴ・モゴモゴ中の人・聞いているか・配信中の自分のモゴモゴ・聞いている相手・通知の設定 2 つ・配信中のお知らせ・終わりの知らせ・続いていること・調べた人・機器の問い・聞けないモデレーターが止める指す先）と、操作 15。表示名は、元の文言（元に、文字の無いものは、足した語）', () => {
+  test('見えるのは、状態 14（自分のモゴモゴ・モゴモゴ中の人・聞いているか・配信中の自分のモゴモゴ・聞いている相手・通知の設定 2 つ・配信中のお知らせ・終わりの知らせ・続いていること・調べた人・機器の問い・聞けないモデレーターが止める指す先）と、操作 16。表示名は、元の文言（元に、文字の無いものは、足した語）', () => {
     const { session } = opened()
     assert.deepEqual(session.describe().map((view) => `${view.type} ${view.name} ${view.text.name}`), [
       `state broadcast ${T.options}`,
       `operation selectInputDevice ${T.inputDevice}`,
+      `operation loadInputDevices ${T.inputDevice}`,
       `operation setChannelMode ${T.channelMode}`,
       `operation start ${T.start}`,
       `operation stop ${T.stop}`,
@@ -122,6 +123,30 @@ describe('モゴモゴの宣言が言うこと', () => {
       'broadcast.live: start・stop',
       'broadcaster.listening: prickEars・foldEars',
     ])
+  })
+
+  test('入力の機器の選択肢は、いつも折りたたみで、開いた時の操作（loadInputDevices）を持つ（機器が 1 つでも）', () => {
+    const { session } = opened({ devices: [DEVICES[0]] })
+    const device = /** @type {any} */ (session.describe().find((view) => view.name === 'selectInputDevice')).input.properties.device
+    assert.deepEqual([device['x-misskey-folded'], device['x-misskey-onOpen']], [true, 'loadInputDevices'])
+  })
+
+  test('許可の前は機器が並ばず、欄を開く操作（loadInputDevices）で許可を求めると、並ぶ', async () => {
+    const { session, run } = opened({ devicePermission: 'prompt' })
+    const choices = () => /** @type {any} */ (session.describe().find((view) => view.name === 'selectInputDevice')).input.properties.device.enum
+    assert.deepEqual(choices(), ['@default'])
+    assert.deepEqual(await run('loadInputDevices', { broadcast: ME.id }), { last: true, value: null })
+    // 知らせ（中だけの操作 sync）が、見ている側へ届くのを待つ
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    assert.deepEqual(choices(), ['@default', ...DEVICES.map(({ id }) => id)])
+  })
+
+  test('欄を開いて許可を断ると、元と同じ誤り（マイクの使用が許可されていません）', async () => {
+    const { session, run, control } = opened({ devicePermission: 'prompt' })
+    control.failNext('loadDevices', 'micNotAllowed')
+    const { error } = await run('loadInputDevices', { broadcast: ME.id })
+    assert.deepEqual([error?.code, error?.message], ['unavailable', T._errors.micNotAllowed])
+    assert.deepEqual(/** @type {any} */ (session.describe().find((view) => view.name === 'selectInputDevice')).input.properties.device.enum, ['@default'])
   })
 
   test('入力の機器の選択肢は、実行時に決まる（機器の並びから。名前の無い機器は、番号）。いまの値が、既定の値', async () => {

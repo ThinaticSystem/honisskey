@@ -9,6 +9,8 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { openPage } from '../test-browser/harness.js'
+import { DEVICES } from '../app/mogomogo/infra.fake.js'
+import { TEXTS } from '../app/mogomogo/texts.js'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -120,5 +122,86 @@ describe('Misskey の見た目の、呼び出し元に、読むことが許さ�
     await page.locator(SURFACE).getByText('保守の記録は、係だけが見られます').waitFor()
     assert.deepEqual((await drawnOf(page)).titles, ['様子'])
     assert.deepEqual({ pageErrors, consoleErrors }, { pageErrors: [], consoleErrors: [] })
+  })
+})
+
+/**
+ * いつも折りたたむ選択肢（語彙の folded）と、開いた時の操作（onOpen）。今の題材はモゴモゴの入力の機器だけなので、モゴモゴのテストのページで確かめる
+ * （部品は、操作の名前も題材も見ない。印を読むだけ）
+ */
+describe('Misskey の見た目の、いつも折りたたむ選択肢と、開いた時の操作（モゴモゴの入力の機器）', () => {
+  const T = TEXTS.ja
+  const FOLDER = `${T.inputDevice} ${T.defaultDevice}`
+
+  /** @param {import('node:test').TestContext} t @param {Record<string, unknown>} fake 偽のインフラ層の選択肢 */
+  const open = (t, fake) => openPage(t, 'mogomogoPlugin', { page: { path: '/mogomogo', fake, latencyInMs: 10 } })
+  /** @param {Page} page */
+  const folder = (page) => page.locator(SURFACE).first().getByRole('button', { name: new RegExp(`^${T.inputDevice}`) })
+  /** @param {Page} page */
+  const radios = (page) => page.getByRole('radiogroup', { name: T.inputDevice }).getByRole('radio')
+  /** @param {Page} page @returns {Promise<string>} フォーカスのある要素の、役と文字 */
+  const focused = (page) => page.evaluate(() => {
+    let active = document.activeElement
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+    return active instanceof HTMLButtonElement ? `button ${(active.textContent ?? '').replace(/\s+/g, ' ').trim()}` : active?.localName ?? ''
+  })
+
+  test('機器が 1 つで、名前が短くても、折りたたみになる。開いた時の操作の口は、描かない。見出しの下は、選んでいる機器の全文', async (t) => {
+    const { page, pageErrors } = await open(t, { devices: [{ id: 'mic', label: 'マイク' }] })
+
+    await folder(page).waitFor()
+    assert.equal(await folder(page).getAttribute('aria-expanded'), 'false')
+    assert.equal(await radios(page).count(), 0)
+    assert.equal(await page.getByRole('button', { name: T.inputDevice, exact: true }).count(), 0)
+    assert.equal(await page.locator('.mk-folder-caption').getAttribute('title'), T.defaultDevice)
+    assert.deepEqual(pageErrors, [])
+  })
+
+  test('許可の前に開くと、許可を求めて、機器が並ぶ（待ちの窓も、済んだ印も、出ない）。キーボードだけで開いて、全文の機器を選べる', async (t) => {
+    const { page, pageErrors } = await open(t, { devicePermission: 'prompt' })
+
+    await folder(page).waitFor()
+    assert.equal(await radios(page).count(), 0)
+    await folder(page).focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('radio', { name: DEVICES[1].label, exact: true }).waitFor()
+    assert.equal(await radios(page).count(), DEVICES.length + 1)
+    assert.equal(await page.locator('dialog[open]').count(), 0)
+    assert.equal(await focused(page), `button ${FOLDER}`)
+    // 既定の次の次が、長い名前の機器。選ぶたびに、実行が済むのを待つ
+    await page.keyboard.press('Tab')
+    for (const device of [DEVICES[0].label, DEVICES[1].label]) {
+      await page.keyboard.press('ArrowDown')
+      await folder(page).filter({ hasText: device }).waitFor()
+      // どの選択肢の並びも、実行中でなくなるまで
+      await page.locator('[role=radiogroup][aria-disabled="true"]').first().waitFor({ state: 'detached' })
+    }
+    assert.equal(await page.getByRole('radio', { name: DEVICES[1].label, exact: true }).isChecked(), true)
+    // 長い名前でも、丸は縮まない（どの選択肢も、同じ大きさの丸）
+    await page.setViewportSize({ width: 320, height: 700 })
+    const marks = await page.locator('.mk-radio-mark').evaluateAll((elements) => elements.map((element) => `${element.getBoundingClientRect().width}x${element.getBoundingClientRect().height}`))
+    assert.deepEqual([...new Set(marks)], [marks[0]])
+    assert.deepEqual(pageErrors, [])
+  })
+
+  test('開くたびに、求め直す。断られると、元と同じ誤りの窓が出て、閉じると、フォーカスは見出しに残る。折りたたみは開いたまま', async (t) => {
+    const { page, pageErrors } = await open(t, { devicePermission: 'prompt' })
+    const alert = page.getByRole('alertdialog', { name: T.inputDevice })
+
+    await folder(page).waitFor()
+    await page.evaluate(() => globalThis.mogomogoFake.failNext('loadDevices', 'micNotAllowed'))
+    await folder(page).focus()
+    await page.keyboard.press('Enter')
+    await alert.getByText(T._errors.micNotAllowed, { exact: true }).waitFor()
+    await page.keyboard.press('Enter')
+    await alert.waitFor({ state: 'hidden' })
+    assert.equal(await focused(page), `button ${FOLDER}`)
+    assert.equal(await folder(page).getAttribute('aria-expanded'), 'true')
+
+    // 閉じて、開き直すと、もう 1 度求める（今度は通る）
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.getByRole('radio', { name: DEVICES[1].label, exact: true }).waitFor()
+    assert.deepEqual(pageErrors, [])
   })
 })

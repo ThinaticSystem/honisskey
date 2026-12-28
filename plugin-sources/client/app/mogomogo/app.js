@@ -1,6 +1,6 @@
 /**
  * モゴモゴ（1 対多の音声配信）の宣言。元は、honisskey の feature/mogomogo（コミット 9bf26d94d）。元との対応は、木の直下の MOGOMOGO.md。
- * 言うのは、状態（自分のモゴモゴ、入力の設定、モゴモゴ中の人）と、操作（始める・止める・入力の機器を選ぶ・送るチャンネルを選ぶ・聞く・聞くのをやめる）だけ。
+ * 言うのは、状態（自分のモゴモゴ、入力の設定、モゴモゴ中の人）と、操作（始める・止める・入力の機器を選ぶ・機器の一覧を取り直す・送るチャンネルを選ぶ・聞く・聞くのをやめる）だけ。
  * 音そのもの（マイク・通話・再生）と通信は、組み立てのときに渡されたポート（session）が担う。
  * 自分のモゴモゴと、モゴモゴ中の人は、外から読む状態。外で起きた変化（聞いている人数、だれかが始めた・止めた）は、受ける口（watch）で届く。
  * 始める・止めるは「配信中でない・配信中」の自分のモゴモゴだけを、聞く・聞くのをやめるは「聞いていない・聞いている」人だけを指せる。済むと、反対が成り立つ（ensures）。
@@ -213,6 +213,14 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
   const adjusting = (setting) => derived([displayLanguage, inputs], ([chosen, current]) => {
     const t = TEXTS[/** @type {Language} */ (chosen)]
     return fields({ broadcast: ref(broadcastOf(t), t.mogomogo), ...setting(t, /** @type {Inputs} */ (current)) })
+  })
+  // 入力の機器の欄を開いた時に呼ぶ（schema の onOpen）。許可の前は機器の名前も id も取れないので、ここでマイクの許可を求める（元の pages/mogomogo.vue の @opened）。
+  // 始めている・止めている途中でも呼べる（読むだけ）。断られた・取れない時は、失敗の文を出す
+  const loadInputDevices = operation('loadInputDevices', {
+    input: localized((t) => fields({ broadcast: ref(broadcastOf(t), t.mogomogo) })),
+    when: signedIn,
+    changes: [inputs],
+    run: () => guarded(() => session.loadDevices({ requestPermission: true })),
   })
   const selectInputDevice = operation('selectInputDevice', {
     input: adjusting((t, current) => ({ device: deviceChoice(t, current) })),
@@ -436,6 +444,8 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
 
   present(broadcast, { name: localized((t) => t.options), purpose: localized((t) => `${t.tip}\n${t.tipHeadphones}`) })
   present(selectInputDevice, { name: localized((t) => t.inputDevice), ...misskey.icon('ti ti-microphone') })
+  // 画面では口を描かない（折りたたみを開くと実行する）。名前は、誤りの窓の読み上げの名前
+  present(loadInputDevices, { to: [actor.person], name: localized((t) => t.inputDevice) })
   present(setChannelMode, { name: localized((t) => t.channelMode) })
   present(start, { name: localized((t) => t.start), weight: weight.primary, done: derived([displayLanguage, fellBack], ([chosen, unavailable]) => {
     const t = TEXTS[/** @type {Language} */ (chosen)]

@@ -14,6 +14,8 @@ import { keyword, vocabulary } from 'msie'
 const iconName = z.string().regex(/^(ti ti-[a-z0-9-]+|\p{Extended_Pictographic}\uFE0F?)$/u)
 /** 絵文字 1 つ */
 const emoji = z.string().regex(/^\p{Extended_Pictographic}\uFE0F?$/u)
+/** 操作の名前 */
+const operationName = z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/)
 
 export const misskey = vocabulary('misskey', {
   id: 'https://honiplug.invalid/vocabulary/misskey/2026-12',
@@ -37,6 +39,16 @@ export const misskey = vocabulary('misskey', {
      * 出すのはホストの口（userPreview）。どのページにも残る面では出さない（本家のプレイヤーの顔と同じ）
      */
     userPreview: keyword(['text'], z.literal(true)),
+    /**
+     * 選択肢を、いつも折りたたみの中に並べる。実行時に決まる選択肢（機器など）のように、数も表示名の長さも、作者が言えないときに付ける。
+     * 選択肢の項目に付ける。付けなければ、数と長さの決まりで、横に並べるか、折りたたむかを決める（page.js）
+     */
+    folded: keyword(['choice'], z.literal(true)),
+    /**
+     * 選択肢の折りたたみを開いた時に実行する操作（同じ「もの」の、入力の無い操作の名前）。開くたびに実行する。
+     * その操作の口は描かない（誤りの窓のために、フォームだけを隠して置く）。折りたたみに並べる選択肢だけに効く
+     */
+    onOpen: keyword(['choice'], operationName),
   },
 })
 
@@ -86,4 +98,23 @@ export function waitOf(marked) {
  */
 export function userPreviewOf(marked) {
   return marked.extensions?.misskey?.userPreview === true
+}
+
+/**
+ * 選択肢の形に付いた、いつも折りたたむ印を読む。
+ * @param {{ readonly extensions?: Readonly<Record<string, Readonly<Record<string, unknown>>>> }} marked
+ * @returns {boolean} 付いているか
+ */
+export function foldedOf(marked) {
+  return marked.extensions?.misskey?.folded === true
+}
+
+/**
+ * 選択肢の形に付いた、折りたたみを開いた時の操作の名前を読む。
+ * @param {{ readonly extensions?: Readonly<Record<string, Readonly<Record<string, unknown>>>> }} marked
+ * @returns {string | null} 無ければ null
+ */
+export function onOpenOf(marked) {
+  const operation = marked.extensions?.misskey?.onOpen
+  return typeof operation === 'string' ? operation : null
 }

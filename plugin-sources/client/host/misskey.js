@@ -50,7 +50,7 @@ export function install(host, ports = {}) {
           return provide(opened)
         })
       },
-    }, { style: misskey, avatarMark: placeAvatarMarks, pageLink: placePageLink, notifier: misskeyNotifications(host.navigate), ...ports })]),
+    }, { style: misskey, avatarMark: placeAvatarMarks, pageLink: placePageLink, notifier: misskeyNotifications(host.navigate, () => host.user()?.id ?? null), ...ports })]),
     provided: Object.freeze({
       origin: host.origin,
       token: host.token,
