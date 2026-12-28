@@ -6,7 +6,7 @@
 /*
  * What browsers get of an approved plugin, on a running server: `/plugin-assets` and `pluginClients` of the
  * public meta and document. Run with HONIPLUG_PLUGINS_DIR naming an empty directory, which this fills,
- * K1_WASM_PLUGIN naming the built `probe` plugin and HONIPLUG_ALLOW_CLIENT_CODE=1.
+ * PROBE_PLUGIN_DIR naming the built `probe` plugin and HONIPLUG_ALLOW_CLIENT_CODE=1.
  */
 process.env.NODE_ENV = 'test';
 
@@ -76,7 +76,7 @@ describe('HoniPlug: what browsers get of a plugin', () => {
 			manifest.client.pages = [{ path: HOSTILE_PAGE }];
 		});
 		const probe = join(root, 'probe');
-		fs.cpSync(process.env.K1_WASM_PLUGIN!, probe, { recursive: true });
+		fs.cpSync(process.env.PROBE_PLUGIN_DIR!, probe, { recursive: true });
 		write(probe, 'client/index.js', 'export function launch() {}\n');
 		const manifest = JSON.parse(fs.readFileSync(join(probe, 'manifest.json'), 'utf8'));
 		write(probe, 'manifest.json', JSON.stringify({ ...manifest, client: { apiVersion: 1, entry: 'client/index.js' } }));

@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Two limits left from the review: a manifest holding what the database cannot store is not loaded (G-03),
-// and the saves of one plugin's user settings take nothing from another's (U-06)
+// Two limits: a manifest holding what the database cannot store is not loaded, and the saves of one plugin's
+// user settings take nothing from another's
 
 import * as assert from 'node:assert';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

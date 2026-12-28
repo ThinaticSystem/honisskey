@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Count feature-specific words in the backend source and migrations, and compare the 21 files the branch changed.
 
-usage (in the clone, on local/plugin-host): python3 count-feature-lines.py > counts.json
+usage (in a clone that has both commits below, with the host checked out): python3 count-feature-lines.py > counts.json
 """
 import json
 import re

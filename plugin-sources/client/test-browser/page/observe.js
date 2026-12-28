@@ -146,7 +146,7 @@ function observe(definition) {
           renderCount += 1
           return session.describe()
         },
-        // options は、確かめ済みの印（語の一式・段 2）。そのまま渡す
+        // options は、確かめ済みの印。そのまま渡す
         invoke: (name, input, options) => (async function* record() {
           for await (const element of session.invoke(name, input, options)) {
             const yields = yieldsOf(session, name)

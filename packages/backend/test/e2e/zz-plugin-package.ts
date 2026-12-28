@@ -5,7 +5,7 @@
 
 /*
  * The package of a plugin on a running server. Run with HONIPLUG_PLUGINS_DIR naming an empty directory, which
- * this fills, and K1_WASM_PLUGIN naming the built `probe` plugin (the one of zz-honiplug.ts).
+ * this fills, and PROBE_PLUGIN_DIR naming the built `probe` plugin (the one of zz-honiplug.ts).
  */
 process.env.NODE_ENV = 'test';
 
@@ -39,7 +39,7 @@ describe('HoniPlug: screen files and words', () => {
 		for (const [id] of CHANGES) install(root, id, dir => write(dir, 'client/old.js', ''));
 		// With a component and a screen: a built plugin with the sample's screen added
 		const probe = join(root, 'probe');
-		fs.cpSync(process.env.K1_WASM_PLUGIN!, probe, { recursive: true });
+		fs.cpSync(process.env.PROBE_PLUGIN_DIR!, probe, { recursive: true });
 		write(probe, 'client/index.js', 'export function launch() {}\n');
 		const manifest = JSON.parse(fs.readFileSync(join(probe, 'manifest.json'), 'utf8'));
 		write(probe, 'manifest.json', JSON.stringify({ ...manifest, client: { apiVersion: 1, entry: 'client/index.js' } }));

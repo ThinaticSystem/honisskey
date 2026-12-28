@@ -1,6 +1,6 @@
 // usage: node fix-prod-check.mjs <misskey root> <fixture plugins dir> <new output dir> <db name>
-// Production build (`node built/entry.js`) against the review findings that need a restart or NODE_ENV=production:
-// R-02 (timers, events, re-approval), R-03 (boot and job queue), R-06 (private addresses, proxy), R-01 (cache place).
+// Observes a production build (`node built/entry.js`) in what needs a restart or NODE_ENV=production: timers,
+// events and re-approval, the boot and the job queue, private addresses and the proxy, the place of the cache.
 // It only records what it observes, so the same script can be run before and after the fix.
 // Needs PostgreSQL 127.0.0.1:55432 and Redis 127.0.0.1:56419 of the work directory. Stops the servers it started by PID.
 import { execFileSync, spawn } from 'node:child_process';
@@ -108,37 +108,37 @@ try {
 	await step('S1', async () => {
 		note('S1 boot', await start(plain));
 		token = (await api('admin/accounts/create', { username: 'root', password: 'dummy-password', setupPassword: 'dummy_setup_password' })).body.token;
-		note('R-02 calls by never-enabled timer plugin in 7s', await callsIn(7000));
+		note('calls by never-enabled timer plugin in 7s', await callsIn(7000));
 		const victim = (await api('admin/accounts/create', { username: 'victim', password: 'dummy-password' })).body;
 		hits.length = 0;
 		await api('admin/suspend-user', { userId: victim.id });
 		await sleep(1500);
-		note('R-02 calls after a suspension (never enabled)', hits.filter(url => url.endsWith('/event')).length);
+		note('calls after a suspension (never enabled)', hits.filter(url => url.endsWith('/event')).length);
 		note('enable rprobe', await enable('rprobe'));
-		note('R-06 private address, default config', await request('http://127.0.0.1:18999/up/x'));
+		note('private address, default config', await request('http://127.0.0.1:18999/up/x'));
 		note('enable sleeper, then disable', [await enable('sleeper'), await disable('sleeper')]);
-		note('R-01 cache files inside the plugin directory', existsSync(`${plugins}/rprobe/.cache`));
+		note('cache files inside the plugin directory', existsSync(`${plugins}/rprobe/.cache`));
 	});
 	await step('S2', async () => {
 		note('S2 boot', await start(allow));
-		note('R-06 private address listed in allowedPrivateNetworks', await request('http://127.0.0.1:18999/up/x'));
-		note('R-02 calls by the once-enabled, now disabled timer plugin in 7s (cleanup)', await callsIn(7000));
+		note('private address listed in allowedPrivateNetworks', await request('http://127.0.0.1:18999/up/x'));
+		note('calls by the once-enabled, now disabled timer plugin in 7s (cleanup)', await callsIn(7000));
 		const victim = (await api('admin/accounts/create', { username: 'victim2', password: 'dummy-password' })).body;
 		hits.length = 0;
 		await api('admin/suspend-user', { userId: victim.id });
 		await sleep(1500);
-		note('R-02 calls for one suspension (once enabled)', hits.filter(url => url.endsWith('/event')).length);
+		note('calls for one suspension (once enabled)', hits.filter(url => url.endsWith('/event')).length);
 		await api('admin/plugins/update', { name: 'rprobe', config: {} });
 		note('approval after a config value change', await listed('rprobe'));
 	});
 	await step('S3', async () => {
 		note('S3 boot', await start(proxied));
 		tunnels = 0;
-		note('R-06 with the core proxy setting', { ...await request('http://127.0.0.1:18999/up/x'), tunnels });
+		note('with the core proxy setting', { ...await request('http://127.0.0.1:18999/up/x'), tunnels });
 		await stop();
 		await start(proxiedStrict);
 		tunnels = 0;
-		note('R-06 private address through the proxy, not allowed', { ...await request('http://127.0.0.1:18999/up/x'), tunnels });
+		note('private address through the proxy, not allowed', { ...await request('http://127.0.0.1:18999/up/x'), tunnels });
 	});
 	await step('S4', async () => {
 		cpSync(path.join(fixtures, 'spininit'), path.join(plugins, 'spininit'), { recursive: true });
@@ -159,9 +159,9 @@ try {
 		note('enable spininit', await enable('spininit'));
 	});
 	await step('S5', async () => {
-		note('R-03 boot with an enabled plugin whose init never returns', await start(plain));
+		note('boot with an enabled plugin whose init never returns', await start(plain));
 		await sleep(15_000);
-		note('R-07 spininit after 15s', await listed('spininit'));
+		note('spininit after 15s', await listed('spininit'));
 	});
 	await step('S6', async () => {
 		note('S6 boot', await start(plain));
@@ -179,14 +179,14 @@ try {
 		};
 		walk(cacheDir);
 		walk(`${plugins}/rprobe/.cache`);
-		note('R-03 boot with a plugin whose preparation never ends', { poisoned, ...await start(plain, { HONIPLUG_PREPARE_TIMEOUT_MS: '5000' }) });
+		note('boot with a plugin whose preparation never ends', { poisoned, ...await start(plain, { HONIPLUG_PREPARE_TIMEOUT_MS: '5000' }) });
 		await sleep(12_000);
-		note('R-03 rprobe after 12s', await listed('rprobe'));
+		note('rprobe after 12s', await listed('rprobe'));
 	});
 	await step('S7', async () => {
-		note('R-01 boot with a cache place that cannot be written', await start(plain, { HONIPLUG_CACHE_DIR: '/dev/null/cache' }));
+		note('boot with a cache place that cannot be written', await start(plain, { HONIPLUG_CACHE_DIR: '/dev/null/cache' }));
 		await sleep(5000);
-		note('R-01 rprobe with that cache place', await listed('rprobe'));
+		note('rprobe with that cache place', await listed('rprobe'));
 	});
 } finally {
 	await stop();
