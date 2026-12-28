@@ -5742,9 +5742,9 @@ export interface Locale extends ILocale {
          */
         "title": string;
         /**
-         * 管理者がこのサーバーに入れたプラグインの設定です。AiScriptのプラグインとは別のものです。
+         * サーバー管理者が導入した各種HoniPlugプラグインの設定をすることができます。
          */
-        "settingsCaption": string;
+        "settingsBanner": string;
         /**
          * プラグインの追加や更新は、サーバーを再起動すると反映されます。
          */

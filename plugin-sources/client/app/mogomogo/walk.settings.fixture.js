@@ -1,5 +1,5 @@
 /**
- * 歩 L: 利用者ごとの設定の画面（元: 「設定 → 通知」の中の、モゴモゴの折りたたみ 2 つ。こちら: 「設定 → プラグイン」の、モゴモゴの節の中の折りたたみ 2 つ）。
+ * 歩 L: 利用者ごとの設定の画面（元: 「設定 → 通知」の中の、モゴモゴの折りたたみ 2 つ。こちら: 「設定 → HoniPlug → モゴモゴ」のページの中の折りたたみ 2 つ）。
  * walk.fixture.js と同じ形の控え（「場面／取ったもの」から、文字の並びへ）を取る。側ごとの事情（折りたたみの探し方・保存の要求の読み方）は、Side の settings。
  * 対にするのは、折りたたみの要素から内側。道・節の題・前後の行は、置き場所が違う（依頼主の決定）ので、「道」の行にまとめて控える。
  * 場面: 閉じた所・開いた所・リマインドを切った所・間隔を打った所・保存した所・範囲の外（0・1441・1.5・空）の誤りの窓・常時表示を切った所。
@@ -20,7 +20,7 @@ import { controlsOf } from './walk.fixture.js'
  */
 
 /** 設定の画面の経路（元・こちら）。依頼主の決定（2026-12-25）で、置き場所が違う */
-export const SETTINGS_PATHS = Object.freeze({ source: '/settings/notifications', ours: '/settings/plugin' })
+export const SETTINGS_PATHS = Object.freeze({ source: '/settings/notifications', ours: '/settings/honiplug/mogomogo' })
 
 const T = TEXTS.ja
 /** 2 つの折りたたみ（控えの呼び名と、題） */
@@ -269,8 +269,8 @@ export async function walkSettingsSearch(page) {
  * @returns {Promise<Walked>}
  */
 export async function walkSettingsDisabled(page) {
-  // どちらの側の画面にも在る、ページの中の目印（元: 通知の受け取り設定の折りたたみ。こちら: プラグインのインストールのリンク）
-  await page.locator('[data-testid="folder-header"], a[href="/settings/plugin/install"]').first().waitFor({ timeout: 60_000 })
+  // 描き終わったページの目印（元: 通知の受け取り設定の折りたたみ。こちら: 本体の空の見せ方）
+  await page.locator('[data-testid="folder-header"]').or(page.getByText('ありません', { exact: true })).first().waitFor({ timeout: 60_000 })
   await sleep(3_000)
   const counts = await Promise.all(FOLDERS.map(({ label }) => page.getByRole('button', { name: label }).count()))
   return { channels: { '設定の口・無効／折りたたみ': FOLDERS.map(({ key }, index) => `${key}: ${counts[index] > 0 ? '在る' : '無い'}`) }, trees: {} }

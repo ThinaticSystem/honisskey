@@ -1432,7 +1432,7 @@ pixelatedZoom: "Pixelated Zoom"
 honiplugPluginNotEnabled: "{name} is not enabled on this server"
 _honiplug:
   title: "Server plugins (HoniPlug)"
-  settingsCaption: "Settings of the plugins that the administrators installed on this server. They are separate from AiScript plugins."
+  settingsBanner: "You can change the settings of the HoniPlug plugins that the server administrators have installed."
   restartNote: "Added or updated plugins take effect after the server restarts."
   statusPending: "Waiting for approval"
   statusChanged: "Needs approval again"

@@ -300,8 +300,8 @@ function claimRoutes(slots: Map<string, Slot>, listed: readonly PluginClient[], 
 	}
 }
 
-/** 自分のものでないパスへのページと導線は、例外にせず、記録して無視する（起動を途中で止めない） */
-function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, slots: ReadonlyMap<string, Slot>, words: PluginWords): Host & PluginPorts & ClientPorts & PlacementPorts {
+/** 自分のものでないパスへのページと導線、宣言に無いウィジェットは、例外にせず、記録して無視する（起動を途中で止めない） */
+export function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, slots: ReadonlyMap<string, Slot>, words: PluginWords): Host & PluginPorts & ClientPorts & PlacementPorts {
 	const { id } = client;
 	const declares = (name: string): boolean => client.achievements.some(x => isRecord(x) && x.name === name);
 	/** プラグインが path と呼ぶページの、経路の持ち主の欄。at は開く経路 */
@@ -339,6 +339,10 @@ function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, 
 			return host.navigation({ ...item, path: owned.at, title: pageTitle(item.path) ?? item.title }, `${id}:${item.path}`);
 		},
 		widget: (widget) => {
+			if (!client.widgets.some(x => x.name === widget.name)) {
+				console.warn('honiplug: the manifest does not declare this widget of plugin:', id, widget.name);
+				return { show: () => {} };
+			}
 			const { link } = widget;
 			const owned = link == null ? null : own(link.path);
 			return host.widget({
@@ -427,6 +431,20 @@ export function preparePluginClients(loadIcons: PluginClientPorts['loadIcons']):
 const sleep = (ms: number): Promise<void> => new Promise(resolve => window.setTimeout(resolve, ms));
 
 const settledStates = new Map<string, ShallowRef<Outcome>>();
+
+/** 設定のページが読む物。プラグインのないサーバーとセーフモードでは null */
+let forSettings: Readonly<{
+	iconOf: (id: string) => string | undefined;
+	read: (id: string | null) => () => boolean;
+}> | null = null;
+
+export const pluginIconOf = (id: string): string | undefined => forSettings?.iconOf(id);
+
+/**
+ * 設定のページを開いた時に呼ぶ。開いた時に読むプラグインも起こす（id が null なら全部）
+ * 返るのは、まだ読み込みが終わっていないかを答える関数
+ */
+export const readPluginsForSettings = (id: string | null): (() => boolean) => forSettings?.read(id) ?? (() => false);
 
 function outcomeOf(id: string): ShallowRef<Outcome> {
 	let outcome = settledStates.get(id);
@@ -645,9 +663,11 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<(()
 		if (running.has(id)) suggestReload();
 	});
 
+	const fetchedRef = shallowRef(false);
 	const settled = ready.fetched.then(fetched => {
 		allowed = fetched ?? [];
 		listed = fetched ?? ready.embedded;
+		fetchedRef.value = true;
 		claimRoutes(slots, listed, titleOf, screens, addRoute);
 		declarations.declare(listed);
 		for (const client of listed.filter(isUsable)) running.add(client.id);
@@ -678,6 +698,17 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<(()
 		})().then(() => { done = true; });
 		await Promise.race([run, sleep(LAUNCH_DEADLINE_MS)]);
 		if (!done) expire(id);
+	};
+
+	forSettings = {
+		iconOf: id => listed.find(x => x.id === id)?.icon,
+		read: (id) => {
+			const wanted = (): PluginClient[] => listed.filter(x => isUsable(x) && x.load !== 'never' && (id === null || x.id === id));
+			void settled.then(() => {
+				for (const client of wanted()) if (client.load === 'opened') screens.open(client.id);
+			});
+			return () => !fetchedRef.value || wanted().some(x => outcomeOf(x.id).value === 'pending');
+		},
 	};
 
 	// 画面が開く前に、埋まった一覧で経路を取り、宣言だけで出す物を出す。直接開いたページは、決まるまで待ちの印になる
