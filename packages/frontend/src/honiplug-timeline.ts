@@ -164,7 +164,8 @@ const XTimelineWindow = defineComponent({
 		watch([() => props.entry.button.value, body], () => {
 			if (body.value != null) placeContent(props.entry, body.value);
 		}, { flush: 'post' });
-		watch(() => entries.get(props.entry.pluginId) !== props.entry, gone => {
+		// ボタンが消えたら、窓も閉じる（止まった、許可が無くなった、プラグインが隠した）
+		watch(() => entries.get(props.entry.pluginId) !== props.entry || !props.entry.shown.value || !props.entry.declared.value.allowed(), gone => {
 			if (gone) close();
 		});
 		mainRouter.useListener('change', close);
@@ -172,7 +173,11 @@ const XTimelineWindow = defineComponent({
 			void nextTick(() => frame.value?.focus({ preventScroll: true }));
 		});
 		// 中身は外して取っておく（開き直すと、ここに戻る）
-		onBeforeUnmount(() => props.entry.mounted?.container.remove());
+		// 閉じる動きの間にまた開かれていたら、中身はもう次の窓に在るので、触らない
+		onBeforeUnmount(() => {
+			const container = props.entry.mounted?.container;
+			if (container != null && container.parentNode === body.value) container.remove();
+		});
 
 		const status = () => {
 			if (props.entry.button.value != null) return null;
