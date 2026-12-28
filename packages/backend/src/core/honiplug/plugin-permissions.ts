@@ -4,8 +4,10 @@
  */
 
 // Which permissions of plugins a token of another app may be given, and what a screen of consent says of them.
-// OAuth, MiAuth and the screen that makes access tokens all ask here. Calling an endpoint still checks the
-// plugin each time: a token keeps what it was given, and is refused while the plugin does not answer.
+// OAuth, MiAuth, the app authorization of before them and the screen that makes access tokens all ask here.
+// Calling an endpoint still checks the plugin each time: a token keeps what it was given, and is refused while
+// the plugin does not answer. When a plugin is approved again after a revocation, the permissions of it are
+// taken from every token (PluginStateService.update): a user has to give them again.
 
 import { approvalSubject, installedPlugins, pluginFiles, type PluginManifest } from './plugin-registry.js';
 import { isObject } from './plugin-schema.js';
@@ -13,6 +15,17 @@ import type { PluginStateService } from './PluginStateService.js';
 
 /** `read:plugin:<id>` and the like. No permission of core has this form */
 const PLUGIN_PERMISSION = /^(?:read|write|write:admin):plugin:/;
+export const isPluginPermission = (permission: string): boolean => PLUGIN_PERMISSION.test(permission);
+
+/** Every permission of one plugin that a token can hold, whatever its manifest declares now */
+export const permissionNamesOfPlugin = (pluginId: string): string[] => ['read', 'write', 'write:admin'].map(kind => `${kind}:plugin:${pluginId}`);
+
+/**
+ * What a token made for a registered app has: the app's permissions of core, and those of its permissions of
+ * plugins that the token holds itself, which its user was asked for and that were not taken from it since
+ */
+export const appTokenPermissions = (app: readonly string[], held: readonly string[]): string[] =>
+	app.filter(permission => !isPluginPermission(permission) || held.includes(permission));
 
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 200;
@@ -36,9 +49,9 @@ export async function grantablePluginPermissions(states: PluginStateService): Pr
 
 /** `permissions` without those of plugins that cannot be given now. All others are left as they are */
 export async function withoutUngrantablePluginPermissions(states: PluginStateService, permissions: readonly string[]): Promise<string[]> {
-	if (!permissions.some(permission => PLUGIN_PERMISSION.test(permission))) return [...permissions];
+	if (!permissions.some(isPluginPermission)) return [...permissions];
 	const allowed = await grantablePluginPermissions(states);
-	return permissions.filter(permission => !PLUGIN_PERMISSION.test(permission) || allowed.has(permission));
+	return permissions.filter(permission => !isPluginPermission(permission) || allowed.has(permission));
 }
 
 /** A word of a plugin as one line of plain text, so that it cannot break out of where the screen puts it */
