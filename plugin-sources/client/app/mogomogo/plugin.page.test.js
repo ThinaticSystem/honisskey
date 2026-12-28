@@ -481,9 +481,10 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
   })
 
   test('混んでいる: 一覧が読めなければ、決まった文の代わりに、混み合っている文と「再試行」。押すと、一覧が出る', async (t) => {
-    // 偽のインフラ層が出来た所で仕込む（起こした時の、最初の読みから、断る）
+    // 偽のインフラ層が出来た所で仕込む（起こした時の、最初の読みから、断る）。読み手は 1 人ではないので、遅い機械では、最初の読みが
+    // 断られた後に、次の読みが来て、通ってしまう。「再試行」を押すまで、毎回断る
     const busyFromTheStart = `Object.defineProperty(globalThis, 'mogomogoFake', { configurable: true, set(control) {
-      control.failNext('broadcasters', 'busy')
+      control.failAlways('broadcasters', 'busy')
       Object.defineProperty(globalThis, 'mogomogoFake', { configurable: true, writable: true, value: control })
     } })`
     const opened = await openPage(t, 'mogomogoPlugin', { width: 390, files: HOST_FILES, page: { path: PATH, fake: {}, latencyInMs: 30 }, scripts: [busyFromTheStart], permissions: ['notifications'] })
@@ -492,9 +493,12 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     await alert.waitFor()
     assert.equal((await alert.innerText()).trim(), T.own.busy)
     assert.equal(await page.locator(SURFACE).getByText(T.own.busy, { exact: true }).count(), 1)
+    await page.evaluate(() => globalThis.mogomogoFake.failAlways('broadcasters', null))
+    const sent = (await requests(page)).length
     await button(page, RETRY).click()
     await row(page, 'ゆずはら').waitFor()
     assert.equal(await alert.count(), 0)
+    assert.ok((await requests(page)).length > sent, '「再試行」で、もう 1 度、読みに行く')
     assertQuiet(opened)
   })
 

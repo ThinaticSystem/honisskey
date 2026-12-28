@@ -38,6 +38,7 @@ import { REMINDER_INTERVAL_MINUTES } from './port.js'
  * @property {(count: number) => void} setListeners 自分を聞いている人数を変える（配信中だけ）
  * @property {(userId: string, on: boolean) => void} setBroadcasting 偽の利用者が、始める・止める（流れてくる更新の、started・stopped）
  * @property {(work: Work, reason: FailureReason) => void} failNext 次の 1 回だけ、その口を、そのわけで失敗させる
+ * @property {(work: Work, reason: FailureReason | null) => void} failAlways その口を、null を渡すまで、毎回、そのわけで失敗させる
  * @property {(work: Work, ms: number) => void} holdNext 次の 1 回だけ、その口の答えを、その長さ（ミリ秒）遅らせる（要求が長引く）
  * @property {(devices: readonly (InputDevice & { channels?: number })[]) => void} setDevices 入力の機器を、差し替える（機器が、抜かれた・足された）
  * @property {() => void} endByServer
@@ -204,6 +205,8 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
   const holds = new Map()
   /** @type {Map<Work, FailureReason>} */
   const failures = new Map()
+  /** @type {Map<Work, FailureReason>} */
+  const lasting = new Map()
   /** @type {Set<() => void>} */
   const watchers = new Set()
   /** @type {Set<(users: Broadcaster[]) => void>} */
@@ -348,7 +351,7 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
   /** @param {Work} work 待ってから、仕込まれた失敗があれば、投げる */
   const pass = async (work) => {
     await delay(work)
-    const reason = failures.get(work)
+    const reason = failures.get(work) ?? lasting.get(work)
     if (reason === undefined) return
     failures.delete(work)
     throw failed(reason)
@@ -607,6 +610,10 @@ export function createFakeInfra({ me = ME, language = () => 'ja', enabled = true
         usersChanged()
       },
       failNext: (work, reason) => { failures.set(work, reason) },
+      failAlways: (work, reason) => {
+        if (reason === null) lasting.delete(work)
+        else lasting.set(work, reason)
+      },
       holdNext: (work, ms) => { holds.set(work, ms) },
       setDevices: (next) => {
         known = next
