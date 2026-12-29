@@ -144,7 +144,7 @@ function row(shown, tools) {
   </div>`
 }
 
-/** @type {WeakMap<HTMLElement, Map<string, string>>} 面の部品の要素から、送信されて、まだ見届けていない操作（フォームの鍵）の、済んだことを知らせる文へ */
+/** @type {WeakMap<HTMLElement, Map<string, string | undefined>>} 面の部品の要素から、送信されて、まだ見届けていない操作（フォームの鍵）の、済んだことを知らせる文（分からなければ undefined）へ */
 const leaving = new WeakMap()
 
 /**
@@ -157,19 +157,21 @@ const leaving = new WeakMap()
 function announceLeft(host, actions) {
   const known = leaving.get(host)
   if (known === undefined) {
-    /** @type {Map<string, string>} */
+    /** @type {Map<string, string | undefined>} */
     const pending = new Map()
     leaving.set(host, pending)
     host.addEventListener(SUBMITTED, (event) => {
       const { requirement } = /** @type {CustomEvent<{ requirement: FormRequirement }>} */ (event).detail
-      if (requirement.done !== undefined) pending.set(requirement.key, requirement.done)
+      pending.set(requirement.key, requirement.done)
     })
     return
   }
   for (const [key, done] of known) {
     const form = actions.find((action) => action.key === key)
-    if (form === undefined) announce(done)
-    if (form === undefined || !form.busy) known.delete(key)
+    if (form === undefined && done !== undefined) announce(done)
+    // 文は、実行の途中の姿からも覚える（直近の実行が ensured: false だった操作は、送信したときの要件に、文が無い）
+    if (form?.busy) known.set(key, form.done)
+    else known.delete(key)
   }
 }
 

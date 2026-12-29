@@ -13,6 +13,7 @@
  * - 待ちを、口で示す所（もの の部品が、操作を置く箱に INLINE_WAIT のクラスを付けた所。行の、排他な操作の組）では、待ちと、済んだ印の窓を、出さない
  *   （待ちのあいだは、実行の部品が、口を薄くして、押せなくする。本家の MkButton の wait と同じで、待ちの印は、出さない）。
  *   済んだことは、宣言に、済んだことを知らせる文（done）があれば、読み上げへ知らせる。誤りと、確かめは、窓に出す
+ * - 済んだが、済むと成り立つことが成り立っていない操作（要件の ensured: false）は、実行の途中ではなく、失敗でもない。待ちの窓を閉じるだけで、済んだ印も、読み上げも出さない
  * - 入力の不正は、ふつうは、入力の所に出る。部品が、不正の文を渡したとき（options.invalid）は、誤りの窓にも出す（設定の面の数の入力）
  * - 窓の様子（いま、どれを出しているか）は、部品の要素ごとに持つ。要件が持つのは、実行の途中か・結果・失敗で、「いま届いたか」は持たないので、
  *   実行の途中から、途中でなくなった所を見て、窓を替える。前からあった結果や失敗では、窓を開かない。
@@ -115,11 +116,13 @@ function courseOf(host, requirement, quiet, invalid) {
     course.wasBusy = true
     course.phase = 'waiting'
   } else if (course.wasBusy) {
-    // 移した面の、結果も失敗もまだ無い姿は、実行の途中
-    if (kept(host) && requirement.failure === null && requirement.result === null) return course
+    const unensured = requirement.ensured === false
+    // 移した面の、結果も失敗もまだ無い姿は、実行の途中。成り立たずに済んだ操作（値を返さないものは、結果が無い）は、除く
+    if (kept(host) && !unensured && requirement.failure === null && requirement.result === null) return course
     course.wasBusy = false
     // 入力の不正で、実行されなかったときは、結果も失敗も無い（不正は、入力の所に出る）。部品が不正の文を渡していなければ、窓は、閉じる
-    course.phase = requirement.failure !== null || invalid.length > 0 ? 'failed' : requirement.result !== null ? 'done' : null
+    // 成り立たずに済んだときは、値を返す操作でも、済んだ印を出さない（値は、フォームの中に出る）
+    course.phase = requirement.failure !== null || invalid.length > 0 ? 'failed' : requirement.result !== null && !unensured ? 'done' : null
     // 窓を出さない所では、済んだことを、読み上げへ知らせる（知らせる文を、宣言した操作だけ）
     if (course.phase === 'done' && quiet && requirement.done !== undefined) announce(requirement.done)
   } else if (course.phase === 'asking') {

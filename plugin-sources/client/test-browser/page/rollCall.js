@@ -1,0 +1,117 @@
+/**
+ * テスト用のページ: 済むと成り立つこと（ensures）が、実行の途中に届いた値と合わない操作（要素の ensured: false）を、Misskey のスタイルで描く。
+ * 宣言は、この中の、小さな定義「点呼」: まだ確認していない人の一覧（見ている側へ、値を知らせる）と、その人を確認する操作が 2 つ。
+ * check は値を返さず、stamp は時刻を返す。どちらも、排他な操作の組ではない。
+ * 置き方は `globalThis.pageOptions.place`: 'user' は、偽のホスト（host/misskey.fixture.js）の利用者の小窓に添える面、'persistent' は、どのページにも残る面。通信しない。
+ * `globalThis.testControl`: `hold()` は実行を止め、`release()` は放す。`contradictNext()` は、次の 1 回の実行の途中に、「まだ確認していない」という値を知らせ、確認しない。
+ * `leave()` は、小窓を閉じる（添えた面を外す）。`calls()` は、実行の記録
+ */
+import { z } from 'zod'
+import { app, operation, present, start, state } from 'msie'
+import { entity, fields, id, ref } from 'msie/schema/zod.js'
+import { dom } from 'msie/adapter/dom.js'
+import { install } from '../../host/misskey.js'
+import { createFakeHost, fakeWindows } from '../../host/misskey.fixture.js'
+import { misskey } from '../../kit/misskey/style.js'
+import { followWindows } from '../../kit/misskey/lent.js'
+
+const { place } = globalThis.pageOptions
+let checked = false
+let contradicting = false
+/** @type {Promise<void>} */
+let gate = Promise.resolve()
+let open = () => {}
+/** @type {Set<(change: { value: unknown }) => void>} */
+const tellers = new Set()
+/** @type {string[]} */
+const calls = []
+const unchecked = () => (checked ? [] : [{ id: 'u1', name: '出席番号 1', checked: false }])
+
+/** @param {string} name 操作の名前 */
+async function mark(name) {
+  calls.push(name)
+  await gate
+  // 合わない回は、「まだ確認していない」が届き、そのまま済む。成り立つ回は、済む前に、一覧から消えたことが届く（行が、実行の途中に消える）
+  const failing = contradicting
+  contradicting = false
+  checked = !failing
+  for (const tell of tellers) tell({ value: unchecked() })
+  if (!failing) await new Promise((resolve) => { setTimeout(resolve, 100) })
+}
+
+const roll = app('roll', () => {
+  const member = entity('member', fields({ id: id('利用者ID'), name: z.string().meta({ title: '名前' }), checked: z.boolean().meta({ title: '確認済み' }) })
+    .meta({ title: '人' }), { name: (found) => found.name })
+  const members = state('members', z.array(member), {
+    read: unchecked,
+    watch: (_input, tell) => {
+      tellers.add(tell)
+      return () => { tellers.delete(tell) }
+    },
+  })
+  const pointed = fields({ member: ref(member, '人', z.object({ checked: z.literal(false) })) })
+  const ensures = { member: z.object({ checked: z.literal(true) }) }
+  const check = operation('check', { input: pointed, changes: [members], ensures, run: () => mark('check') })
+  const stamp = operation('stamp', {
+    input: pointed,
+    changes: [members],
+    ensures,
+    yields: z.object({ at: z.string().meta({ title: '時刻' }) }).meta({ title: '記録' }),
+    run: async () => {
+      await mark('stamp')
+      return { at: '10:00' }
+    },
+  })
+  present(members, { name: '点呼' })
+  present(check, { name: '確認する', done: '確認しました' })
+  present(stamp, { name: '時刻を記録する', done: '記録しました' })
+})
+
+/** 添えた面の、置く先の要素を外す（小窓が閉じた） */
+let leave = () => {}
+
+/** 偽のホストの小窓に、面を添える */
+async function attach() {
+  const fake = createFakeHost({ origin: location.origin, user: { id: 'me', username: 'me' }, token: 'token' })
+  install(fake.host)
+  await start(roll(undefined), { misskeyPlugin: { userActions: { operations: ['check', 'stamp'] } } })
+  const box = document.createElement('div')
+  document.body.append(box)
+  let placed = false
+  const draw = () => {
+    const [mount] = fake.openPlace('user.popup', { id: 'u1' })
+    if (placed || mount === undefined) return
+    placed = true
+    const container = document.createElement('div')
+    box.append(container)
+    const remove = mount(container)
+    leave = () => {
+      remove()
+      container.remove()
+    }
+  }
+  fake.watchPlace('user.popup', draw)
+  draw()
+}
+
+async function persist() {
+  const { dialog, toast } = fakeWindows()
+  followWindows(dialog, toast)
+  const corner = document.createElement('div')
+  corner.style.cssText = 'position: fixed; right: 16px; bottom: 16px;'
+  document.body.append(corner)
+  await dom({ container: corner, style: misskey, place: 'persistent', name: '点呼' }).mount(roll(undefined))
+}
+
+globalThis.testControl = {
+  calls: () => [...calls],
+  contradictNext: () => { contradicting = true },
+  hold: () => { gate = new Promise((resolve) => { open = resolve }) },
+  release: () => { open() },
+  leave: () => { leave() },
+}
+globalThis.started = (async () => {
+  if (document.body === null) await new Promise((resolve) => { document.addEventListener('DOMContentLoaded', resolve, { once: true }) })
+  await (place === 'persistent' ? persist() : attach())
+  while (document.querySelector('msie-surface') === null) await new Promise((resolve) => { requestAnimationFrame(resolve) })
+})()
