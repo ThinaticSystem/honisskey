@@ -7,7 +7,10 @@ import { openPage } from '../../test-browser/harness.js'
 import { TEXTS } from './texts.js'
 
 /** 枠線の色が、地の色と見分けられる配色 */
-const THEME = ':root { --MI_THEME-bg: rgb(249, 249, 249); --MI_THEME-panel: rgb(255, 255, 255); --MI_THEME-divider: rgb(1, 2, 3); --MI_THEME-accent: rgb(134, 179, 0); --MI_THEME-accentedBg: rgb(230, 240, 200); }'
+const THEME = `:root {
+  --MI_THEME-bg: rgb(249, 249, 249); --MI_THEME-panel: rgb(255, 255, 255); --MI_THEME-divider: rgb(1, 2, 3);
+  --MI_THEME-accent: rgb(134, 179, 0); --MI_THEME-accentedBg: rgb(230, 240, 200);
+}`
 
 /**
  * @param {import('node:test').TestContext} t
@@ -22,7 +25,9 @@ async function uncheckedBorders(t, where) {
   await options.first().waitFor()
   // 色は 0.2 秒かけて変わる
   await page.waitForTimeout(500)
-  return options.evaluateAll((labels) => labels.map((label) => /** @type {[string, string]} */ ([(label.textContent ?? '').trim(), getComputedStyle(label).borderTopColor])))
+  return options.evaluateAll((labels) => labels.map((label) => (
+    /** @type {[string, string]} */ ([(label.textContent ?? '').trim(), getComputedStyle(label).borderTopColor])
+  )))
 }
 
 test('選んでいない L・R・モノラルの枠線は、小窓の中でも、ページと同じ', async (t) => {
