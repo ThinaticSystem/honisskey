@@ -226,6 +226,41 @@ describe('permissions of plugins for other apps', () => {
 		return res.status === 200 ? 'ran' : res.body?.error?.code as string;
 	};
 
+	/**
+	 * Holds back the token that `write` adds, or the permission it adds to one, until `meanwhile` is done. A lock
+	 * held here stops the write inside the database, after whatever the server looked at before it
+	 */
+	const whileTokenIsWritten = async <TValue>(write: () => Promise<TValue>, meanwhile: () => Promise<unknown>): Promise<TValue> => {
+		const lock = db.createQueryRunner();
+		await db.query('CREATE OR REPLACE FUNCTION hold_token() RETURNS trigger AS $f$ BEGIN PERFORM pg_advisory_xact_lock(4242); RETURN NEW; END $f$ LANGUAGE plpgsql');
+		await db.query('CREATE TRIGGER hold_token BEFORE INSERT ON "access_token" FOR EACH ROW EXECUTE FUNCTION hold_token()');
+		// Not when permissions are taken, as an approval does, nor when only the time of use changes
+		await db.query('CREATE TRIGGER hold_token_given BEFORE UPDATE ON "access_token" FOR EACH ROW WHEN (cardinality(NEW."permission") > cardinality(OLD."permission")) EXECUTE FUNCTION hold_token()');
+		try {
+			await lock.query('SELECT pg_advisory_lock(4242)');
+			let answer: Promise<TValue>;
+			try {
+				answer = write();
+				while ((await db.query('SELECT 1 FROM pg_locks WHERE locktype = \'advisory\' AND objid = 4242 AND NOT granted')).length === 0) {
+					await new Promise(resolve => setTimeout(resolve, 20));
+				}
+				await meanwhile();
+			} finally {
+				await lock.query('SELECT pg_advisory_unlock(4242)');
+			}
+			return await answer;
+		} finally {
+			await lock.release();
+			await db.query('DROP TRIGGER hold_token ON "access_token"');
+			await db.query('DROP TRIGGER hold_token_given ON "access_token"');
+		}
+	};
+
+	const revokeAndApproveAgain = async () => {
+		await change('mogomogo', { revoke: true });
+		await approveMogomogo();
+	};
+
 	test('a token keeps what it was given, and the plugin answers it as it answers its user', async () => {
 		const { name, token } = await accessToken([READ, WRITE]);
 		const speak = { sdp: 'v=0\r\n', tracks: [{ trackName: 'audio', mid: '0' }] };
@@ -330,42 +365,86 @@ describe('permissions of plugins for other apps', () => {
 	test('a revocation and a new approval made while the token is being written count for it', async () => {
 		await approveMogomogo();
 		await approve('probe');
-		// The insert of the token waits for a lock that is held here until the plugin is revoked and approved again
-		const lock = db.createQueryRunner();
-		await db.query('CREATE OR REPLACE FUNCTION hold_token() RETURNS trigger AS $f$ BEGIN PERFORM pg_advisory_xact_lock(4242); RETURN NEW; END $f$ LANGUAGE plpgsql');
-		await db.query('CREATE TRIGGER hold_token BEFORE INSERT ON "access_token" FOR EACH ROW EXECUTE FUNCTION hold_token()');
 		const writing = async (scope: string) => {
 			const request = await authorize(scope);
 			assert.ok(request.consent, request.error ?? '');
 			const exchange = await request.consent();
-			await lock.query('SELECT pg_advisory_lock(4242)');
-			const answer = exchange();
-			while ((await db.query('SELECT 1 FROM pg_locks WHERE locktype = \'advisory\' AND objid = 4242 AND NOT granted')).length === 0) {
-				await new Promise(resolve => setTimeout(resolve, 20));
-			}
-			await change('mogomogo', { revoke: true });
-			await approveMogomogo();
-			await lock.query('SELECT pg_advisory_unlock(4242)');
-			return await answer;
+			return await whileTokenIsWritten(exchange, revokeAndApproveAgain);
 		};
 
-		try {
-			const token = await writing(`read:account ${READ} write:plugin:probe`);
-			assert.deepStrictEqual(token.scope?.split(' '), ['read:account', 'write:plugin:probe']);
-			assert.strictEqual(await refusedFor('mogomogo/config', token.access_token!), 'PERMISSION_DENIED');
-			// The permissions of core and of other plugins stay
-			assert.strictEqual((await use('i', token.access_token!)).status, 200);
-			assert.strictEqual(await runProbe(token.access_token!), 'ran');
+		const token = await writing(`read:account ${READ} write:plugin:probe`);
+		assert.deepStrictEqual(token.scope?.split(' '), ['read:account', 'write:plugin:probe']);
+		assert.strictEqual(await refusedFor('mogomogo/config', token.access_token!), 'PERMISSION_DENIED');
+		// The permissions of core and of other plugins stay
+		assert.strictEqual((await use('i', token.access_token!)).status, 200);
+		assert.strictEqual(await runProbe(token.access_token!), 'ran');
 
-			// Nothing left to give: no token at all, as for an exchange after the revocation
-			const count = async () => (await db.query('SELECT 1 FROM "access_token"')).length;
-			const before = await count();
-			assert.strictEqual((await writing(READ)).error, 'invalid_grant');
-			assert.strictEqual(await count(), before);
-		} finally {
-			await lock.release();
-			await db.query('DROP TRIGGER hold_token ON "access_token"');
-		}
+		// Nothing left to give: no token at all, as for an exchange after the revocation
+		const count = async () => (await db.query('SELECT 1 FROM "access_token"')).length;
+		const before = await count();
+		assert.strictEqual((await writing(READ)).error, 'invalid_grant');
+		assert.strictEqual(await count(), before);
+	});
+
+	for (const [route, get] of [['MiAuth', miauth], ['the access token screen', accessToken]] as const) {
+		test(`a revocation and a new approval made while the token of ${route} is being written count for it`, async () => {
+			await approveMogomogo();
+			await approve('probe');
+			const made = await whileTokenIsWritten(() => get(['read:account', READ, 'write:plugin:probe']), revokeAndApproveAgain);
+			assert.deepStrictEqual(made.permission, ['read:account', 'write:plugin:probe']);
+			assert.strictEqual(await refusedFor('mogomogo/config', made.token), 'PERMISSION_DENIED');
+			// The permissions of core and of other plugins stay
+			assert.strictEqual((await use('i', made.token)).status, 200);
+			assert.strictEqual(await runProbe(made.token), 'ran');
+
+			// Nothing of the plugin left: the token is made, without it
+			assert.deepStrictEqual((await whileTokenIsWritten(() => get([READ]), revokeAndApproveAgain)).permission, []);
+		});
+
+		test(`a plugin turned off while the token of ${route} is being written gives nothing`, async () => {
+			await approveMogomogo();
+			const made = await whileTokenIsWritten(() => get(['read:account', READ]), () => change('mogomogo', { enabled: false }));
+			await approveMogomogo();
+			assert.deepStrictEqual(made.permission, ['read:account']);
+			assert.strictEqual(await refusedFor('mogomogo/config', made.token), 'PERMISSION_DENIED');
+		});
+	}
+
+	test('a revocation and a new approval made while the token of a registered app is being written count for it', async () => {
+		await approveMogomogo();
+		await approve('probe');
+		const app = await registeredApp(['read:account', READ, 'write:plugin:probe']);
+		const { token } = await whileTokenIsWritten(app.authorize, revokeAndApproveAgain);
+		assert.deepStrictEqual(await granted(app.name), ['read:account', 'write:plugin:probe']);
+		assert.strictEqual(await refusedFor('mogomogo/config', token), 'PERMISSION_DENIED');
+		assert.strictEqual((await use('i', token)).status, 200);
+		assert.strictEqual(await runProbe(token), 'ran');
+
+		// The same when the token that the app has already is given more
+		await change('mogomogo', { revoke: true });
+		const again = await registeredApp(['read:account', READ, 'write:plugin:probe']);
+		const { token: kept } = await again.authorize();
+		assert.deepStrictEqual(await granted(again.name), ['read:account', 'write:plugin:probe']);
+		await approveMogomogo();
+		assert.strictEqual((await whileTokenIsWritten(again.authorize, revokeAndApproveAgain)).token, kept);
+		assert.deepStrictEqual(await granted(again.name), ['read:account', 'write:plugin:probe']);
+		assert.strictEqual(await refusedFor('mogomogo/config', kept), 'PERMISSION_DENIED');
+		assert.strictEqual(await runProbe(kept), 'ran');
+	});
+
+	test('a plugin turned off while a registered app is given more takes nothing that the token had', async () => {
+		await change('probe', { revoke: true });
+		await approveMogomogo();
+		const app = await registeredApp(['read:account', READ, 'write:plugin:probe']);
+		const { token } = await app.authorize();
+		assert.deepStrictEqual(await granted(app.name), ['read:account', READ]);
+
+		await approve('probe');
+		await whileTokenIsWritten(app.authorize, () => change('mogomogo', { enabled: false }));
+		await approveMogomogo();
+		// What the user gave before stays when a plugin is only turned off
+		assert.deepStrictEqual(await granted(app.name), ['read:account', READ, 'write:plugin:probe']);
+		assert.strictEqual((await use('mogomogo/config', token)).status, 200);
 	});
 
 	test('the words of a plugin come as one line of plain text', async () => {

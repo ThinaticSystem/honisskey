@@ -335,6 +335,14 @@ export class PluginStateService {
 		return found.length > 0;
 	}
 
+	/** Only takes away: what was taken from the token meanwhile stays taken */
+	@bindThis
+	public async takeFromToken(tokenId: string, permissions: readonly string[]): Promise<void> {
+		await this.pluginStatesRepository.query(
+			'UPDATE "access_token" SET "permission" = ARRAY(SELECT "held" FROM unnest("permission") AS "held" WHERE "held" <> ALL($2::varchar[])) WHERE "id" = $1',
+			[tokenId, permissions]);
+	}
+
 	@bindThis
 	public async revocations(name: string): Promise<number> {
 		return (await this.readState(name))?.revocations ?? 0;

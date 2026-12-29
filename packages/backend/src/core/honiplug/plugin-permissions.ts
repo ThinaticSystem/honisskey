@@ -76,6 +76,16 @@ export async function withoutRevokedSinceConsent(states: PluginStateService, per
 	return permissions.filter(permission => !isPluginPermission(permission) || (now.has(permission) && now.get(permission) === consented.get(permission)));
 }
 
+/**
+ * For a token that was just given `added`, checked against `consented` before it was written: an approval after a
+ * revocation made while it was being written did not see it, so what does not count any more is taken from it here
+ */
+export async function takeRevokedFromToken(states: PluginStateService, tokenId: string, added: readonly string[], consented: ReadonlyMap<string, number>): Promise<void> {
+	const held = await withoutRevokedSinceConsent(states, added, consented);
+	const lost = added.filter(permission => !held.includes(permission));
+	if (lost.length > 0) await states.takeFromToken(tokenId, lost);
+}
+
 /** A word of a plugin as one line of plain text, so that it cannot break out of where the screen puts it */
 function plainLine(value: unknown, maxLength: number): string | null {
 	if (typeof value !== 'string') return null;

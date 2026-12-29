@@ -9,7 +9,7 @@ import type { AccessTokensRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
-import { withoutUngrantablePluginPermissions } from '@/core/honiplug/plugin-permissions.js';
+import { isPluginPermission, pluginConsentOf, takeRevokedFromToken } from '@/core/honiplug/plugin-permissions.js';
 import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { DI } from '@/di-symbols.js';
 
@@ -61,10 +61,14 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const accessToken = secureRndstr(32);
 
 			const now = new Date();
+			const id = this.idService.gen(now.getTime());
+
+			const consent = await pluginConsentOf(this.pluginStateService, ps.permission);
+			const permission = ps.permission.filter(p => !isPluginPermission(p) || consent.has(p));
 
 			// Insert access token doc
 			await this.accessTokensRepository.insert({
-				id: this.idService.gen(now.getTime()),
+				id,
 				lastUsedAt: now,
 				session: ps.session,
 				userId: me.id,
@@ -73,8 +77,10 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				name: ps.name,
 				description: ps.description,
 				iconUrl: ps.iconUrl,
-				permission: await withoutUngrantablePluginPermissions(this.pluginStateService, ps.permission),
+				permission,
 			});
+
+			await takeRevokedFromToken(this.pluginStateService, id, permission, consent);
 
 			// アクセストークンが生成されたことを通知
 			this.notificationService.createNotification(me.id, 'createToken', {});
