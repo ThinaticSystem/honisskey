@@ -377,14 +377,12 @@ function settingsOf(definition, views, states, person, { style }, host) {
     const narrowed = narrowedTo(definition, (all) => regionOf(all, states).sort((one, other) => states.indexOf(one.name) - states.indexOf(other.name)))
     host.settings({
       items: settingsItemsOf(region, states),
-      mount: (container, marked = null) => {
-        const holder = document.createElement('div')
+      // ページと同じに、自分の入れ物を 1 つ挟んで、入れ物ごと外す。保存の途中でページを離れても、失敗はその場で出る
+      // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
+      mount: (container, marked = null) => keptSurface(container, narrowed, host, (holder, tracked) => {
         if (marked !== null) holder.setAttribute(MARKED, marked)
-        container.append(holder)
-        // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
-        void dom({ container: holder, identify: () => person().identity, site: 'settings', ...(style === undefined ? {} : { style }) }).mount(narrowed)
-        return () => { holder.remove() }
-      },
+        void dom({ container: holder, identify: () => person().identity, site: 'settings', ...(style === undefined ? {} : { style }) }).mount(tracked)
+      }),
     })
   }
   return region.filter((view) => !others.includes(view)).map((view) => view.name)
@@ -1338,7 +1336,7 @@ function anchorOf(moved) {
 }
 
 /**
- * ページと、タイムラインのボタンの小窓と、ウィジェットの面を、置く先の要素に置く。本家は、離れたページと、閉じた窓の中身を、外して取っておくが、
+ * ページと、タイムラインのボタンの小窓と、ウィジェットと、設定の面を、置く先の要素に置く。本家は、離れたページと、閉じた窓の中身を、外して取っておくが、
  * 文書から外れた面は描かれず、成り行きの窓も出ない。そこで、面で始めた操作の途中で外れたら、面を見えない所へ移して、
  * 答えが来て、出した窓が閉じるまで、生かす（利用者の小窓の面と同じ）。置く先の要素が戻ったら、面も戻す。
  * @param {Element} container ホストが渡した、置く先の要素

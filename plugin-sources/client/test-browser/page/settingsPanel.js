@@ -2,7 +2,8 @@
  * テスト用のページ: 利用者ごとの設定の面の部品（kit/misskey/settings.js）を、モゴモゴでない宣言（印刷機の設定）で描く。
  * 偽のホスト（host/misskey.fixture.js）に、Misskey のプラグインとして載せ、ホストの置き場の口へ足された面を、main に置く。通信しない。
  * 宣言の中身: 両面印刷（入・切と、枚数の上限）、終わりの音（入・切だけ。説明つき。音が出ない端末の知らせ）、遠くのトレイ（この端末には無い = 値が null）、月の上限（数だけ）。
- * 外の世界は `globalThis.testControl`: world() で値と呼んだ操作、change(変化) で、ほかの端末が書き換えたことにする。leave() で、ホストが面を外す
+ * 外の世界は `globalThis.testControl`: world() で値と呼んだ操作、change(変化) で、ほかの端末が書き換えたことにする。leave() で、ホストが面を外す。
+ * `hold()` は両面印刷の切り替えを止め、`release()` は放す。`failNext()` は、次の 1 回を失敗させる。`takeOut()` はホストが面を外して取っておき、`putBack()` は戻す。`discard()` は外して捨てる
  */
 import { z } from 'zod'
 import { app, current, operation, present, state, tone, unitText, valueText, start } from 'msie'
@@ -13,6 +14,12 @@ import { createFakeHost } from '../../host/misskey.fixture.js'
 const world = { duplex: true, pages: 3, sound: false, monthly: 100, calls: /** @type {string[]} */ ([]) }
 /** @type {Set<() => void>} */
 const watchers = new Set()
+let throwing = false
+/** @type {Promise<void>} */
+let gate = Promise.resolve()
+let open = () => {}
+/** @type {HTMLElement | null} 置く先の要素 */
+let kept = null
 const changed = () => { for (const watcher of [...watchers]) watcher() }
 const watch = (/** @type {() => unknown} */ read) => (/** @type {unknown} */ _input, /** @type {(update: { value: any }) => void} */ tell) => {
   const watcher = () => tell({ value: read() })
@@ -49,7 +56,12 @@ const printer = app('printer', () => {
   const setDuplex = operation('setDuplex', {
     input: fields({ setting: ref(duplex, '両面印刷'), enabled: z.boolean().meta({ title: '両面にする', ...current('enabled') }) }),
     changes: [duplexState],
-    run: (input) => {
+    run: async (input) => {
+      await gate
+      if (throwing) {
+        throwing = false
+        throw new Error('保存できませんでした')
+      }
       world.duplex = /** @type {boolean} */ (input.enabled)
       done(`setDuplex ${world.duplex}`)
     },
@@ -106,6 +118,17 @@ globalThis.testControl = {
     changed()
   },
   leave: () => { leave?.() },
+  hold: () => { gate = new Promise((resolve) => { open = resolve }) },
+  release: () => { open() },
+  failNext: () => { throwing = true },
+  takeOut: () => { document.querySelector('main')?.remove() },
+  putBack: () => {
+    if (kept !== null) document.body.append(kept)
+  },
+  discard: () => {
+    leave?.()
+    kept?.remove()
+  },
 }
 globalThis.started = (async () => {
   if (document.body === null) await new Promise((resolve) => { document.addEventListener('DOMContentLoaded', resolve, { once: true }) })
@@ -113,6 +136,7 @@ globalThis.started = (async () => {
   install(fake.host)
   await start(printer(undefined), { misskeyPlugin: { settings: ['duplex', 'sound', 'tray', 'quota'] } })
   const main = document.body.appendChild(document.createElement('main'))
+  kept = main
   // ホストの設定の検索で、項目が選ばれて開いたことにする（pageOptions.marked）。項目の並びは、テストが読む
   globalThis.testItems = fake.settingsSurfaces[0].settings.items
   leave = fake.settingsSurfaces[0].settings.mount(main, globalThis.pageOptions?.marked ?? null)

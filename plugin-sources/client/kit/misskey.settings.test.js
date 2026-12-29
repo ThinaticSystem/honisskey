@@ -197,6 +197,41 @@ describe('Misskey の見た目の、利用者ごとの設定の面を、印刷�
   })
 })
 
+describe('保存の途中で離れた設定の面（ヘッドレス Chromium）', () => {
+  /** @param {Page} page @param {'hold' | 'release' | 'failNext' | 'takeOut' | 'putBack' | 'discard'} command */
+  const control = (page, command) => page.evaluate((name) => { globalThis.testControl[name]() }, command)
+  const kept = (/** @type {Page} */ page) => page.locator('[data-surface-kept], [data-surface-away]').count()
+
+  for (const [how, leaving] of /** @type {const} */ ([['面を外して取っておかれても', 'takeOut'], ['面を捨てられても', 'discard']])) {
+    test(`保存の答えの前に${how}、失敗は、その場で出る`, async (t) => {
+      const { page, pageErrors, consoleErrors } = await openPage(t, 'settingsPanel')
+      await eventually(async () => (await headers(page)).length, 3)
+      const duplex = await opened(page, '両面印刷')
+      await control(page, 'hold')
+      await control(page, 'failNext')
+      await duplex.locator('.mk-switch-toggle').click()
+      await page.locator('dialog[open]').waitFor()
+      await control(page, leaving)
+      await control(page, 'release')
+
+      const alert = page.getByRole('alertdialog')
+      await alert.waitFor({ timeout: 3_000 })
+      assert.match(await alert.innerText(), /保存できませんでした/)
+      await alert.getByRole('button', { name: 'わかった' }).click()
+      await eventually(() => page.locator('dialog').count(), 0)
+      await eventually(() => kept(page), 0)
+      // 片付いた面は、文書に残らない。取っておかれた面は、戻せば、また在って、値は変わっていない
+      assert.equal(await page.locator(SURFACE).count(), 0)
+      if (leaving === 'takeOut') {
+        await control(page, 'putBack')
+        await page.locator(SURFACE).waitFor()
+        assert.equal(await duplex.getByRole('checkbox').isChecked(), true)
+      }
+      assert.deepEqual([pageErrors, consoleErrors], [[], []])
+    })
+  }
+})
+
 describe('設定の検索で選ばれた項目（ヘッドレス Chromium）', () => {
   test('項目の並びは、状態（折りたたみ）の表示名と、その中の、初めのスイッチでない入力の表示名。説明は、探す文', async (t) => {
     const { page } = await openPage(t, 'settingsPanel')
