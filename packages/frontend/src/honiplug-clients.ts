@@ -17,7 +17,7 @@ import { declaredPageOf, isPagePath, openedPathOf, routeKey, translatePath } fro
 import { i18n } from '@/i18n.js';
 import type { ClientPage } from '@/honiplug-placement.js';
 import { claimPluginAchievement } from '@/honiplug-achievements.js';
-import { closedOnStop, createClientPorts, isPluginStopped, onPluginStopped, watchServerForDisabled } from '@/honiplug-ports.js';
+import { closedOnStop, createClientPorts, isPluginStopped, LIST_FIRST_WAIT_MS, LIST_MAX_WAIT_MS, onPluginStopped, watchServerForDisabled } from '@/honiplug-ports.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 import { page as lazyPage, ROUTE_DEF } from '@/router.definition.js';
@@ -34,6 +34,7 @@ import XDisabledPage from '@/pages/honiplug-disabled.vue';
 //   shown: 画面を開いた後。画面は待たない
 //   opened: そのページかウィジェットが、初めて描かれた時。一覧を取り直してから起こす
 //   never: 読まない（未ログインだけ）
+// 一覧が取れなければ、start と shown の物は、間を空けて取り直してから起こす（画面は待たせない）
 // ナビの項目とウィジェットの枠は、code を読む前に、宣言と訳語だけで出す（ログイン中だけ）
 
 const API_VERSION = 1;
@@ -97,8 +98,8 @@ export type PluginClientPorts = {
 	createPluginPorts: (about: { name: string; title: string; }) => PluginPorts;
 	/** 本体にないパスを、経路に足す。返るのは、外す関数 */
 	addRoute: (path: string, component: Component) => () => void;
-	/** 起動に失敗したプラグインの、設定の節を外す */
-	dropSettings: (name: string) => void;
+	/** 起こすのに失敗したプラグインの、code が足した物を全部外す（切った時の分は、ホストが自分で外す） */
+	removeAdded: (pluginId: string) => void;
 	loadIcons: () => Promise<void>;
 	/** 貸す部品と窓を読む。code を起こす前に待つ */
 	loadParts: () => Promise<void>;
@@ -300,6 +301,9 @@ function claimRoutes(slots: Map<string, Slot>, listed: readonly PluginClient[], 
 	}
 }
 
+/** 起こすのに失敗したプラグイン */
+const failedPlugins = new Set<string>();
+
 /** 自分のものでないパスへのページと導線、宣言に無いウィジェットは、例外にせず、記録して無視する（起動を途中で止めない） */
 export function createClientHost(host: Host, ports: PluginPorts, client: PluginClient, slots: ReadonlyMap<string, Slot>, words: PluginWords): Host & PluginPorts & ClientPorts & PlacementPorts {
 	const { id } = client;
@@ -318,6 +322,10 @@ export function createClientHost(host: Host, ports: PluginPorts, client: PluginC
 	const pageTitle = (path: string): string | null => wordOf(words, declaredPageOf(client.pages, path)?.title);
 	const widgetTitle = (name: string): string | null => wordOf(words, client.widgets.find(x => x.name === name)?.title);
 	const pathOf = (path: string): string => translatePath(client.pages, path);
+	/** 切った後と、起こすのに失敗した後に、code が足す物は、受けない */
+	const gone = (): boolean => isPluginStopped(id) || failedPlugins.has(id);
+	const noNavigation = { indicate: () => {}, show: () => {} };
+	const noHandle = { show: () => {} };
 
 	return {
 		...host,
@@ -326,23 +334,33 @@ export function createClientHost(host: Host, ports: PluginPorts, client: PluginC
 		dialog: closedOnStop(id, host.dialog),
 		pathOf,
 		titleOf: pageTitle,
-		place: (name, provider) => host.place(name, provider, id),
+		settings: (part) => {
+			if (!gone()) ports.settings(part);
+		},
+		noteMenu: (provide) => {
+			if (!gone()) host.noteMenu(provide, id);
+		},
+		persistent: (surface) => gone() ? noHandle : host.persistent(surface, id),
+		place: (name, provider) => {
+			if (!gone()) host.place(name, provider, id);
+		},
 		page: (page) => {
 			const owned = own(page.path);
-			if (owned == null || isPluginStopped(id)) return;
+			if (owned == null || gone()) return;
 			owned.slot.page.value = { ...page, title: pageTitle(page.path) ?? page.title, path: owned.slot.corePath ?? owned.at };
 		},
 		// 利用者が並べた項目の鍵は、経路を選び直しても変わらないように、プラグインの id と path にする
 		navigation: (item) => {
 			const owned = own(item.path);
-			if (owned == null) return { indicate: () => {}, show: () => {} };
+			if (owned == null || gone()) return noNavigation;
 			return host.navigation({ ...item, path: owned.at, title: pageTitle(item.path) ?? item.title }, `${id}:${item.path}`);
 		},
 		widget: (widget) => {
 			if (!client.widgets.some(x => x.name === widget.name)) {
 				console.warn('honiplug: the manifest does not declare this widget of plugin:', id, widget.name);
-				return { show: () => {} };
+				return noHandle;
 			}
+			if (gone()) return noHandle;
 			const { link } = widget;
 			const owned = link == null ? null : own(link.path);
 			return host.widget({
@@ -352,8 +370,8 @@ export function createClientHost(host: Host, ports: PluginPorts, client: PluginC
 			}, id);
 		},
 		navigate: (path) => host.navigate(pathOf(path)),
-		timelineButton: (button) => (client.timelineButton === undefined || isPluginStopped(id)
-			? (console.warn('honiplug: ignored a timeline button of plugin:', id), { show: () => {} })
+		timelineButton: (button) => (client.timelineButton === undefined || gone()
+			? (console.warn('honiplug: ignored a timeline button of plugin:', id), noHandle)
 			: host.timelineButton(button, id)),
 		// 自分の宣言にある名前は、このプラグインの実績。ほかは本体の名前として扱う
 		claimAchievement: (name) => declares(name) ? claimPluginAchievement(id, name) : host.claimAchievement(name),
@@ -469,242 +487,344 @@ function expire(id: string): void {
 const allowedBy = (id: string, policies: readonly string[] | undefined) => (): boolean =>
 	policies === undefined || policies.some(name => ($i?.policies as Record<string, unknown> | undefined)?.[`${id}:${name}`] === true);
 
-/** 返るのは、画面を開いた後に読むプラグインを起こす関数（画面を開いた後に呼ぶ） */
-export async function launchPluginClients(ports: PluginClientPorts): Promise<(() => void) | null> {
-	const ready = preparePluginClients(ports.loadIcons);
-	if (ready == null) return null;
+/** 起こしてよい一覧が取れるまで、間を空けて取り直す。画面は待っていないので、1 回の返事は長く待つ */
+async function fetchListUntilAnswered(): Promise<PluginClient[]> {
+	for (let wait = LIST_FIRST_WAIT_MS; ; wait = Math.min(wait * 2, LIST_MAX_WAIT_MS)) {
+		await sleep(wait);
+		const list = await fetchList(AbortSignal.timeout(LIST_MAX_WAIT_MS));
+		if (list != null) return list;
+	}
+}
 
-	const { host, createPluginPorts, addRoute, dropSettings } = ports;
-	const expired = new Promise<void>(resolve => ready.deadline.signal.addEventListener('abort', () => resolve(), { once: true }));
-	window.setTimeout(() => ready.deadline.abort(), LAUNCH_DEADLINE_MS);
-
-	/** 訳語が届くまでは、id を題にする */
-	const wordsRefs = new Map<string, ShallowRef<PluginWords | null>>();
-	const wordsNow = (client: PluginClient): PluginWords => {
+/** 訳語。届くまでは、id を題にする。読むたびに呼べば、届いた後の文になる */
+function createWordsReader(ready: Prepared): (client: PluginClient) => PluginWords {
+	const refs = new Map<string, ShallowRef<PluginWords | null>>();
+	return (client) => {
 		const key = assetUrl(client, '');
-		let words = wordsRefs.get(key);
+		let words = refs.get(key);
 		if (words == null) {
 			const added = shallowRef<PluginWords | null>(null);
-			wordsRefs.set(key, added);
+			refs.set(key, added);
 			void ready.words(client).then(value => added.value = value);
 			words = added;
 		}
 		return words.value ?? { title: client.id, names: {} };
 	};
-	const titleOf = (client: PluginClient) => () => wordsNow(client).title;
+}
 
-	const slots = new Map<string, Slot>();
+/** この起動の状態 */
+type Boot = {
+	readonly ready: Prepared;
+	readonly ports: PluginClientPorts;
+	readonly slots: Map<string, Slot>;
+	readonly wordsNow: (client: PluginClient) => PluginWords;
+	readonly titleOf: (client: PluginClient) => () => string;
 	/** いま画面が基にしている一覧。取り直しの答えが来たら、それに替える */
-	let listed: readonly PluginClient[] = ready.embedded;
+	listed: readonly PluginClient[];
 	/** 起こしてよい物を決める、この起動で取り直した答え。取れなければ空 */
-	let allowed: readonly PluginClient[] = [];
+	allowed: readonly PluginClient[];
 	/** 有効だった物と、起こした物。切られたら、この画面に案内を出す */
-	const running = new Set<string>();
-	const isAllowed = (client: PluginClient): boolean => isUsable(client) && allowed.some(x => x.id === client.id && x.digest === client.digest && isUsable(x));
-	const launches = new Map<string, Promise<void>>();
-	let refetched: Promise<void> | null = null;
+	readonly running: Set<string>;
+	/** 起こしている（起きた）物 */
+	readonly launches: Map<string, Promise<void>>;
+	/** 宣言から出した物の、外す関数。鍵は項目の鍵。unused は、code が足さなければ外す物 */
+	readonly declared: Map<string, { id: string; remove: () => void; unused: boolean; }>;
+	/** 束が読めなかった時の、1 回だけの取り直し */
+	refetched: Promise<void> | null;
+};
 
-	const screens: Screens = { outcomeOf, open: id => void open(id) };
-	const watchServer = (): void => watchServerForDisabled(() => [...running], async () => {
+function createBoot(ready: Prepared, ports: PluginClientPorts): Boot {
+	const wordsNow = createWordsReader(ready);
+	return {
+		ready, ports, wordsNow,
+		titleOf: client => () => wordsNow(client).title,
+		slots: new Map(),
+		listed: ready.embedded,
+		allowed: [],
+		running: new Set(),
+		launches: new Map(),
+		declared: new Map(),
+		refetched: null,
+	};
+}
+
+const isAllowed = (boot: Boot, client: PluginClient): boolean => isUsable(client) && boot.allowed.some(x => x.id === client.id && x.digest === client.digest && isUsable(x));
+
+function watchServer(boot: Boot): void {
+	watchServerForDisabled(() => [...boot.running], async () => {
 		const list = await fetchList(AbortSignal.timeout(LAUNCH_DEADLINE_MS));
 		return list == null ? null : new Set(list.filter(isUsable).map(x => x.id));
 	});
+}
 
-	const run = async (client: PluginClient, entry: string): Promise<void> => {
-		if (isPluginStopped(client.id)) return;
-		running.add(client.id);
-		// 読んでいる間に無効になった知らせも受けるよう、読み始める前に聞き始める
-		watchServer();
-		try {
-			await Promise.all([ready.loadLibrary(), ports.loadParts()]);
+/** プラグインの code が足したページを外す（経路は残り、知らせが出る） */
+function clearPages(slots: ReadonlyMap<string, Slot>, id: string): void {
+	for (const slot of slots.values()) {
+		if (slot.claim.value?.client.id === id) slot.page.value = null;
+	}
+}
 
-			const module = await import(/* @vite-ignore */ assetUrl(client, entry)).catch(async (err) => {
-				// 読めないこと（404 を含む）は、取り消しの合図にしない。1回だけ取り直して、残りを起こすかはその応答で決める
-				refetched ??= fetchList(AbortSignal.timeout(LAUNCH_DEADLINE_MS)).then(list => {
-					allowed = list ?? [];
-					// 開いた時に読む物で、まだ読んでいないものは、開いた時に取り直す
-					if (list == null) listed.filter(x => x.load !== 'opened' || launches.has(x.id)).forEach(x => settle(x.id, 'failed'));
-				});
-				await refetched;
-				throw err;
+/** ナビの項目・タイムラインのボタン・ウィジェットの枠を、code を読む前に宣言から出す。呼び直すと、一覧に合わせる */
+function declare(boot: Boot, screens: Screens, next: readonly PluginClient[]): void {
+	const { ports, slots, wordsNow, declared } = boot;
+	const kept = new Set<string>();
+	for (const client of $i == null ? [] : next.filter(x => isUsable(x) && !isPluginStopped(x.id))) {
+		const { id } = client;
+		// 起こしている（起きた）物は、code が足した物のまま
+		if (boot.launches.has(id)) {
+			for (const [key, item] of declared) if (item.id === id) kept.add(key);
+			continue;
+		}
+		const pageWords = (page: ScreenPage) => wordOf(wordsNow(client), page.title) ?? wordsNow(client).title;
+		/** このプラグインが経路を持つページの、開く経路 */
+		const openedPage = (path: string): { page: ScreenPage; at: string; } | null => {
+			const page = declaredPageOf(client.pages, path) as ScreenPage | null;
+			const at = page == null ? null : openedPathOf(page);
+			return page != null && isPagePath(at) && slots.get(routeKey(at))?.claim.value?.client.id === id ? { page, at } : null;
+		};
+		const current = (): PluginClient => boot.listed.find(x => x.id === id) ?? client;
+		const openIfOnDemand = (): void => {
+			if (current().load === 'opened') screens.open(id);
+		};
+
+		client.pages.forEach((page, index) => {
+			const { navigation } = page;
+			const opened = navigation === undefined || !isPagePath(page.path) ? null : openedPage(page.path);
+			if (navigation === undefined || opened == null) return;
+			void boot.ready.icons();
+			wordsNow(client);
+			const key = `honiplug:${id}:${page.path}`;
+			kept.add(key);
+			ports.declareNavigation(key, { title: () => pageWords(page), icon: client.icon, to: opened.at }, {
+				allowed: allowedBy(id, navigation.policies),
+				place: { pluginId: id, index, before: navigation.before, order: client.order },
 			});
-			const words = await ready.words(client);
-			if (isAllowed(client) && !isPluginStopped(client.id)) {
-				await module.launch(createClientHost(host, createPluginPorts({ name: client.id, title: words.title }), client, slots, words));
-				// code が足さなかったウィジェットとタイムラインのボタンは、外す
-				declarations.drop(client.id);
-				settle(client.id, 'done');
-			} else {
-				settle(client.id, 'off');
-			}
-		} catch (err) {
-			dropSettings(client.id);
-			// 取り消された（取り直した一覧に無い）ものは、無効のまま
-			settle(client.id, isAllowed(client) ? 'failed' : 'off');
-			console.error('Failed to launch honiplug plugin:', client.id, err);
+			declared.set(key, { id, unused: false, remove: () => ports.removeNavigation(key) });
+		});
+
+		if (client.timelineButton !== undefined) {
+			void boot.ready.icons();
+			wordsNow(client);
+			const key = `${id}:timeline`;
+			kept.add(key);
+			const { policies } = client.timelineButton;
+			// 呼び直すたびに、並びと条件を替える
+			ports.declareTimelineButton(id, {
+				title: () => wordsNow(client).title,
+				icon: client.icon,
+				order: client.order,
+				before: client.pages.find(page => page.navigation !== undefined)?.navigation?.before,
+				allowed: allowedBy(id, policies),
+				state: () => outcomeOf(id).value,
+				open: openIfOnDemand,
+			});
+			declared.set(key, { id, unused: true, remove: () => ports.removeTimelineButton(id) });
 		}
-	};
 
-	/** 1 つのプラグインは、1 回だけ起こす。2 つ目の呼び出しは、同じ読み込みを待つ */
-	const launch = (client: PluginClient, entry: string): Promise<void> => {
-		let launching = launches.get(client.id);
-		if (launching == null) {
-			launching = run(client, entry);
-			launches.set(client.id, launching);
+		for (const widget of client.widgets) {
+			const { name, page, policies } = widget;
+			// 起動の時に読むプラグインの、行き先も決まりも書いていないウィジェットは、code が足すまで出さない
+			if (typeof name !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(name) || (client.load === 'start' && page === undefined && policies === undefined)) continue;
+			void boot.ready.icons();
+			wordsNow(client);
+			const key = `${id}:widget:${name}`;
+			kept.add(key);
+			if (declared.has(key)) continue;
+			declared.set(key, {
+				id,
+				unused: true,
+				remove: ports.declareWidget(id, {
+					name,
+					title: () => wordOf(wordsNow(client), widget.title) ?? wordsNow(client).title,
+					icon: client.icon,
+					link: () => {
+						const opened = page === undefined ? null : openedPage(page);
+						return opened == null ? null : { path: opened.at, title: pageWords(opened.page) };
+					},
+					allowed: allowedBy(id, policies),
+					state: () => outcomeOf(id).value,
+					offText: () => i18n.tsx.honiplugPluginNotEnabled({ name: wordsNow(client).title }),
+					open: openIfOnDemand,
+				}),
+			});
 		}
-		return launching;
-	};
+	}
+	for (const [key, item] of declared) {
+		if (kept.has(key)) continue;
+		item.remove();
+		declared.delete(key);
+	}
+}
 
-	const declarations = (() => {
-		/** 宣言から出した物の、外す関数。プラグインの id と、項目の鍵から。unused は、code が足さなければ外す物 */
-		const made = new Map<string, { id: string; remove: () => void; unused: boolean; }>();
-		const declare = (next: readonly PluginClient[]): void => {
-			const kept = new Set<string>();
-			for (const client of $i == null ? [] : next.filter(isUsable)) {
-				const { id } = client;
-				const pageWords = (page: ScreenPage) => wordOf(wordsNow(client), page.title) ?? wordsNow(client).title;
-				/** このプラグインが経路を持つページの、開く経路 */
-				const openedPage = (path: string): { page: ScreenPage; at: string; } | null => {
-					const page = declaredPageOf(client.pages, path) as ScreenPage | null;
-					const at = page == null ? null : openedPathOf(page);
-					return page != null && isPagePath(at) && slots.get(routeKey(at))?.claim.value?.client.id === id ? { page, at } : null;
-				};
+/** code が起きた後に残っている、足されなかったウィジェットの枠やボタンを、外す */
+function dropUnused(boot: Boot, id: string): void {
+	for (const item of boot.declared.values()) {
+		if (item.id === id && item.unused) item.remove();
+	}
+}
 
-				client.pages.forEach((page, index) => {
-					const { navigation } = page;
-					const opened = navigation === undefined || !isPagePath(page.path) ? null : openedPage(page.path);
-					if (navigation === undefined || opened == null) return;
-					void ready.icons();
-					wordsNow(client);
-					const key = `honiplug:${id}:${page.path}`;
-					kept.add(key);
-					ports.declareNavigation(key, { title: () => pageWords(page), icon: client.icon, to: opened.at }, {
-						allowed: allowedBy(id, navigation.policies),
-						place: { pluginId: id, index, before: navigation.before, order: client.order },
-					});
-					made.set(key, { id, unused: false, remove: () => ports.removeNavigation(key) });
-				});
+async function runPlugin(boot: Boot, client: PluginClient, entry: string): Promise<void> {
+	if (isPluginStopped(client.id)) return;
+	const { ready, ports } = boot;
+	boot.running.add(client.id);
+	// 読んでいる間に無効になった知らせも受けるよう、読み始める前に聞き始める
+	watchServer(boot);
+	try {
+		await Promise.all([ready.loadLibrary(), ports.loadParts()]);
 
-				if (client.timelineButton !== undefined) {
-					void ready.icons();
-					wordsNow(client);
-					const key = `${id}:timeline`;
-					kept.add(key);
-					const { policies } = client.timelineButton;
-					const current = (): PluginClient => listed.find(x => x.id === id) ?? client;
-					// 呼び直すたびに、並びと条件を替える
-					ports.declareTimelineButton(id, {
-						title: () => wordsNow(client).title,
-						icon: client.icon,
-						order: client.order,
-						before: client.pages.find(page => page.navigation !== undefined)?.navigation?.before,
-						allowed: allowedBy(id, policies),
-						state: () => outcomeOf(id).value,
-						open: () => {
-							if (current().load === 'opened') screens.open(id);
-						},
-					});
-					made.set(key, { id, unused: true, remove: () => ports.removeTimelineButton(id) });
-				}
+		const module = await import(/* @vite-ignore */ assetUrl(client, entry)).catch(async (err) => {
+			// 読めないこと（404 を含む）は、取り消しの合図にしない。1回だけ取り直して、残りを起こすかはその応答で決める
+			boot.refetched ??= fetchList(AbortSignal.timeout(LAUNCH_DEADLINE_MS)).then(list => {
+				boot.allowed = list ?? [];
+				// 開いた時に読む物で、まだ読んでいないものは、開いた時に取り直す
+				if (list == null) boot.listed.filter(x => x.load !== 'opened' || boot.launches.has(x.id)).forEach(x => settle(x.id, 'failed'));
+			});
+			await boot.refetched;
+			throw err;
+		});
+		const words = await ready.words(client);
+		if (isAllowed(boot, client) && !isPluginStopped(client.id)) {
+			await module.launch(createClientHost(ports.host, ports.createPluginPorts({ name: client.id, title: words.title }), client, boot.slots, words));
+			dropUnused(boot, client.id);
+			settle(client.id, 'done');
+		} else {
+			settle(client.id, 'off');
+		}
+	} catch (err) {
+		failedPlugins.add(client.id);
+		clearPages(boot.slots, client.id);
+		ports.removeAdded(client.id);
+		// 取り消された（取り直した一覧に無い）ものは、無効のまま
+		settle(client.id, isAllowed(boot, client) ? 'failed' : 'off');
+		console.error('Failed to launch honiplug plugin:', client.id, err);
+	}
+}
 
-				for (const widget of client.widgets) {
-					const { name, page, policies } = widget;
-					// 起動の時に読むプラグインで、行き先も決まりも書いていないウィジェットは、今までどおり code が足すのを待つ
-					if (typeof name !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(name) || (client.load === 'start' && page === undefined && policies === undefined)) continue;
-					void ready.icons();
-					wordsNow(client);
-					const key = `${id}:widget:${name}`;
-					kept.add(key);
-					if (made.has(key)) continue;
-					const title = () => wordOf(wordsNow(client), widget.title) ?? wordsNow(client).title;
-					const current = (): PluginClient => listed.find(x => x.id === id) ?? client;
-					made.set(key, {
-						id,
-						unused: true,
-						remove: ports.declareWidget(id, {
-							name,
-							title,
-							icon: client.icon,
-							link: () => {
-								const opened = page === undefined ? null : openedPage(page);
-								return opened == null ? null : { path: opened.at, title: pageWords(opened.page) };
-							},
-							allowed: allowedBy(id, policies),
-							state: () => outcomeOf(id).value,
-							offText: () => i18n.tsx.honiplugPluginNotEnabled({ name: wordsNow(client).title }),
-							open: () => {
-								if (current().load === 'opened') screens.open(id);
-							},
-						}),
-					});
-				}
-			}
-			for (const [key, item] of made) {
-				if (kept.has(key)) continue;
-				item.remove();
-				made.delete(key);
-			}
-		};
-		/** code が起きた後に残っている、足されなかったウィジェットの枠やボタンを、外す */
-		const drop = (id: string): void => {
-			for (const item of made.values()) {
-				if (item.id === id && item.unused) item.remove();
-			}
-		};
-		return { declare, drop };
-	})();
+/** 1 つのプラグインは、1 回だけ起こす。2 つ目の呼び出しは、同じ読み込みを待つ */
+function launch(boot: Boot, client: PluginClient, entry: string): Promise<void> {
+	let launching = boot.launches.get(client.id);
+	if (launching == null) {
+		launching = runPlugin(boot, client, entry);
+		boot.launches.set(client.id, launching);
+	}
+	return launching;
+}
 
+/** 取り直した一覧（取れなければ null）に、画面を合わせる。経路と宣言は、起こす前に決め直す */
+function adoptList(boot: Boot, screens: Screens, fetched: PluginClient[] | null): void {
+	boot.allowed = fetched ?? [];
+	boot.listed = fetched ?? boot.ready.embedded;
+	claimRoutes(boot.slots, boot.listed, boot.titleOf, screens, boot.ports.addRoute);
+	declare(boot, screens, boot.listed);
+	for (const client of boot.listed.filter(isUsable)) boot.running.add(client.id);
+	// 宣言だけで出している物が在れば、切られた知らせを聞く
+	if ($i != null && boot.listed.some(isUsable)) watchServer(boot);
+}
+
+/** 起動の時に読む物を、一覧の順に起こす。起こさない物（切れている・読まない）は、ここで決める。期限（expired）を過ぎたら、待たない */
+async function startListed(boot: Boot, expired: Promise<void>): Promise<void> {
+	// 一覧の順に呼んで、順に待つ。期限を過ぎたら、残りは待たずに呼ぶ
+	const settling: Promise<unknown>[] = [];
+	for (const client of boot.listed) {
+		if (client.entry == null || !isAllowed(boot, client) || client.load === 'never') {
+			// 題が出てから、「有効になっていません」にする
+			if (client.load === 'start') settling.push(boot.ready.words(client).then(() => settle(client.id, 'off')));
+			else settle(client.id, 'off');
+		} else if (client.load === 'start') {
+			const launching = Promise.race([boot.ready.icons(), expired]).then(() => launch(boot, client, client.entry!));
+			settling.push(launching);
+			await Promise.race([launching, expired]);
+		}
+	}
+
+	await Promise.race([Promise.all(settling), expired.then(() => sleep(SETTLE_AFTER_DEADLINE_MS))]);
+	for (const client of boot.listed) {
+		if (client.load === 'start') expire(client.id);
+	}
+}
+
+/** 画面を開いた後に読む物を、一覧の順に起こす */
+async function startShown(boot: Boot): Promise<void> {
+	for (const client of boot.listed.filter(x => x.load === 'shown')) {
+		if (client.entry == null || !isAllowed(boot, client)) continue;
+		const launching = Promise.race([boot.ready.icons(), sleep(LAUNCH_DEADLINE_MS)]).then(() => launch(boot, client, client.entry!));
+		await Promise.race([launching, sleep(LAUNCH_DEADLINE_MS)]);
+		expire(client.id);
+	}
+}
+
+/** 一覧が取れない間に「読み込めない」にする物。開いた時に読む物は、開いた時に取り直す */
+const waitingForList = (boot: Boot): readonly PluginClient[] => boot.listed.filter(x => x.load !== 'opened');
+
+/** 間を空けて一覧を取り直し、取れたら、画面を合わせ直して起こす。開いた時にだけ読む物しか無ければ、何もしない */
+async function startAfterRetry(boot: Boot, screens: Screens): Promise<void> {
+	if (!boot.listed.some(x => isUsable(x) && (x.load === 'start' || x.load === 'shown'))) return;
+	const list = await fetchListUntilAnswered();
+	for (const client of waitingForList(boot)) {
+		if (!boot.launches.has(client.id) && !isPluginStopped(client.id)) outcomeOf(client.id).value = 'pending';
+	}
+	adoptList(boot, screens, list);
+	await startListed(boot, sleep(LAUNCH_DEADLINE_MS));
+}
+
+/** 開いた時に読む。承認を確かめ直してから動かす */
+async function openOnDemand(boot: Boot, answered: Promise<unknown>, id: string): Promise<void> {
+	if (boot.launches.has(id) || isPluginStopped(id)) return;
+	let done = false;
+	const run = (async () => {
+		await answered;
+		const fresh = await fetchList(AbortSignal.timeout(LAUNCH_DEADLINE_MS));
+		const client = boot.listed.find(x => x.id === id);
+		const found = fresh?.find(x => x.id === id);
+		if (client == null || (fresh != null && (found == null || !isUsable(found)))) {
+			settle(id, 'off');
+		} else if (found == null || found.digest !== client.digest || client.entry == null) {
+			// 一覧が取れないか、画面を開いた後に中身が替わった。読み込み直せば直る
+			settle(id, 'failed');
+		} else {
+			boot.allowed = fresh!;
+			await Promise.race([boot.ready.icons(), sleep(LAUNCH_DEADLINE_MS)]);
+			await launch(boot, client, client.entry);
+		}
+	})().then(() => { done = true; });
+	await Promise.race([run, sleep(LAUNCH_DEADLINE_MS)]);
+	if (!done) expire(id);
+}
+
+function handleStops(boot: Boot): void {
 	onPluginStopped((id) => {
 		outcomeOf(id).value = 'off';
-		for (const slot of slots.values()) {
-			if (slot.claim.value?.client.id === id) slot.page.value = null;
-		}
+		clearPages(boot.slots, id);
 		// この画面で動いていないもの（前から切れている物）には、案内を出さない
-		if (running.has(id)) suggestReload();
+		if (boot.running.has(id)) suggestReload();
 	});
+}
+
+/** 返るのは、画面を開いた後に読むプラグインを起こす関数（画面を開いた後に呼ぶ） */
+export async function launchPluginClients(ports: PluginClientPorts): Promise<(() => void) | null> {
+	const ready = preparePluginClients(ports.loadIcons);
+	if (ready == null) return null;
+
+	const expired = new Promise<void>(resolve => ready.deadline.signal.addEventListener('abort', () => resolve(), { once: true }));
+	window.setTimeout(() => ready.deadline.abort(), LAUNCH_DEADLINE_MS);
+
+	const boot = createBoot(ready, ports);
+	const screens: Screens = { outcomeOf, open: id => void openOnDemand(boot, answered, id) };
+	handleStops(boot);
 
 	const fetchedRef = shallowRef(false);
-	const settled = ready.fetched.then(fetched => {
-		allowed = fetched ?? [];
-		listed = fetched ?? ready.embedded;
+	/** 1 回目の答えに、画面を合わせる */
+	const answered = ready.fetched.then(fetched => {
 		fetchedRef.value = true;
-		claimRoutes(slots, listed, titleOf, screens, addRoute);
-		declarations.declare(listed);
-		for (const client of listed.filter(isUsable)) running.add(client.id);
-		// 宣言だけで出している物が在れば、切られた知らせを聞く
-		if ($i != null && listed.some(isUsable)) watchServer();
+		adoptList(boot, screens, fetched);
 		return fetched;
 	});
 
-	/** 開いた時に読む。承認を確かめ直してから動かす */
-	const open = async (id: string): Promise<void> => {
-		if (launches.has(id) || isPluginStopped(id)) return;
-		let done = false;
-		const run = (async () => {
-			await settled;
-			const fresh = await fetchList(AbortSignal.timeout(LAUNCH_DEADLINE_MS));
-			const client = listed.find(x => x.id === id);
-			const found = fresh?.find(x => x.id === id);
-			if (client == null || (fresh != null && (found == null || !isUsable(found)))) {
-				settle(id, 'off');
-			} else if (found == null || found.digest !== client.digest || client.entry == null) {
-				// 一覧が取れないか、画面を開いた後に中身が替わった。読み込み直せば直る
-				settle(id, 'failed');
-			} else {
-				allowed = fresh!;
-				await Promise.race([ready.icons(), sleep(LAUNCH_DEADLINE_MS)]);
-				await launch(client, client.entry);
-			}
-		})().then(() => { done = true; });
-		await Promise.race([run, sleep(LAUNCH_DEADLINE_MS)]);
-		if (!done) expire(id);
-	};
-
 	forSettings = {
-		iconOf: id => listed.find(x => x.id === id)?.icon,
+		iconOf: id => boot.listed.find(x => x.id === id)?.icon,
 		read: (id) => {
-			const wanted = (): PluginClient[] => listed.filter(x => isUsable(x) && x.load !== 'never' && (id === null || x.id === id));
-			void settled.then(() => {
+			const wanted = (): PluginClient[] => boot.listed.filter(x => isUsable(x) && x.load !== 'never' && (id === null || x.id === id));
+			void answered.then(() => {
 				for (const client of wanted()) if (client.load === 'opened') screens.open(client.id);
 			});
 			return () => !fetchedRef.value || wanted().some(x => outcomeOf(x.id).value === 'pending');
@@ -712,47 +832,27 @@ export async function launchPluginClients(ports: PluginClientPorts): Promise<(()
 	};
 
 	// 画面が開く前に、埋まった一覧で経路を取り、宣言だけで出す物を出す。直接開いたページは、決まるまで待ちの印になる
-	claimRoutes(slots, ready.embedded, titleOf, screens, addRoute);
-	declarations.declare(ready.embedded);
+	claimRoutes(boot.slots, ready.embedded, boot.titleOf, screens, ports.addRoute);
+	declare(boot, screens, ready.embedded);
 
-	/** 起動の時に読む物を、一覧の順に起こす。起こさない物（切れている・読まない）は、ここで決める */
-	const starting = settled.then(async fetched => {
-		// 一覧が取れなかったのは、無効ではなく、読み込めなかった（開いた時に読む物は、開いた時に取り直す）
-		if (fetched == null) listed.filter(x => x.load !== 'opened').forEach(client => settle(client.id, 'failed'));
-
-		// 一覧の順に呼んで、順に待つ。期限を過ぎたら、残りは待たずに呼ぶ
-		const settling: Promise<unknown>[] = [];
-		for (const client of listed) {
-			if (client.entry == null || !isAllowed(client) || client.load === 'never') {
-				// 題が出てから、「有効になっていません」にする
-				if (client.load === 'start') settling.push(ready.words(client).then(() => settle(client.id, 'off')));
-				else settle(client.id, 'off');
-			} else if (client.load === 'start') {
-				const launching = Promise.race([ready.icons(), expired]).then(() => launch(client, client.entry!));
-				settling.push(launching);
-				await Promise.race([launching, expired]);
-			}
-		}
-
-		await Promise.race([Promise.all(settling), expired.then(() => sleep(SETTLE_AFTER_DEADLINE_MS))]);
-		for (const client of listed) {
-			if (client.load === 'start') expire(client.id);
-		}
-	}).catch(err => {
+	const failAll = (err: unknown): void => {
 		console.error('Failed to launch honiplug plugins:', err);
-		for (const client of listed) settle(client.id, 'failed');
-	});
+		for (const client of boot.listed) settle(client.id, 'failed');
+	};
+	/** 画面を開く前に待つのは、1 回目の答えの分だけ */
+	const starting = answered.then(async fetched => {
+		if (fetched != null) await startListed(boot, expired);
+		// 一覧が取れなかったのは、無効ではなく、読み込めなかった
+		else for (const client of waitingForList(boot)) settle(client.id, 'failed');
+	}).catch(failAll);
+	/** 起こしてよい一覧が取れた */
+	const listedByServer = answered.then(async fetched => {
+		if (fetched == null) await startAfterRetry(boot, screens);
+	}).catch(failAll);
 
 	if (ready.embedded.some(x => x.load === 'start')) await Promise.race([starting, sleep(SCREEN_WAIT_MS)]);
 
 	return () => {
-		void settled.then(async () => {
-			for (const client of listed.filter(x => x.load === 'shown')) {
-				if (client.entry == null || !isAllowed(client)) continue;
-				const launching = Promise.race([ready.icons(), sleep(LAUNCH_DEADLINE_MS)]).then(() => launch(client, client.entry!));
-				await Promise.race([launching, sleep(LAUNCH_DEADLINE_MS)]);
-				expire(client.id);
-			}
-		}).catch(err => console.error('Failed to launch honiplug plugins after the screen:', err));
+		void listedByServer.then(() => startShown(boot)).catch(err => console.error('Failed to launch honiplug plugins after the screen:', err));
 	};
 }

@@ -72,8 +72,19 @@ const stoppedPlugins = shallowRef<ReadonlySet<string>>(new Set());
 /** 止まったプラグインのコードが足した物。宣言だけで出している物は、有効でない文の枠になるので、数えない */
 const isStopped = (name: string): boolean => titles.has(name) && stoppedPlugins.value.has(name.slice(NAME_PREFIX.length).split(':')[0]);
 
-/** プラグインを切った時に、そのコードが足したウィジェットを、一覧と置いた先から外す（保存された並びには残る） */
-export function stopWidgets(pluginId: string): void {
+/**
+ * プラグインを切った時に、そのコードが足したウィジェットを、一覧と置いた先から外す（保存された並びには残る）
+ * keepDeclared なら、宣言だけで出していた物は、宣言の枠に戻す
+ */
+export function stopWidgets(pluginId: string, { keepDeclared = false }: Readonly<{ keepDeclared?: boolean; }> = {}): void {
+	if (keepDeclared) {
+		for (const name of [...titles.keys()]) {
+			const standIn = standIns.get(name);
+			if (standIn == null || !declaredWidgets.has(name) || !name.startsWith(`${NAME_PREFIX}${pluginId}:`)) continue;
+			titles.delete(name);
+			standIn.value = null;
+		}
+	}
 	stoppedPlugins.value = new Set([...stoppedPlugins.value, pluginId]);
 }
 

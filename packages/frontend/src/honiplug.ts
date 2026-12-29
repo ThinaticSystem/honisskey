@@ -24,8 +24,8 @@ import { deviceKind } from '@/utility/device-kind.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { registerPlace, stopPlaces } from '@/honiplug-place.js';
-import { putNavigationItem, removeNavigationItem } from '@/honiplug-navigation.js';
-import { onPluginStopped } from '@/honiplug-ports.js';
+import { putNavigationItem, removeNavigationItem, removeNavigationItemsOf } from '@/honiplug-navigation.js';
+import { isPluginStopped, onPluginStopped } from '@/honiplug-ports.js';
 import { routeKey } from '@/honiplug-placement.js';
 import { popup } from '@/os.js';
 import { isTouchUsing } from '@/utility/touch.js';
@@ -116,7 +116,8 @@ export type Host = {
 	language: () => string;
 	origin: string;
 	token: () => string | null;
-	noteMenu: (provide: NoteMenuProvider) => void;
+	/** owner は、足したプラグインの id（外す時に使う） */
+	noteMenu: (provide: NoteMenuProvider, owner?: string) => void;
 	page: (page: HostPage) => void;
 	/** key は、ナビゲーションバーの項目の鍵（プラグインの id を含む。利用者の並びに保存される） */
 	navigation: (item: NavigationItem, key: string) => {
@@ -125,7 +126,7 @@ export type Host = {
 		show: (on: boolean) => void;
 	};
 	/** どのページにも残る面（再生中の曲、続いている通話、送信中のファイルなど）を1つ足す */
-	persistent: (surface: HostPersistent) => {
+	persistent: (surface: HostPersistent, owner?: string) => {
 		/** 面を出す・消す（初めは消えている） */
 		show: (on: boolean) => void;
 	};
@@ -209,7 +210,7 @@ export function withPluginSettingsIndex(index: SearchIndexItem[]): SearchIndexIt
 	return combined;
 }
 
-const noteMenuProviders: NoteMenuProvider[] = [];
+let noteMenuProviders: { owner: string | null; provide: NoteMenuProvider; }[] = [];
 
 // どのページにも残る面の置き場所。足された面を、同じ角に縦に積む
 // ホストが決めるのは置き場所だけで、箱の見た目（背景・影・角丸・余白・幅）はプラグインが描画する
@@ -250,6 +251,23 @@ function getPersistentStack(): HTMLElement {
 
 	persistentStack = stack;
 	return stack;
+}
+
+/** 残る面に足した物。owner は、足したプラグインの id */
+let persistentSurfaces: { owner: string | null; container: HTMLElement; unmount: (() => void) | null; scope: ReturnType<typeof HoniPlugPartsModule.getPersistentScope>; }[] = [];
+
+function dropPersistentSurfaces(owner: string): void {
+	const dropped = persistentSurfaces.filter(x => x.owner === owner);
+	persistentSurfaces = persistentSurfaces.filter(x => x.owner !== owner);
+	for (const { container, unmount, scope } of dropped) {
+		try {
+			unmount?.();
+		} catch (err) {
+			console.error('Failed to unmount honiplug plugin from a persistent surface:', err);
+		}
+		scope.release(container);
+		container.remove();
+	}
 }
 
 const addedRoutes = new WeakSet<RouteDef>();
@@ -358,13 +376,16 @@ const createHost = (app: App): Host => ({
 	},
 	// 宣言だけで出している項目と、鍵が同じなら引き継ぐ
 	navigation: (item, key) => putNavigationItem('honiplug:' + key, { title: () => item.title, icon: item.icon, to: item.path }),
-	persistent: (surface) => {
+	persistent: (surface, owner) => {
 		// 面が画面に収まらないときは、プラグインが描画した箱の中でスクロールできるよう、高さを縮められるコンテナにする
 		const container = window.document.createElement('div');
 		container.style.cssText = 'display: none; flex-direction: column; min-height: 0;';
 		getPersistentStack().appendChild(container);
-		useLent().parts.getPersistentScope(app, mainRouter).own(container);
-		surface.mount(container);
+		const scope = useLent().parts.getPersistentScope(app, mainRouter);
+		scope.own(container);
+		const added = { owner: owner ?? null, container, unmount: null as (() => void) | null, scope };
+		persistentSurfaces.push(added);
+		added.unmount = surface.mount(container);
 
 		return {
 			show: (on) => {
@@ -423,8 +444,28 @@ const createPluginPorts = ({ name, title }: { name: string; title: string; }): P
 	},
 });
 
-function dropSettings(name: string): void {
-	pluginSettings.value = pluginSettings.value.filter(x => x.name !== name);
+/**
+ * プラグインの code が足した物を、種類ごとに外す関数の一覧。切った時と、起こすのに失敗した時に、全部呼ぶ
+ * 起こせなかった時は、宣言だけで出した項目と枠を残す（読み込めなかったことを伝える入口になる）
+ */
+const REMOVALS: readonly ((pluginId: string) => void)[] = [
+	id => { pluginSettings.value = pluginSettings.value.filter(x => x.name !== id); },
+	id => { noteMenuProviders = noteMenuProviders.filter(x => x.owner !== id); },
+	dropPersistentSurfaces,
+	id => removeNavigationItemsOf(id, { keepDeclared: !isPluginStopped(id) }),
+	stopPlaces,
+	id => stopWidgets(id, { keepDeclared: !isPluginStopped(id) }),
+	id => stopTimelineButtons(id, { keepDeclared: !isPluginStopped(id) }),
+];
+
+function removeAdded(pluginId: string): void {
+	for (const remove of REMOVALS) {
+		try {
+			remove(pluginId);
+		} catch (err) {
+			console.error('Failed to remove what honiplug plugin added:', pluginId, err);
+		}
+	}
 }
 
 /** 管理画面の「プラグイン」の項目。一覧と承認の口（admin/plugins/*）が管理者だけなので、管理者にだけ出す */
@@ -433,8 +474,8 @@ export function honiplugAdminItems(routeName: string | undefined): SuperMenuDef[
 }
 
 /** ノートメニューへ項目を足す口。プラグインがいくつ登録してもよい */
-export function addNoteMenuProvider(provide: NoteMenuProvider): void {
-	noteMenuProviders.push(provide);
+export function addNoteMenuProvider(provide: NoteMenuProvider, owner: string | null = null): void {
+	noteMenuProviders.push({ owner, provide });
 }
 
 function failedMenuItem(err: unknown): MenuLabel {
@@ -447,7 +488,7 @@ function failedMenuItem(err: unknown): MenuLabel {
  * 後から失敗する項目は、本体のメニューが待ちの表示のまま残すので、ここで受けて替える
  */
 export function noteMenuItems(note: Misskey.entities.Note, state: Promise<unknown>): MenuItem[] {
-	return noteMenuProviders.flatMap((provide) => {
+	return noteMenuProviders.flatMap(({ provide }) => {
 		try {
 			return provide({ note, state }).map((item): MenuItem => 'then' in item ? Promise.resolve(item).catch(failedMenuItem) : item);
 		} catch (err) {
@@ -497,15 +538,12 @@ let launchAfterScreen: (() => void) | null = null;
 async function launchAll(app: App): Promise<void> {
 	// プラグインのまわりで何が起きても、画面は開く
 	try {
-		// 止まったプラグインの置き場所は、描かない
-		onPluginStopped(stopPlaces);
-		onPluginStopped(stopWidgets);
-		onPluginStopped(stopTimelineButtons);
+		onPluginStopped(removeAdded);
 		launchAfterScreen = await launchPluginClients({
 			host: createHost(app),
 			createPluginPorts,
 			addRoute,
-			dropSettings,
+			removeAdded,
 			loadIcons: loadAllIcons,
 			loadParts: loadLent,
 			declareNavigation: (key, item, declared) => { putNavigationItem(key, item, declared); },

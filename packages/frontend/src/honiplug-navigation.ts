@@ -104,3 +104,16 @@ export function removeNavigationItem(key: string): void {
 	items.delete(key);
 	places.delete(key);
 }
+
+/** プラグインの項目を外す。keepDeclared なら、宣言した項目は残して、code が付けた印と出し方だけを戻す */
+export function removeNavigationItemsOf(pluginId: string, { keepDeclared }: Readonly<{ keepDeclared: boolean; }>): void {
+	for (const [key, item] of items) {
+		if (!key.startsWith(`honiplug:${pluginId}:`)) continue;
+		if (keepDeclared && places.has(key)) {
+			item.indicated.value = false;
+			item.shown.value = true;
+		} else {
+			removeNavigationItem(key);
+		}
+	}
+}

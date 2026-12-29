@@ -21,9 +21,9 @@ const BUSY_FIRST_WAIT_MS = 100;
 const BUSY_MAX_WAIT_MS = 1_000;
 const BUSY_GIVE_UP_MS = 8_000;
 
-/** 切られた物を確かめる一覧が取れない時の、次に取るまでの間。失敗のたびに倍にする */
-const LIST_FIRST_WAIT_MS = 2_000;
-const LIST_MAX_WAIT_MS = 60_000;
+/** プラグインの一覧が取れない時の、次に取るまでの間。失敗のたびに倍にする */
+export const LIST_FIRST_WAIT_MS = 2_000;
+export const LIST_MAX_WAIT_MS = 60_000;
 
 export type ChannelHandlers = {
 	message?: (type: string, body: unknown) => void;
