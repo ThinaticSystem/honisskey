@@ -8,7 +8,7 @@ import MkDialog from '@/components/MkDialog.vue';
 import MkWaitingDialog from '@/components/MkWaitingDialog.vue';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
-import { asPlainMfm } from '@/pages/admin/honiplug-plugins.state.js';
+import { asPlainMfm } from '@/utility/as-plain-mfm.js';
 
 // honiplug のプラグインへ貸す、本体の確かめ・誤り・待ちの窓とトースト
 // 本体の窓には役割も名前も無く、閉じた後のフォーカスも戻らないので、ここで補う

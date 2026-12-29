@@ -106,12 +106,7 @@ export function registerTimelineButton(pluginId: string, button: HostTimelineBut
 	return { show: (on) => { entry.shown.value = on; } };
 }
 
-/** 止まったプラグインの分は、ボタンも窓の中身も外す（開いている窓は閉じる） */
-export function stopTimelineButtons(pluginId: string): void {
-	stopped.add(pluginId);
-	const entry = entries.get(pluginId);
-	if (entry == null) return;
-	entries.delete(pluginId);
+function unmountContent(entry: Entry): void {
 	const { mounted, button } = entry;
 	if (mounted == null) return;
 	entry.mounted = null;
@@ -122,6 +117,20 @@ export function stopTimelineButtons(pluginId: string): void {
 	}
 	button.value?.scope.release(mounted.container);
 	mounted.container.remove();
+}
+
+/**
+ * 止まったプラグインの分は、ボタンも窓の中身も外す（開いている窓は閉じる）
+ * keepDeclared なら、窓の中身だけを外して、宣言のボタンを残す
+ */
+export function stopTimelineButtons(pluginId: string, { keepDeclared = false }: Readonly<{ keepDeclared?: boolean; }> = {}): void {
+	if (!keepDeclared) stopped.add(pluginId);
+	const entry = entries.get(pluginId);
+	if (entry == null) return;
+	if (!keepDeclared) entries.delete(pluginId);
+	unmountContent(entry);
+	// 残すボタンの窓は、また「読み込めない」を出せるように、中身が無い状態へ戻す
+	if (keepDeclared) entry.button.value = null;
 }
 
 /** 窓の中身の入れ物を parent に置く。初めて開いた時は、置いてから描く（文書に繋がった状態で描かせる） */

@@ -9,7 +9,7 @@ import type { Requirement } from './honiplug-plugins.config.js';
 
 export type AdminPlugin = Readonly<{
 	name: string;
-	/** false は、ファイルが無く、保存したデータだけが残っている。古いサーバーの答えには無い */
+	/** false は、ファイルが無く、保存したデータだけが残っている。欄が無ければ、ファイルは在る扱い */
 	installed?: boolean;
 	version: string | null;
 	description: string | null;
@@ -56,7 +56,7 @@ export type AdminPlugin = Readonly<{
 		timers: readonly Readonly<{ name: string; intervalSec: number; }>[];
 		events: readonly string[];
 	}> | null;
-	// 設定の欄が使う物。requirements と configDigest は、古いサーバーの答えには無い
+	// 設定の欄が使う物。requirements が無ければ足りない設定は error から読み、configDigest が無ければ設定の欄を出さない
 	configSchema?: unknown;
 	/** 管理人が変えた値だけ */
 	config?: Readonly<Record<string, unknown>> | null;
@@ -65,7 +65,7 @@ export type AdminPlugin = Readonly<{
 	/** 管理者が選んだ経路と名前（いま効く物）。読み込めないプラグインは null */
 	placement?: Readonly<{ pages?: Readonly<Record<string, string>>; titles?: Readonly<Record<string, string>>; order?: number; }> | null;
 	placementDigest?: string | null;
-	/** いまの並び順の印（全部の件に同じ値）。古いサーバーの答えには無い */
+	/** いまの並び順の印（全部の件に同じ値）。無ければ、並び順の欄を出さない */
 	orderDigest?: string;
 }>;
 
@@ -90,15 +90,7 @@ export function canDeleteData(plugin: Pick<AdminPlugin, 'installed' | 'enabled'>
 	return plugin.installed === false || !plugin.enabled;
 }
 
-/**
- * 窓（os.alert・os.confirm）の文は MFM で描かれるので、外から来た文（プラグインの名前・サーバーの文）は <plain> で包んで、文字のまま出す。
- * 中に終わりの印が在っても抜けないように、印の途中で分けて包み直す
- */
-export function asPlainMfm(text: string): string {
-	return text === '' ? '' : `<plain>${text.replaceAll('</plain>', '<</plain><plain>/plain>')}</plain>`;
-}
-
-/** 足りない設定の道筋。requirements の無いサーバーの答えでは、error の「not set: a, b」から読む */
+/** 足りない設定の道筋。requirements が無ければ、error の「not set: a, b」から読む */
 export function missingConfigOf(plugin: Pick<AdminPlugin, 'error' | 'requirements'>): string[] {
 	if (plugin.requirements != null) return plugin.requirements.filter(x => x.required && !x.isSet).map(x => x.path);
 	return plugin.error?.startsWith(MISSING) ? plugin.error.slice(MISSING.length).split(', ') : [];

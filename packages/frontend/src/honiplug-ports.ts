@@ -22,9 +22,9 @@ const BUSY_FIRST_WAIT_MS = 100;
 const BUSY_MAX_WAIT_MS = 1_000;
 const BUSY_GIVE_UP_MS = 8_000;
 
-/** 切られた物を確かめる一覧が取れない時の、次に取るまでの間。失敗のたびに倍にする */
-const LIST_FIRST_WAIT_MS = 2_000;
-const LIST_MAX_WAIT_MS = 60_000;
+/** プラグインの一覧が取れない時の、次に取るまでの間。失敗のたびに倍にする */
+export const LIST_FIRST_WAIT_MS = 2_000;
+export const LIST_MAX_WAIT_MS = 60_000;
 
 /** 許可が変わったという全員あての知らせを受けてから、自分の情報を取り直すまでの間の上限。全員が同時に取り直さないようにばらつかせる */
 const ACCOUNT_SPREAD_MS = 5_000;
@@ -360,7 +360,7 @@ export function createClientPorts(id: string): ClientPorts {
 		return JSON.parse(JSON.stringify({ policies: Object.fromEntries(own), settings }));
 	};
 
-	// 元の utility/mogomogo/init.ts の pollingInterval()（本体の composables/use-note-capture.ts と同じ値）
+	// 本体の composables/use-note-capture.ts と同じ間隔
 	const pollingIntervalInMs = () => prefer.s.pollingInterval === 1 ? 22_500 : prefer.s.pollingInterval === 2 ? 15_000 : 10_000;
 	// リアルタイムモードを切っている利用者には知らせが届かないので、プラグインが何かを呼ぶのに合わせて取り直す（定期の間隔より詰めない）
 	const polledApi: typeof api = (endpoint, params) => {
