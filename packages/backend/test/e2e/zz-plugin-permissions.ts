@@ -447,6 +447,52 @@ describe('permissions of plugins for other apps', () => {
 		assert.strictEqual((await use('mogomogo/config', token)).status, 200);
 	});
 
+	/** Holds back the statement that takes permissions from a token just written, until `meanwhile` is done */
+	const whileTokenIsTakenFrom = async <TValue>(work: () => Promise<TValue>, meanwhile: () => Promise<unknown>): Promise<TValue> => {
+		const lock = db.createQueryRunner();
+		// Not the statement of an approval, which takes from every token
+		await db.query(`CREATE OR REPLACE FUNCTION hold_take() RETURNS trigger AS $f$ BEGIN IF current_query() ~ '^\\s*UPDATE "access_token" SET "permission"' THEN PERFORM pg_advisory_xact_lock(4243); END IF; RETURN NULL; END $f$ LANGUAGE plpgsql`);
+		await db.query('CREATE TRIGGER hold_take BEFORE UPDATE ON "access_token" FOR EACH STATEMENT EXECUTE FUNCTION hold_take()');
+		try {
+			await lock.query('SELECT pg_advisory_lock(4243)');
+			let answer: Promise<TValue>;
+			try {
+				answer = work();
+				while ((await db.query('SELECT 1 FROM pg_locks WHERE locktype = \'advisory\' AND objid = 4243 AND NOT granted')).length === 0) {
+					await new Promise(resolve => setTimeout(resolve, 20));
+				}
+				await meanwhile();
+			} finally {
+				await lock.query('SELECT pg_advisory_unlock(4243)');
+			}
+			return await answer;
+		} finally {
+			await lock.release();
+			await db.query('DROP TRIGGER hold_take ON "access_token"');
+		}
+	};
+
+	test('a token is told the permissions that it holds, and another revocation made while it is being checked stays', async () => {
+		await approveMogomogo();
+		await approve('probe');
+		const request = await authorize(`read:account ${READ} write:plugin:probe`);
+		assert.ok(request.consent, request.error ?? '');
+		const exchange = await request.consent();
+		// The first plugin is revoked while the token is written, the second while what was lost is taken from it
+		const token = await whileTokenIsTakenFrom(
+			() => whileTokenIsWritten(exchange, revokeAndApproveAgain),
+			async () => {
+				await change('probe', { revoke: true });
+				await approve('probe');
+			});
+
+		assert.deepStrictEqual(token.scope?.split(' '), ['read:account']);
+		assert.deepStrictEqual((await db.query('SELECT "permission" FROM "access_token" WHERE "token" = $1', [token.access_token]))[0].permission, ['read:account']);
+		assert.strictEqual(await refusedFor('mogomogo/config', token.access_token!), 'PERMISSION_DENIED');
+		assert.strictEqual(await runProbe(token.access_token!), 'PERMISSION_DENIED');
+		assert.strictEqual((await use('i', token.access_token!)).status, 200);
+	});
+
 	test('the words of a plugin come as one line of plain text', async () => {
 		await approve('probe');
 		const words = (await describable('en-US')).find(entry => entry.permission === 'write:plugin:probe')!;

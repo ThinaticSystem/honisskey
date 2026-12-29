@@ -35,7 +35,7 @@ import Logger from '@/logger.js';
 import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
-import { grantablePluginPermissions, pluginConsentOf, withoutRevokedSinceConsent } from '@/core/honiplug/plugin-permissions.js';
+import { grantablePluginPermissions, pluginConsentOf, takeRevokedFromToken, withoutRevokedSinceConsent } from '@/core/honiplug/plugin-permissions.js';
 import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -727,9 +727,11 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				const accessToken = secureRndstr(128);
 				const now = new Date();
 
+				const id = this.idService.gen(now.getTime());
+
 				// NOTE: we don't have a setup for automatic token expiration
 				await this.accessTokensRepository.insert({
-					id: this.idService.gen(now.getTime()),
+					id,
 					lastUsedAt: now,
 					userId: granted.userId,
 					token: accessToken,
@@ -739,12 +741,13 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				});
 
 				// A new approval made after a revocation while the token was being written did not see it
-				const held = await withoutRevokedSinceConsent(this.pluginStateService, scopes, granted.pluginConsent);
+				await takeRevokedFromToken(this.pluginStateService, id, scopes, granted.pluginConsent);
+				// What the app is told is what the token holds, after whatever was taken from it meanwhile
+				const held = (await this.accessTokensRepository.findOneBy({ id }))?.permission ?? [];
 				if (held.length === 0) {
 					await this.accessTokensRepository.delete({ token: accessToken });
 					throw new InvalidGrantError('grant request is invalid');
 				}
-				if (held.length < scopes.length) await this.accessTokensRepository.update({ token: accessToken }, { permission: held });
 
 				if (granted.revoked) {
 					this.#logger.info('Canceling the token as the authorization code was revoked in parallel during the process.');
