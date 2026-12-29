@@ -19,15 +19,22 @@ const REAL = 'app/mogomogo/library.entry.real.fixture.js'
 const PICTURES = process.env.MOGOMOGO_PICTURES
 
 /** 利用者の絵の代わり（色の付いた丸）。絵の無い利用者は、行ではなく項目の並びで描かれるので、入れる */
-const face = (/** @type {string} */ color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="${color}"/></svg>`)}`
+const face = (/** @type {string} */ color) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="${color}"/></svg>`)}`
 
 /** 2 回とも同じサーバーの場所にする（リンクの行き先に入る）。どこへも通信しない（本物の部品の相手は、ページの中の偽の fetch） */
-const HOST = Object.freeze({ origin: 'https://mogomogo.invalid', token: 'fake-token', user: { id: 'me', username: 'honi', avatarUrl: face('#86b300') }, plugin: 'mogomogo' })
+const HOST = Object.freeze({
+  origin: 'https://mogomogo.invalid',
+  token: 'fake-token',
+  user: { id: 'me', username: 'honi', avatarUrl: face('#86b300') },
+  plugin: 'mogomogo',
+})
 /** 本物の部品の相手: ページの中の、偽の API と偽の stream。通信はしない。配信中の人が 2 人 */
 const FAKE_SERVER = `
   const answers = {
     'i': { avatarUrl: ${JSON.stringify(face('#86b300'))}, policies: { 'mogomogo:canMogomogo': true, 'mogomogo:canListenMogomogo': true } },
-    'mogomogo/users': [{ id: 'u1', username: 'mogu1', name: 'モゴ1', avatarUrl: ${JSON.stringify(face('#ff758c'))} }, { id: 'u2', username: 'mogu2', name: 'モゴ2', avatarUrl: ${JSON.stringify(face('#7f7fd5'))} }],
+    'mogomogo/users': [{ id: 'u1', username: 'mogu1', name: 'モゴ1', avatarUrl: ${JSON.stringify(face('#ff758c'))} }, { \
+id: 'u2', username: 'mogu2', name: 'モゴ2', avatarUrl: ${JSON.stringify(face('#7f7fd5'))} }],
   }
   const real = globalThis.fetch
   globalThis.requested = []
@@ -63,7 +70,11 @@ async function settled(opened, name) {
 }
 
 /** @param {{ inputs: string[] }} opened 束の入口から読んだ file */
-const onlyPlugin = ({ inputs }) => assert.ok(inputs.every((input) => /^(app\/mogomogo\/|shared\/|tools\/plugin-library\/shim\.js$)/.test(input)), inputs.join('\n'))
+const onlyPlugin = ({ inputs }) =>
+  assert.ok(
+    inputs.every((input) => /^(app\/mogomogo\/|shared\/|tools\/plugin-library\/shim\.js$)/.test(input)),
+    inputs.join('\n'),
+  )
 
 for (const [label, entry, setup, name] of [['偽のインフラ層', FAKE, undefined, 'ゆずはら'], ['本物の通信の部品', REAL, FAKE_SERVER, 'モゴ1']]) {
   describe(`モゴモゴ（${label}）`, () => {
@@ -100,7 +111,7 @@ describe('通話のライブラリを持たない入口で「話す」「聞く�
       await window.getByRole('button', { name: 'わかった' }).click()
       await window.waitFor({ state: 'hidden' })
       assert.equal(await page.evaluate(() => globalThis.requested.length), sent)
-      // 失敗は、元と同じ文で、開発者ツールに 1 件だけ出る（元の logMogomogoError）
+      // 失敗は、決まった文で、開発者ツールに 1 件だけ出る
       const logged = label === '話す' ? 'start mogomogo' : 'prick ears'
       assert.deepEqual(
         { pageErrors: opened.pageErrors, consoleErrors: opened.consoleErrors.map((text) => text.split(' Error: ')[0]) },

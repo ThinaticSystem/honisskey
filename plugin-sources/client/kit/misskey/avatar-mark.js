@@ -1,11 +1,10 @@
 /**
  * アバターの印（Misskey の語彙の avatarMark）。顔の絵の上に、作者が指した絵文字を重ねる、飾り。こちらの部品が描く顔（parts.js の avatar）と、
  * ホストが描くアバターの上の置き場所（ホストの口 place の avatar。組み立てる側が、Misskey のアダプターへ、placeAvatarMarks を渡す）が、同じ関数で描く。
- * 本家には、アバターに絵文字を舞わせる部品が無い。動きと寸法は、元の画面（honisskey の feature/mogomogo）の、ただ 1 つの実物
- * components/MkMogomogoNotes.vue（と utility/mogomogo/note-spawn.ts）を、絵文字を引数にして写した。本家の Vue の部品は、動かしていない。
+ * 本家には、アバターに絵文字を舞わせる部品が無い。本家の Vue の部品は、動かしていない。
  *
  * - 動きの設定が入: 絵文字 1 つにつき、2 つの印が、アバターの上の縁から湧いて、左右に揺れながら上へ飛んで、消える（3.6 秒で 1 周。等間隔に湧く。1 周ごとに、湧く位置と動きを選び直す）。
- *   ブラウザーが、動きを控える設定（prefers-reduced-motion）なら、舞う印は、出さない（元と同じ）
+ *   ブラウザーが、動きを控える設定（prefers-reduced-motion）なら、舞う印は、出さない
  * - 動きの設定が切: アバターの右上に、絵文字を 1 つ、置く
  * - 動きの設定は、ホストの口（animation）。読むのは、描くとき（kit/misskey/motion.js）
  * - 飾りなので、支援技術から隠し（aria-hidden）、押せず（pointer-events: none）、文字として選べない
@@ -20,7 +19,7 @@ import { avatarMarkOf } from './vocabulary.js'
 
 /** 1 つのアバターに載せる、絵文字の種類の上限 */
 export const AVATAR_MARKS_MAX = 2
-/** 1 周のあいだに湧く印の数（絵文字 1 つにつき）。見えている時間は、1 周の 8 割ほどなので、いつも 1〜2 個が見える（元の count の既定） */
+/** 1 周のあいだに湧く印の数（絵文字 1 つにつき）。見えている時間は、1 周の 8 割ほどなので、いつも 1〜2 個が見える */
 const NOTES_PER_MARK = 2
 /** 1 つの印が、湧いてから消えるまでの秒数。全部同じにして、湧く順を保つ */
 const DURATION_IN_S = 3.6
@@ -39,13 +38,13 @@ const SPAWN_MIN_GAP = 0.7
 export const avatarMarksOf = (marked) => [...new Set(marked.flatMap((one) => avatarMarkOf(one) ?? []))].slice(0, AVATAR_MARKS_MAX)
 
 /**
- * 印の箱の影の木の CSS。写した元（元の木の packages/frontend/src/components/MkMogomogoNotes.vue）:
+ * 印の箱の影の木の CSS:
  * - 箱: .root（アバターと同じ大きさで重ねる。z-index 3 = 絵とオンラインの印より上。大きさを、中の印が聞ける = container-type: size）
- * - 動き: @keyframes mogomogoFloat（6 つの区切り。透明から湧いて、揺れながら 3.2em 上へ）
- * - 印の大きさ: .note・.badge の font-size（アバターの短い辺の 40%。8px〜20px）。元とわざと違う所: 大きいアバターでは、20px で止めず、短い辺の 28% まで大きくする
+ * - 動き: @keyframes float（6 つの区切り。透明から湧いて、揺れながら 3.2em 上へ）
+ * - 印の大きさ: .note・.badge の font-size（アバターの短い辺の 40%。8px〜20px。大きいアバターでは、20px で止めず、短い辺の 28% まで大きくする）
  * - 舞う印: .note（上から 30% の高さ − 持ち上げ、まん中 + 湧く位置。影つき）。動きを控える設定では、出さない
  * - 絵文字: .emoji（高さ 1em の箱）
- * - 止まった印: .badge（右上に、0.2em はみ出す）。2 つめは、その左に並べる（元には無い。1 つなら、元と同じ所）
+ * - 止まった印: .badge（右上に、0.2em はみ出す）。2 つめは、その左に並べる
  */
 const CSS = `
 :host { position: absolute; inset: 0; z-index: 3; pointer-events: none; user-select: none; -webkit-user-select: none; container-type: size; }
@@ -83,7 +82,7 @@ function sheetFor(document) {
 }
 
 /**
- * 湧く位置（-1 = 左の端 〜 1 = 右の端）を選ぶ関数を作る。直前に選んだ位置から、SPAWN_MIN_GAP より離れた所だけを選ぶ（元の createSpawnPicker）。
+ * 湧く位置（-1 = 左の端 〜 1 = 右の端）を選ぶ関数を作る。直前に選んだ位置から、SPAWN_MIN_GAP より離れた所だけを選ぶ。
  * @param {() => number} random 0 以上 1 未満の乱数
  * @returns {() => number}
  */

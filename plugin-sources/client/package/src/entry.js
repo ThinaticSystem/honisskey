@@ -1,5 +1,5 @@
 /**
- * 束の入口（`client/index.js`）。今の入口（test-browser/page/pluginsHostedReal.js の launchMogomogo）と同じ宣言と本物の通信を組み立てて、
+ * 束の入口（`client/index.js`）。モゴモゴの宣言と本物の通信を組み立てて、
  * このプラグインのホストの口で据えた入口へ登録する。core の start と globalThis.msie は使わない（次の起こし方と混ざらない）。
  * 通話のライブラリ mogomogo/client は束に入れて、本物のインフラ層へ渡す。
  * install などの画面のライブラリの名前は、束に入れない: ホストが置く globalThis.honiplugLibrary から読む（画面の木の tools/plugin-library/）。

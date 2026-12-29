@@ -28,7 +28,8 @@ import { wordsFor } from './words.js'
  * @typedef {import('msie/adapter/dom.contract.js').FormRequirement} FormRequirement
  * @typedef {import('msie/adapter/dom.lit.js').Tools} Tools
  * @typedef {'waiting' | 'done' | 'failed' | 'asking'} Phase 窓に出すもの
- * @typedef {{ kind: 'waiting' | 'done' | 'failed' | 'asking', close: () => void, done?: (label?: string) => void, lasting?: boolean }} Shown ホストに出させた窓。待ちの印と済んだ印は、同じ窓
+ * @typedef {{ kind: 'waiting' | 'done' | 'failed' | 'asking', close: () => void, done?: (label?: string) => void, lasting?: boolean }} Shown ホストに出させた窓。
+ *   待ちの印と済んだ印は、同じ窓
  * @typedef {{ wasBusy: boolean, phase: Phase | null, shown: Shown | null }} Course
  *   窓の様子。wasBusy は、直近に描いたとき、実行の途中だったか。phase は、窓に出すもの（閉じていれば null）。shown は、いまホストに出させている窓
  */
@@ -203,7 +204,10 @@ function present(host, course, requirement, { emit }, { invalid, retry, closed }
   if (kind !== 'failed' || (requirement.failure === null && invalid.length === 0)) return
   const words = wordsFor(host)
   // 部品が入力の不正の文を渡していれば、その文だけを出す（本家の設定の画面の誤りの窓と同じ）
-  const { message, details, refusal } = invalid.length > 0 ? { message: invalid[0], details: invalid.slice(1), refusal: undefined } : /** @type {NonNullable<FormRequirement['failure']>} */ (requirement.failure)
+  const { message, details, refusal } =
+    invalid.length > 0
+      ? { message: invalid[0], details: invalid.slice(1), refusal: undefined }
+      : /** @type {NonNullable<FormRequirement['failure']>} */ (requirement.failure)
   // 本家の誤りの窓と同じ並び: 文言が何行かなら、1 行目が題で、残りが文。1 行だけなら、題は無い。文の次の行に、サーバーの断りの id
   const [first, ...rest] = message.split('\n')
   const title = rest.length === 0 ? undefined : first
@@ -235,7 +239,8 @@ function present(host, course, requirement, { emit }, { invalid, retry, closed }
  * 成り行きの窓を、ホストに出させる。操作のフォームの部品が、描くたびに呼ぶ。
  * @param {FormRequirement} requirement
  * @param {Pick<Tools, 'emit' | 'host'>} tools
- * @param {{ quiet?: boolean, invalid?: readonly string[], retry?: (() => void) | null, closed?: (() => void) | null }} [options] quiet が真なら、待ちと、済んだ印は、出さない（誤りと、確かめだけを出す。待ちを、自分の所に出す部品が使う）。
+ * @param {{ quiet?: boolean, invalid?: readonly string[], retry?: (() => void) | null, closed?: (() => void) | null }} [options] quiet が真なら、待ちと、済んだ印は、
+ *   出さない（誤りと、確かめだけを出す。待ちを、自分の所に出す部品が使う）。
  *   invalid は、窓に出す、入力の不正の文。retry は、同じ操作を、もう 1 度送る関数（在れば、待てば通る断りの窓を、やり直す口の在る窓にする）。closed は、誤りの窓が閉じた後に呼ぶ
  * @returns {void}
  */
@@ -264,7 +269,14 @@ export const misskeyAction = {
       }
     }
     const apart = requirement.place === 'apart' && requirement.fields.length === 0
-    courseWindow(requirement, tools, { quiet: !apart && waitsInline(host), retry: apart ? null : () => { host.querySelector(':scope > form.mk-action')?.requestSubmit() } })
+    courseWindow(requirement, tools, {
+      quiet: !apart && waitsInline(host),
+      retry: apart
+        ? null
+        : () => {
+            host.querySelector(':scope > form.mk-action')?.requestSubmit()
+          },
+    })
     return html`${apart ? nothing : html`<form novalidate class="mk-action" aria-busy=${requirement.busy ? 'true' : nothing} @submit=${submit}>
         ${drawAll(requirement.fields)}
         ${draw(requirement.run)}

@@ -25,7 +25,12 @@ const port = readFileSync(join(import.meta.dirname, '..', 'port.js'), 'utf8')
 
 test('MogomogoInfra・MogomogoSession の口が全部あり、余分が無い', async () => {
   const infra = await createRealInfra(
-    { origin: 'https://example.invalid', token: () => null, user: () => null, ...fakePorts({ origin: 'https://example.invalid', token: null, realtime: false }).ports },
+    {
+      origin: 'https://example.invalid',
+      token: () => null,
+      user: () => null,
+      ...fakePorts({ origin: 'https://example.invalid', token: null, realtime: false }).ports,
+    },
     { language: () => 'ja' },
   )
   // close は、口の外の、片付け（入口は持たないが、試験が使う）

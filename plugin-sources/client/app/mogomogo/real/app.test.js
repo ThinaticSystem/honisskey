@@ -3,14 +3,13 @@
 import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mogomogo } from '../app.js'
-import { createRealInfra } from './session.js'
 import { TEXTS } from '../texts.js'
 import { createFakeHost } from '../../../host/misskey.fixture.js'
 import { misskeyPlugin } from '../../../adapter/misskey.js'
 import { mogomogoSettings } from '../app.js'
+import { createRealInfra } from './session.js'
 import { ORIGIN, USERS_CHANNEL, fakeClient, fakeScope, fakeServer, fakeTimers, hostPorts, lite, settle } from './server.fixture.js'
 
-const STATES = ['broadcast', 'broadcasters', 'onAir', 'listening', 'reminder', 'statusNotification', 'reminderNotice', 'statusNotice']
 const opened = []
 after(() => { for (const infra of opened) infra.close() })
 
@@ -18,7 +17,11 @@ after(() => { for (const infra of opened) infra.close() })
 async function declared({ users = [lite('a')], policies, moderator = false, identity = 'me' } = {}) {
   const server = fakeServer({ users, ...(policies === undefined ? {} : { policies }) })
   const timers = fakeTimers()
-  const host = createFakeHost({ origin: ORIGIN, user: { id: 'me', username: 'me', avatarUrl: `${ORIGIN}/avatar/me.png`, isModerator: moderator }, token: 'test-token' })
+  const host = createFakeHost({
+    origin: ORIGIN,
+    user: { id: 'me', username: 'me', avatarUrl: `${ORIGIN}/avatar/me.png`, isModerator: moderator },
+    token: 'test-token',
+  })
   Object.assign(host.host, hostPorts(server, timers, 'test-token').ports)
   const infra = await createRealInfra(host.host, { language: () => 'ja', clock: timers })
   opened.push(infra)
@@ -40,7 +43,14 @@ async function declared({ users = [lite('a')], policies, moderator = false, iden
 describe('宣言（app.js）に本物を渡す', () => {
   test('どの状態も、例外なく最初の値が読める', async () => {
     const { read } = await declared({ users: [lite('a'), lite('far', { host: 'other.example', avatarUrl: null })] })
-    assert.deepEqual(await read('broadcast'), { id: 'me', avatarUrl: `${ORIGIN}/avatar/me.png`, live: false, listed: false, listeners: null, deviceUnavailable: false })
+    assert.deepEqual(await read('broadcast'), {
+      id: 'me',
+      avatarUrl: `${ORIGIN}/avatar/me.png`,
+      live: false,
+      listed: false,
+      listeners: null,
+      deviceUnavailable: false,
+    })
     assert.deepEqual((await read('broadcasters')).map((found) => found.id), ['a', 'far'])
     assert.equal(await read('onAir'), null)
     assert.deepEqual(await read('listening'), [])
@@ -68,7 +78,14 @@ describe('宣言（app.js）に本物を渡す', () => {
     await session.load('broadcast')
     server.socket.emit(USERS_CHANNEL, 'started', lite('me'))
     server.socket.emit('main', 'mogomogo:mogomogoListenersCountUpdated', { listenersCount: 2 })
-    assert.deepEqual(await read('broadcast'), { id: 'me', avatarUrl: `${ORIGIN}/avatar/me.png`, live: false, listed: true, listeners: null, deviceUnavailable: false })
+    assert.deepEqual(await read('broadcast'), {
+      id: 'me',
+      avatarUrl: `${ORIGIN}/avatar/me.png`,
+      live: false,
+      listed: true,
+      listeners: null,
+      deviceUnavailable: false,
+    })
     assert.equal(await read('onAir'), null)
     assert.equal(session.can('stop', { broadcast: 'me' }), false)
   })
@@ -122,7 +139,20 @@ async function mounted({ policies = { 'mogomogo:canMogomogo': true, 'mogomogo:ca
   const definition = mogomogo(infra)
   /** @type {any[]} */ const questions = []
   /** @type {string[]} */ const failed = []
-  const notifier = { alert() {}, tell() {}, question: (/** @type {any} */ asked) => { questions.push(asked); return { close() {} } }, fail: (/** @type {string} */ message) => { failed.push(message) }, askable: () => false, ask: async () => {}, pin: () => ({ set() {} }) }
+  const notifier = {
+    alert() {},
+    tell() {},
+    question: (/** @type {any} */ asked) => {
+      questions.push(asked)
+      return { close() {} }
+    },
+    fail: (/** @type {string} */ message) => {
+      failed.push(message)
+    },
+    askable: () => false,
+    ask: async () => {},
+    pin: () => ({ set() {} }),
+  }
   misskeyPlugin(host.host, { notifier, avatarMark: () => () => {}, pageLink: () => () => {} }).mount(definition, mogomogoSettings('ja').misskeyPlugin)
   const session = definition.connect({ kind: 'person', client: null, identity: 'me' })
   server.socket.accept()

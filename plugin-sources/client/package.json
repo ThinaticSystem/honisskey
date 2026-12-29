@@ -10,7 +10,8 @@
   },
   "scripts": {
     "prepare": "node tools/msie-types.mjs && tsc -p tsconfig.types.json",
-    "test": "node --test \"{adapter,app,host,kit,shared}/**/*.test.js\""
+    "test": "node --test \"{adapter,app,host,kit,shared}/**/*.test.js\"",
+    "lint": "eslint ."
   },
   "dependencies": {
     "lit": "3.3.3",

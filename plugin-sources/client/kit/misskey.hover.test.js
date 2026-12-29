@@ -9,8 +9,20 @@ import { openPage } from '../test-browser/harness.js'
 /** @typedef {import('playwright-core').Page} Page */
 
 const THEMES = {
-  明: { '--MI_THEME-accent': '#86b300', '--MI_THEME-buttonGradateA': '#86b300', '--MI_THEME-buttonGradateB': '#4ab300', '--MI_THEME-buttonHoverBg': 'rgba(0, 0, 0, 0.1)', '--MI_THEME-buttonBg': 'rgba(0, 0, 0, 0.05)' },
-  暗: { '--MI_THEME-accent': '#b48fe0', '--MI_THEME-buttonGradateA': '#c06fd8', '--MI_THEME-buttonGradateB': '#7d8fe8', '--MI_THEME-buttonHoverBg': 'rgba(255, 255, 255, 0.1)', '--MI_THEME-buttonBg': 'rgba(255, 255, 255, 0.05)' },
+  明: {
+    '--MI_THEME-accent': '#86b300',
+    '--MI_THEME-buttonGradateA': '#86b300',
+    '--MI_THEME-buttonGradateB': '#4ab300',
+    '--MI_THEME-buttonHoverBg': 'rgba(0, 0, 0, 0.1)',
+    '--MI_THEME-buttonBg': 'rgba(0, 0, 0, 0.05)',
+  },
+  暗: {
+    '--MI_THEME-accent': '#b48fe0',
+    '--MI_THEME-buttonGradateA': '#c06fd8',
+    '--MI_THEME-buttonGradateB': '#7d8fe8',
+    '--MI_THEME-buttonHoverBg': 'rgba(255, 255, 255, 0.1)',
+    '--MI_THEME-buttonBg': 'rgba(255, 255, 255, 0.05)',
+  },
 }
 const lighter = (/** @type {string} */ name) => `hsl(from var(${name}) h s calc(l + 5))`
 /** 本家の MkButton の、乗せた・押したときの背景 */
@@ -37,13 +49,33 @@ const computed = (page, expected) => page.evaluate((value) => {
 /** @param {Page} page @returns {Promise<{ color: string, image: string }>} 置いた口の、いまの背景（切り替えの 0.1 秒を待ってから） */
 async function backgroundOf(page) {
   await page.waitForTimeout(250)
-  return page.locator('#probe button').evaluate((button) => ({ color: getComputedStyle(button).backgroundColor, image: getComputedStyle(button).backgroundImage }))
+  return page
+    .locator('#probe button')
+    .evaluate((button) => ({ color: getComputedStyle(button).backgroundColor, image: getComputedStyle(button).backgroundImage }))
 }
 
 const PLACES = [
-  ['ページの行の口', 'factNotices', (/** @type {string} */ attribute) => `<div class="mk-row"><div class="mk-row-actions"><button type="button" class="mk-button mk-run mk-gradate" ${attribute}>KT</button></div></div>`, PRIMARY],
-  ['ページの口', 'factNotices', (/** @type {string} */ attribute) => `<button type="button" class="mk-button mk-run mk-gradate" ${attribute}>始める</button>`, GRADATE],
-  ['利用者のページの頭の口', 'attachedLibrary', (/** @type {string} */ attribute) => `<div class="mk-attached mk-attached-form"><div class="mk-row-actions"><button type="button" class="mk-run mk-gradate" ${attribute}>KT</button></div></div>`, PRIMARY],
+  [
+    'ページの行の口',
+    'factNotices',
+    (/** @type {string} */ attribute) =>
+      `<div class="mk-row"><div class="mk-row-actions"><button type="button" class="mk-button mk-run mk-gradate" ${attribute}>KT</button></div></div>`,
+    PRIMARY,
+  ],
+  [
+    'ページの口',
+    'factNotices',
+    (/** @type {string} */ attribute) => `<button type="button" class="mk-button mk-run mk-gradate" ${attribute}>始める</button>`,
+    GRADATE,
+  ],
+  [
+    '利用者のページの頭の口',
+    'attachedLibrary',
+    (/** @type {string} */ attribute) =>
+      `<div class="mk-attached mk-attached-form"><div class="mk-row-actions"><button type="button" class="mk-run mk-gradate" \
+${attribute}>KT</button></div></div>`,
+    PRIMARY,
+  ],
 ]
 
 describe('主の色の口に乗せる・押すと、本家の MkButton と同じ明るさになる（ヘッドレス Chromium）', () => {
@@ -52,7 +84,9 @@ describe('主の色の口に乗せる・押すと、本家の MkButton と同じ
       const { page } = await openPage(t, fixture)
       if (fixture === 'attachedLibrary') await page.evaluate(() => globalThis.testControl && null)
       for (const [theme, variables] of Object.entries(THEMES)) {
-        await page.evaluate((values) => { for (const [name, value] of Object.entries(values)) document.documentElement.style.setProperty(name, value) }, variables)
+        await page.evaluate((values) => {
+          for (const [name, value] of Object.entries(values)) document.documentElement.style.setProperty(name, value)
+        }, variables)
         await place(page, markup(''))
         const rest = await backgroundOf(page)
         await page.locator('#probe button').hover()

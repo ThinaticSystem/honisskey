@@ -1,19 +1,20 @@
 /**
- * 聞き耳を立てる・畳む。複数の人を同時に聞ける。元は utility/mogomogo/ears.ts（順番と条件も同じ）。AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）
- * 元と違う所: 始め直した相手への聞き直しに失敗したら、誤りの文ではなく、終わりの知らせ（わけ）で知らせる。
+ * 聞き耳を立てる・畳む。複数の人を同時に聞ける。AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）
+ * 始め直した相手への聞き直しに失敗したら、誤りの文ではなく、終わりの知らせ（わけ）で知らせる。
  * ブラウザーが自動再生を止めたら blocked にする（画面が「タップして再生」を出す。勝手には再生し直さない）
  */
-import { apiCodeOf, failureOf, logError, logWarning } from './errors.js'
 import { detailOf, failed, reasonOf } from '../failure.js'
+import { apiCodeOf, failureOf, logError, logWarning } from './errors.js'
 
 /**
  * @typedef {import('../port.js').EndReason} EndReason
  * @typedef {import('./transport.js').Reaching} Transport
  * @typedef {{ id: string, username: string, name?: string | null, host?: string | null, avatarUrl?: string | null }} UserLite
- * @typedef {{ host: UserLite, listeners: number, volume: number, reachable: boolean, reconnecting: boolean, blocked: boolean, session: any, controller: AbortController }} Ear
+ * @typedef {{ host: UserLite, listeners: number, volume: number, reachable: boolean, reconnecting: boolean, blocked: boolean, session: any, controller:
+ *   AbortController }} Ear
  */
 
-/** 聞き耳を立てるのに失敗しても、ふつうに起きるもの（ログは警告にする。元の EXPECTED_PRICK_EARS_ERRORS） */
+/** 聞き耳を立てるのに失敗しても、ふつうに起きるもの（ログは警告にする） */
 const EXPECTED_ERRORS = new Set(['NOT_MOGOMOGOING', 'MOGOMOGO_LISTEN_NOT_ALLOWED'])
 
 /** @param {UserLite} user */
@@ -26,7 +27,7 @@ const nameOf = (user) => user.name || user.username
  * @param {() => Promise<Record<string, any>>} options.loadOptions
  * @param {() => void} options.changed
  * @param {(reason: EndReason, name: string, more?: Pick<import('../port.js').Ended, 'failure' | 'detail'>) => void} options.ended
- * @param {(key: 'announceFoldedEars' | 'announcePrickedEars', name: string) => void} options.say 読み上げる（元の ears.ts の foldEars・prickEars の announce）
+ * @param {(key: 'announceFoldedEars' | 'announcePrickedEars', name: string) => void} options.say 読み上げる
  * @param {(name: string) => void} options.claim
  * @param {(userId: string) => void} options.gone 相手がやめていた（一覧から外す）
  */
@@ -94,7 +95,12 @@ export function createEars({ client, transport, loadOptions, changed, ended, say
     try {
       if (client === null) throw failed('micNotSupported')
       const { maxBitrate: _speaking, ...options } = await loadOptions()
-      session = await client.TappingSession.start({ transport: listenTransport(transport, host.id), volume: ear.volume, signal: ear.controller.signal, ...options })
+      session = await client.TappingSession.start({
+        transport: listenTransport(transport, host.id),
+        volume: ear.volume,
+        signal: ear.controller.signal,
+        ...options,
+      })
     } catch (error) {
       // 繋いでいる間に、聞くのをやめた
       if (ears.get(host.id) !== ear) return
@@ -143,7 +149,7 @@ export function createEars({ client, transport, loadOptions, changed, ended, say
       release(userId)?.stop().catch(() => {})
       ended('sessionLost', nameOf(ear.host))
     },
-    /** 相手が別のタブや端末で始め直した。音量を引き継いで、新しい方を聞き直す（終わりの知らせは出さず、聞き耳を立てたことを読み上げる = 元の ears.ts は prickEars を呼び直す） @param {UserLite} host */
+    /** 相手が別のタブや端末で始め直した。音量を引き継いで、新しい方を聞き直す（終わりの知らせは出さず、聞き耳を立てたことを読み上げる） @param {UserLite} host */
     relistenBecauseRestarted: (host) => {
       const ear = ears.get(host.id)
       // 接続中なら、始め直した後の方につながる

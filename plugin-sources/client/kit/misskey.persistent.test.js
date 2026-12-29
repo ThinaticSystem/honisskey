@@ -18,6 +18,7 @@ const SURFACE = 'msie-surface[place="persistent"]'
 const treeOf = async (page) => (await page.locator(SURFACE).ariaSnapshot()).split('\n').filter((line) => line !== '')
 /** @param {Page} page @returns {Promise<{ playing: boolean, volume: number, uploads: { id: string }[], calls: string[] }>} 外の世界 */
 const worldOf = (page) => page.evaluate(() => globalThis.testControl.world())
+
 /**
  * 値が、期待になるまで待つ（5 秒まで）。
  * @template TValue
@@ -54,8 +55,19 @@ describe('Misskey の見た目の、どのページにも残る面を、音楽�
     const { page, pageErrors, consoleErrors } = await openPage(t, 'persistentJukebox')
 
     assert.deepEqual(await treeOf(page), FULL)
-    const subs = await page.locator(`${SURFACE} .mk-persistent-sub`).evaluateAll((lines) => lines.map((line) => [...line.childNodes].filter((node) => node.nodeType === Node.ELEMENT_NODE || (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== ''))
-      .map((node) => (node instanceof Element ? [node.getAttribute('aria-hidden'), (node.textContent ?? '').trim(), node.querySelectorAll('i').length, node.getBoundingClientRect().width > 2] : (node.textContent ?? '').trim()))))
+    const subs = await page
+      .locator(`${SURFACE} .mk-persistent-sub`)
+      .evaluateAll((lines) =>
+        lines.map((line) =>
+          [...line.childNodes]
+            .filter((node) => node.nodeType === Node.ELEMENT_NODE || (node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== ''))
+            .map((node) =>
+              node instanceof Element
+                ? [node.getAttribute('aria-hidden'), (node.textContent ?? '').trim(), node.querySelectorAll('i').length, node.getBoundingClientRect().width > 2]
+                : (node.textContent ?? '').trim(),
+            ),
+        ),
+      )
     assert.deepEqual(subs, [[['true', '3人', 1, true], [null, '3人が聞いています', 0, false]], ['60% 送りました']])
     assert.equal(await page.locator(`${SURFACE} .mk-persistent`).evaluate((box) => box.getBoundingClientRect().width), 324)
     assert.deepEqual([pageErrors, consoleErrors], [[], []])
@@ -63,7 +75,17 @@ describe('Misskey の見た目の、どのページにも残る面を、音楽�
 
   test('絵を宣言した口は、絵だけ（名前は、読み上げと吹き出し）。宣言していない口は、名前のまま', async (t) => {
     const { page } = await openPage(t, 'persistentJukebox')
-    const look = (/** @type {string} */ name) => page.locator(SURFACE).getByRole('button', { name, exact: true }).evaluate((button) => [(button.textContent ?? '').trim(), button.getAttribute('aria-label'), button.getAttribute('title'), button.querySelectorAll('i.ti-x').length, button.getBoundingClientRect().width])
+    const look = (/** @type {string} */ name) =>
+      page
+        .locator(SURFACE)
+        .getByRole('button', { name, exact: true })
+        .evaluate((button) => [
+          (button.textContent ?? '').trim(),
+          button.getAttribute('aria-label'),
+          button.getAttribute('title'),
+          button.querySelectorAll('i.ti-x').length,
+          button.getBoundingClientRect().width,
+        ])
 
     assert.deepEqual(await look('送るのをやめる'), ['', '送るのをやめる', '送るのをやめる', 1, 32])
     assert.deepEqual((await look('止める')).slice(0, 4), ['止める', null, null, 0])
@@ -77,9 +99,35 @@ describe('Misskey の見た目の、どのページにも残る面を、音楽�
     const look = () => slider.evaluate((input) => {
       const style = getComputedStyle(input)
       const [box, holder] = [input.getBoundingClientRect(), /** @type {Element} */ (input.parentElement).getBoundingClientRect()]
-      return { width: box.width, holder: holder.width, height: box.height, appearance: style.appearance, margin: style.margin, radius: style.borderRadius, background: style.backgroundColor, color: style.color, value: input.style.getPropertyValue('--value') }
+      return {
+        width: box.width,
+        holder: holder.width,
+        height: box.height,
+        appearance: style.appearance,
+        margin: style.margin,
+        radius: style.borderRadius,
+        background: style.backgroundColor,
+        color: style.color,
+        value: input.style.getPropertyValue('--value'),
+      }
     })
-    assert.deepEqual(await look(), { width: 64, holder: 64, height: 24, appearance: 'none', margin: '0px', radius: '26px', background: 'rgba(0, 0, 0, 0)', color: await page.evaluate(() => { const probe = document.body.appendChild(document.createElement('span')); probe.style.color = 'var(--MI_THEME-accent)'; const color = getComputedStyle(probe).color; probe.remove(); return color }), value: '40%' })
+    assert.deepEqual(await look(), {
+      width: 64,
+      holder: 64,
+      height: 24,
+      appearance: 'none',
+      margin: '0px',
+      radius: '26px',
+      background: 'rgba(0, 0, 0, 0)',
+      color: await page.evaluate(() => {
+        const probe = document.body.appendChild(document.createElement('span'))
+        probe.style.color = 'var(--MI_THEME-accent)'
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+      }),
+      value: '40%',
+    })
     await slider.focus()
     await page.keyboard.press('ArrowRight')
     await eventually(async () => (await look()).value, '45%')
@@ -88,7 +136,8 @@ describe('Misskey の見た目の、どのページにも残る面を、音楽�
   test('ものが、待ちの事実を持つあいだ、その行の、入力の無い操作の口は、薄くなって、押せない（フォーカスは、失わない）。事実が偽に戻ると、押せる', async (t) => {
     const { page } = await openPage(t, 'persistentJukebox')
     const cancel = page.locator(SURFACE).getByRole('button', { name: '送るのをやめる', exact: true })
-    const look = () => cancel.evaluate((button) => [button.getAttribute('aria-disabled'), button.disabled, getComputedStyle(button).opacity, getComputedStyle(button).cursor])
+    const look = () =>
+      cancel.evaluate((button) => [button.getAttribute('aria-disabled'), button.disabled, getComputedStyle(button).opacity, getComputedStyle(button).cursor])
 
     assert.deepEqual(await look(), [null, false, '1', 'pointer'])
     await cancel.focus()
@@ -118,12 +167,22 @@ describe('Misskey の見た目の、どのページにも残る面を、音楽�
       warn.remove()
       const style = box === null ? null : getComputedStyle(box)
       // 状態の箱は、汎用の描きの、左の線と余白を持たない（文の始まりが、ほかの行と、そろう）
-      return [(line.textContent ?? '').trim(), line.querySelector('i')?.classList[1] ?? null, style === null ? null : [style.display, style.color === expected, style.borderInlineStartWidth, style.paddingInlineStart]]
+      return [
+        (line.textContent ?? '').trim(),
+        line.querySelector('i')?.classList[1] ?? null,
+        style === null ? null : [style.display, style.color === expected, style.borderInlineStartWidth, style.paddingInlineStart],
+      ]
     }))
     const before = await facts()
 
     await page.evaluate(() => globalThis.testControl.setFacts({ stalled: true, shared: true }))
-    await eventually(async () => (await facts()).slice(before.length), [['送れていません', 'ti-alert-triangle', ['block', true, '0px', '0px']], ['共有中', 'ti-users', null]])
+    await eventually(
+      async () => (await facts()).slice(before.length),
+      [
+        ['送れていません', 'ti-alert-triangle', ['block', true, '0px', '0px']],
+        ['共有中', 'ti-users', null],
+      ],
+    )
     assert.equal(await page.locator(SURFACE).getByRole('status').count(), 1)
     await page.evaluate(() => globalThis.testControl.setFacts({ stalled: false, shared: false }))
     await eventually(facts, before)
@@ -133,7 +192,13 @@ describe('Misskey の見た目の、どのページにも残る面を、音楽�
     const { page } = await openPage(t, 'persistentJukebox')
     const slider = page.locator(SURFACE).getByRole('slider', { name: '朝の音量' })
 
-    assert.deepEqual(await slider.evaluate((input) => ['min', 'max', 'step', 'value', 'aria-valuetext'].map((name) => input.getAttribute(name))), ['0', '100', '5', '40', '40%'])
+    assert.deepEqual(await slider.evaluate((input) => ['min', 'max', 'step', 'value', 'aria-valuetext'].map((name) => input.getAttribute(name))), [
+      '0',
+      '100',
+      '5',
+      '40',
+      '40%',
+    ])
     await slider.focus()
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('ArrowRight')
@@ -155,7 +220,10 @@ describe('Misskey の見た目の、どのページにも残る面を、音楽�
     assert.equal(await page.locator('dialog[open]').count(), 0)
     await page.locator(SURFACE).getByRole('button', { name: '送るのをやめる', exact: true }).click()
     await eventually(() => page.locator(`${SURFACE} [role="region"]`).count(), 0)
-    assert.deepEqual(await page.locator(SURFACE).evaluate((surface) => [surface.getBoundingClientRect().height, (surface.shadowRoot?.textContent ?? '').trim()]), [0, ''])
+    assert.deepEqual(
+      await page.locator(SURFACE).evaluate((surface) => [surface.getBoundingClientRect().height, (surface.shadowRoot?.textContent ?? '').trim()]),
+      [0, ''],
+    )
     assert.deepEqual(await worldOf(page).then((world) => [world.playing, world.uploads]), [false, []])
   })
 })

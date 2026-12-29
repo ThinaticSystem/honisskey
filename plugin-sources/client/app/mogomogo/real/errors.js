@@ -1,14 +1,14 @@
 /**
- * 通信と通話の失敗を、ポートの失敗（failure.js のわけ）にする。引き分けは、元の utility/mogomogo/api.ts の errorText と同じ順（API の誤り → マイク → 通話 → 届かない）。
+ * 通信と通話の失敗を、ポートの失敗（failure.js のわけ）にする。引き分けの順は、API の誤り → マイク → 通話 → 届かない。
  * 通話のライブラリの失敗は、cause をたどって見分ける（API の誤りは、TransportError に包まれて届く）。AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）
  *
- * 画面には、わけだけを出す。調べるための詳しいことは、ここで、元の utility/mogomogo/logger.ts と同じ文で、開発者ツールに出す
+ * 画面には、わけだけを出す。調べるための詳しいことは、ここで、開発者ツールに出す
  */
 import { failed, reasonOf } from '../failure.js'
 
 /** @typedef {import('../failure.js').FailureReason} FailureReason */
 
-/** 元の api.ts の API_ERRORS と同じ引き分け。ほかの API の誤りは internal（ポートに「問題が発生しました」に当たるわけが無い）
+/** API の誤りの名前から、わけへ。表に無いものは internal（ポートに「問題が発生しました」に当たるわけが無い）
  * @type {Readonly<Record<string, FailureReason>>} */
 const API = Object.freeze({
   NOT_MOGOMOGOING: 'notMogomogoing',
@@ -18,13 +18,18 @@ const API = Object.freeze({
   MOGOMOGO_NOT_ALLOWED: 'notAllowed',
   MOGOMOGO_LISTEN_NOT_ALLOWED: 'listenNotAllowed',
   RATE_LIMIT_EXCEEDED: 'rateLimited',
-  // 元に無い。ホストがプラグインを動かせないほど混んでいる（ホストの口が、送り直した後の断り）
+  // ホストがプラグインを動かせないほど混んでいる（ホストの口が、送り直した後の断り）
   PLUGIN_BUSY: 'busy',
   INTERNAL_ERROR: 'internal',
 })
 /** @type {Readonly<Record<string, FailureReason>>} */
 const MEDIA = Object.freeze({
-  notAllowed: 'micNotAllowed', notFound: 'micNotFound', notReadable: 'micNotReadable', notSupported: 'micNotSupported', processingFailed: 'audioProcessingFailed', unknown: 'micUnknown',
+  notAllowed: 'micNotAllowed',
+  notFound: 'micNotFound',
+  notReadable: 'micNotReadable',
+  notSupported: 'micNotSupported',
+  processingFailed: 'audioProcessingFailed',
+  unknown: 'micUnknown',
 })
 /** @type {Readonly<Record<string, FailureReason>>} */
 const WEB_RTC = Object.freeze({
@@ -42,7 +47,8 @@ function find(error, test) {
 }
 
 /** @param {unknown} error @returns {string | null} API の誤り（{ code, id, message }。Error ではない）の code */
-export const apiCodeOf = (error) => find(error, (found) => typeof found === 'object' && !(found instanceof Error) && typeof found.code === 'string')?.code ?? null
+export const apiCodeOf = (error) =>
+  find(error, (found) => typeof found === 'object' && !(found instanceof Error) && typeof found.code === 'string')?.code ?? null
 
 /** @param {unknown} error @returns {FailureReason} code の無いものは、届かなかった */
 function reasonFor(error) {
@@ -64,7 +70,7 @@ export function failureOf(error) {
   return Object.assign(failed(reason, reason === 'micUnknown' ? mediaCauseName(error) : null), { cause: error })
 }
 
-/** 元の api.ts の errorText は、原因の分からないマイクの失敗に、ブラウザーのエラー名（DOMException の name）も添える @param {unknown} error @returns {string | null} */
+/** 原因の分からないマイクの失敗に添える、ブラウザーのエラー名（DOMException の name） @param {unknown} error @returns {string | null} */
 function mediaCauseName(error) {
   const cause = find(error, (found) => found.code === 'MEDIA_INPUT_ERROR')?.cause
   return cause instanceof Error && cause.name !== '' ? cause.name : null

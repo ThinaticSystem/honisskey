@@ -108,9 +108,11 @@ function tip(state, { html, nothing, host }) {
     <div class="mk-tip-text">${state.purpose.split('\n').map((line) => html`<div>${line}</div>`)}</div>
     <div class="mk-tip-buttons">
       <button type="button" class="mk-button mk-primary mk-small" @click=${gotIt}><i class="ti ti-check" aria-hidden="true"></i> ${words.gotIt}</button>
-      <button type="button" class="mk-tip-more" aria-label=${words.menu} aria-haspopup="menu" @click=${openMenu}><i class="ti ti-dots" aria-hidden="true"></i></button>
+      <button type="button" class="mk-tip-more" aria-label=${words.menu} aria-haspopup="menu" @click=${openMenu}><i class="ti ti-dots" \
+aria-hidden="true"></i></button>
       <div class="mk-menu" popover="manual" role="menu" @keydown=${moveInMenu}>
-        <button type="button" class="mk-menu-item mk-menu-danger" role="menuitem" @click=${hideAll}><i class="ti ti-bulb-off" aria-hidden="true"></i>${words.hideAllTips}</button>
+        <button type="button" class="mk-menu-item mk-menu-danger" role="menuitem" @click=${hideAll}><i class="ti ti-bulb-off" \
+aria-hidden="true"></i>${words.hideAllTips}</button>
       </div>
     </div>
   </div>`
@@ -140,7 +142,9 @@ function factsOnly({ body }) {
   /** @param {import('msie/core/shape.js').Shape} shape @returns {import('msie/core/shape.js').Shape} 省ける値の、中の形 */
   const inner = (shape) => (shape.kind === 'optional' ? inner(shape.inner) : shape)
   const shape = inner(body.shape)
-  return shape.kind === 'object' && shape.entity === undefined && shape.fields.length > 0 && shape.fields.every((field) => inner(field.shape).kind === 'boolean')
+  return (
+    shape.kind === 'object' && shape.entity === undefined && shape.fields.length > 0 && shape.fields.every((field) => inner(field.shape).kind === 'boolean')
+  )
 }
 
 /**
@@ -151,7 +155,9 @@ function factsOnly({ body }) {
  */
 function factNotices({ body }, tools) {
   if (body.type !== 'value' || body.content.form !== 'pairs') return []
-  return body.content.pairs.flatMap((pair) => (pair.content.form === 'boolean' && pair.content.value ? [notice(pair.tone === 'warning' ? 'warn' : 'info', pair.term, tools)] : []))
+  return body.content.pairs.flatMap((pair) =>
+    pair.content.form === 'boolean' && pair.content.value ? [notice(pair.tone === 'warning' ? 'warn' : 'info', pair.term, tools)] : [],
+  )
 }
 
 /** @type {import('msie/adapter/dom.lit.js').Declared<'surface'>} */
@@ -170,13 +176,20 @@ export const misskeySections = {
     return html`<div class="mk-gaps">
       ${tipWatch(tools)}
       ${states.map((state) => tip(state, tools))}
-      ${repeat(requirement.children.filter((child) => child.type !== 'state' || !forbidden(child)), (child) => child.id, (child) => (child.type !== 'state' || authoredRefusal(child) !== null ? draw(child)
-        // 事実だけの状態は、題の付いた箱にせず、真の事実の表示名を、お知らせの箱で出す。真の事実が無ければ（まだ読めていないあいだも）、何も出さない
-        : factsOnly(child) ? factNotices(child, tools)
-          : html`<section class="mk-panel mk-section" aria-labelledby="${child.id}-title">
+      ${repeat(
+        requirement.children.filter((child) => child.type !== 'state' || !forbidden(child)),
+        (child) => child.id,
+        (child) =>
+          child.type !== 'state' || authoredRefusal(child) !== null
+            ? draw(child)
+            : // 事実だけの状態は、題の付いた箱にせず、真の事実の表示名を、お知らせの箱で出す。真の事実が無ければ（まだ読めていないあいだも）、何も出さない
+              factsOnly(child)
+              ? factNotices(child, tools)
+              : html`<section class="mk-panel mk-section" aria-labelledby="${child.id}-title">
         <h2 class="mk-section-title" id="${child.id}-title">${child.name}</h2>
         ${draw(child)}
-      </section>`))}
+      </section>`,
+      )}
     </div>`
   },
 }
@@ -207,15 +220,21 @@ export function factsOf(requirement, tools) {
     // 絵と、自分のページの場所は、行の頭の絵が持つ
     if (content.form === 'image' || content.form === 'link' || content.form === 'empty' || told.has(pair.term) || userPictureAsText(pair)) return []
     // アバターの印になる真偽は、行の頭の絵の印が言っている（文では、繰り返さない）。待ちの事実は、口が言う
-    if (content.form === 'boolean') return content.value && avatarMarkOf(pair) === null && !waitOf(pair) ? [notice(pair.tone === 'warning' ? 'warn' : 'info', pair.term, tools)] : []
+    if (content.form === 'boolean') {
+      return content.value && avatarMarkOf(pair) === null && !waitOf(pair) ? [notice(pair.tone === 'warning' ? 'warn' : 'info', pair.term, tools)] : []
+    }
     // 値を埋める文言を持つ数は、その文。語彙の絵は、文の手前に
     if (pair.valueText !== undefined) return [html`<div class="mk-row-fact">${drawnIcon(pair, tools)}${pair.valueText}</div>`]
     // 見分ける名は、書かれたまま（本家の MkAcct）
     if (pair.itemprop === 'identifier' && content.form === 'text') return [html`<div class="mk-row-sub"><span>${handle(content.text, tools)}</span></div>`]
     // 文字（作者や、ほかの利用者が書いたもの）は、そのまま。見分ける項目と、呼び名と同じ文字は、繰り返さない
-    if (content.form === 'text') return content.text === requirement.key || content.text === requirement.name ? [] : [html`<div class="mk-row-sub" title=${pair.term}>${content.text}</div>`]
+    if (content.form === 'text') return content.text === requirement.key || content.text === requirement.name
+        ? []
+        : [html`<div class="mk-row-sub" title=${pair.term}>${content.text}</div>`]
     // 数と、選択肢の表示名と、時刻は、表示名と値
-    if (content.form === 'plain' || content.form === 'dateTime') return [html`<div class="mk-row-fact"><span class="mk-row-term">${pair.term}</span> <span>${content.text}</span></div>`]
+    if (content.form === 'plain' || content.form === 'dateTime') {
+      return [html`<div class="mk-row-fact"><span class="mk-row-term">${pair.term}</span> <span>${content.text}</span></div>`]
+    }
     // NOTE: shortcut: 入れ子の値（組・並び・中のもの）は、行には出さない。そういう項目を持つ「絵のあるもの」を通すときに、出し方を決める
     return []
   })
@@ -255,7 +274,8 @@ function focusNearest(slot) {
  * @param {Content} content ものの中身
  * @returns {boolean} ものが、待ちの事実（Misskey の語彙の wait を付けた真偽の項目が、真）を持つか。行・ものに添えた面・どのページにも残る面（persistent.js）が、同じ読みで、口を待ちにする
  */
-export const hasWaitingFact = (content) => content.form === 'pairs' && content.pairs.some((pair) => pair.content.form === 'boolean' && pair.content.value && waitOf(pair))
+export const hasWaitingFact = (content) =>
+  content.form === 'pairs' && content.pairs.some((pair) => pair.content.form === 'boolean' && pair.content.value && waitOf(pair))
 
 /** @type {WeakMap<HTMLElement, Map<string, string>>} ものの操作を並べる部品の要素から、排他な組（事実の名前）ごとの、最後に分かっていた側（操作の名前）へ */
 const lastSides = new WeakMap()
@@ -306,12 +326,27 @@ export function actionsOf(requirement, tools, more = () => []) {
   // いまの側が、まだ分からない組があるあいだ（この「もの」の事実を、読み直している途中）は、組の外の操作（設定など）も、押せなくする
   const rereading = sets.some((set) => set.current === null && sides.get(set.key) != null)
   /** @param {FormRequirement} action @returns {FormRequirement} 待ちを出す口と、押せなくする口は、実行の途中として描かせる（フォームそのものは、そのまま: 成り行きは、実行した操作のフォームが持つ） */
-  const settled = (action) => ((settling.has(action.atom) || (rereading && !flipping.has(action.atom))) && !action.run.busy ? { ...action, run: { ...action.run, busy: true } } : action)
+  const settled = (action) =>
+    (settling.has(action.atom) || (rereading && !flipping.has(action.atom))) && !action.run.busy ? { ...action, run: { ...action.run, busy: true } } : action
   // 入力のある操作を持つものは、操作を、中身の下に、縦に並べる
   const stacked = actions.some((action) => action.fields.length > 0)
   /** @param {FormRequirement} action @returns {string} 操作を置く箱のクラス */
-  const slot = (action) => [...(flipping.has(action.atom) || onOpen.has(action.atom) ? [INLINE_WAIT] : []), ...(away.has(action.atom) || onOpen.has(action.atom) ? ['mk-away'] : []), ...more(action)].join(' ')
-  const drawn = actions.length === 0 ? nothing : html`<div class="mk-row-actions" ${ref((holder) => { keepFocus(holder) })}>${repeat(actions, (action) => action.key, (action) => html`<div class=${slot(action)} data-mk-operation=${action.atom}>${draw(settled(action))}</div>`)}</div>`
+  const slot = (action) =>
+    [
+      ...(flipping.has(action.atom) || onOpen.has(action.atom) ? [INLINE_WAIT] : []),
+      ...(away.has(action.atom) || onOpen.has(action.atom) ? ['mk-away'] : []),
+      ...more(action),
+    ].join(' ')
+  const drawn =
+    actions.length === 0
+      ? nothing
+      : html`<div class="mk-row-actions" ${ref((holder) => {
+          keepFocus(holder)
+        })}>${repeat(
+          actions,
+          (action) => action.key,
+          (action) => html`<div class=${slot(action)} data-mk-operation=${action.atom}>${draw(settled(action))}</div>`,
+        )}</div>`
   return { drawn, stacked }
 }
 
@@ -340,7 +375,8 @@ export const misskeyRow = {
 export const misskeyRowItem = {
   tag: 'honiplug-row-item',
   // 行（絵のあるもの）の項目には、フォーカスを止めない（本家の、利用者の行と同じ。止まるのは、行の中の口）
-  render: (requirement, { html, nothing, draw }) => html`<div class="mk-panel" aria-current=${requirement.current ? 'true' : nothing}>${draw(requirement.content)}</div>`,
+  render: (requirement, { html, nothing, draw }) =>
+    html`<div class="mk-panel" aria-current=${requirement.current ? 'true' : nothing}>${draw(requirement.content)}</div>`,
 }
 
 /** @type {WeakMap<HTMLElement, boolean>} 設定の部品の要素から、折りたたみが開いているかへ */
@@ -403,7 +439,8 @@ export const misskeySetting = {
       if (!(group instanceof HTMLElement) || busy) return
       for (const input of group.querySelectorAll('input')) input.checked = input.value === current
     }
-    const folded = foldedOf(field.shape) || control.choices.length > INLINE_CHOICES_MAX || control.choices.some((choice) => [...choice.label].length > INLINE_LABEL_MAX)
+    const folded =
+      foldedOf(field.shape) || control.choices.length > INLINE_CHOICES_MAX || control.choices.some((choice) => [...choice.label].length > INLINE_LABEL_MAX)
     const pictures = iconsOf(field.shape)
     const options = control.choices.map((choice) => {
       const chosen = choice.value === current
@@ -411,10 +448,13 @@ export const misskeySetting = {
       // 変えられないあいだも、disabled にはしない（選んだ口が、実行の途中で disabled になると、フォーカスを失う）。組に、aria-disabled を付けて、変更を戻す
       const input = html`<input type="radio" class="mk-sr-only" name=${field.key} value=${choice.value} ?checked=${chosen}>`
       // 横に並べるときも、折りたたみの中に縦に並べるときも、選択肢は、同じ箱（本家の MkRadios の .optionRoot）
-      return html`<label class=${chosen ? 'mk-radio mk-radio-checked' : 'mk-radio'}>${input}<span class="mk-radio-mark" aria-hidden="true"></span><span class="mk-radio-content">${picture}${choice.label}</span></label>`
+      return html`<label class=${chosen ? 'mk-radio mk-radio-checked' : 'mk-radio'}>${input}<span class="mk-radio-mark" aria-hidden="true"></span><span \
+class="mk-radio-content">${picture}${choice.label}</span></label>`
     })
     const caption = field.description === null ? nothing : html`<div class="mk-setting-caption" id=${captionId}>${field.description}</div>`
-    const group = (/** @type {string} */ classes) => html`<div class=${locked ? `${classes} mk-locked` : classes} role="radiogroup" aria-labelledby=${labelId} aria-disabled=${locked ? 'true' : nothing}
+    const group = (
+      /** @type {string} */ classes,
+    ) => html`<div class=${locked ? `${classes} mk-locked` : classes} role="radiogroup" aria-labelledby=${labelId} aria-disabled=${locked ? 'true' : nothing}
       aria-describedby=${field.description === null ? nothing : captionId} aria-busy=${busy ? 'true' : nothing} title=${reason} ${ref(settle)}>${options}</div>`
     if (!folded) {
       return html`<form novalidate class="mk-setting" @change=${change} @submit=${submit}>
@@ -433,7 +473,8 @@ export const misskeySetting = {
     }
     const chosenLabel = control.choices.find((choice) => choice.value === current)?.label ?? ''
     return html`<form novalidate class="mk-setting mk-folder" @change=${change} @submit=${submit}>
-        <button type="button" class=${open ? 'mk-folder-header mk-folder-opened' : 'mk-folder-header'} aria-expanded=${open ? 'true' : 'false'} aria-controls=${bodyId} @click=${toggle}>
+        <button type="button" class=${open ? 'mk-folder-header mk-folder-opened' : 'mk-folder-header'} aria-expanded=${open ? 'true' :
+          'false'} aria-controls=${bodyId} @click=${toggle}>
           ${iconOf(run) === null ? nothing : html`<span class="mk-folder-icon">${drawnIcon(run, tools)}</span>`}
           <span class="mk-folder-text">
             <span class="mk-folder-label" id=${labelId}>${field.label}</span>
@@ -480,11 +521,19 @@ export const misskeyRun = {
     const title = [...(renamed ? [name] : []), ...(purpose === null ? [] : [purpose]), ...(reason === null ? [] : [reason])].join('\n')
     // 正式な名前だけを言う吹き出しは、ホストが出せるなら、ホストの物にする（ほかの文があるときは title のまま）
     const hosted = renamed && purpose === null && reason === null && hostHasTooltip()
-    const classes = bare ? 'mk-run mk-run-bare' : weight === 'danger' ? 'mk-button mk-run mk-danger' : weight === 'primary' ? 'mk-button mk-run mk-gradate' : 'mk-run'
+    const classes = bare
+      ? 'mk-run mk-run-bare'
+      : weight === 'danger'
+        ? 'mk-button mk-run mk-danger'
+        : weight === 'primary'
+          ? 'mk-button mk-run mk-gradate'
+          : 'mk-run'
     // 実行の途中は、押せないことだけを伝える（aria-disabled。見た目は、薄くして、マウスの形を「待ち」に = 本家の MkButton の wait。待ちの印は、出さない）。
     // 口は disabled にしない（フォーカスを失わせない）。実行の途中であることは、操作のフォームの aria-busy が持つ
     return html`<button class=${classes} ?disabled=${!requirement.enabled} aria-disabled=${requirement.busy ? 'true' : nothing}
-        aria-label=${renamed ? name : nothing} title=${hosted ? nothing : title || nothing} ${tools.ref(hosted ? attachTooltip : ignore)} aria-describedby=${[...described, ...(linked ? [refusalId] : [])].join(' ') || nothing}>${bare ? icon(pictured, tools) : html`${drawnIcon(requirement, tools)}${shortName ?? name}`}</button>
+        aria-label=${renamed ? name : nothing} title=${hosted ? nothing : title || nothing} ${tools.ref(hosted ? attachTooltip :
+          ignore)} aria-describedby=${[...described, ...(linked ? [refusalId] : [])].join(' ') || nothing}>${bare ? icon(pictured, tools) :
+            html`${drawnIcon(requirement, tools)}${shortName ?? name}`}</button>
       ${purpose === null ? nothing : html`<span id=${purposeId} hidden>${purpose}</span>`}
       ${linked ? html`<span id=${refusalId} hidden>${reason}</span>` : nothing}`
   },
@@ -493,10 +542,11 @@ export const misskeyRun = {
 /**
  * 面の影の木に入る CSS（節・ヒント・行・設定・重みのある実行）。写した本家の決まり（ファイルは、本家の packages/frontend/src/ から）:
  * - 縦に並べた部品のあいだ（ヒントの中・入力のある行の中）: style.scss の ._gaps_s（10px）。節どうしのあいだは ._gaps（--MI-margin。parts.js の .mk-gaps）
- * - ヒントの箱: components/global/MkTip.vue（padding 12px 14px・文字 90%・中は _gaps_s）。「わかった」は MkButton の inline・primary・rounded・small（幅の下限 100px・padding 6px 12px・文字 90%）。
+ * - ヒントの箱: components/global/MkTip.vue（padding 12px 14px・文字 90%・中は _gaps_s）。
+ *   「わかった」は MkButton の inline・primary・rounded・small（幅の下限 100px・padding 6px 12px・文字 90%）。
  *   「…」は style.scss の ._button（padding・枠線・背景・角丸・高さの下限を持たない）に、padding 8px と、左の空き 4px
  * - 行: 絵は components/global/MkAvatar.vue の .root（絵のリンクが、絵と同じ大きさの箱。行の高さは 16px）。行の口は MkButton の rounded・small（幅の下限 100px）
- * - 行に並ぶ、入力の無い操作の口（本家に、相手のページの 1 つの口を超える並びは無い。依頼主の直し）: 同じ幅で、8px あける。行が置かれる箱（面）の幅が 500px 以上なら横 1 列、
+ * - 行に並ぶ、入力の無い操作の口（本家に、相手のページの 1 つの口を超える並びは無い）: 同じ幅で、8px あける。行が置かれる箱（面）の幅が 500px 以上なら横 1 列、
  *   狭ければ縦 1 列（画面の幅ではなく、箱の幅。ウィジェットや小窓の中でも、同じ決まり）
  * - 横に並べる選択肢: components/MkRadios.vue の .optionRoot（中身の幅の下限 60px + padding 8px 10px + 枠線 1px = 箱の幅の下限 82px。背景は、枠線の下へ塗らない）、
  *   .optionButton（丸。中身 14px + 枠線 2px = 18px）、.optionContent（丸との間 8px）。枠線の色は directives/adaptive-border.ts（自分の背景が、親の背景と同じなら、区切りの色）
@@ -516,10 +566,12 @@ export const PAGE_CSS = `
 .mk-section .mk-loading { padding: 16px; }
 .mk-section .mk-result { padding: 0; text-align: start; font-size: 0.9em; }
 .mk-section .mk-result .mk-mark { display: none; }
-.mk-tip { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; font-size: 90%; color: var(--MI_THEME-infoFg); background: var(--MI_THEME-infoBg); border-radius: var(--MI-radius, 12px); }
+.mk-tip { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; font-size: 90%; color: var(--MI_THEME-infoFg); \
+background: var(--MI_THEME-infoBg); border-radius: var(--MI-radius, 12px); }
 .mk-tip-title { font-weight: bold; }
 .mk-tip-buttons { display: flex; align-items: center; }
-.mk-tip-more { display: inline-block; min-block-size: 0; margin: 0 0 0 4px; padding: 8px; border: none; border-radius: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.mk-tip-more { display: inline-block; min-block-size: 0; margin: 0 0 0 4px; padding: 8px; border: none; border-radius: 0; background: none; font: inherit; \
+color: inherit; cursor: pointer; }
 .mk-tip-more:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: 2px; }
 .mk-menu-danger { color: var(--MI_THEME-error); }
 .mk-tip-text { display: flex; flex-direction: column; gap: 10px; }

@@ -35,10 +35,16 @@ export const relation = (t) => entity(user(t), fields({ id: id(t.userId), ...rel
 /** @param {Texts} t ホストが見せているユーザー。関係の項目は、詳しい形で受け取ったユーザーだけが持つ */
 export const shownUser = (t) => {
   const { side, isFollowed, isLocked } = relationFields(t)
-  return entity(user(t), fields({ ...userFields(t), side: side.optional(), isFollowed: isFollowed.optional(), isLocked: isLocked.optional() }).meta({ title: t.user }))
+  return entity(
+    user(t),
+    fields({ ...userFields(t), side: side.optional(), isFollowed: isFollowed.optional(), isLocked: isLocked.optional() }).meta({ title: t.user }),
+  )
 }
 
 /** @param {Texts} t 届いたフォロー申請の一覧。見分ける項目は、申請の id（ユーザーの id ではない）。呼び名は、申請したユーザーの名前 */
-export const followRequestList = (t) => z.array(entity('followRequest', fields({ id: id(t.requestId), follower: user(t).meta({ title: t.follower }) }).meta({ title: t.request }), {
-  name: (found) => `${found.follower.name}（@${found.follower.username}）`,
-}))
+export const followRequestList = (t) =>
+  z.array(
+    entity('followRequest', fields({ id: id(t.requestId), follower: user(t).meta({ title: t.follower }) }).meta({ title: t.request }), {
+      name: (found) => `${found.follower.name}（@${found.follower.username}）`,
+    }),
+  )

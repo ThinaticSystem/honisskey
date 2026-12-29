@@ -1,14 +1,24 @@
 // session.js: ポートの各項目。偽の fetch・WebSocket・タイマーを、本物の transport に差して確かめる
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRealInfra } from './session.js'
 import { reasonOf } from '../failure.js'
+import { createRealInfra } from './session.js'
 import { ORIGIN, USERS_CHANNEL, fakeClient, fakeServer, fakeTimers, hostPorts, lite, settle } from './server.fixture.js'
 
 const LISTENERS = 'mogomogo:mogomogoListenersCountUpdated'
 const STOPPED = 'mogomogo:mogomogoStoppedByModerator'
 
-async function opened({ users = [], policies, user = { id: 'me', avatarUrl: `${ORIGIN}/avatar/me.png` }, token = 'test-token', routes = {}, accept = true, realtime, pollingInMs, client } = {}) {
+async function opened({
+  users = [],
+  policies,
+  user = { id: 'me', avatarUrl: `${ORIGIN}/avatar/me.png` },
+  token = 'test-token',
+  routes = {},
+  accept = true,
+  realtime,
+  pollingInMs,
+  client,
+} = {}) {
   const server = fakeServer({ users, ...(policies === undefined ? {} : { policies }) })
   Object.assign(server.routes, routes)
   const timers = fakeTimers()
@@ -21,8 +31,12 @@ async function opened({ users = [], policies, user = { id: 'me', avatarUrl: `${O
   const { session } = infra
   const lists = []
   const owns = []
-  session.subscribe(() => { owns.push(session.own()) })
-  session.watchBroadcasters((list) => { lists.push(list.map((found) => found.id)) })
+  session.subscribe(() => {
+    owns.push(session.own())
+  })
+  session.watchBroadcasters((list) => {
+    lists.push(list.map((found) => found.id))
+  })
   if (accept) server.socket?.accept()
   await settle()
   const main = (type, body) => server.socket.emit('main', type, body)
@@ -111,7 +125,16 @@ describe('モゴモゴ中の人の一覧', () => {
     const remote = lite('far', { host: 'other.example', name: null })
     const { server, session } = await opened({ users: [remote, lite('me'), lite('a')] })
     const list = await session.broadcasters()
-    assert.deepEqual(list[0], { id: 'far', name: 'far', acct: '@far@other.example', url: `${ORIGIN}/@far@other.example`, avatarUrl: remote.avatarUrl, live: true, listening: false, connecting: false })
+    assert.deepEqual(list[0], {
+      id: 'far',
+      name: 'far',
+      acct: '@far@other.example',
+      url: `${ORIGIN}/@far@other.example`,
+      avatarUrl: remote.avatarUrl,
+      live: true,
+      listening: false,
+      connecting: false,
+    })
     assert.deepEqual(list.map((found) => found.id), ['far', 'a'])
     assert.equal(server.requests.find((request) => request.endpoint === 'mogomogo/users').params.limit, 100)
   })
@@ -163,7 +186,7 @@ describe('モゴモゴ中の人の一覧', () => {
     server.socket.accept()
     answers[0]([lite('first')])
     await settle()
-    assert.equal(answers.length, 1, '起こしてすぐに channel へ入れても、取り直さない（元の要求は 1 回）')
+    assert.equal(answers.length, 1, '起こしてすぐに channel へ入れても、取り直さない（要求は 1 回のまま）')
     server.socket.drop()
     timers.fire()
     server.socket.accept()
@@ -250,7 +273,17 @@ describe('モゴモゴ中の人の一覧', () => {
 })
 
 describe('自分のモゴモゴ（配信中は、この画面で始めた分だけ。始めていない画面の姿）', () => {
-  const idle = { id: 'me', avatarUrl: `${ORIGIN}/avatar/me.png`, live: false, listeners: null, deviceUnavailable: false, stopping: false, url: `${ORIGIN}/mogomogo`, reconnecting: false, unreachable: false }
+  const idle = {
+    id: 'me',
+    avatarUrl: `${ORIGIN}/avatar/me.png`,
+    live: false,
+    listeners: null,
+    deviceUnavailable: false,
+    stopping: false,
+    url: `${ORIGIN}/mogomogo`,
+    reconnecting: false,
+    unreachable: false,
+  }
 
   test('一覧に自分が居なければ、配信中でなく、印も付かない', async () => {
     const { session } = await opened({ users: [lite('a')] })
@@ -340,13 +373,27 @@ describe('モデレーターの「止める」', () => {
   })
 
   test('断られたら、一覧に残し、わけを投げる', async () => {
-    const { session, ids } = await opened({ users: [lite('a')], routes: { 'admin/mogomogo/stop': () => { throw { status: 403, error: { code: 'ROLE_PERMISSION_DENIED', id: 'x' } } } } })
+    const { session, ids } = await opened({
+      users: [lite('a')],
+      routes: {
+        'admin/mogomogo/stop': () => {
+          throw { status: 403, error: { code: 'ROLE_PERMISSION_DENIED', id: 'x' } }
+        },
+      },
+    })
     await rejectsWith(session.stopAsModerator('a'), 'internal')
     assert.deepEqual(await ids(), ['a'])
   })
 
   test('管理の設定で切られていたら disabled。取り直して、畳む', async () => {
-    const { server, session, lists } = await opened({ users: [lite('a')], routes: { 'admin/mogomogo/stop': () => { throw { status: 400, error: { code: 'MOGOMOGO_DISABLED', id: 'x' } } } } })
+    const { server, session, lists } = await opened({
+      users: [lite('a')],
+      routes: {
+        'admin/mogomogo/stop': () => {
+          throw { status: 400, error: { code: 'MOGOMOGO_DISABLED', id: 'x' } }
+        },
+      },
+    })
     server.users = []
     await rejectsWith(session.stopAsModerator('a'), 'disabled')
     await settle()
@@ -362,14 +409,28 @@ describe('モデレーターの「止める」', () => {
   })
 })
 
-describe('API の誤りの対応（元の api.ts の API_ERRORS）', () => {
+describe('API の誤りの対応', () => {
   for (const [code, reason] of [
-    ['NOT_MOGOMOGOING', 'notMogomogoing'], ['MOGOMOGO_UNAVAILABLE', 'unavailable'], ['MOGOMOGO_REPLACED', 'replaced'], ['MOGOMOGO_DISABLED', 'disabled'],
-    ['MOGOMOGO_NOT_ALLOWED', 'notAllowed'], ['MOGOMOGO_LISTEN_NOT_ALLOWED', 'listenNotAllowed'], ['RATE_LIMIT_EXCEEDED', 'rateLimited'], ['INTERNAL_ERROR', 'internal'],
-    ['NO_SUCH_USER', 'internal'], ['toString', 'internal'], ['PLUGIN_BUSY', 'busy'],
+    ['NOT_MOGOMOGOING', 'notMogomogoing'],
+    ['MOGOMOGO_UNAVAILABLE', 'unavailable'],
+    ['MOGOMOGO_REPLACED', 'replaced'],
+    ['MOGOMOGO_DISABLED', 'disabled'],
+    ['MOGOMOGO_NOT_ALLOWED', 'notAllowed'],
+    ['MOGOMOGO_LISTEN_NOT_ALLOWED', 'listenNotAllowed'],
+    ['RATE_LIMIT_EXCEEDED', 'rateLimited'],
+    ['INTERNAL_ERROR', 'internal'],
+    ['NO_SUCH_USER', 'internal'],
+    ['toString', 'internal'],
+    ['PLUGIN_BUSY', 'busy'],
   ]) {
     test(`${code} → ${reason}`, async () => {
-      const { session } = await opened({ routes: { 'admin/mogomogo/stop': () => { throw { status: 400, error: { code, id: 'x' } } } } })
+      const { session } = await opened({
+        routes: {
+          'admin/mogomogo/stop': () => {
+            throw { status: 400, error: { code, id: 'x' } }
+          },
+        },
+      })
       await rejectsWith(session.stopAsModerator('a'), reason)
     })
   }
@@ -380,12 +441,18 @@ describe('API の誤りの対応（元の api.ts の API_ERRORS）', () => {
   })
 })
 
-describe('この画面の管理で切られた（ホストの watchDisabled。元の init.ts の watch(mogomogoEnabled)）', () => {
+describe('この画面の管理で切られた（ホストの watchDisabled）', () => {
   /** サーバーは、切った後の止める要求を断る */
   const refused = () => { throw { status: 400, error: { code: 'MOGOMOGO_DISABLED', id: 'x' } } }
   const speakStart = () => ({ sessionId: 'mine', sessionDescription: { type: 'answer', sdp: 'answer' } })
   const listenStart = ({ userId }) => ({ sessionId: `ear-${userId}`, tracks: [], requiresImmediateRenegotiation: false })
-  const routes = { 'mogomogo/config': () => ({ iceServers: [], maxBitrate: 128_000, keepAliveIntervalSec: 20 }), 'mogomogo/speak/start': speakStart, 'mogomogo/listen/start': listenStart, 'mogomogo/speak/stop': refused, 'mogomogo/listen/stop': refused }
+  const routes = {
+    'mogomogo/config': () => ({ iceServers: [], maxBitrate: 128_000, keepAliveIntervalSec: 20 }),
+    'mogomogo/speak/start': speakStart,
+    'mogomogo/listen/start': listenStart,
+    'mogomogo/speak/stop': refused,
+    'mogomogo/listen/stop': refused,
+  }
 
   test('話すのも、聞いている全部も、その場で止める。止める要求が断られても、手元は止まる', async () => {
     const client = fakeClient()
@@ -417,7 +484,17 @@ describe('この画面の管理で切られた（ホストの watchDisabled。�
   test('聞き始めている途中に切られたら、聞かない', async () => {
     const client = fakeClient()
     const gate = Promise.withResolvers()
-    const { session, host } = await opened({ users: [lite('a')], routes: { ...routes, 'mogomogo/listen/start': async (params) => { await gate.promise; return listenStart(params) } }, client })
+    const { session, host } = await opened({
+      users: [lite('a')],
+      routes: {
+        ...routes,
+        'mogomogo/listen/start': async (params) => {
+          await gate.promise
+          return listenStart(params)
+        },
+      },
+      client,
+    })
     const listening = session.listen('a')
     await settle()
     host.disable()
@@ -473,7 +550,10 @@ describe('ホストが混んでいて断られた（PLUGIN_BUSY）', () => {
     await session.start()
     await session.listen('a')
     for (const made of client.sessions) {
-      await assert.rejects(made.transport.keepAlive({ mogomogoSessionId: made.mogomogoSessionId }), (error) => Reflect.get(Object(error), 'code') === 'PLUGIN_BUSY')
+      await assert.rejects(
+        made.transport.keepAlive({ mogomogoSessionId: made.mogomogoSessionId }),
+        (error) => Reflect.get(Object(error), 'code') === 'PLUGIN_BUSY',
+      )
     }
     assert.equal(session.own().live, true)
     assert.equal(session.listening().length, 1)
@@ -496,7 +576,10 @@ describe('ホストが混んでいて断られた（PLUGIN_BUSY）', () => {
     t.mock.method(console, 'error', () => {})
     const client = fakeClient()
     let refused = false
-    const { session } = await opened({ routes: { ...routes, 'mogomogo/speak/start': (params) => (refused ? routes['mogomogo/speak/start'](params) : (refused = true, busy())) }, client })
+    const { session } = await opened({
+      routes: { ...routes, 'mogomogo/speak/start': (params) => (refused ? routes['mogomogo/speak/start'](params) : ((refused = true), busy())) },
+      client,
+    })
     await rejectsWith(session.start(), 'busy')
     assert.equal(session.own().live, false)
     await session.start()
@@ -504,10 +587,15 @@ describe('ホストが混んでいて断られた（PLUGIN_BUSY）', () => {
   })
 })
 
-describe('失敗の詳細が、開発者ツールに残る（元の utility/mogomogo/logger.ts を呼ぶ所と同じ文）', () => {
+describe('失敗の詳細が、開発者ツールに残る', () => {
   const speakStart = () => ({ sessionId: 'mine', sessionDescription: { type: 'answer', sdp: 'answer' } })
   const listenStart = ({ userId }) => ({ sessionId: `ear-${userId}`, tracks: [], requiresImmediateRenegotiation: false })
-  const routes = { 'mogomogo/config': () => ({ iceServers: [], maxBitrate: 128_000, keepAliveIntervalSec: 20 }), 'mogomogo/speak/start': speakStart, 'mogomogo/listen/start': listenStart, 'mogomogo/listen/stop': () => undefined }
+  const routes = {
+    'mogomogo/config': () => ({ iceServers: [], maxBitrate: 128_000, keepAliveIntervalSec: 20 }),
+    'mogomogo/speak/start': speakStart,
+    'mogomogo/listen/start': listenStart,
+    'mogomogo/listen/stop': () => undefined,
+  }
   const webRtc = () => Object.assign(new Error('connect: ICE failed'), { code: 'WEB_RTC_ERROR', reason: 'connectionFailed' })
 
   /** @returns {[string, string, unknown][]} [console の口, 文, 添えた値] */
@@ -516,6 +604,7 @@ describe('失敗の詳細が、開発者ツールに残る（元の utility/mogo
     for (const method of ['error', 'warn']) t.mock.method(console, method, (text, error) => { lines.push([method, text, error]) })
     return lines
   }
+
   const told = (lines) => lines.map(([method, text, error]) => [method, text, error?.message])
 
   test('始められなかった', async (t) => {

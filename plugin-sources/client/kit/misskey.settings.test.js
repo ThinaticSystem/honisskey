@@ -15,9 +15,16 @@ const SURFACE = 'msie-surface'
 const RANGE = '1 から 20 までの整数にしてください'
 
 /** @param {Page} page @returns {Promise<string[][]>} 折りたたみの見出し（題と、右の要約と、開いているか） */
-const headers = (page) => page.locator(`${SURFACE} .mk-folder-header`).evaluateAll((buttons) => buttons.map((button) => [
-  (button.querySelector('.mk-folder-label')?.textContent ?? '').trim(), (button.querySelector('.mk-folder-suffix')?.textContent ?? '').trim(), button.getAttribute('aria-expanded') ?? '',
-]))
+const headers = (page) =>
+  page
+    .locator(`${SURFACE} .mk-folder-header`)
+    .evaluateAll((buttons) =>
+      buttons.map((button) => [
+        (button.querySelector('.mk-folder-label')?.textContent ?? '').trim(),
+        (button.querySelector('.mk-folder-suffix')?.textContent ?? '').trim(),
+        button.getAttribute('aria-expanded') ?? '',
+      ]),
+    )
 /** @param {Page} page @returns {Promise<{ duplex: boolean, pages: number, sound: boolean, monthly: number, calls: string[] }>} */
 const worldOf = (page) => page.evaluate(() => globalThis.testControl.world())
 /** @param {Page} page @param {string} title @returns その折りたたみを開いて、中身を返す */
@@ -25,6 +32,7 @@ const opened = async (page, title) => {
   await page.locator(`${SURFACE} .mk-folder-header`, { hasText: title }).click()
   return page.locator(`${SURFACE} .mk-settings-folder`).filter({ has: page.locator('.mk-folder-label', { hasText: title }) })
 }
+
 /** @param {() => Promise<unknown>} read @param {unknown} expected 値が、期待になるまで待つ（5 秒まで） */
 async function eventually(read, expected) {
   const until = Date.now() + 5_000
@@ -55,15 +63,32 @@ describe('Misskey の見た目の、利用者ごとの設定の面を、印刷�
     await eventually(async () => (await headers(page)).length, 3)
 
     const sound = await opened(page, '終わりの音')
-    assert.deepEqual((await sound.locator('.mk-folder-body').innerText()).split('\n').map((line) => line.trim()).filter((line) => line !== ''), ['この端末は、音が出ません', '鳴らす', '印刷が終わったら、鳴らします'])
+    assert.deepEqual(
+      (await sound.locator('.mk-folder-body').innerText())
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== ''),
+      ['この端末は、音が出ません', '鳴らす', '印刷が終わったら、鳴らします'],
+    )
     const toggle = sound.getByRole('checkbox', { name: '鳴らす' })
     assert.equal(await toggle.isChecked(), false)
-    assert.deepEqual(await toggle.evaluate((input) => (input.getAttribute('aria-describedby') ?? '').split(' ').map((id) => input.getRootNode().getElementById(id)?.textContent)), ['印刷が終わったら、鳴らします'])
+    assert.deepEqual(
+      await toggle.evaluate((input) =>
+        (input.getAttribute('aria-describedby') ?? '').split(' ').map((id) => input.getRootNode().getElementById(id)?.textContent),
+      ),
+      ['印刷が終わったら、鳴らします'],
+    )
     assert.equal(await sound.locator('.mk-switch-toggle').getAttribute('title'), 'オフになっています')
 
     const duplex = await opened(page, '両面印刷')
     const number = duplex.getByRole('spinbutton', { name: '枚数の上限' })
-    assert.deepEqual(await number.evaluate((input) => ['type', 'min', 'max', 'step', 'inputmode'].map((name) => input.getAttribute(name))), ['number', '1', '20', '1', 'numeric'])
+    assert.deepEqual(await number.evaluate((input) => ['type', 'min', 'max', 'step', 'inputmode'].map((name) => input.getAttribute(name))), [
+      'number',
+      '1',
+      '20',
+      '1',
+      'numeric',
+    ])
     assert.equal(await number.inputValue(), '3')
     assert.equal(await duplex.locator('.mk-input-suffix').innerText(), '枚')
     assert.equal(await duplex.getByRole('button', { name: '保存' }).count(), 0)
@@ -190,7 +215,11 @@ describe('設定の検索で選ばれた項目（ヘッドレス Chromium）', (
   /** @param {Page} page @returns {Promise<{ what: string, ms: string, times: string }[]>} いま光っている所（題か、欄の名前）と、動きの 1 回の長さと回数 */
   const marked = (page) => page.locator(`${SURFACE} .mk-marked`).evaluateAll((elements) => elements.map((element) => {
     const after = getComputedStyle(element, '::after')
-    return { what: (element.querySelector('.mk-folder-label, .mk-input-label, .mk-switch-label')?.textContent ?? '').trim(), ms: after.animationDuration, times: after.animationIterationCount }
+    return {
+      what: (element.querySelector('.mk-folder-label, .mk-input-label, .mk-switch-label')?.textContent ?? '').trim(),
+      ms: after.animationDuration,
+      times: after.animationIterationCount,
+    }
   }))
   const BLINK = { ms: '1s', times: '3.5' }
 

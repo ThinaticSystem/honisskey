@@ -1,6 +1,6 @@
 /**
- * The server half of mogomogo as a plugin: what `MogomogoService.ts`, its eleven endpoints and its stream
- * channel do on feature/mogomogo, written against the generic host interfaces only.
+ * The server half of mogomogo as a plugin: its endpoints and its stream channel, written against the generic
+ * host interfaces only.
  * The call logic itself is the library (ThinaticSystem/mogomogo), unchanged.
  */
 import * as config from 'honiplug:host/config@0.2.0';
@@ -425,7 +425,7 @@ const dispatch = async (endpoint: string, me: string | undefined, params: Params
 
 /**
  * To someone who was just unblocked and may see it again: the mogomogo of the one who unblocked them, if there is
- * one. To that user alone: nobody else was kept from seeing it (`showToUnblocked` on feature/mogomogo).
+ * one. To that user alone: nobody else was kept from seeing it.
  */
 const showToUnblocked = async (blockerId: string, blockeeId: string): Promise<void> => {
 	try {

@@ -2,17 +2,17 @@
  * モゴモゴのスキーマ（zod）。文言を受け取ってスキーマを返す関数の集まり（表示名が言語で変わるので、お気に入りと同じ書き方）。
  * 自分のモゴモゴも、モゴモゴ中の人も、もの。始める・止めるは、自分のモゴモゴを、聞く・聞くのをやめるは、モゴモゴ中の人を指す。
  * 絵（アイコン）は、URL の文字に、項目の役（itemprop.image）を、利用者のページの場所は、URL の文字に、役（itemprop.url）を添えて書く。
- * 利用者名（@ を付けた、元の MkAcct の出し方）は、見分ける名（itemprop.identifier）。
+ * 利用者名（@ を付けて、本家の MkAcct と同じに出す）は、見分ける名（itemprop.identifier）。
  * 人数は、値を埋める文言（valueText）と、その短い形（shortValueText）を添える。前に使った機器が無い知らせは、調子（tone.warning）を添える。
- * 配信中の自分のモゴモゴ（onAir）と、聞いている相手（listeningList）は、ほかのページへ移っても見せる分（元の、浮いたプレイヤーの中身）。音量の入力は、範囲ときざみのある数で、
+ * 配信中の自分のモゴモゴ（onAir）と、聞いている相手（listeningList）は、ほかのページへ移っても見せる分。音量の入力は、範囲ときざみのある数で、
  * いまの値の出どころ（current）を、聞いている相手の、音量の項目にする。
  * Misskey のレンダラーだけの、絵の名前は、Misskey の語彙の印（misskey.icon）で添える（ほかのレンダラーは、無視する）。
- * モゴモゴ中か（自分のモゴモゴと、モゴモゴ中の人の live）には、Misskey の語彙の、アバターの印（misskey.avatarMark）を添える（元の、アバターに舞う音符。描くのは、Misskey の部品）
+ * モゴモゴ中か（自分のモゴモゴと、モゴモゴ中の人の live）には、Misskey の語彙の、アバターの印（misskey.avatarMark）を添える（アバターに舞う音符。描くのは、Misskey の部品）
  */
 import { z } from 'zod'
 import { current, itemprop, shortValueText, tone, unitText, valueText } from 'msie'
-import { misskey } from '../../kit/misskey/vocabulary.js'
 import { choice, entity, fields, id } from 'msie/schema/zod.js'
+import { misskey } from '../../kit/misskey/vocabulary.js'
 import { REMINDER_INTERVAL_MINUTES } from './port.js'
 
 /**
@@ -31,12 +31,17 @@ const picture = (title) => z.url().meta({ title, ...itemprop.image }).nullable()
 
 /**
  * @param {string} title 表示名 @returns 利用者の絵の URL。顔と呼び名を本家の部品で出す印（見分ける項目が利用者の id）。
- * COMPAT: この印の無い古いホストのライブラリでも起こせるようにする（ただの絵と文字になるだけ）
+ * COMPAT: この印の無いホストのライブラリでも起こせるようにする（ただの絵と文字になるだけ）
  */
 const userPicture = (title) => z.url().meta({ title, ...itemprop.image, ...misskey.user?.(true) }).nullable()
 
 /** @param {Texts} t 聞いている人数。文（「3人が聞き耳を立てています」）と、短い形（「3人」）と、耳の絵 */
-const listenerCount = (t) => z.int().min(0).meta({ title: t.own.listeners, ...valueText(t.listenersCount), ...shortValueText(t.listenersCountShort), ...misskey.icon('ti ti-ear') }).nullable()
+const listenerCount = (t) =>
+  z
+    .int()
+    .min(0)
+    .meta({ title: t.own.listeners, ...valueText(t.listenersCount), ...shortValueText(t.listenersCountShort), ...misskey.icon('ti ti-ear') })
+    .nullable()
 
 /** @param {Texts} t モゴモゴ中か。真のあいだ、Misskey では、その利用者のアバターに、音符が舞う */
 const mogomogoing = (t) => z.boolean().meta({ title: t.mogomogoing, ...misskey.avatarMark('🎶') })
@@ -44,7 +49,7 @@ const mogomogoing = (t) => z.boolean().meta({ title: t.mogomogoing, ...misskey.a
 /**
  * @param {Texts} t
  * @param {string} reconnecting つなぎ直しのあいだの文（配信と聞き耳で、違う）
- * @returns つながりの乱れの事実 2 つ。注意の調子で、真のあいだだけ出る（元の MkMogomogoPlayer.vue の、下の行の .warn と、絵）
+ * @returns つながりの乱れの事実 2 つ。注意の調子で、真のあいだだけ出る
  */
 const trouble = (t, reconnecting) => ({
   reconnecting: z.boolean().meta({ title: reconnecting, ...tone.warning, ...misskey.icon('ti ti-refresh') }),
@@ -99,7 +104,7 @@ export const playback = (t) => entity(broadcaster(t), fields({ id: id(t.own.user
 
 /**
  * @param {Texts} t モゴモゴ中の人の一覧。項目は、利用者の項目と、聞いているか（一覧を読んだだけで、コアが、その形の覚えに入れる）と、繋いでいる途中か。
- *   繋いでいる途中は、Misskey では、行の口を、待ちにする（元の MkMogomogoUserRow.vue の :wait="connecting"。Misskey の語彙の wait）
+ *   繋いでいる途中は、Misskey では、行の口を、待ちにする（Misskey の語彙の wait）
  */
 export const broadcasterList = (t) => z.array(entity(broadcaster(t), fields({
   ...person(t),
@@ -110,7 +115,7 @@ export const broadcasterList = (t) => z.array(entity(broadcaster(t), fields({
 /**
  * @param {Texts} t 自分が聞いている相手の一覧。項目は、利用者の項目と、繋いでいる途中か・つながりの乱れ・その人を聞いている人数（繋いでいる途中と、乱れているあいだは null）・音量（0〜1）。
  *   聞いているかは、持たない（この一覧に居ることが、聞いていること。聞くのをやめる操作の条件は、コアが、要るときに、別の形 = ears を読んで確かめる）。
- *   繋いでいる途中は、Misskey では、面の行の、やめる口を、待ちにする（元の MkMogomogoPlayer.vue の :disabled="ears.status === 'connecting'"。Misskey の語彙の wait）
+ *   繋いでいる途中は、Misskey では、面の行の、やめる口を、待ちにする（Misskey の語彙の wait）
  */
 export const listeningList = (t) => z.array(entity(broadcaster(t), fields({
   ...person(t),
@@ -173,19 +178,22 @@ export function deviceChoice(t, current) {
     ...current.devices.map((device, index) => [device.id, device.label === '' ? `${t.inputDevice} ${index + 1}` : device.label]),
   ])
   // 機器の数と名前の長さは実行時に決まるので、いつも折りたたむ。開いた時に、マイクの許可を求めて一覧を取り直す。
-  // `?.` は、古いライブラリでも起動できるように（利用者の絵の印と同じ）
+  // `?.` は、この印の無いライブラリでも起動できるように（利用者の絵の印と同じ）
   return choice(t.inputDevice, labels).meta({ ...misskey.folded?.(true), ...misskey.onOpen?.('loadInputDevices') }).default(current.deviceId ?? DEFAULT_DEVICE)
 }
 
 /**
  * @param {Texts} t
  * @param {Inputs} current いまの入力の設定
- * @returns 送るチャンネルの選択肢。既定の値は、いまの設定。機器がモノラルのあいだは、選択肢は「モノラル」1 つだけ（どれを選んでも、同じ音が送られる。元の pages/mogomogo.vue の isMonoInput）。
- *   選んでいたモード（current.channelMode）は、インフラ層が、覚えたまま: ステレオの機器に戻ると、元の選択肢と、元の値に戻る
+ * @returns 送るチャンネルの選択肢。既定の値は、いまの設定。機器がモノラルのあいだは、選択肢は「モノラル」1 つだけ（どれを選んでも、同じ音が送られる）。
+ *   選んでいたモード（current.channelMode）は、インフラ層が、覚えたまま: ステレオの機器に戻ると、選択肢と値が、切り替える前に戻る
  */
-export const channelChoice = (t, current) => (current.monoInput
-  ? choice(t.channelMode, { mono: t.channelModeMonoInput }).default('mono')
-  : choice(t.channelMode, { left: t.channelModeLeft, right: t.channelModeRight, mono: t.channelModeMono, stereo: t.channelModeStereo }).default(current.channelMode))
+export const channelChoice = (t, current) =>
+  current.monoInput
+    ? choice(t.channelMode, { mono: t.channelModeMonoInput }).default('mono')
+    : choice(t.channelMode, { left: t.channelModeLeft, right: t.channelModeRight, mono: t.channelModeMono, stereo: t.channelModeStereo }).default(
+        current.channelMode,
+      )
 
 /**
  * @param {Texts} t リマインドの設定（利用者ごと）。設定 1 組が、1 つだけの「もの」。間隔は、値を埋める文言（「15分ごと」）と、単位を持つ
@@ -235,7 +243,7 @@ export const reminderSwitch = (t) => z.boolean().meta({ title: t.$enable, ...cur
 /** @param {Texts} t 常時表示の通知の入・切 */
 export const statusNotificationSwitch = (t) => z.boolean().meta({ title: t.$enable, description: t.statusNotificationDescription, ...current('enabled') })
 
-/** @param {Texts} t リマインドの間隔の入力。整数でない・範囲の外は、どれも、元の同じ文で断る */
+/** @param {Texts} t リマインドの間隔の入力。整数でない・範囲の外は、どれも、同じ文で断る */
 export const reminderIntervalInput = (t) => {
   const { min, max } = REMINDER_INTERVAL_MINUTES
   const error = t.reminderIntervalOutOfRange.replace('{min}', String(min)).replace('{max}', String(max))

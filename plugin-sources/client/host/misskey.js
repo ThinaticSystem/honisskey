@@ -62,16 +62,27 @@ export function install(host, ports = {}) {
   followTooltip(host.tooltip)
   followWindows(host.dialog, host.toast)
   const entry = Object.freeze({
-    ...createHost([misskeyPlugin({
-      ...lending(host),
-      noteMenu: (provide) => {
-        host.noteMenu((opened) => {
-          // 項目を求める前に控える（アプリのインフラ層が、項目を決める読みの中で、このノートと答えを使う）
-          pointed = opened
-          return provide(opened)
-        })
-      },
-    }, { style: misskey, avatarMark: placeAvatarMarks, pageLink: placePageLink, notifier: misskeyNotifications(host.navigate, () => host.user()?.id ?? null), ...ports })]),
+    ...createHost([
+      misskeyPlugin(
+        {
+          ...lending(host),
+          noteMenu: (provide) => {
+            host.noteMenu((opened) => {
+              // 項目を求める前に控える（アプリのインフラ層が、項目を決める読みの中で、このノートと答えを使う）
+              pointed = opened
+              return provide(opened)
+            })
+          },
+        },
+        {
+          style: misskey,
+          avatarMark: placeAvatarMarks,
+          pageLink: placePageLink,
+          notifier: misskeyNotifications(host.navigate, () => host.user()?.id ?? null),
+          ...ports,
+        },
+      ),
+    ]),
     provided: Object.freeze({
       origin: host.origin,
       token: host.token,

@@ -11,14 +11,17 @@ describe('借りた部品が残らない（偽のホスト）', () => {
     const { page, pageErrors, consoleErrors } = await openPage(t, 'mogomogoPlugin', { files: HOST_FILES, page: { path: '/mogomogo' } })
     await page.getByRole('button', { name: 'メニュー' }).first().waitFor()
     // 次に描く時から、本体の部品を借りる
-    await page.evaluate(() => { globalThis.fakeHost.knowUsers(['me', 'popo', 'yuzuhara', 'nyanko'].map((id) => ({ id, username: id, name: id, host: null, avatarUrl: null }))) })
+    await page.evaluate(() => {
+      globalThis.fakeHost.knowUsers(['me', 'popo', 'yuzuhara', 'nyanko'].map((id) => ({ id, username: id, name: id, host: null, avatarUrl: null })))
+    })
     await page.evaluate(() => globalThis.mogomogoFake.setBroadcasting('nyanko', true))
     await page.evaluate(() => globalThis.mogomogoFake.setBroadcasting('nyanko', false))
     await page.getByText('nyanko').first().waitFor({ state: 'detached' }).catch(() => {})
 
     /** 影の木の中も数える。body の子（窓・トースト）と、借りた部品を入れる要素と、その置き先の span */
     const count = () => page.evaluate(() => {
-      const all = (/** @type {Document | ShadowRoot} */ root) => [...root.querySelectorAll('*')].flatMap((element) => [element, ...(element.shadowRoot === null ? [] : all(element.shadowRoot))])
+      const all = (/** @type {Document | ShadowRoot} */ root) =>
+        [...root.querySelectorAll('*')].flatMap((element) => [element, ...(element.shadowRoot === null ? [] : all(element.shadowRoot))])
       const elements = all(document)
       return {
         lent: elements.filter((element) => element.localName === 'honiplug-lent').length,
@@ -29,7 +32,17 @@ describe('借りた部品が残らない（偽のホスト）', () => {
         ...globalThis.fakeHost.lent(),
       }
     })
-    const settle = () => page.evaluate(() => new Promise((resolve) => { setTimeout(() => { requestAnimationFrame(() => { requestAnimationFrame(resolve) }) }, 0) }))
+    const settle = () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(resolve)
+              })
+            }, 0)
+          }),
+      )
 
     await settle()
     const before = await count()

@@ -63,7 +63,12 @@ export function toUser(user) {
 export function toShownUser(user) {
   const base = toUser(user)
   const { isFollowing, hasPendingFollowRequestFromYou, isFollowed, isLocked } = /** @type {Record<string, unknown>} */ (user)
-  if (typeof isFollowing !== 'boolean' || typeof hasPendingFollowRequestFromYou !== 'boolean' || typeof isFollowed !== 'boolean' || typeof isLocked !== 'boolean') return base
+  if (
+    typeof isFollowing !== 'boolean' ||
+    typeof hasPendingFollowRequestFromYou !== 'boolean' ||
+    typeof isFollowed !== 'boolean' ||
+    typeof isLocked !== 'boolean'
+  ) return base
   return { ...base, side: isFollowing ? 'following' : hasPendingFollowRequestFromYou ? 'requested' : 'notFollowing', isFollowed, isLocked }
 }
 

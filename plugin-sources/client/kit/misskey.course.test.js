@@ -1,8 +1,7 @@
 /**
- * Misskey の見た目の、操作のフォームと、成り行きの窓（kit/misskey/course.js）が、お気に入りでない宣言の操作にも、同じに当たること。
+ * Misskey の見た目の、操作のフォームと、成り行きの窓（kit/misskey/course.js）が、題材に依らず、操作に同じに当たること。
  * フォローの宣言の画面（テスト用のページ test-browser/page/follow.js）を、Misskey のスタイル（kit/misskey/style.js）で描き、実際のヘッドレス Chromium で開く。
- * 相手は、127.0.0.1 の模擬サーバーだけ。お気に入りの操作（メニューで始めた操作、断り）は、app/favorite/plugin.page.test.js が確かめる。
- * 確かめること: 待ち・済んだ印の窓が、ページの中の操作でも出ること。実行の前の確かめ（confirm）が、窓で出て、答えで、送るか・送らないかが決まること。
+ * 相手は、127.0.0.1 の模擬サーバーだけ。 * 確かめること: 待ち・済んだ印の窓が、ページの中の操作でも出ること。実行の前の確かめ（confirm）が、窓で出て、答えで、送るか・送らないかが決まること。
  * 窓そのもの（見た目・開閉の動き・フォーカスの閉じ込め）は、ホストの持ち分。ここの窓は、偽のホストの窓（host/misskey.fixture.js の fakeWindows）
  */
 import { describe, test } from 'node:test'
@@ -45,7 +44,10 @@ const userOf = (page, userId) => page.getByRole('article').filter({ hasText: use
 /** @param {Page | Locator} scope @param {string} name @returns {Locator} */
 const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 /** @param {MockServer} server @returns {string[]} 模擬サーバーが受けた要求のうち、開いたときに画面が自分から読む一覧を除いた、経路と相手 */
-const requestsOf = (server) => server.requests.filter((request) => request.path !== '/api/following/requests/list').map((request) => `${request.path.replace('/api/', '')} ${request.body.userId}`)
+const requestsOf = (server) =>
+  server.requests
+    .filter((request) => request.path !== '/api/following/requests/list')
+    .map((request) => `${request.path.replace('/api/', '')} ${request.body.userId}`)
 /** 要求が、続けて増えないことを確かめるために、少し待つ */
 const settle = () => new Promise((resolve) => { setTimeout(resolve, 300) })
 /** 窓を閉じる、送らないやり方 */
@@ -88,7 +90,9 @@ describe('Misskey の見た目の、成り行きの窓を、フォローの宣�
       await page.evaluate(() => {
         const names = new Set()
         Reflect.set(globalThis, 'windowNames', names)
-        new MutationObserver(() => { for (const dialog of document.querySelectorAll('dialog[open]')) names.add(dialog.getAttribute('aria-label')) }).observe(document.body, { subtree: true, childList: true, attributes: true })
+        new MutationObserver(() => {
+          for (const dialog of document.querySelectorAll('dialog[open]')) names.add(dialog.getAttribute('aria-label'))
+        }).observe(document.body, { subtree: true, childList: true, attributes: true })
       })
 
       await button(userOf(page, 'user002'), FOLLOW).click()
@@ -112,7 +116,12 @@ describe('Misskey の見た目の、成り行きの窓を、フォローの宣�
       await button(window, OK).waitFor()
 
       assert.deepEqual(
-        [await window.evaluate((dialog) => dialog.matches(':modal')), await window.getByText('キャロルのフォローを解除しますか？', { exact: true }).count(), await window.getByRole('button').allInnerTexts(), await button(window, OK).evaluate((found) => found.matches(':focus'))],
+        [
+          await window.evaluate((dialog) => dialog.matches(':modal')),
+          await window.getByText('キャロルのフォローを解除しますか？', { exact: true }).count(),
+          await window.getByRole('button').allInnerTexts(),
+          await button(window, OK).evaluate((found) => found.matches(':focus')),
+        ],
         [true, 1, [OK, CANCEL], true],
       )
       assert.deepEqual(requestsOf(server), [])
@@ -145,7 +154,9 @@ describe('Misskey の見た目の、成り行きの窓を、フォローの宣�
       await page.evaluate(() => {
         const counts = new Set()
         Reflect.set(globalThis, 'windowCounts', counts)
-        new MutationObserver(() => { counts.add(document.querySelectorAll('dialog[open]').length) }).observe(document.body, { subtree: true, childList: true, attributes: true })
+        new MutationObserver(() => {
+          counts.add(document.querySelectorAll('dialog[open]').length)
+        }).observe(document.body, { subtree: true, childList: true, attributes: true })
       })
       await button(window, OK).click()
       // 待ちと済んだ印の窓の名前は、操作の表示名（待ち）と「完了」
@@ -192,7 +203,11 @@ describe('行が消える操作の成り行き（ヘッドレス Chromium）', (
     const window = page.getByRole('dialog', { name: '完了', exact: true })
     await window.getByRole('img', { name: '完了' }).waitFor()
     // 読み直しで行が消えたあとも、済んだ印は出ている
-    await page.getByRole('article').filter({ hasText: who }).filter({ has: page.getByRole('button', { name: '許可', exact: true }) }).waitFor({ state: 'detached', timeout: 500 })
+    await page
+      .getByRole('article')
+      .filter({ hasText: who })
+      .filter({ has: page.getByRole('button', { name: '許可', exact: true }) })
+      .waitFor({ state: 'detached', timeout: 500 })
     await new Promise((resolve) => { setTimeout(resolve, 300) })
     assert.equal(await window.getByRole('img', { name: '完了' }).isVisible(), true)
     await window.waitFor({ state: 'detached' })

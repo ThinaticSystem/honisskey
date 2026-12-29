@@ -19,6 +19,7 @@ const open = (t) => openPage(t, 'bakery', { moduleUrl: true })
 const control = (page, method, given) => page.evaluate(([name, value]) => globalThis.testControl[name](value), /** @type {const} */ ([method, given]))
 /** @param {Page} page @returns {Promise<unknown[][]>} */
 const record = (page) => control(page, 'record')
+
 /** @param {() => Promise<unknown>} read @param {unknown} expected 値が、期待になるまで待つ（5 秒まで） */
 async function eventually(read, expected) {
   const until = Date.now() + 5_000
@@ -33,6 +34,7 @@ async function eventually(read, expected) {
     }
   }
 }
+
 /** @param {Page} page */
 const bake = (page) => page.locator(SURFACE).getByRole('button', { name: '焼く' }).click()
 
@@ -102,7 +104,10 @@ describe('Misskey の知らせと許可の求めを、パン屋の窯の宣言�
   test('出し続ける通知: 値が在るあいだ 1 件（ボタンは、いま実行できる操作。音無し）。変わると同じ印で置き換え、ボタンで操作を実行し、値が無くなると消える。ボタンだけの操作は、ページに描かない', async (t) => {
     const { page, pageErrors } = await open(t)
     await control(page, 'permission', 'granted')
-    const shows = async () => (await record(page)).filter(([kind]) => kind === 'show').map(([, title, options]) => [title, options.body, options.actions, options.silent, options.renotify])
+    const shows = async () =>
+      (await record(page))
+        .filter(([kind]) => kind === 'show')
+        .map(([, title, options]) => [title, options.body, options.actions, options.silent, options.renotify])
     const HALT = [{ action: 'halt', title: '火を止める' }]
     assert.equal(await page.locator(SURFACE).getByRole('button', { name: '火を止める' }).count(), 0)
 
@@ -175,7 +180,18 @@ describe('通知の本文を押すと、通知を出した利用者のタブが�
       await import(`./misskey/notification-sw.js?case=${Math.random()}`)
       /** @type {Promise<unknown>} */
       let done = Promise.resolve()
-      handlers.notificationclick({ action: '', notification: { data: { type: 'honiplug:notification', ...data }, close: () => { closed = true } }, waitUntil: (/** @type {Promise<unknown>} */ promise) => { done = promise } })
+      handlers.notificationclick({
+        action: '',
+        notification: {
+          data: { type: 'honiplug:notification', ...data },
+          close: () => {
+            closed = true
+          },
+        },
+        waitUntil: (/** @type {Promise<unknown>} */ promise) => {
+          done = promise
+        },
+      })
       await done
       return { opened, focused, sent, closed }
     } finally {

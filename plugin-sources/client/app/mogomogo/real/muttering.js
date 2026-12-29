@@ -1,9 +1,9 @@
 /**
- * モゴモゴする（自分の音声を配る）。1 つの画面で 1 つだけ。元は utility/mogomogo/muttering.ts（順番と条件も同じ）。AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）
- * 機器が抜けた時は、勝手には切り替えず、問い（inputLost）を出す（答える前は無音のまま配信が続く。元の askToSwitchInputDevice）
+ * モゴモゴする（自分の音声を配る）。1 つの画面で 1 つだけ。AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）
+ * 機器が抜けた時は、勝手には切り替えず、問い（inputLost）を出す（答える前は無音のまま配信が続く）
  */
-import { failureOf, logError, logWarning } from './errors.js'
 import { failed } from '../failure.js'
+import { failureOf, logError, logWarning } from './errors.js'
 
 /**
  * @typedef {import('../port.js').ChannelMode} ChannelMode
@@ -22,7 +22,7 @@ import { failed } from '../failure.js'
  * @param {() => number | undefined} options.reminderIntervalInMs
  * @param {() => void} options.changed
  * @param {(reason: EndReason) => void} options.ended 自分で止めたのではないのに、終わった
- * @param {(key: 'announceStopped' | 'deviceUnavailable') => void} options.say 読み上げる（元の muttering.ts の announce）
+ * @param {(key: 'announceStopped' | 'deviceUnavailable') => void} options.say 読み上げる
  * @param {(name: string) => void} options.claim
  * @param {string | null} options.avatarUrl
  * @param {string} options.url モゴモゴのページ
@@ -33,7 +33,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
   /** @type {any} */
   let session = null
   let listeners = 0
-  /** @type {Device | null} 端末に覚えた機器（元の store の mogomogoInputDevice） */
+  /** @type {Device | null} 端末に覚えた機器 */
   let saved = transport.device.get('inputDevice')
   /** @type {string | null} */
   let deviceId = saved?.id ?? null
@@ -63,8 +63,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
   /**
    * 入力の機器の一覧を取り直す。
    * @param {object} [options]
-   * @param {boolean} [options.requestPermission] 利用者が機器の欄を開いた: 許可の前は名前も id も取れないので、先にマイクの許可を求め、取れなければ失敗にする
-   *   （元の pages/mogomogo.vue の loadDevices(true)）。偽なら、求めず、取れなくても何もしない（開いただけ・抜き差し・始めた後）
+   * @param {boolean} [options.requestPermission] 利用者が機器の欄を開いた: 許可の前は名前も id も取れないので、先にマイクの許可を求め、取れなければ失敗にする。偽なら、求めず、取れなくても何もしない（開いただけ・抜き差し・始めた後）
    */
   const loadDevices = async ({ requestPermission = false } = {}) => {
     if (client === null) {
@@ -79,8 +78,10 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       if (requestPermission) throw failureOf(error)
       return
     }
-    devices = found.filter((/** @type {MediaDeviceInfo} */ device) => device.deviceId !== '').map((/** @type {MediaDeviceInfo} */ device) => ({ id: device.deviceId, label: device.label }))
-    // 前に選んだ機器が無ければ、既定の機器にする（元の checkSavedDevice。許可の前は id が取れないので判断しない）
+    devices = found
+      .filter((/** @type {MediaDeviceInfo} */ device) => device.deviceId !== '')
+      .map((/** @type {MediaDeviceInfo} */ device) => ({ id: device.deviceId, label: device.label }))
+    // 前に選んだ機器が無ければ、既定の機器にする（許可の前は id が取れないので判断しない）
     if (saved !== null && status === 'idle' && client.isAudioInputPermitted(found)) {
       const known = deviceUnavailable
       deviceUnavailable = !devices.some((device) => device.id === saved?.id)
@@ -149,7 +150,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
       if (!current()) return
       if (error !== undefined) logError(`keep mogomogo-ing (${reason})`, error)
       idle()
-      // 画面の口・端末の通知のボタン・モデレーター・管理の設定の、どれで止めても同じ（元の muttering.ts の end）。
+      // 画面の口・端末の通知のボタン・モデレーター・管理の設定の、どれで止めても同じ。
       // モデレーターの時は、後から出る終わりの知らせの読み上げが、これに替わる
       if (reason === 'stopped') {
         say('announceStopped')

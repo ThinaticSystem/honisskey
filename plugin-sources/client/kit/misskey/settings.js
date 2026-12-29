@@ -109,15 +109,18 @@ function folder(state, thing, tools) {
     redraw(host)
   }
   // 入力のいまの値の出どころになった項目は、事実として出さない
-  const facts = thing.content.form === 'pairs' ? factsOf({ ...thing, content: { form: 'pairs', pairs: thing.content.pairs.filter((pair) => !pair.edited) } }, tools) : []
+  const facts =
+    thing.content.form === 'pairs' ? factsOf({ ...thing, content: { form: 'pairs', pairs: thing.content.pairs.filter((pair) => !pair.edited) } }, tools) : []
   const actions = thing.actions.filter((action) => action.run.refusal?.code !== 'not_permitted')
   const marked = markedOf(host)
   const inside = actions.some((action) => action.fields.some((field) => `${action.atom}.${field.key}` === marked))
   const shown = marked === state.atom || (inside && !open)
   return html`<div class=${shown ? 'mk-settings-folder mk-marked' : 'mk-settings-folder'} role="group" ${ref(reveal)}>
-    <button type="button" class=${open ? 'mk-folder-header mk-folder-opened' : 'mk-folder-header'} aria-expanded=${open ? 'true' : 'false'} aria-controls=${bodyId} @click=${toggle}>
+    <button type="button" class=${open ? 'mk-folder-header mk-folder-opened' : 'mk-folder-header'} aria-expanded=${open ? 'true' :
+      'false'} aria-controls=${bodyId} @click=${toggle}>
       <span class="mk-folder-text"><span class="mk-folder-label">${state.name}</span></span>
-      <span class="mk-folder-right"><span class="mk-folder-suffix">${summaryOf(thing, wordsFor(host))}</span><i class=${open ? 'ti ti-chevron-up' : 'ti ti-chevron-down'} aria-hidden="true"></i></span>
+      <span class="mk-folder-right"><span class="mk-folder-suffix">${summaryOf(thing, wordsFor(host))}</span><i class=${open ? 'ti ti-chevron-up' :
+        'ti ti-chevron-down'} aria-hidden="true"></i></span>
     </button>
     <div class="mk-folder-body" id=${bodyId} ?hidden=${!open}>
       <div class="mk-folder-spacer mk-settings-body">
@@ -170,9 +173,11 @@ export const misskeySwitch = {
       }
       input.checked = checked
     }
-    return html`<form novalidate class=${`${run.enabled ? 'mk-switch' : 'mk-switch mk-disabled'}${shown ? ' mk-marked' : ''}`} ${ref(reveal)} aria-busy=${busy ? 'true' : nothing} title=${run.refusal === null ? nothing : refusalLines(run.refusal).join('\n')}
+    return html`<form novalidate class=${`${run.enabled ? 'mk-switch' : 'mk-switch mk-disabled'}${shown ? ' mk-marked' :
+      ''}`} ${ref(reveal)} aria-busy=${busy ? 'true' : nothing} title=${run.refusal === null ? nothing : refusalLines(run.refusal).join('\n')}
         @change=${change} @submit=${(/** @type {SubmitEvent} */ event) => { event.preventDefault() }}>
-        <input type="checkbox" class="mk-switch-input" id=${inputId} name=${field.key} aria-labelledby=${labelId} aria-describedby=${field.description === null ? nothing : captionId}
+        <input type="checkbox" class="mk-switch-input" id=${inputId} name=${field.key} aria-labelledby=${labelId} \
+aria-describedby=${field.description === null ? nothing : captionId}
           ?checked=${checked} .checked=${checked} ?disabled=${!run.enabled}>
         <span class=${checked ? 'mk-switch-toggle mk-checked' : 'mk-switch-toggle'} aria-hidden="true" title=${checked ? words.on : words.off}
           @click=${() => { host.querySelector('input')?.click() }}><span class="mk-switch-knob"></span></span>
@@ -233,17 +238,20 @@ export const misskeyNumber = {
     /** 誤りの窓が閉じたら、直す入力欄へ戻す */
     const closed = () => { if (messages.length > 0) requestAnimationFrame(() => { host.querySelector('input')?.focus() }) }
     courseWindow(requirement, tools, { invalid: messages, closed })
-    return html`<form novalidate class=${`${run.enabled ? 'mk-input-form' : 'mk-input-form mk-disabled'}${shown ? ' mk-marked' : ''}`} ${ref(reveal)} aria-busy=${busy ? 'true' : nothing} @submit=${submit}>
+    return html`<form novalidate class=${`${run.enabled ? 'mk-input-form' : 'mk-input-form mk-disabled'}${shown ? ' mk-marked' :
+      ''}`} ${ref(reveal)} aria-busy=${busy ? 'true' : nothing} @submit=${submit}>
         <label class="mk-input-label" for=${inputId}>${field.label}</label>
         <div class="mk-input">
           <input id=${inputId} class="mk-input-core" type="number" inputmode=${control.input === 'integer' ? 'numeric' : 'decimal'} name=${field.key}
             min=${control.min ?? nothing} max=${control.max ?? nothing} step=${control.step ?? (control.input === 'integer' ? 1 : 'any')}
             value=${value} .value=${value} ?disabled=${!run.enabled} title=${run.refusal === null ? nothing : refusalLines(run.refusal).join('\n')}
-            aria-invalid=${messages.length > 0 ? 'true' : nothing} aria-describedby=${shape.unitText === undefined ? nothing : `${inputId}-unit`} @input=${change} @keydown=${keydown}>
+            aria-invalid=${messages.length > 0 ? 'true' : nothing} aria-describedby=${shape.unitText === undefined ? nothing :
+              `${inputId}-unit`} @input=${change} @keydown=${keydown}>
           ${shape.unitText === undefined ? nothing : html`<span class="mk-input-suffix" id=${`${inputId}-unit`} ${ref(padForSuffix)}>${shape.unitText}</span>`}
         </div>
         ${field.description === null ? nothing : html`<div class="mk-setting-caption">${field.description}</div>`}
-        ${changed ? html`<button type="submit" class="mk-button mk-primary mk-input-save"><i class="ti ti-check" aria-hidden="true"></i> ${words.save}</button>` : nothing}
+        ${changed ? html`<button type="submit" class="mk-button mk-primary mk-input-save"><i class="ti ti-check" aria-hidden="true"></i> \
+${words.save}</button>` : nothing}
       </form>`
   },
 }
@@ -264,12 +272,14 @@ form.mk-switch { position: relative; display: flex; gap: 0; margin: 0; user-sele
 form.mk-switch.mk-disabled { opacity: 0.6; cursor: not-allowed; }
 input.mk-switch-input { position: absolute; inline-size: 0; block-size: 0; min-block-size: 0; margin: 0; padding: 0; opacity: 0; font: revert; }
 input.mk-switch-input:focus-visible ~ .mk-switch-toggle { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: 2px; }
-.mk-switch-toggle { --height: 21px; position: relative; display: inline-flex; flex-shrink: 0; box-sizing: border-box; inline-size: calc(var(--height) * 1.6); block-size: calc(var(--height) + 2px);
+.mk-switch-toggle { --height: 21px; position: relative; display: inline-flex; flex-shrink: 0; box-sizing: border-box; inline-size: calc(var(--height) * 1.6); \
+block-size: calc(var(--height) + 2px);
   background: var(--MI_THEME-switchOffBg); background-clip: content-box; border: solid 1px var(--MI_THEME-switchOffBg); border-radius: 999px; cursor: pointer; }
 .mk-switch:hover > .mk-switch-toggle { border-color: var(--MI_THEME-inputBorderHover); }
 .mk-switch-toggle.mk-checked { background-color: var(--MI_THEME-switchOnBg); border-color: var(--MI_THEME-switchOnBg); }
 .mk-disabled > .mk-switch-toggle { cursor: not-allowed; }
-.mk-switch-knob { position: absolute; box-sizing: border-box; inset-block-start: 3px; inset-inline-start: 3px; inline-size: calc(var(--height) - 6px); block-size: calc(var(--height) - 6px);
+.mk-switch-knob { position: absolute; box-sizing: border-box; inset-block-start: 3px; inset-inline-start: 3px; inline-size: calc(var(--height) - 6px); \
+block-size: calc(var(--height) - 6px);
   border-radius: 999px; background: var(--MI_THEME-switchOffFg); transition: all 0.2s ease; }
 .mk-checked > .mk-switch-knob { inset-inline-start: calc(100% - var(--height) + 3px); background: var(--MI_THEME-switchOnFg); }
 .mk-switch-body { display: block; margin-block-start: 2px; margin-inline-start: 12px; color: var(--MI_THEME-fg, inherit); }
@@ -278,18 +288,22 @@ p.mk-switch-caption { display: block; margin: 8px 0 0; padding: 0; font-size: 0.
 form.mk-input-form { display: block; margin: 0; justify-items: normal; }
 label.mk-input-label { display: block; margin: 0; padding: 0 0 8px; font-size: 0.85em; font-weight: normal; user-select: none; }
 .mk-input { position: relative; }
-input.mk-input-core { appearance: none; display: block; box-sizing: border-box; inline-size: 100%; block-size: 36px; min-block-size: 0; margin: 0; padding: 0 12px; font: inherit; font-size: 1em;
-  color: var(--MI_THEME-fg, inherit); background: var(--MI_THEME-panel); border: solid 1px var(--MI_THEME-divider); border-radius: 6px; outline: none; box-shadow: none; transition: border-color 0.1s ease-out; }
+input.mk-input-core { appearance: none; display: block; box-sizing: border-box; inline-size: 100%; block-size: 36px; min-block-size: 0; margin: 0; \
+padding: 0 12px; font: inherit; font-size: 1em;
+  color: var(--MI_THEME-fg, inherit); background: var(--MI_THEME-panel); border: solid 1px var(--MI_THEME-divider); border-radius: 6px; outline: none; \
+box-shadow: none; transition: border-color 0.1s ease-out; }
 input.mk-input-core:hover { border-color: var(--MI_THEME-inputBorderHover); }
 input.mk-input-core:focus { border-color: var(--MI_THEME-accent); }
 .mk-disabled .mk-input { opacity: 0.7; }
 .mk-disabled input.mk-input-core { cursor: not-allowed; }
-.mk-input-suffix { position: absolute; z-index: 1; inset-block-start: 0; inset-inline-end: 0; display: flex; align-items: center; box-sizing: border-box; min-inline-size: 16px; max-inline-size: 150px; block-size: 36px;
+.mk-input-suffix { position: absolute; z-index: 1; inset-block-start: 0; inset-inline-end: 0; display: flex; align-items: center; box-sizing: border-box; \
+min-inline-size: 16px; max-inline-size: 150px; block-size: 36px;
   padding: 0 12px 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 button.mk-button.mk-input-save { margin: 8px 0 0; border-radius: 5px; }
 /* 本家の SearchMarker の光り方（components/global/SearchMarker.vue の .highlighted） */
 .mk-marked { position: relative; }
-.mk-marked::after { content: ''; position: absolute; box-sizing: border-box; top: -8px; left: -8px; width: calc(100% + 16px); height: calc(100% + 16px); border-radius: 6px; animation: mk-blink 1s 3.5; pointer-events: none; }
+.mk-marked::after { content: ''; position: absolute; box-sizing: border-box; top: -8px; left: -8px; width: calc(100% + 16px); height: calc(100% + 16px); \
+border-radius: 6px; animation: mk-blink 1s 3.5; pointer-events: none; }
 @keyframes mk-blink {
   0%, 100% { background: color(from var(--MI_THEME-accent) srgb r g b / 0.1); border: 1px solid color(from var(--MI_THEME-accent) srgb r g b / 0.75); }
   50% { background: transparent; border: 1px solid transparent; }

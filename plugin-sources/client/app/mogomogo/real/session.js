@@ -2,18 +2,18 @@
  * ポート（port.js）を満たす本物。モゴモゴ中の人の一覧とモデレーターの「止める」はここ、配信は muttering.js、聞き耳は ears.js、通知の設定は settings.js。
  * API と知らせは、ホストの口（api・stream）。ロールの決まりと通知の設定は、ホストの口の account（起こす時に `i` を呼ばない）。ブラウザーの外への口は transport.js。
  * マイクと接続は、通話のライブラリ mogomogo/client（束の入口が `client` で渡す。ライブラリを持たない入口では、始める・聞くは
- * 「このブラウザーでは使えません」で断る）。振る舞いの元は、honisskey の feature/mogomogo の packages/frontend/src/utility/mogomogo/ の users.ts・init.ts・config.ts ほか。
+ * 「このブラウザーでは使えません」で断る）。
  * AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）
  *
- * NOTE: 「自分が配信中か」は、この画面で始めた配信だけ（元の utility/mogomogo/muttering.ts の myMogomogo と同じ）。ほかの端末・タブ・API で始めた分は、
- * アバターの印（listed。元はサーバーの一覧で描く）だけに出る
+ * NOTE: 「自分が配信中か」は、この画面で始めた配信だけ。ほかの端末・タブ・API で始めた分は、
+ * アバターの印（listed。サーバーの一覧で描く）だけに出る
  */
+import { TEXTS } from '../texts.js'
 import { createTransport } from './transport.js'
 import { createMuttering } from './muttering.js'
 import { createEars } from './ears.js'
 import { createSettings } from './settings.js'
 import { apiCodeOf, failureOf } from './errors.js'
-import { TEXTS } from '../texts.js'
 
 /**
  * @typedef {import('../port.js').MogomogoInfra} MogomogoInfra
@@ -25,7 +25,8 @@ import { TEXTS } from '../texts.js'
  * @typedef {import('./transport.js').Transport} Transport
  * @typedef {import('./ears.js').UserLite} UserLite
  * @typedef {import('../../../adapter/misskey.contract.js').MisskeyHost} MisskeyHost
- * @typedef {Required<Pick<MisskeyHost, 'api' | 'stream' | 'pollingIntervalInMs' | 'account' | 'watchAccount'>> & Pick<MisskeyHost, 'watchDisabled' | 'knowUsers'>} Ports
+ * @typedef {Required<Pick<MisskeyHost, 'api' | 'stream' | 'pollingIntervalInMs' | 'account' | 'watchAccount'>> & Pick<MisskeyHost, 'watchDisabled' |
+ *   'knowUsers'>} Ports
  * @typedef {object} Clock
  * @property {(run: () => void, intervalInMs: number) => unknown} setInterval
  * @property {(handle: any) => void} clearInterval
@@ -75,11 +76,14 @@ export function createSession({
   /** 取り込んだ通知の設定の写し（同じ値は、取り込み直さない） */
   let settingsSeen = JSON.stringify(saved ?? null)
   const reaching = Object.freeze({ ...transport, api: /** @type {import('./transport.js').Reaching['api']} */ (ports.api) })
-  /** @param {string} channel @param {import('../../../adapter/misskey.contract.js').HostChannelHandlers} handlers @returns {() => void} 出る関数。知らせを使わない人（stream が null）は、入らない（定期に取り直す） */
+  /**
+   * @param {string} channel @param {import('../../../adapter/misskey.contract.js').HostChannelHandlers} handlers @returns {() => void} 出る関数。
+   *   知らせを使わない人（stream が null）は、入らない（定期に取り直す）
+   */
   const subscribe = (channel, handlers) => ports.stream?.subscribe(channel, handlers) ?? (() => {})
   /** @type {UserLite[]} モゴモゴ中の人（新しく始めた順。自分を含む） */
   let users = []
-  /** @type {Map<string, UserLite>} 一覧に出ない人（ミュートしている人）で、調べてモゴモゴ中と分かった人（元の lookedUpUserIds） */
+  /** @type {Map<string, UserLite>} 一覧に出ない人（ミュートしている人）で、調べてモゴモゴ中と分かった人 */
   const lookedUp = new Map()
   let fetched = false
   /** 取った一覧が、まだ古くないか（切れた・取れなかった・古いと分かった後は偽）。偽か、channel に入っていない間は、定期に取り直す */
@@ -213,7 +217,8 @@ export function createSession({
     ports.knowUsers?.(all)
   }
 
-  const current = () => JSON.stringify([listed(), availability, own(), muttering.inputs(), listening(), muttering.reminder(), muttering.inputLost(), found(), ended, ongoing()])
+  const current = () =>
+    JSON.stringify([listed(), availability, own(), muttering.inputs(), listening(), muttering.reminder(), muttering.inputLost(), found(), ended, ongoing()])
   /** @type {string | null} */
   let toldState = null
   /** @type {string | null} */
@@ -242,7 +247,7 @@ export function createSession({
     apply(change)
     tell()
   }
-  /** @param {string} userId 一覧からも、調べた分からも外す（元の removeMogomogoingUser） @returns {(current: UserLite[]) => UserLite[]} */
+  /** @param {string} userId 一覧からも、調べた分からも外す @returns {(current: UserLite[]) => UserLite[]} */
   const without = (userId) => {
     lookedUp.delete(userId)
     return (current) => current.filter((user) => user.id !== userId)
@@ -253,6 +258,7 @@ export function createSession({
     duringLoad = []
     const dropsBefore = drops
     const answer = await reaching.api('mogomogo/users', { limit: 100 })
+    // eslint-disable-next-line no-throw-literal -- サーバーの断りと同じ形（{ code }）で投げる
     if (!Array.isArray(answer)) throw { code: 'INTERNAL_ERROR' }
     const changes = duringLoad
     apply(() => changes.reduce((current, change) => change(current), answer.filter(isUser)))
@@ -284,7 +290,7 @@ export function createSession({
     load().catch(() => {})
   }
 
-  /** この画面の管理で切られた（元の init.ts の watch(mogomogoEnabled)）。止める要求は断られるが、手元は止まる */
+  /** この画面の管理で切られた。止める要求は断られるが、手元は止まる */
   const turnedOff = () => {
     muttering.turnOff()
     ears.unlistenAll()
@@ -297,7 +303,7 @@ export function createSession({
         message: (type, body) => {
           if (type === 'started' && isUser(body)) {
             changeList((current) => [body, ...current.filter((user) => user.id !== body.id)])
-            // 聞いていた相手が始め直したら、新しい方を聞き直す（元の init.ts の onMogomogoingUsersEvent）
+            // 聞いていた相手が始め直したら、新しい方を聞き直す
             if (body.id !== me?.id) ears.relistenBecauseRestarted(body)
           } else if (type === 'stopped') {
             const userId = Reflect.get(Object(body), 'userId')
@@ -309,7 +315,7 @@ export function createSession({
         },
         connected: () => {
           joined = true
-          // 起こしてすぐの 1 回目は、取り直さない（元の init.ts と同じく、切れた後につながった時だけ。取れていなければ取る）
+          // 起こしてすぐの 1 回目は、取り直さない（切れた後につながった時だけ取り直す。取れていなければ取る）
           if (drops > 0 || (!synced && loading === null)) reload()
         },
         disconnected: () => {
@@ -356,7 +362,7 @@ export function createSession({
       if ((!synced || !joined) && visible()) load().catch(() => {})
     }, ports.pollingIntervalInMs())
     load().catch(() => {})
-    // 許可を求めずに、機器の一覧を取る（元の pages/mogomogo.vue の loadDevices(false)。要求は無い）
+    // 許可を求めずに、機器の一覧を取る（要求は無い）
     if (availability.speak) muttering.loadDevices()
   }
 
@@ -400,7 +406,7 @@ export function createSession({
     listen: async (userId) => {
       if (me === null || userId === me.id) return
       begin()
-      // 相手の名前と絵は、一覧から（元は、押した行の利用者を渡す）
+      // 相手の名前と絵は、一覧から
       await ears.listen(users.find((user) => user.id === userId) ?? lookedUp.get(userId) ?? { id: userId, username: userId })
     },
     unlisten: ears.unlisten,
@@ -415,7 +421,7 @@ export function createSession({
         if (apiCodeOf(error) === 'MOGOMOGO_DISABLED') reload()
         throw failureOf(error)
       }
-      // サーバーの知らせを待たない（元の removeMogomogoingUser）
+      // サーバーの知らせを待たない
       changeList(without(userId))
     },
     reminderSettings: async () => settings.reminder(),
@@ -465,7 +471,8 @@ const CLIENT_NAMES = Object.freeze(['MutteringSession', 'TappingSession', 'listA
 
 /**
  * ホストの口から、本物のインフラ層を作る。ロールの決まりと通知の設定は、ホストの account（通信しない）
- * @param {{ origin: string, token: () => string | null, user: () => { id: string, avatarUrl?: string | null, isAdmin?: boolean, isModerator?: boolean } | null, claimAchievement?: (name: string) => void } & Partial<Ports>} host
+ * @param {{ origin: string, token: () => string | null, user: () => { id: string, avatarUrl?: string | null, isAdmin?: boolean, isModerator?: boolean } |
+ *   null, claimAchievement?: (name: string) => void } & Partial<Ports>} host
  * @param {object} options
  * @param {() => import('../texts.js').Language} options.language
  * @param {any} [options.client] 通話のライブラリ（mogomogo/client の MutteringSession・TappingSession・listAudioInputDevices・isAudioInputPermitted・isVolumeAdjustable）
@@ -473,11 +480,13 @@ const CLIENT_NAMES = Object.freeze(['MutteringSession', 'TappingSession', 'listA
  * @param {() => boolean} [options.visible]
  * @param {Clock} [options.clock]
  * @returns {Promise<MogomogoInfra & { close: () => void }>}
- * @throws ホストに通信の口が無い（古いホスト）。通話のライブラリを渡したのに、読む名前が欠けている
+ * @throws ホストに通信の口が無い。通話のライブラリを渡したのに、読む名前が欠けている
  */
 export async function createRealInfra(host, { language, client, io, visible, clock }) {
   const { api, stream, pollingIntervalInMs, account: readAccount, watchAccount, watchDisabled, knowUsers } = host
-  if (api === undefined || stream === undefined || pollingIntervalInMs === undefined || readAccount === undefined || watchAccount === undefined) throw new Error('mogomogo: このホストには、通信の口（api・stream・account）がありません')
+  if (api === undefined || stream === undefined || pollingIntervalInMs === undefined || readAccount === undefined || watchAccount === undefined) {
+    throw new Error('mogomogo: このホストには、通信の口（api・stream・account）がありません')
+  }
   const missing = client === undefined || client === null ? [] : CLIENT_NAMES.filter((name) => client[name] === undefined)
   if (missing.length > 0) throw new Error(`mogomogo: 通話のライブラリに、要る物が渡されていません: ${missing.join(', ')}`)
   const user = host.user()

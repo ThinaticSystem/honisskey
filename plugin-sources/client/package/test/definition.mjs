@@ -1,5 +1,5 @@
 // 宣言を 1 つ組み立てて、ホストが受け取る物（settings と describe()）を JSON で出す。使い方: node definition.mjs <bundle|tree> <lang> <画面の木の写し> [束の client/index.js]
-// bundle: 仮のライブラリを置いて束の launch(host) を呼ぶ。tree: 束ねる前の file を、今の入口（pluginsHostedReal.js）と同じ順で組み立てる。ライブラリはどちらも同じ写しの物
+// bundle: 仮のライブラリを置いて束の launch(host) を呼ぶ。tree: 束ねる前の file を、束の入口（package/src/entry.js）と同じ順で組み立てる。ライブラリはどちらも同じ写しの物
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { libraryFrom } from './library-of.mjs'
@@ -21,8 +21,18 @@ globalThis.WebSocket = /** @type {any} */ (class { static OPEN = 1; readyState =
 
 // ホストの通信の口（利用者の分は account。プラグインは `i` を呼ばない）
 const { fakePorts } = await load(join(tree, 'app/mogomogo/real/host.fixture.js'))
-const { ports } = fakePorts({ origin: 'https://example.invalid', token: 'fake-token', account: { policies: { canMogomogo: true, canListenMogomogo: true }, settings: null } })
-const host = { origin: 'https://example.invalid', token: () => 'fake-token', user: () => ({ id: 'me', username: 'honi', isAdmin: true }), language: () => hostLanguage, ...ports }
+const { ports } = fakePorts({
+  origin: 'https://example.invalid',
+  token: 'fake-token',
+  account: { policies: { canMogomogo: true, canListenMogomogo: true }, settings: null },
+})
+const host = {
+  origin: 'https://example.invalid',
+  token: () => 'fake-token',
+  user: () => ({ id: 'me', username: 'honi', isAdmin: true }),
+  language: () => hostLanguage,
+  ...ports,
+}
 /** @type {[any, any] | null} */
 let registered = null
 const start = async (/** @type {any} */ definition, /** @type {any} */ settings) => { registered = [definition, settings] }

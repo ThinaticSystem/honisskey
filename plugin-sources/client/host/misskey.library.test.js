@@ -47,7 +47,16 @@ describe('束ねたライブラリ', () => {
 
   test('束は 1 file で、外の module を読まない。もう 1 度束ねても同じ byte', async () => {
     // もう 1 度束ねて、読んだ file が束の 1 つだけ・外へ向けた読み込みが無いことを見る（文字列の中の import を数えないように）
-    const { metafile } = await build({ entryPoints: [join(out, 'index.js')], bundle: true, format: 'esm', platform: 'browser', write: false, outdir: out, metafile: true, logLevel: 'silent' })
+    const { metafile } = await build({
+      entryPoints: [join(out, 'index.js')],
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      write: false,
+      outdir: out,
+      metafile: true,
+      logLevel: 'silent',
+    })
     assert.equal(Object.keys(metafile.inputs).length, 1)
     assert.deepEqual(Object.values(metafile.outputs).flatMap((output) => output.imports), [])
     assert.equal((await buildLibrary(out)).sha256, built.sha256)
@@ -61,23 +70,32 @@ describe('束ねたライブラリ', () => {
 })
 
 /** @param {string} contents 束の入口（木の根からの読み込みを書く） @returns 置き換えの表を通して束ねたもの */
-const bundled = (contents) => build({
-  absWorkingDir: ROOT, stdin: { contents, resolveDir: ROOT, sourcefile: 'entry.js' }, bundle: true, format: 'esm', write: false, logLevel: 'silent', metafile: true,
-  plugins: [libraryReplacement(ROOT)],
-})
+const bundled = (contents) =>
+  build({
+    absWorkingDir: ROOT,
+    stdin: { contents, resolveDir: ROOT, sourcefile: 'entry.js' },
+    bundle: true,
+    format: 'esm',
+    write: false,
+    logLevel: 'silent',
+    metafile: true,
+    plugins: [libraryReplacement(ROOT)],
+  })
 
 describe('プラグインの束の置き換えの表', () => {
   test('ライブラリと zod の読み込みは取り次ぎへ向き、使う名前だけが残る', async () => {
-    const { outputFiles, metafile } = await bundled("import { refuse } from 'msie'\nimport { z } from 'zod'\nimport { install } from './host/misskey.js'\nconsole.log(refuse, z, install)")
+    const { outputFiles, metafile } = await bundled(
+      'import { refuse } from \'msie\'\nimport { z } from \'zod\'\nimport { install } from \'./host/misskey.js\'\nconsole.log(refuse, z, install)',
+    )
     assert.deepEqual(Object.keys(metafile.inputs).sort(), ['entry.js', 'tools/plugin-library/shim.js'])
     const picked = [...outputFiles[0].text.matchAll(/pick\("(\w+)"\)/g)].map(([, name]) => name).sort()
     assert.deepEqual(picked, ['install', 'refuse', 'z'])
   })
 
   for (const [label, contents] of [
-    ['取り次ぎの先でないライブラリの file', "import 'msie/core/memory.js'"],
-    ['npm の package', "import 'lit'"],
-    ['adapter の file', "import 'msie/adapter/dom.js'"],
+    ['取り次ぎの先でないライブラリの file', 'import \'msie/core/memory.js\''],
+    ['npm の package', 'import \'lit\''],
+    ['adapter の file', 'import \'msie/adapter/dom.js\''],
   ]) {
     test(`${label}を読んでいたら、束ねない`, async () => {
       await assert.rejects(bundled(contents), /束に入れない/)
@@ -85,7 +103,7 @@ describe('プラグインの束の置き換えの表', () => {
   }
 
   test('ライブラリに無い名前を読む束は、読み込みの時に、その名前を言って失敗する', async () => {
-    const { outputFiles } = await bundled("export { refuse } from 'msie'")
+    const { outputFiles } = await bundled('export { refuse } from \'msie\'')
     Reflect.set(globalThis, 'honiplugLibrary', {})
     try {
       await assert.rejects(import(`data:text/javascript,${encodeURIComponent(outputFiles[0].text)}`), /honiplugLibrary に refuse がありません/)

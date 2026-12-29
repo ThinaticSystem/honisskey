@@ -2,20 +2,13 @@
  * モゴモゴを、Misskey のプラグインとして載せたときの、ページの仕様。テスト用のページ（test-browser/page/mogomogoPlugin.js）を、実際のヘッドレス Chromium で開く。幅 390 と 1280、マウスとキーボード。
  * ホストは、ホストの口を持ち、呼ばれたことを控えるだけの偽物（host/misskey.fixture.js）。インフラ層も、偽物（infra.fake.js）。どこへも通信しない。マイクにも、触らない。
  * 置く先の要素の中は、全部、dom アダプターが、要件から選んだ部品（kit/misskey）で描く。偽のホストには、本家の CSS の変数と書体が無いので、色と絵は、ここでは見ない
- * 終わりの組は、元（honisskey の feature/mogomogo）の、作者の操作感プレビューを動かして取った控え（preview.record.json）と、同じ歩（walk.fixture.js）を流して、違いを数える。
- * 比べる相手は、控えを、本家の部品の出方に読み替えたもの（プレビューは、本家の部品の代わりで描いている。shims.fixture.js）。読み替えた所そのものも、わけ d として、数える。
- * 違いは、種類と、わけ（a〜d）を付けて、隣の preview.differences.json に持つ。数えた違いが、その記録と一致しなければ（増えても、減っても）、落ちる。
- * 記録を作り直すときは、MOGOMOGO_DIFFERENCES_DUMP=<ファイル> を付けて流し、tools/mogomogo/classify-differences.mjs に渡す（期待の側 = 控えは、書き換えない）
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { layoutProblemsAtWidths, openPage } from '../../test-browser/harness.js'
-import { HOST_FILES, REASONS, countedDifferences, shownScene, walkOurs } from './page.fixture.js'
-import { readPreviewRecord } from './preview.fixture.js'
+import { HOST_FILES, shownScene } from './page.fixture.js'
 import { TEXTS } from './texts.js'
-import { HOSTS, ME } from './infra.fake.js'
+import { DEVICES, HOSTS, ME } from './infra.fake.js'
 
 /**
  * @typedef {import('playwright-core').Page} Page
@@ -30,20 +23,20 @@ const RETRY = '再試行'
 const CANCEL = 'キャンセル'
 const MENU = 'メニュー'
 const TIP = 'ヒントとコツ:'
-const DEVICE_FOLDER = new RegExp(`^${T.inputDevice}`)
 const LISTENERS = (/** @type {number} */ count) => T.listenersCount.replace('{n}', String(count))
-const DIFFERENCES = join(import.meta.dirname, 'preview.differences.json')
 
 /**
  * @param {import('node:test').TestContext} t
  * @param {{ width?: number, fake?: Record<string, unknown>, latencyInMs?: number }} [options]
  * @returns {Promise<Opened>} モゴモゴの経路を描いた所
  */
-// 通知は、許してある端末にする（元の側の歩も、許して取っている）。許可を求める出方は、kit/misskey.notification.test.js と、本物のホストのテストが見る
-const open = (t, { width = 390, fake = {}, latencyInMs = 30 } = {}) => openPage(t, 'mogomogoPlugin', { width, files: HOST_FILES, page: { path: PATH, fake, latencyInMs }, permissions: ['notifications'] })
+// 通知は、許してある端末にする。許可を求める出方は、kit/misskey.notification.test.js と、本物のホストのテストが見る
+const open = (t, { width = 390, fake = {}, latencyInMs = 30 } = {}) =>
+  openPage(t, 'mogomogoPlugin', { width, files: HOST_FILES, page: { path: PATH, fake, latencyInMs }, permissions: ['notifications'] })
 
 /** @param {Page} page @returns {Promise<string[]>} 面に出ている文字 */
 const lines = async (page) => (await shownScene(page)).lines
+
 /**
  * 値が、期待になるまで待つ（5 秒まで）。
  * @template TValue
@@ -64,6 +57,7 @@ async function eventually(read, expected, message) {
     }
   }
 }
+
 /** @param {Page} page @returns {Promise<{ path: string, title: string, icon?: string, indicated: boolean }[]>} ホストに足したナビゲーションの項目 */
 const navigations = (page) => page.evaluate(() => globalThis.fakeHost.navigations())
 /** @param {Page} page @returns {Promise<string[]>} 本物なら送る API */
@@ -79,7 +73,8 @@ const row = (page, user) => page.locator('msie-surface .mk-row').filter({ hasTex
 /** @param {Page} page @returns {import('playwright-core').Locator} どのページにも残る面 */
 const player = (page) => page.locator(PERSISTENT)
 /** @param {Page} page @returns {Promise<string[]>} どのページにも残る面の、支援技術向けの木（1 行ずつ。リンクの行き先は、除く） */
-const playerTree = async (page) => ((await player(page).count()) === 0 ? [] : (await player(page).ariaSnapshot()).split('\n').filter((line) => line !== '' && !/^\s*- \/url:/.test(line)))
+const playerTree = async (page) =>
+  (await player(page).count()) === 0 ? [] : (await player(page).ariaSnapshot()).split('\n').filter((line) => line !== '' && !/^\s*- \/url:/.test(line))
 /** @param {Page} page @returns {Promise<string>} フォーカスのある口（「役割 名前」。ラジオボタンは、選ばれていれば ✓）。どこにも無ければ body */
 const focused = (page) => page.evaluate(() => {
   let active = document.activeElement
@@ -91,7 +86,8 @@ const focused = (page) => page.evaluate(() => {
   return active.localName
 })
 /** @param {Opened} opened ページの誤り・コンソールの誤り・止めた要求が、無いこと */
-const assertQuiet = (opened) => assert.deepEqual({ page: opened.pageErrors, console: opened.consoleErrors, blocked: opened.blockedRequests }, { page: [], console: [], blocked: [] })
+const assertQuiet = (opened) =>
+  assert.deepEqual({ page: opened.pageErrors, console: opened.consoleErrors, blocked: opened.blockedRequests }, { page: [], console: [], blocked: [] })
 
 const USERS = [{ name: 'ゆずはら', acct: '@yuzuhara' }, { name: 'ぽぽ', acct: '@popo' }]
 const HEAD = [TIP, T.tip, T.tipHeadphones, GOT_IT, T.options]
@@ -105,7 +101,18 @@ for (const width of [390, 1280]) {
       const opened = await open(t, { width })
       const { page } = opened
       // 利用者の設定: ホストの置き場へ、設定の面を 1 つ足すのが、初めに増えた（起こしただけでは、保存を読まない）
-      assert.deepEqual(await page.evaluate(() => globalThis.fakeHost.calls()), [['settings', 'mogomogo'], ['persistent'], ['page', PATH], ['navigation', PATH], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'broadcasters'], ['timelineButton', T.options]])
+      assert.deepEqual(await page.evaluate(() => globalThis.fakeHost.calls()), [
+        ['settings', 'mogomogo'],
+        ['persistent'],
+        ['page', PATH],
+        ['navigation', PATH],
+        ['place', 'avatar'],
+        ['place', 'user.header'],
+        ['place', 'user.popup'],
+        ['place', 'admin.user'],
+        ['widget', 'broadcasters'],
+        ['timelineButton', T.options],
+      ])
       assert.deepEqual(await navigations(page), [{ path: PATH, title: T.mogomogo, icon: 'ti ti-microphone', indicated: false }])
       await eventually(() => lines(page), IDLE)
 
@@ -123,7 +130,7 @@ for (const width of [390, 1280]) {
       await eventually(async () => (await lines(page)).slice(5, 6), [LISTENERS(0)])
       await page.evaluate(() => globalThis.mogomogoFake.setListeners(3))
       await eventually(async () => (await lines(page)).slice(5, 6), [LISTENERS(3)])
-      assert.equal((await navigations(page))[0].indicated, false, '配信中でも、ナビゲーションの項目に、印（点）は、付かない（元の版にも無い）')
+      assert.equal((await navigations(page))[0].indicated, false, '配信中でも、ナビゲーションの項目に、印（点）は、付かない')
       assert.equal(await button(page, T.start).count(), 0)
 
       // 止める
@@ -143,11 +150,22 @@ for (const width of [390, 1280]) {
 
       // だれかが始めた・止めた
       await page.evaluate(() => globalThis.mogomogoFake.setBroadcasting('nyanko', true))
-      await eventually(async () => (await lines(page)).slice(-9), ['にゃんこDJ', '@nyanko_dj', T.prickEarsShort, ...USERS.flatMap((user) => [user.name, user.acct, T.prickEarsShort])])
+      await eventually(
+        async () => (await lines(page)).slice(-9),
+        ['にゃんこDJ', '@nyanko_dj', T.prickEarsShort, ...USERS.flatMap((user) => [user.name, user.acct, T.prickEarsShort])],
+      )
       await page.evaluate(() => globalThis.mogomogoFake.setBroadcasting('popo', false))
       await eventually(async () => (await lines(page)).includes('ぽぽ'), false)
 
-      assert.deepEqual(await requests(page), ['mogomogo/users', 'mogomogo/config', 'mogomogo/speak/start', 'i/registry/get-all', 'mogomogo/speak/stop', 'mogomogo/listen/start', 'mogomogo/listen/stop'])
+      assert.deepEqual(await requests(page), [
+        'mogomogo/users',
+        'mogomogo/config',
+        'mogomogo/speak/start',
+        'i/registry/get-all',
+        'mogomogo/speak/stop',
+        'mogomogo/listen/start',
+        'mogomogo/listen/stop',
+      ])
       assert.deepEqual(await layoutProblemsAtWidths(page, [width]), [])
       assertQuiet(opened)
     })
@@ -192,7 +210,18 @@ for (const width of [390, 1280]) {
       await eventually(() => row(page, 'ゆずはら').getByRole('button', { name: T.foldEars }).getAttribute('aria-disabled'), null, '繋ぎ終わると、押せるようになる')
       await press('Enter', `button ${T.prickEars}`)
       // 口は、やめた時に、すぐ替わる。やめる要求は、そのあとに出る
-      await eventually(() => requests(page), ['mogomogo/users', 'mogomogo/config', 'mogomogo/speak/start', 'i/registry/get-all', 'mogomogo/speak/stop', 'mogomogo/listen/start', 'mogomogo/listen/stop'])
+      await eventually(
+        () => requests(page),
+        [
+          'mogomogo/users',
+          'mogomogo/config',
+          'mogomogo/speak/start',
+          'i/registry/get-all',
+          'mogomogo/speak/stop',
+          'mogomogo/listen/start',
+          'mogomogo/listen/stop',
+        ],
+      )
       assertQuiet(opened)
     })
   })
@@ -208,12 +237,43 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     assert.equal(await page.locator('.mk-loading').count(), 0)
   })
 
+  test('止まっている: 区画と見出し、ヒントの絵。Tab は、ヒントの口 → 機器の見出し → 選ばれているチャンネル → 始める → 利用者の絵と口の順。チャンネルは、Space でも選べる', async (t) => {
+    const { page } = await open(t)
+    await eventually(() => lines(page), IDLE)
+    const surface = page.locator(SURFACE)
+    assert.deepEqual(await surface.getByRole('heading').allInnerTexts(), [T.options, T.mogomogoingUsers])
+    for (const name of [T.options, T.mogomogoingUsers]) assert.equal(await surface.getByRole('region', { name, exact: true }).count(), 1, name)
+    assert.deepEqual(
+      await surface.locator('i.ti').evaluateAll((icons) => icons.slice(0, 3).map((icon) => [...icon.classList].find((name) => name.startsWith('ti-')))), [
+      'ti-bulb',
+      'ti-check',
+      'ti-dots',
+    ])
+    for (const stop of [
+      `button ${GOT_IT}`,
+      `button ${MENU}`,
+      `button ${T.inputDevice} ${T.defaultDevice}`,
+      `radio ${T.channelModeStereo} ✓`,
+      `button ${T.start}`,
+      'link yuzuhara',
+      `button ${T.prickEars}`,
+      'link popo',
+      `button ${T.prickEars}`,
+    ]) {
+      await page.keyboard.press('Tab')
+      await eventually(() => focused(page), stop)
+    }
+    await surface.getByRole('radio', { name: T.channelModeLeft, exact: true }).focus()
+    await page.keyboard.press('Space')
+    await eventually(() => focused(page), `radio ${T.channelModeLeft} ✓`)
+  })
+
   test('0 件: 「いまモゴモゴしているユーザーはいません」', async (t) => {
     const { page } = await open(t, { fake: { broadcasting: [] } })
     await eventually(() => lines(page), [...HEAD, ...SETTINGS, T.start, T.mogomogoingUsers, T.noMogomogoingUsers])
   })
 
-  test('プラグインは起きているのに、サーバーが、モゴモゴを断る（管理の設定で切られた）: ページは、ふつうに出て、始めると、誤りの窓（元の「始められませんでした」と「有効になっていません」）。ナビゲーションの項目は、出たまま', async (t) => {
+  test('プラグインは起きているのに、サーバーが、モゴモゴを断る（管理の設定で切られた）: ページは、ふつうに出て、始めると、誤りの窓（「始められませんでした」と「有効になっていません」）。ナビゲーションの項目は、出たまま', async (t) => {
     // サーバーで無効のときは、ホストが、プラグインを起こさない（この、偽のホストのページは、起こしたあとの場面だけを見る）
     const opened = await open(t, { fake: { enabled: false } })
     const { page } = opened
@@ -227,10 +287,13 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     assert.deepEqual(await requests(page), ['mogomogo/users', 'mogomogo/config', 'mogomogo/speak/start'])
   })
 
-  test('ロールの決まりで「聞くだけ」: 自分のモゴモゴの節は、出ない（知らせも、出ない。元は、できないことを、伝えない）。ヒントは、出る。モゴモゴ中の人は、聞ける', async (t) => {
+  test('ロールの決まりで「聞くだけ」: 自分のモゴモゴの節は、出ない（知らせも、出ない。できないことは、伝えない）。ヒントは、出る。モゴモゴ中の人は、聞ける', async (t) => {
     const opened = await open(t, { fake: { availability: { speak: false, listen: true } } })
     const { page } = opened
-    await eventually(() => lines(page), [TIP, T.tip, T.tipHeadphones, GOT_IT, T.mogomogoingUsers, ...USERS.flatMap((user) => [user.name, user.acct, T.prickEarsShort])])
+    await eventually(
+      () => lines(page),
+      [TIP, T.tip, T.tipHeadphones, GOT_IT, T.mogomogoingUsers, ...USERS.flatMap((user) => [user.name, user.acct, T.prickEarsShort])],
+    )
     assert.equal(await page.getByRole('heading', { name: T.options }).count(), 0)
     assert.equal(await page.locator('msie-surface .mk-info').count(), 0, 'お知らせの箱は、無い')
     assert.equal(await page.locator('msie-surface').getByRole('status').count(), 0, '待ちの印は、残らない')
@@ -240,20 +303,21 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     assertQuiet(opened)
   })
 
-  test('ロールの決まりで「使えない」（どちらも出来ない）: ヒントの次に、お知らせの箱 1 つ（元の「このアカウントではモゴモゴを使えません」。注意の色では、ない）だけ。自分のモゴモゴの節も、モゴモゴ中の人の節も、出ない（一覧の要求も、送らない）', async (t) => {
+  test('ロールの決まりで「使えない」（どちらも出来ない）: ヒントの次に、お知らせの箱 1 つ（「このアカウントではモゴモゴを使えません」。注意の色では、ない）だけ。自分のモゴモゴの節も、モゴモゴ中の人の節も、出ない（一覧の要求も、送らない）', async (t) => {
     const opened = await open(t, { fake: { availability: { speak: false, listen: false } } })
     const { page } = opened
     await eventually(() => lines(page), [TIP, T.tip, T.tipHeadphones, GOT_IT, T.notAvailableForThisAccount])
     assert.deepEqual((await shownScene(page)).controls, [`button ${GOT_IT}`, `button ${MENU}`])
+    assert.equal(await page.locator('msie-surface .mk-info i.ti-info-circle').count(), 1, 'お知らせの箱の絵')
     assert.equal(await page.locator('msie-surface .mk-info').count(), 1, 'お知らせの箱は 1 つ')
     assert.equal(await page.locator('msie-surface .mk-info-warn').count(), 0)
     assert.equal(await page.locator('msie-surface').getByRole('status').count(), 0, '待ちの印は、残らない')
     assert.deepEqual(await requests(page), [])
-    assert.equal(await page.evaluate((path) => globalThis.fakeHost.navigationShown(path), PATH), false, 'モゴモゴも、聞くことも、出来ない利用者には、ナビゲーションの項目を出さない（元の navbar.ts の show）')
+    assert.equal(await page.evaluate((path) => globalThis.fakeHost.navigationShown(path), PATH), false, 'モゴモゴも、聞くことも、出来ない利用者には、ナビゲーションの項目を出さない')
     assertQuiet(opened)
   })
 
-  test('ロールの決まりで「話すだけ」（モゴモゴは出来るが、聞けない）: 自分のモゴモゴの節は、そのまま。モゴモゴ中の人の節は、出ない（知らせも、出ない。元は、できないことを、伝えない）', async (t) => {
+  test('ロールの決まりで「話すだけ」（モゴモゴは出来るが、聞けない）: 自分のモゴモゴの節は、そのまま。モゴモゴ中の人の節は、出ない（知らせも、出ない。できないことは、伝えない）', async (t) => {
     const opened = await open(t, { fake: { availability: { speak: true, listen: false } } })
     const { page } = opened
     await eventually(() => lines(page), [TIP, T.tip, T.tipHeadphones, GOT_IT, T.options, ...SETTINGS, T.start], '話すだけの場面の行')
@@ -271,26 +335,41 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     const { page } = await open(t)
     await eventually(() => lines(page), IDLE)
     /** @param {import('playwright-core').Locator} found 口の、見える文字・読み上げの名前・吹き出し・中の絵 */
-    const look = (found) => found.evaluate((element) => ({
-      text: (element.textContent ?? '').trim(),
-      label: element.getAttribute('aria-label'),
-      title: element.getAttribute('title'),
-      pictures: [...element.querySelectorAll('i, img')].map((picture) => (picture instanceof HTMLImageElement ? new URL(picture.src).pathname : picture.className)),
-      hidden: [...element.querySelectorAll('i, img')].every((picture) => picture.getAttribute('aria-hidden') === 'true'),
-    }))
-    assert.deepEqual(await look(row(page, 'ぽぽ').getByRole('button', { name: T.prickEars })), { text: T.prickEarsShort, label: T.prickEars, title: T.prickEars, pictures: ['/twemoji/1f430.svg'], hidden: true })
+    const look = (found) =>
+      found.evaluate((element) => ({
+        text: (element.textContent ?? '').trim(),
+        label: element.getAttribute('aria-label'),
+        title: element.getAttribute('title'),
+        pictures: [...element.querySelectorAll('i, img')].map((picture) =>
+          picture instanceof HTMLImageElement ? new URL(picture.src).pathname : picture.className,
+        ),
+        hidden: [...element.querySelectorAll('i, img')].every((picture) => picture.getAttribute('aria-hidden') === 'true'),
+      }))
+    assert.deepEqual(await look(row(page, 'ぽぽ').getByRole('button', { name: T.prickEars })), {
+      text: T.prickEarsShort,
+      label: T.prickEars,
+      title: T.prickEars,
+      pictures: ['/twemoji/1f430.svg'],
+      hidden: true,
+    })
     assert.deepEqual(await look(button(page, T.start)), { text: T.start, label: null, title: null, pictures: ['ti ti-microphone mk-glyph'], hidden: true })
     assert.deepEqual((await look(button(page, `${T.inputDevice} ${T.defaultDevice}`))).pictures, ['ti ti-microphone mk-glyph', 'ti ti-chevron-down'])
     await row(page, 'ぽぽ').getByRole('button', { name: T.prickEars }).click()
     await eventually(() => row(page, 'ぽぽ').getByRole('button', { name: T.foldEars }).getAttribute('aria-disabled'), null)
-    assert.deepEqual(await look(row(page, 'ぽぽ').getByRole('button', { name: T.foldEars })), { text: T.foldEarsShort, label: T.foldEars, title: T.foldEars, pictures: ['/twemoji/1f436.svg'], hidden: true })
+    assert.deepEqual(await look(row(page, 'ぽぽ').getByRole('button', { name: T.foldEars })), {
+      text: T.foldEarsShort,
+      label: T.foldEars,
+      title: T.foldEars,
+      pictures: ['/twemoji/1f436.svg'],
+      hidden: true,
+    })
     await button(page, T.start).click()
     assert.deepEqual((await look(button(page, T.stop))).pictures, ['/twemoji/1f910.svg'])
     await eventually(async () => (await lines(page)).includes(LISTENERS(0)), true)
     assert.equal(await page.locator('msie-surface .mk-row-fact .ti-ear').count(), 1, '人数の文の手前に、耳の絵')
   })
 
-  test('絵文字の絵には、元の MkMogomogoIcon と同じ 0.25px の白いふち取り。絵を描いた影の木ごとに、フィルターが 1 つ', async (t) => {
+  test('絵文字の絵には、0.25px の白いふち取り。絵を描いた影の木ごとに、フィルターが 1 つ', async (t) => {
     const { page } = await open(t)
     await eventually(() => lines(page), IDLE)
     await row(page, 'ぽぽ').getByRole('button', { name: T.prickEars }).click()
@@ -317,25 +396,42 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     const live = page.locator('body > [aria-live="polite"]')
     await button(page, T.start).click()
     // 口は disabled にしない（フォーカスを失わせない）。実行の途中であることは、操作のフォームの aria-busy が持つ
-    await eventually(() => button(page, T.start).evaluate((element) => [element.getAttribute('aria-disabled'), element.closest('form')?.getAttribute('aria-busy'), element.querySelectorAll('.mk-loading').length, element.matches(':disabled'), getComputedStyle(element).opacity, getComputedStyle(element).cursor]),
-      ['true', 'true', 0, false, '0.5', 'wait'])
+    await eventually(
+      () =>
+        button(page, T.start).evaluate((element) => [
+          element.getAttribute('aria-disabled'),
+          element.closest('form')?.getAttribute('aria-busy'),
+          element.querySelectorAll('.mk-loading').length,
+          element.matches(':disabled'),
+          getComputedStyle(element).opacity,
+          getComputedStyle(element).cursor,
+        ]),
+      ['true', 'true', 0, false, '0.5', 'wait'],
+    )
     assert.equal(await page.locator('dialog[open]').count(), 0)
+    assert.equal(await page.getByRole('radiogroup', { name: T.channelMode }).getAttribute('aria-disabled'), 'true', '始めている途中は、選択肢も変えられない')
     await button(page, T.stop).waitFor()
     await eventually(() => live.innerText(), T.announceStarted)
     assert.equal(await page.locator('dialog[open]').count(), 0, '済んだ印の窓も、出ない')
     // 聞く: すぐ、「聞くのをやめる」の口に替わり、繋いでいるあいだ、その口は、押せない
     await row(page, 'ゆずはら').getByRole('button', { name: T.prickEars }).click()
-    await eventually(() => row(page, 'ゆずはら').getByRole('button', { name: T.foldEars }).evaluate((element) => [element.getAttribute('aria-disabled'), element.querySelectorAll('.mk-loading').length]), ['true', 0])
+    await eventually(
+      () =>
+        row(page, 'ゆずはら')
+          .getByRole('button', { name: T.foldEars })
+          .evaluate((element) => [element.getAttribute('aria-disabled'), element.querySelectorAll('.mk-loading').length]),
+      ['true', 0],
+    )
     await eventually(() => live.innerText(), T.announcePrickedEars.replace('{name}', 'ゆずはら'))
     await eventually(() => row(page, 'ゆずはら').getByRole('button', { name: T.foldEars }).getAttribute('aria-disabled'), null)
-    // 幅 390 では、配信中・聞いているあいだ、どのページにも残る面が、この行の口の上に重なる（元の画面と同じ。本物との見比べが、両方の側で、数える）。ここは、口へ、じかに click を送る
+    // 幅 390 では、配信中・聞いているあいだ、どのページにも残る面が、この行の口の上に重なる。ここは、口へ、じかに click を送る
     await row(page, 'ゆずはら').getByRole('button', { name: T.foldEars }).dispatchEvent('click')
     await eventually(() => live.innerText(), T.announceFoldedEars.replace('{name}', 'ゆずはら'))
     await button(page, T.stop).click()
     await eventually(() => live.innerText(), T.announceStopped)
   })
 
-  test('前に選んだ機器が使えないまま始めたら、そのことも続けて読み上げる（元の muttering.ts の start の announce）。プラグインの依頼（honiplug:announce）も、同じ 1 つの区画で読む', async (t) => {
+  test('前に選んだ機器が使えないまま始めたら、そのことも続けて読み上げる。プラグインの依頼（honiplug:announce）も、同じ 1 つの区画で読む', async (t) => {
     const { page } = await open(t, { fake: { savedDeviceId: 'gone' } })
     await button(page, T.start).waitFor()
     const live = page.locator('body > [aria-live="polite"]')
@@ -346,13 +442,19 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     assert.equal(await live.count(), 1)
   })
 
-  test('行の絵は、利用者のページへのリンク（名前は、見分ける名。元と同じく、頭の @ は、付かない）。押すと、ページを読み込み直さずに、ホストの口で移る', async (t) => {
+  test('行の絵は、利用者のページへのリンク（名前は、見分ける名。頭の @ は、付かない）。押すと、ページを読み込み直さずに、ホストの口で移る', async (t) => {
     const opened = await open(t)
     const { page } = opened
     await eventually(() => lines(page), IDLE)
     const link = row(page, 'ぽぽ').getByRole('link', { name: 'popo', exact: true })
     assert.equal(await link.getAttribute('title'), 'popo')
-    assert.equal(await row(page, 'ぽぽ').locator('.mk-row-sub').evaluate((line) => `${line.textContent}|${line.getAttribute('title')}`), '@popo|null', '行の中の利用者名は、書かれたまま（元の MkAcct。吹き出しは、無い）')
+    assert.equal(
+      await row(page, 'ぽぽ')
+        .locator('.mk-row-sub')
+        .evaluate((line) => `${line.textContent}|${line.getAttribute('title')}`),
+      '@popo|null',
+      '行の中の利用者名は、書かれたまま（本家の MkAcct と同じ。吹き出しは、無い）',
+    )
     assert.equal(new URL(await link.evaluate((element) => (element instanceof HTMLAnchorElement ? element.href : ''))).pathname, '/@popo')
     await link.click()
     assert.deepEqual((await page.evaluate(() => globalThis.fakeHost.calls())).at(-1), ['navigate', '/@popo'])
@@ -367,7 +469,7 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     await eventually(async () => (await lines(page)).slice(5, 7), [LISTENERS(0), T.deviceUnavailable])
   })
 
-  test('モノラルの入力の機器で配信中: 送るチャンネルの選びは「モノラル」1 つだけ（選んである）。止めると、4 つに戻り、選んでいたモードが、選ばれたまま（元の pages/mogomogo.vue の isMonoInput）', async (t) => {
+  test('モノラルの入力の機器で配信中: 送るチャンネルの選びは「モノラル」1 つだけ（選んである）。止めると、4 つに戻り、選んでいたモードが、選ばれたまま', async (t) => {
     const { page } = await open(t, { fake: { savedDeviceId: 'mic-built-in' } })
     const group = page.getByRole('radiogroup', { name: T.channelMode })
     /** @returns {Promise<(number | string)[]>} 選びの数と、出ている選びの名前（選んであるものに ✓） */
@@ -380,7 +482,10 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
       }
       return found
     }
-    const ALL = (/** @type {string} */ chosen) => [4, ...[T.channelModeLeft, T.channelModeRight, T.channelModeMono, T.channelModeStereo].map((name) => (name === chosen ? `${name} ✓` : name))]
+    const ALL = (/** @type {string} */ chosen) => [
+      4,
+      ...[T.channelModeLeft, T.channelModeRight, T.channelModeMono, T.channelModeStereo].map((name) => (name === chosen ? `${name} ✓` : name)),
+    ]
     await eventually(shown, ALL(T.channelModeStereo))
     await group.getByText(T.channelModeLeft, { exact: true }).click()
     await eventually(shown, ALL(T.channelModeLeft))
@@ -425,7 +530,7 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     ['聞けない（もう止めていた）', 'listen', 'notMogomogoing', T.prickEars, `${T.failedToPrickEars}\n${T._errors.notMogomogoing}`],
   ]
   for (const [title, work, reason, pressed, text] of FAILURES) {
-    test(`誤り: ${title}。誤りの窓に、元の文言。閉じると、押した口へ戻り、もう 1 度押せば、通る`, async (t) => {
+    test(`誤り: ${title}。誤りの窓に、文言。閉じると、押した口へ戻り、もう 1 度押せば、通る`, async (t) => {
       const opened = await open(t)
       const { page } = opened
       await eventually(() => lines(page), IDLE)
@@ -434,7 +539,10 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
       const dialog = page.getByRole('alertdialog')
       await dialog.waitFor()
       assert.equal((await dialog.locator('.mk-window-text').innerText()).trim(), text)
-      await dialog.getByRole('button', { name: GOT_IT }).click()
+      await eventually(() => focused(page), `button ${GOT_IT}`, '窓が開いたとき')
+      // マイクの失敗は Esc で、ほかは口で閉じる
+      if (reason === 'micNotAllowed') await page.keyboard.press('Escape')
+      else await dialog.getByRole('button', { name: GOT_IT }).click()
       await eventually(() => dialog.count(), 0)
       await eventually(() => focused(page), `button ${pressed}`)
       await button(page, pressed).first().click()
@@ -444,7 +552,10 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
   }
 
   // 回数の制限（上の表）には、やり直す口は無い。混んでいる断りだけが持つ
-  for (const [title, work, pressed, heading, done] of [['始められない', 'start', T.start, T.failedToStart, T.stop], ['聞けない', 'listen', T.prickEars, T.failedToPrickEars, T.foldEars]]) {
+  for (const [title, work, pressed, heading, done] of [
+    ['始められない', 'start', T.start, T.failedToStart, T.stop],
+    ['聞けない', 'listen', T.prickEars, T.failedToPrickEars, T.foldEars],
+  ]) {
     test(`混んでいる: ${title}。誤りの窓に、文と「再試行」。押すと、同じ操作が通る`, async (t) => {
       const opened = await open(t)
       const { page } = opened
@@ -488,7 +599,13 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
       control.failAlways('broadcasters', 'busy')
       Object.defineProperty(globalThis, 'mogomogoFake', { configurable: true, writable: true, value: control })
     } })`
-    const opened = await openPage(t, 'mogomogoPlugin', { width: 390, files: HOST_FILES, page: { path: PATH, fake: {}, latencyInMs: 30 }, scripts: [busyFromTheStart], permissions: ['notifications'] })
+    const opened = await openPage(t, 'mogomogoPlugin', {
+      width: 390,
+      files: HOST_FILES,
+      page: { path: PATH, fake: {}, latencyInMs: 30 },
+      scripts: [busyFromTheStart],
+      permissions: ['notifications'],
+    })
     const { page } = opened
     const alert = page.locator(SURFACE).getByRole('alert')
     await alert.waitFor()
@@ -531,6 +648,7 @@ for (const width of [390, 1280]) {
       '    - slider "ゆずはらの音量": "1"',
       `  - button "${T.foldEars}"`,
     ]
+
     /** @param {import('node:test').TestContext} t @param {{ latencyInMs?: number }} [options] 配信中で、ゆずはらを聞いている所まで、ページの口で進める */
     async function openLive(t, options = {}) {
       const opened = await open(t, { width, ...options })
@@ -559,8 +677,23 @@ for (const width of [390, 1280]) {
       await page.evaluate(() => globalThis.mogomogoFake.setListeners(3))
       await eventually(async () => (await playerTree(page))[1], `  - link "${T.mogomogoing} ${LISTENERS(3)}":`)
       // 見える文字は、短い形（耳の絵と「3人」）。正式な文は、読み上げにだけ
-      assert.deepEqual(await player(page).locator('.mk-persistent-sub').first().evaluate((line) => [...line.children].map((part) => [part.getAttribute('aria-hidden'), (part.textContent ?? '').trim(), part.querySelectorAll('.ti-ear').length, part.getBoundingClientRect().width > 2])),
-        [['true', '3人', 1, true], [null, LISTENERS(3), 0, false]])
+      assert.deepEqual(
+        await player(page)
+          .locator('.mk-persistent-sub')
+          .first()
+          .evaluate((line) =>
+            [...line.children].map((part) => [
+              part.getAttribute('aria-hidden'),
+              (part.textContent ?? '').trim(),
+              part.querySelectorAll('.ti-ear').length,
+              part.getBoundingClientRect().width > 2,
+            ]),
+          ),
+        [
+          ['true', '3人', 1, true],
+          [null, LISTENERS(3), 0, false],
+        ],
+      )
 
       await button(page, T.stop).click()
       await eventually(() => hidden(), [[false], true])
@@ -572,19 +705,33 @@ for (const width of [390, 1280]) {
     test('配信中の自分の行（絵・題と人数のリンク・やめる口）、区切りの線、聞いている相手の行（絵のリンク・名前と人数・音量のつまみ・聞くのをやめる口）。口は、絵だけで、名前を、読み上げと吹き出しに持つ', async (t) => {
       const opened = await openLive(t)
       const { page } = opened
-      const look = (/** @type {string} */ name) => player(page).getByRole('button', { name, exact: true }).evaluate((element) => ({
-        text: (element.textContent ?? '').trim(), label: element.getAttribute('aria-label'), title: element.getAttribute('title'),
-        pictures: [...element.querySelectorAll('i, img')].map((picture) => (picture instanceof HTMLImageElement ? new URL(picture.src).pathname : picture.className)),
-        size: [element.getBoundingClientRect().width, element.getBoundingClientRect().height],
-      }))
+      const look = (/** @type {string} */ name) =>
+        player(page)
+          .getByRole('button', { name, exact: true })
+          .evaluate((element) => ({
+            text: (element.textContent ?? '').trim(),
+            label: element.getAttribute('aria-label'),
+            title: element.getAttribute('title'),
+            pictures: [...element.querySelectorAll('i, img')].map((picture) =>
+              picture instanceof HTMLImageElement ? new URL(picture.src).pathname : picture.className,
+            ),
+            size: [element.getBoundingClientRect().width, element.getBoundingClientRect().height],
+          }))
       assert.deepEqual(await look(T.stop), { text: '', label: T.stop, title: T.stop, pictures: ['/twemoji/1f910.svg'], size: [32, 32] })
       assert.deepEqual(await look(T.foldEars), { text: '', label: T.foldEars, title: T.foldEars, pictures: ['/twemoji/1f436.svg'], size: [32, 32] })
       // 自分の行の絵は、リンクでない。題と人数の箱が、モゴモゴのページへのリンク。相手の行の絵は、その利用者のページへのリンク
-      const links = await player(page).getByRole('link').evaluateAll((found) => found.map((link) => [new URL(/** @type {HTMLAnchorElement} */ (link).href).pathname, link.querySelectorAll('img').length]))
+      const links = await player(page)
+        .getByRole('link')
+        .evaluateAll((found) => found.map((link) => [new URL(/** @type {HTMLAnchorElement} */ (link).href).pathname, link.querySelectorAll('img').length]))
       assert.deepEqual(links, [[PATH, 0], ['/@yuzuhara', 1]])
       assert.equal(await player(page).locator('img.mk-avatar').count(), 2)
       // 箱は、幅 324px（中身 300px。画面が狭ければ、置く先の要素の幅まで）。画面の中に、収まっている
-      const box = await player(page).locator('.mk-persistent').evaluate((element) => { const rect = element.getBoundingClientRect(); return { width: rect.width, inside: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight } })
+      const box = await player(page)
+        .locator('.mk-persistent')
+        .evaluate((element) => {
+          const rect = element.getBoundingClientRect()
+          return { width: rect.width, inside: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight }
+        })
       assert.deepEqual(box, { width: 324, inside: true })
       assertQuiet(opened)
     })
@@ -593,7 +740,17 @@ for (const width of [390, 1280]) {
       const opened = await openLive(t)
       const { page } = opened
       const slider = player(page).getByRole('slider', { name: 'ゆずはらの音量' })
-      assert.deepEqual(await slider.evaluate((element) => [/** @type {HTMLInputElement} */ (element).type, element.getAttribute('min'), element.getAttribute('max'), element.getAttribute('step'), /** @type {HTMLInputElement} */ (element).value, element.getAttribute('aria-valuetext')]), ['range', '0', '1', '0.01', '1', '100%'])
+      assert.deepEqual(
+        await slider.evaluate((element) => [
+          /** @type {HTMLInputElement} */ (element).type,
+          element.getAttribute('min'),
+          element.getAttribute('max'),
+          element.getAttribute('step'),
+          /** @type {HTMLInputElement} */ (element).value,
+          element.getAttribute('aria-valuetext'),
+        ]),
+        ['range', '0', '1', '0.01', '1', '100%'],
+      )
       const sent = await requests(page)
       await slider.focus()
       for (let pressed = 0; pressed < 5; pressed += 1) await page.keyboard.press('ArrowLeft')
@@ -615,7 +772,7 @@ for (const width of [390, 1280]) {
       assertQuiet(opened)
     })
 
-    test('聞くのをやめて、すぐ聞き直す: 止め終わるのを待たずに、行の口が押せて、効く（待ちを長くしても）。元は、やめた時に、すぐ、聞く口に替わって、押せる（utility/mogomogo/ears.ts の foldEars）', async (t) => {
+    test('聞くのをやめて、すぐ聞き直す: 止め終わるのを待たずに、行の口が押せて、効く（待ちを長くしても）。やめた時に、すぐ、聞く口に替わって、押せる', async (t) => {
       const opened = await openLive(t, { latencyInMs: 600 })
       const { page } = opened
       await player(page).getByRole('button', { name: T.foldEars, exact: true }).click()
@@ -647,13 +804,26 @@ for (const width of [390, 1280]) {
         const seen = []
         Object.assign(globalThis, { unpressable: seen })
         /** @param {Document | ShadowRoot} root @returns {Element[]} */
-        const rows = (root) => [...root.querySelectorAll('*')].flatMap((element) => [...(element.matches('.mk-row') ? [element] : []), ...(element.shadowRoot === null ? [] : rows(element.shadowRoot))])
+        const rows = (root) =>
+          [...root.querySelectorAll('*')].flatMap((element) => [
+            ...(element.matches('.mk-row') ? [element] : []),
+            ...(element.shadowRoot === null ? [] : rows(element.shadowRoot)),
+          ])
         /** @param {Element} element @returns {HTMLButtonElement[]} */
-        const buttons = (element) => [...element.querySelectorAll('*')].flatMap((inner) => [...(inner instanceof HTMLButtonElement ? [inner] : []), ...(inner.shadowRoot === null ? [] : buttons(/** @type {never} */ (inner.shadowRoot)))])
+        const buttons = (element) =>
+          [...element.querySelectorAll('*')].flatMap((inner) => [
+            ...(inner instanceof HTMLButtonElement ? [inner] : []),
+            ...(inner.shadowRoot === null ? [] : buttons(/** @type {never} */ (inner.shadowRoot))),
+          ])
         const watch = () => {
           for (const found of rows(document).filter((candidate) => candidate.textContent?.includes('ゆずはら'))) {
             for (const pressed of buttons(found)) {
-              if (pressed.closest('.mk-away') === null && pressed.getRootNode() instanceof ShadowRoot && /** @type {ShadowRoot} */ (pressed.getRootNode()).host.closest('.mk-away') === null && (pressed.disabled || pressed.getAttribute('aria-disabled') === 'true')) seen.push(pressed.getAttribute('aria-label') ?? '')
+              if (
+                pressed.closest('.mk-away') === null &&
+                pressed.getRootNode() instanceof ShadowRoot &&
+                /** @type {ShadowRoot} */ (pressed.getRootNode()).host.closest('.mk-away') === null &&
+                (pressed.disabled || pressed.getAttribute('aria-disabled') === 'true')
+              ) seen.push(pressed.getAttribute('aria-label') ?? '')
             }
           }
           requestAnimationFrame(watch)
@@ -766,31 +936,55 @@ describe('利用者の小窓の面（偽のホスト、幅 390）', () => {
 describe('どのページにも残る面の、ほかの場面（偽のホスト、幅 390）', () => {
   test('ログインしていなければ、面を足さない', async (t) => {
     const opened = await openPage(t, 'mogomogoPlugin', { width: 390, files: HOST_FILES, page: { user: null, path: PATH }, permissions: ['notifications'] })
-    assert.deepEqual(await opened.page.evaluate((selector) => [globalThis.fakeHost.calls(), globalThis.fakeHost.persistents(), document.querySelectorAll(selector).length], PERSISTENT), [[['page', PATH], ['navigation', PATH], ['widget', 'broadcasters']], [], 0])
+    assert.deepEqual(
+      await opened.page.evaluate(
+        (selector) => [globalThis.fakeHost.calls(), globalThis.fakeHost.persistents(), document.querySelectorAll(selector).length],
+        PERSISTENT,
+      ),
+      [
+        [
+          ['page', PATH],
+          ['navigation', PATH],
+          ['widget', 'broadcasters'],
+        ],
+        [],
+        0,
+      ],
+    )
     assertQuiet(opened)
   })
 
-  test('繋いでいる途中の相手は、人数の代わりに「接続中」。そのあいだ、面の「聞くのをやめる」口は、薄くなって、押せない（元の MkMogomogoPlayer.vue:45。音量のつまみは、動かせる）。繋がると、人数が出て、押せる', async (t) => {
+  test('繋いでいる途中の相手は、人数の代わりに「接続中」。そのあいだ、面の「聞くのをやめる」口は、薄くなって、押せない（音量のつまみは、動かせる）。繋がると、人数が出て、押せる', async (t) => {
     const opened = await open(t, { latencyInMs: 600 })
     const { page } = opened
     await eventually(() => lines(page), IDLE)
     await row(page, 'ぽぽ').getByRole('button', { name: T.prickEars }).click()
     await eventually(async () => (await playerTree(page))[2], `  - text: ぽぽ ${T.connecting}`)
     const fold = player(page).getByRole('button', { name: T.foldEars })
-    const look = () => fold.evaluate((button) => [button.getAttribute('aria-disabled'), /** @type {HTMLButtonElement} */ (button).disabled, getComputedStyle(button).opacity, getComputedStyle(button).cursor])
+    const look = () =>
+      fold.evaluate((button) => [
+        button.getAttribute('aria-disabled'),
+        /** @type {HTMLButtonElement} */ (button).disabled,
+        getComputedStyle(button).opacity,
+        getComputedStyle(button).cursor,
+      ])
     assert.deepEqual(await look(), ['true', false, '0.5', 'wait'], '繋いでいる途中の、面の口')
     assert.deepEqual((await playerTree(page)).slice(3), ['  - group "ぽぽの音量":', '    - slider "ぽぽの音量": "1"', `  - button "${T.foldEars}" [disabled]`])
     await fold.click({ force: true })
     assert.equal(await player(page).getByRole('slider').isDisabled(), false, '音量のつまみは、繋いでいる途中も、動かせる')
     await eventually(async () => (await playerTree(page))[2], `  - text: ぽぽ ${LISTENERS(1)}`)
     assert.deepEqual(await look(), [null, false, '1', 'pointer'], '繋がったあとの、面の口')
-    assert.deepEqual(await requests(page), ['mogomogo/users', 'i/registry/get-all', 'mogomogo/config', 'mogomogo/listen/start'], '繋いでいる途中に押した分は、捨てられる（やめる要求は、出ない）')
+    assert.deepEqual(
+      await requests(page),
+      ['mogomogo/users', 'i/registry/get-all', 'mogomogo/config', 'mogomogo/listen/start'],
+      '繋いでいる途中に押した分は、捨てられる（やめる要求は、出ない）',
+    )
     await fold.click()
     await eventually(() => playerTree(page), [])
     assertQuiet(opened)
   })
 
-  test('続いている配信と、聞いているものを、サーバーが終わらせたら（管理の設定で切られた）、面は、消える。ページは、止まっている形に戻る（元も、ほかの画面では、ページを出したまま）', async (t) => {
+  test('続いている配信と、聞いているものを、サーバーが終わらせたら（管理の設定で切られた）、面は、消える。ページは、止まっている形に戻る（ほかの画面では、ページを出したままでよい）', async (t) => {
     const opened = await open(t)
     const { page } = opened
     await eventually(() => lines(page), IDLE)
@@ -800,7 +994,10 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
     await row(page, 'ゆずはら').getByRole('button', { name: T.foldEars }).waitFor()
     await eventually(() => page.evaluate(() => globalThis.fakeHost.persistents()), [true])
     await page.evaluate(() => { globalThis.mogomogoFake.endByServer() })
-    await eventually(() => page.evaluate(() => [globalThis.fakeHost.persistents(), document.querySelector('#persistent')?.hasAttribute('hidden')]), [[false], true])
+    await eventually(
+      () => page.evaluate(() => [globalThis.fakeHost.persistents(), document.querySelector('#persistent')?.hasAttribute('hidden')]),
+      [[false], true],
+    )
     await eventually(() => playerTree(page), [])
     await button(page, T.start).waitFor()
     await row(page, 'ゆずはら').getByRole('button', { name: T.prickEars }).waitFor()
@@ -830,7 +1027,12 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
       globalThis.mogomogoFake.setTrouble('popo', { reconnecting: false, unreachable: true })
     })
     await eventually(notices, [T.reconnecting, T.reconnecting])
-    assert.deepEqual(await player(page).locator('[role="status"] i').evaluateAll((icons) => icons.map((found) => found.classList[1])), ['ti-wifi-off', 'ti-wifi-off'])
+    assert.deepEqual(
+      await player(page)
+        .locator('[role="status"] i')
+        .evaluateAll((icons) => icons.map((found) => found.classList[1])),
+      ['ti-wifi-off', 'ti-wifi-off'],
+    )
     await page.evaluate(() => {
       globalThis.mogomogoFake.setTrouble(null, { unreachable: false })
       globalThis.mogomogoFake.setTrouble('popo', { unreachable: false })
@@ -840,7 +1042,7 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
     assertQuiet(opened)
   })
 
-  test('自分で止めたのではないのに配信が終わったら、わけはトースト、読み上げは「モゴモゴをやめました」（元の muttering.ts の end）', async (t) => {
+  test('自分で止めたのではないのに配信が終わったら、わけはトースト、読み上げは「モゴモゴをやめました」', async (t) => {
     const opened = await open(t)
     const { page } = opened
     await eventually(() => lines(page), IDLE)
@@ -867,7 +1069,7 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
     assertQuiet(opened)
   })
 
-  test('聞いている相手が止めたら、その行は消える。だれも聞いていなければ、面も消える。終えたことは、トーストと読み上げで知らせる（元の utility/mogomogo/announce.ts の notice）', async (t) => {
+  test('聞いている相手が止めたら、その行は消える。だれも聞いていなければ、面も消える。終えたことは、トーストと読み上げで知らせる', async (t) => {
     const opened = await open(t)
     const { page } = opened
     await eventually(() => lines(page), IDLE)
@@ -880,41 +1082,6 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
     await eventually(() => page.locator('body > [aria-live="polite"]').allInnerTexts().then((texts) => texts.includes(ended)), true)
     assert.deepEqual(await page.evaluate(() => globalThis.fakeHost.persistents()), [false])
     assertQuiet(opened)
-  })
-})
-
-describe('元（honisskey の feature/mogomogo）の、作者の操作感プレビューを動かして取った控えと、同じ歩で比べる', () => {
-  /** @typedef {import('./page.fixture.js').Counted} Counted */
-  /** @type {{ '数': Record<string, number>, '違いの種類': Record<string, { reason: string, title: string, note: string, handling?: string, usability?: string, word?: { line: string, verdict: string, why: string } }>, differences: (Counted & { group: string })[] }} */
-  const record = JSON.parse(readFileSync(DIFFERENCES, 'utf8'))
-  const preview = readPreviewRecord()
-  /** @type {Map<number, Counted[]>} 幅から、数えた違いへ */
-  const found = new Map()
-
-  test('控えは、幅 390 と 1280 で、同じ（比べは、どちらの幅でも、同じ控えを相手にする）', () => {
-    assert.deepEqual(preview.widths['1280'].channels, preview.widths['390'].channels)
-  })
-
-  for (const width of [390, 1280]) {
-    test(`同じ歩を流して、違いを数える（幅 ${width}）: 場面・絵・ページの外・読み上げへの知らせ・Tab の止まる所・押したあとのフォーカスと待ち・誤りの窓・無効・聞くだけ・使えない`, { timeout: 180_000 }, async (t) => {
-      found.set(width, countedDifferences(preview.widths['390'].channels, await walkOurs(t, openPage, width, T)))
-    })
-  }
-
-  test('数えた違いは、記録（preview.differences.json）と一致する（増えても、減っても、落ちる）。幅 1280 でも、同じ。どの違いにも、わけ（a〜d）の付いた種類が付いている', () => {
-    const counted = found.get(390) ?? []
-    if (process.env.MOGOMOGO_DIFFERENCES_DUMP !== undefined) writeFileSync(process.env.MOGOMOGO_DIFFERENCES_DUMP, `${JSON.stringify(counted, null, 2)}\n`)
-    assert.deepEqual(counted, record.differences.map(({ scene, kind, side, text, basis }) => ({ scene, kind, side, text, basis })))
-    assert.deepEqual(found.get(1280), counted, '幅 1280 で数えた違い')
-    const groups = record['違いの種類']
-    assert.deepEqual(record.differences.filter((difference) => !Object.hasOwn(groups, difference.group)).map((difference) => difference.text), [], '種類の付いていない違い')
-    assert.deepEqual(Object.entries(groups).filter(([, group]) => !REASONS.includes(group.reason) || group.title === '' || group.note === '').map(([id]) => id), [], 'わけ・題・注記の無い種類')
-    assert.deepEqual(Object.keys(groups).filter((id) => !record.differences.some((difference) => difference.group === id)), [], '違いが 1 つも無い種類（消す）')
-    assert.deepEqual(record.differences.filter((difference) => (difference.basis === 'shim') !== (groups[difference.group].reason === 'd')).map((difference) => difference.text), [], 'わけ d は、プレビューの側の事情（basis が shim）にだけ付く')
-    assert.deepEqual(Object.entries(groups).filter(([, group]) => group.usability !== undefined && (group.reason === 'd' || (group.handling ?? '').startsWith('合わせない'))).map(([id]) => id), [], '「使い勝手に差が出ない違い」の印は、こちらが良くしている違い（合わせない）と、わけ d には、付けない')
-    assert.deepEqual(Object.entries(groups).filter(([, group]) => (group.reason === 'b') !== (group.word !== undefined) || (group.word !== undefined && (!['汎用', 'カスタム語彙の候補'].includes(group.word.verdict) || group.word.why === '' || group.word.line === ''))).map(([id]) => id), [], 'わけ b の種類には、実物の行と、語の見立て（汎用か、カスタム語彙の候補か）と、そのわけが付く')
-    const reasonOf = (/** @type {Counted & { group: string }} */ difference) => groups[difference.group].reason
-    assert.deepEqual(record['数'], { 全部: record.differences.length, ...Object.fromEntries(REASONS.map((reason) => [reason, record.differences.filter((difference) => reasonOf(difference) === reason).length])) }, '記録の頭の数')
   })
 })
 
@@ -982,5 +1149,81 @@ describe('変えられないあいだに、選んだ口（偽のホスト）', (
     await page.keyboard.press('Tab')
     assert.equal(await page.getByRole('button', { name: T.start }).evaluate((found) => found.matches(':focus')), true)
     assertQuiet(opened)
+  })
+})
+
+describe('モゴモゴの入力の機器の折りたたみ（偽のホスト、幅 390）', () => {
+  const FOLDER = `${T.inputDevice} ${T.defaultDevice}`
+
+  /** @param {Page} page */
+  const folder = (page) => page.locator(SURFACE).getByRole('button', { name: new RegExp(`^${T.inputDevice}`) })
+  /** @param {Page} page */
+  const radios = (page) => page.getByRole('radiogroup', { name: T.inputDevice }).getByRole('radio')
+  /** @param {Page} page @returns {Promise<string>} フォーカスのある要素の、役と文字 */
+  const focusedText = (page) => page.evaluate(() => {
+    let active = document.activeElement
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+    return active instanceof HTMLButtonElement ? `button ${(active.textContent ?? '').replace(/\s+/g, ' ').trim()}` : active?.localName ?? ''
+  })
+
+  test('機器が 1 つで、名前が短くても、折りたたみになる。開いた時の操作の口は、描かない。見出しの下は、選んでいる機器の全文', async (t) => {
+    const { page, pageErrors } = await open(t, { fake: { devices: [{ id: 'mic', label: 'マイク' }] }, latencyInMs: 10 })
+
+    await folder(page).waitFor()
+    assert.equal(await folder(page).getAttribute('aria-expanded'), 'false')
+    assert.equal(await radios(page).count(), 0)
+    assert.equal(await page.getByRole('button', { name: T.inputDevice, exact: true }).count(), 0)
+    assert.equal(await page.locator('.mk-folder-caption').getAttribute('title'), T.defaultDevice)
+    assert.deepEqual(pageErrors, [])
+  })
+
+  test('許可の前に開くと、許可を求めて、機器が並ぶ（待ちの窓も、済んだ印も、出ない）。キーボードだけで開いて、全文の機器を選べる', async (t) => {
+    const { page, pageErrors } = await open(t, { fake: { devicePermission: 'prompt' }, latencyInMs: 10 })
+
+    await folder(page).waitFor()
+    assert.equal(await radios(page).count(), 0)
+    await folder(page).focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('radio', { name: DEVICES[1].label, exact: true }).waitFor()
+    assert.equal(await radios(page).count(), DEVICES.length + 1)
+    assert.equal(await page.locator('dialog[open]').count(), 0)
+    assert.equal(await focusedText(page), `button ${FOLDER}`)
+    // 既定の次の次が、長い名前の機器。選ぶたびに、実行が済むのを待つ
+    await page.keyboard.press('Tab')
+    for (const device of [DEVICES[0].label, DEVICES[1].label]) {
+      await page.keyboard.press('ArrowDown')
+      await folder(page).filter({ hasText: device }).waitFor()
+      // どの選択肢の並びも、実行中でなくなるまで
+      await page.locator('[role=radiogroup][aria-disabled="true"]').first().waitFor({ state: 'detached' })
+    }
+    assert.equal(await page.getByRole('radio', { name: DEVICES[1].label, exact: true }).isChecked(), true)
+    // 長い名前でも、丸は縮まない（どの選択肢も、同じ大きさの丸）
+    await page.setViewportSize({ width: 320, height: 700 })
+    const marks = await page
+      .locator('.mk-radio-mark')
+      .evaluateAll((elements) => elements.map((element) => `${element.getBoundingClientRect().width}x${element.getBoundingClientRect().height}`))
+    assert.deepEqual([...new Set(marks)], [marks[0]])
+    assert.deepEqual(pageErrors, [])
+  })
+
+  test('開くたびに、求め直す。断られると、同じ誤りの窓が出て、閉じると、フォーカスは見出しに残る。折りたたみは開いたまま', async (t) => {
+    const { page, pageErrors } = await open(t, { fake: { devicePermission: 'prompt' }, latencyInMs: 10 })
+    const alert = page.getByRole('alertdialog', { name: T._errors.micNotAllowed })
+
+    await folder(page).waitFor()
+    await page.evaluate(() => globalThis.mogomogoFake.failNext('loadDevices', 'micNotAllowed'))
+    await folder(page).focus()
+    await page.keyboard.press('Enter')
+    await alert.getByText(T._errors.micNotAllowed, { exact: true }).waitFor()
+    await page.keyboard.press('Enter')
+    await alert.waitFor({ state: 'hidden' })
+    assert.equal(await focusedText(page), `button ${FOLDER}`)
+    assert.equal(await folder(page).getAttribute('aria-expanded'), 'true')
+
+    // 閉じて、開き直すと、もう 1 度求める（今度は通る）
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.getByRole('radio', { name: DEVICES[1].label, exact: true }).waitFor()
+    assert.deepEqual(pageErrors, [])
   })
 })

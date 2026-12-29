@@ -1,12 +1,13 @@
 /**
  * モゴモゴのポート（port.js）が投げる失敗。わけ（reason）を持つ例外。文言は、持たない（宣言が、わけから、いまの言語の文言を選ぶ）。
- * わけの集まりは、元（honisskey の feature/mogomogo の packages/frontend/src/utility/mogomogo/api.ts の errorText）が、文言を引き分けている種類
+ * わけの集まりは、画面が文言を引き分けている種類
  */
 
 /**
- * notInThisVersion は、元に無い。通信の部品がこの版で出来ない操作（話す・聞くなど、音が要るもの）の答え
- * busy も、元に無い。サーバーが混んでいて、何もせずに断った（どの操作も、もう 1 度送ってよい）
- * @typedef {'disabled' | 'notMogomogoing' | 'notInThisVersion' | 'unavailable' | 'replaced' | 'notAllowed' | 'listenNotAllowed' | 'rateLimited' | 'busy' | 'internal' | 'network'
+ * notInThisVersion は、通信の部品がこの版で出来ない操作（話す・聞くなど、音が要るもの）の答え
+ * busy は、サーバーが混んでいて、何もせずに断った（どの操作も、もう 1 度送ってよい）
+ * @typedef {'disabled' | 'notMogomogoing' | 'notInThisVersion' | 'unavailable' | 'replaced' | 'notAllowed' | 'listenNotAllowed' | 'rateLimited' | 'busy' |
+ *   'internal' | 'network'
  *   | 'micNotAllowed' | 'micNotFound' | 'micNotReadable' | 'micNotSupported' | 'micUnknown' | 'audioProcessingFailed'
  *   | 'connectionTimedOut' | 'connectionFailed' | 'trackNotReceived' | 'negotiationFailed'} FailureReason
  */

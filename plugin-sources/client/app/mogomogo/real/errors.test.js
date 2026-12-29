@@ -2,8 +2,8 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { inspect } from 'node:util'
-import { failureOf, logError, logWarning } from './errors.js'
 import { failed, reasonOf } from '../failure.js'
+import { failureOf, logError, logWarning } from './errors.js'
 
 /** 通話のライブラリの失敗と同じ形（code・reason・cause を持つ Error） */
 const libraryError = (message, more, cause) => Object.assign(new Error(message, { cause }), more)
@@ -11,7 +11,9 @@ const libraryError = (message, more, cause) => Object.assign(new Error(message, 
 /** console.error・console.warn に出たものを、ブラウザーの開発者ツールで読める形（文字）にして返す */
 function capture(t) {
   const lines = []
-  for (const method of ['error', 'warn']) t.mock.method(console, method, (...args) => { lines.push({ method, text: args.map((arg) => (typeof arg === 'string' ? arg : inspect(arg, { depth: 8 }))).join(' ') }) })
+  for (const method of ['error', 'warn']) t.mock.method(console, method, (...args) => {
+      lines.push({ method, text: args.map((arg) => (typeof arg === 'string' ? arg : inspect(arg, { depth: 8 }))).join(' ') })
+    })
   return lines
 }
 
@@ -36,13 +38,25 @@ describe('failureOf: 元の失敗を cause に持つ', () => {
 })
 
 describe('ログ', () => {
-  test('元と同じ文に、原因の連なりを読める形で添える', (t) => {
+  test('決まった文に、原因の連なりを読める形で添える', (t) => {
     const lines = capture(t)
-    const original = libraryError('Transport failed in start: boom', { name: 'TransportError', code: 'TRANSPORT_ERROR', operation: 'start' }, { code: 'INTERNAL_ERROR', id: 'abc', message: 'internal error occurred' })
+    const original = libraryError(
+      'Transport failed in start: boom',
+      { name: 'TransportError', code: 'TRANSPORT_ERROR', operation: 'start' },
+      { code: 'INTERNAL_ERROR', id: 'abc', message: 'internal error occurred' },
+    )
     logError('start mogomogo', original)
     assert.equal(lines.length, 1)
     assert.equal(lines[0].method, 'error')
-    for (const part of ['[mogomogo] Failed to start mogomogo', 'TransportError', 'Transport failed in start: boom', 'TRANSPORT_ERROR', 'INTERNAL_ERROR', 'abc', 'internal error occurred']) assert.match(lines[0].text, new RegExp(part.replace(/[[\]]/g, '\\$&')))
+    for (const part of [
+      '[mogomogo] Failed to start mogomogo',
+      'TransportError',
+      'Transport failed in start: boom',
+      'TRANSPORT_ERROR',
+      'INTERNAL_ERROR',
+      'abc',
+      'internal error occurred',
+    ]) assert.match(lines[0].text, new RegExp(part.replace(/[[\]]/g, '\\$&')))
   })
 
   test('警告は、失敗があってもなくても出せる', (t) => {
@@ -58,9 +72,17 @@ describe('ログ', () => {
     const lines = capture(t)
     const sdp = 'v=0\r\na=ice-ufrag:UFRAGSECRET\r\na=ice-pwd:PWDSECRET\r\na=crypto:1 AES_CM inline:CRYPTOSECRET\r\n'
     const api = { code: 'INVALID_PARAM', id: 'abc', message: 'bad', info: { i: 'INFOSECRET' } }
-    const inner = libraryError('POST /api/x?i=QUERYSECRET failed with {"i":"BODYSECRET","credential":"TURNSECRET","appToken":"APPSECRET"} Authorization: Bearer BEARERSECRET', {}, api)
-    logError('keep mogomogo-ing (connectionFailed)', libraryError(`Failed to parse SessionDescription. ${sdp}`, { code: 'WEB_RTC_ERROR', reason: 'negotiationFailed' }, inner))
-    for (const secret of ['UFRAGSECRET', 'PWDSECRET', 'CRYPTOSECRET', 'QUERYSECRET', 'BODYSECRET', 'TURNSECRET', 'APPSECRET', 'BEARERSECRET', 'INFOSECRET']) assert.doesNotMatch(lines[0].text, new RegExp(secret), secret)
+    const inner = libraryError(
+      'POST /api/x?i=QUERYSECRET failed with {"i":"BODYSECRET","credential":"TURNSECRET","appToken":"APPSECRET"} Authorization: Bearer BEARERSECRET',
+      {},
+      api,
+    )
+    logError(
+      'keep mogomogo-ing (connectionFailed)',
+      libraryError(`Failed to parse SessionDescription. ${sdp}`, { code: 'WEB_RTC_ERROR', reason: 'negotiationFailed' }, inner),
+    )
+    const secrets = ['UFRAGSECRET', 'PWDSECRET', 'CRYPTOSECRET', 'QUERYSECRET', 'BODYSECRET', 'TURNSECRET', 'APPSECRET', 'BEARERSECRET', 'INFOSECRET']
+    for (const secret of secrets) assert.doesNotMatch(lines[0].text, new RegExp(secret), secret)
     assert.match(lines[0].text, /Failed to parse SessionDescription/)
     assert.match(lines[0].text, /INVALID_PARAM/)
   })

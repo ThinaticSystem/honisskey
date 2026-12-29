@@ -1,5 +1,5 @@
 // usage: node make-fix-plugins.mjs <built rprobe component> <built netraw component> <new plugins dir>
-// Fixture plugins for zz-plugin-fixes.ts and fix-prod-check.mjs. Extends the reviewer's make-plugins.mjs.
+// Fixture plugins for zz-plugin-fixes.ts.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const [wasm, netraw, out] = process.argv.slice(2);

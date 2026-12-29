@@ -7,6 +7,10 @@ import { createFakeInfra } from './infra.fake.js'
 
 /** @param {import('../../adapter/misskey.contract.js').MisskeyHost} host このプラグインのホストの口 */
 export async function launch(host) {
-  const infra = createFakeInfra({ language: () => (host.language().startsWith('ja') ? 'ja' : 'en'), ...(host.storage === undefined ? {} : { storage: host.storage }), origin: host.origin })
+  const infra = createFakeInfra({
+    language: () => (host.language().startsWith('ja') ? 'ja' : 'en'),
+    ...(host.storage === undefined ? {} : { storage: host.storage }),
+    origin: host.origin,
+  })
   await install(host).register(mogomogo(infra), mogomogoSettings(infra.language()))
 }

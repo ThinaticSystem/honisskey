@@ -1,6 +1,6 @@
 /**
- * 通知の設定（利用者ごと。サーバーの pluginSettings.mogomogo）。元は utility/mogomogo/notification-settings.ts（保存の先は、元の i/update の mogomogoNotificationSettings から、
- * プラグインの利用者の設定 i/plugin-settings/update に変わる。丸ごと置き換える）。読みは、ホストの account の settings（本家の $i。要求は無い）と、watchAccount。
+ * 通知の設定（利用者ごと。サーバーの pluginSettings.mogomogo）。保存の先は、プラグインの利用者の設定 i/plugin-settings/update
+ * （丸ごと置き換える）。読みは、ホストの account の settings（本家の $i。要求は無い）と、watchAccount。
  * AGPL-3.0-only（SPDX-FileCopyrightText: syuilo and misskey-project）
  */
 import { REMINDER_INTERVAL_MINUTES } from '../port.js'
@@ -13,7 +13,8 @@ import { failureOf } from './errors.js'
  */
 
 /** @param {unknown} minutes @returns {minutes is number} */
-const isInterval = (minutes) => typeof minutes === 'number' && Number.isInteger(minutes) && minutes >= REMINDER_INTERVAL_MINUTES.min && minutes <= REMINDER_INTERVAL_MINUTES.max
+const isInterval = (minutes) =>
+  typeof minutes === 'number' && Number.isInteger(minutes) && minutes >= REMINDER_INTERVAL_MINUTES.min && minutes <= REMINDER_INTERVAL_MINUTES.max
 
 /** @param {unknown} saved @returns {NotificationSettings} 欠けた値・形の違う値は、既定にする（黙って無効にしない） */
 function settingsOf(saved) {

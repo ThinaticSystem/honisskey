@@ -13,7 +13,8 @@ import { drawAvatarMarks } from './avatar-mark.js'
  * @typedef {import('../../adapter/misskey.contract.js').MisskeyHost} MisskeyHost
  * @typedef {Pick<MisskeyHost, 'part' | 'tips'>} Lender
  * @typedef {{ name: 'userName', userId: string, text: string }} NameSpec
- * @typedef {{ name: 'avatar', userId: string, link: boolean, preview: boolean, picture: string | null, page: string | null, label: string, marks: readonly string[] }} AvatarSpec
+ * @typedef {{ name: 'avatar', userId: string, link: boolean, preview: boolean, picture: string | null, page: string | null, label: string, marks: readonly
+ *   string[] }} AvatarSpec
  *   picture から後は、部品を借りられないときに出す、ただの絵の分
  * @typedef {NameSpec | AvatarSpec} Spec
  */
@@ -141,7 +142,11 @@ function define() {
         span.slot = `honiplug-lent-${count}`
         if (spec.name === 'avatar') span.style.cssText = 'display: block; inline-size: 100%; block-size: 100%;'
         root.host.append(span)
-        const handle = lender.part(span, spec.name, spec.name === 'avatar' ? { userId: spec.userId, link: spec.link, preview: spec.preview } : { userId: spec.userId })
+        const handle = lender.part(
+          span,
+          spec.name,
+          spec.name === 'avatar' ? { userId: spec.userId, link: spec.link, preview: spec.preview } : { userId: spec.userId },
+        )
         if (handle !== null) {
           const slot = this.ownerDocument.createElement('slot')
           slot.name = span.slot

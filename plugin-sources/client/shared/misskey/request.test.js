@@ -1,6 +1,6 @@
 /**
  * Misskey の API に要求を送る所と、サーバーの断りを、コアの断りの種類に直す所（request.js）の仕様。
- * 通信は、偽の send（応答を返すだけの関数）で確かめる。実物の模擬サーバーに向けた確かめは、機能ごとの api.test.js が持つ。
+ * 通信は、偽の send（応答を返すだけの関数）で確かめる。模擬サーバーに向けた確かめは、ここには無い。
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,13 +19,22 @@ const respondWith = (status, body, headers = {}) => {
   const sent = []
   const send = async (url, init) => {
     sent.push({ url, init })
-    return { ok: status < 400, status, headers: { get: (name) => headers[name.toLowerCase()] ?? null }, json: async () => { if (body === undefined) throw new Error('JSON ではありません'); return body } }
+    return {
+      ok: status < 400,
+      status,
+      headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+      json: async () => {
+        if (body === undefined) throw new Error('JSON ではありません')
+        return body
+      },
+    }
   }
   return { send, sent }
 }
 const refusal = (code, message = '断ります') => ({ error: { code, id: ID, message, kind: 'client' } })
 /** その状態と本文の応答を受けたときに、コアが運ぶ断り */
-const carriedFrom = (status, body, headers, options) => carried(createCall({ send: respondWith(status, body, headers).send, origin: 'http://127.0.0.1:9', token: TOKEN })('some/endpoint', {}, options))
+const carriedFrom = (status, body, headers, options) =>
+  carried(createCall({ send: respondWith(status, body, headers).send, origin: 'http://127.0.0.1:9', token: TOKEN })('some/endpoint', {}, options))
 
 describe('Misskey の API に、要求を送る所', () => {
   describe('基本', () => {
@@ -35,14 +44,25 @@ describe('Misskey の API に、要求を送る所', () => {
       const value = await createCall({ send, origin: 'http://127.0.0.1:9', token: TOKEN })('notes/state', { noteId: 'note001' })
 
       assert.deepEqual(value, { isFavorited: true })
-      assert.deepEqual(sent, [{
-        url: 'http://127.0.0.1:9/api/notes/state',
-        init: { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` }, credentials: 'omit', redirect: 'error', body: '{"noteId":"note001"}' },
-      }])
+      assert.deepEqual(sent, [
+        {
+          url: 'http://127.0.0.1:9/api/notes/state',
+          init: {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+            credentials: 'omit',
+            redirect: 'error',
+            body: '{"noteId":"note001"}',
+          },
+        },
+      ])
     })
 
     test('本文の無い応答（204）は、null を返す', async () => {
-      assert.equal(await createCall({ send: respondWith(204).send, origin: 'http://127.0.0.1:9', token: TOKEN })('notes/favorites/create', { noteId: 'note001' }), null)
+      assert.equal(
+        await createCall({ send: respondWith(204).send, origin: 'http://127.0.0.1:9', token: TOKEN })('notes/favorites/create', { noteId: 'note001' }),
+        null,
+      )
     })
 
     test('トークンが null なら、Authorization を付けない', async () => {
@@ -63,8 +83,16 @@ describe('Misskey の API に、要求を送る所', () => {
     })
 
     test('HTTP 401 と 403 は、この呼び出し元には通らない（not_permitted）', async () => {
-      assert.deepEqual(await carriedFrom(401, refusal('CREDENTIAL_REQUIRED')), { code: 'not_permitted', message: '断ります', origin: origin('CREDENTIAL_REQUIRED') })
-      assert.deepEqual(await carriedFrom(403, refusal('YOUR_ACCOUNT_SUSPENDED')), { code: 'not_permitted', message: '断ります', origin: origin('YOUR_ACCOUNT_SUSPENDED') })
+      assert.deepEqual(await carriedFrom(401, refusal('CREDENTIAL_REQUIRED')), {
+        code: 'not_permitted',
+        message: '断ります',
+        origin: origin('CREDENTIAL_REQUIRED'),
+      })
+      assert.deepEqual(await carriedFrom(403, refusal('YOUR_ACCOUNT_SUSPENDED')), {
+        code: 'not_permitted',
+        message: '断ります',
+        origin: origin('YOUR_ACCOUNT_SUSPENDED'),
+      })
     })
 
     test('ALREADY_ で始まる code は、もう済んでいる（already_done）', async () => {
@@ -81,21 +109,33 @@ describe('Misskey の API に、要求を送る所', () => {
     })
 
     test('ほかの 400 番台の断り（NO_SUCH_NOTE など）は、いまは通らない（unavailable）', async () => {
-      assert.deepEqual(await carriedFrom(400, refusal('NO_SUCH_NOTE', 'No such note.')), { code: 'unavailable', message: 'No such note.', origin: origin('NO_SUCH_NOTE') })
+      assert.deepEqual(await carriedFrom(400, refusal('NO_SUCH_NOTE', 'No such note.')), {
+        code: 'unavailable',
+        message: 'No such note.',
+        origin: origin('NO_SUCH_NOTE'),
+      })
     })
   })
 
   describe('特殊', () => {
     test('fieldOf が、入力の項目名を返した断りは、入力を直す（invalid_input）にして、その項目の不正として添える', async () => {
       const fieldOf = (code, param) => (code === 'NO_SUCH_FILE' ? 'files' : param === '#/properties/text/maxLength' ? 'text' : null)
-      const invalid = { error: { code: 'INVALID_PARAM', id: ID, message: 'Invalid param.', kind: 'client', info: { param: '#/properties/text/maxLength', reason: 'x' } } }
+      const invalid = {
+        error: { code: 'INVALID_PARAM', id: ID, message: 'Invalid param.', kind: 'client', info: { param: '#/properties/text/maxLength', reason: 'x' } },
+      }
 
       assert.deepEqual(await carriedFrom(400, refusal('NO_SUCH_FILE', 'Some files are not found.'), {}, { fieldOf }), {
-        code: 'invalid_input', message: 'Some files are not found.', issues: [{ path: ['files'], message: 'Some files are not found.' }], origin: { code: 'NO_SUCH_FILE', id: ID },
+        code: 'invalid_input',
+        message: 'Some files are not found.',
+        issues: [{ path: ['files'], message: 'Some files are not found.' }],
+        origin: { code: 'NO_SUCH_FILE', id: ID },
       })
       assert.deepEqual((await carriedFrom(400, invalid, {}, { fieldOf })).issues, [{ path: ['text'], message: 'Invalid param.' }])
       // 項目名が分からない断りと、fieldOf を渡さない呼び出しは、前と同じ
-      assert.deepEqual([(await carriedFrom(400, refusal('NO_SUCH_NOTE'), {}, { fieldOf })).code, 'issues' in await carriedFrom(400, invalid)], ['unavailable', false])
+      assert.deepEqual(
+        [(await carriedFrom(400, refusal('NO_SUCH_NOTE'), {}, { fieldOf })).code, 'issues' in (await carriedFrom(400, invalid))],
+        ['unavailable', false],
+      )
     })
 
     test('Retry-After が、秒数でなければ（日時の書き方、ヘッダーなし）、待つ秒数は添えない', async () => {
@@ -109,7 +149,10 @@ describe('Misskey の API に、要求を送る所', () => {
     })
 
     test('サーバーの側の誤り（HTTP 500 番台）は、断りにせず、code・id・応答の状態を文言に並べた、ふつうの失敗（failed）にする', async () => {
-      assert.deepEqual(await carriedFrom(500, refusal('INTERNAL_ERROR', 'Internal error occurred.')), { code: 'failed', message: `INTERNAL_ERROR: Internal error occurred. (id ${ID}, HTTP 500)` })
+      assert.deepEqual(await carriedFrom(500, refusal('INTERNAL_ERROR', 'Internal error occurred.')), {
+        code: 'failed',
+        message: `INTERNAL_ERROR: Internal error occurred. (id ${ID}, HTTP 500)`,
+      })
     })
 
     test('refusalFrom は、本文が { error: { message, code, id } } の形でなければ、null を返す', () => {

@@ -19,7 +19,8 @@ function regionOf() {
   region.setAttribute('aria-live', 'polite')
   region.setAttribute('aria-atomic', 'true')
   // 見た目は隠し、読み上げには残す
-  region.style.cssText = 'position: absolute; clip-path: inset(50%); overflow: hidden; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; border: 0; white-space: nowrap;'
+  region.style.cssText =
+    'position: absolute; clip-path: inset(50%); overflow: hidden; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; border: 0; white-space: nowrap;'
   document.body.append(region)
   return region
 }

@@ -1,5 +1,4 @@
 // Test plugin: asks the host for things, to see where the host (not the plugin) draws the line.
-// Derived from the reviewer's plugin (review/results/reviewer-tests/plugin.ts).
 import * as config from 'honiplug:host/config@0.2.0';
 import * as events from 'honiplug:host/events@0.2.0';
 import * as users from 'honiplug:host/users@0.2.0';

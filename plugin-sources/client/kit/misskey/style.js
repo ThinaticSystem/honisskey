@@ -51,8 +51,14 @@ const settingsPanel = condition([surface], (requirement) => requirement.site ===
 /** 設定の面の中の、入力が 1 つで、確かめを宣言していない操作のフォーム（印は、面の部品が付ける） @param {'boolean' | 'line'} control 入力の形 */
 const settingsInput = (control) => condition([form], (requirement) => {
   const [only] = requirement.fields
-  return Reflect.get(requirement, 'panel') === IN_SETTINGS && requirement.reads === undefined && requirement.fields.length === 1 && requirement.confirm === undefined
-    && only.control.form === control && (only.control.form !== 'line' || only.control.input === 'integer' || only.control.input === 'number')
+  return (
+    Reflect.get(requirement, 'panel') === IN_SETTINGS &&
+    requirement.reads === undefined &&
+    requirement.fields.length === 1 &&
+    requirement.confirm === undefined &&
+    only.control.form === control &&
+    (only.control.form !== 'line' || only.control.input === 'integer' || only.control.input === 'number')
+  )
 })
 /** 面に、状態が 2 つ以上ある（節に分ける。1 つだけなら、題は、ホストのページの枠が持つ） */
 const severalStates = condition([surface], (requirement) => requirement.children.filter((child) => child.type === 'state').length > 1)

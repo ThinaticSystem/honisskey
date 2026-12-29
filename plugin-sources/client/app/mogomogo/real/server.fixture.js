@@ -237,9 +237,23 @@ export function fakeScope({ notification = undefined } = {}) {
     document: new EventTarget(),
     stored,
     beacons,
-    fire: (/** @type {string} */ type) => { for (const run of [...(listeners.get(type) ?? [])]) run() },
-    localStorage: { getItem: (/** @type {string} */ key) => stored.get(key) ?? null, setItem: (/** @type {string} */ key, /** @type {string} */ value) => { stored.set(key, value) } },
-    navigator: { serviceWorker: {}, mediaDevices: target, sendBeacon: (/** @type {string} */ url, /** @type {Blob} */ body) => { beacons.push({ url, body }); return true } },
+    fire: (/** @type {string} */ type) => {
+      for (const run of [...(listeners.get(type) ?? [])]) run()
+    },
+    localStorage: {
+      getItem: (/** @type {string} */ key) => stored.get(key) ?? null,
+      setItem: (/** @type {string} */ key, /** @type {string} */ value) => {
+        stored.set(key, value)
+      },
+    },
+    navigator: {
+      serviceWorker: {},
+      mediaDevices: target,
+      sendBeacon: (/** @type {string} */ url, /** @type {Blob} */ body) => {
+        beacons.push({ url, body })
+        return true
+      },
+    },
     Notification: notification,
   }
 }

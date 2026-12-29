@@ -1,20 +1,32 @@
-// session.js の音の版: 配信・聞き耳・入力・通知の設定・終わり方。偽の通話のライブラリと偽のサーバーを、本物の transport に差して確かめる（本物のブラウザーでの通しは real.audio.browser.test.js）
+// session.js の音の版: 配信・聞き耳・入力・通知の設定・終わり方。偽の通話のライブラリと偽のサーバーを、本物の transport に差して確かめる
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRealInfra } from './session.js'
 import { detailOf, reasonOf } from '../failure.js'
 import { TEXTS } from '../texts.js'
+import { createRealInfra } from './session.js'
 import { ORIGIN, USERS_CHANNEL, fakeClient, fakeScope, fakeServer, fakeTimers, hostPorts, lite, settle } from './server.fixture.js'
 
 const CONFIG = { iceServers: [{ urls: 'stun:x' }], keepAliveIntervalSec: 20, maxBitrate: 128000 }
 
 /** @param {object} [options] */
-async function opened({ users = [lite('a'), lite('b')], saved = undefined, client = fakeClient(), scope = fakeScope(), routes = {}, claims = [], pluginSettings = undefined } = {}) {
+async function opened({
+  users = [lite('a'), lite('b')],
+  saved = undefined,
+  client = fakeClient(),
+  scope = fakeScope(),
+  routes = {},
+  claims = [],
+  pluginSettings = undefined,
+} = {}) {
   const server = fakeServer({ users })
   let speaking = 0
   let tapping = 0
   Object.assign(server.routes, {
-    i: () => ({ id: 'me', policies: { 'mogomogo:canMogomogo': true, 'mogomogo:canListenMogomogo': true }, ...(pluginSettings === undefined ? {} : { pluginSettings }) }),
+    i: () => ({
+      id: 'me',
+      policies: { 'mogomogo:canMogomogo': true, 'mogomogo:canListenMogomogo': true },
+      ...(pluginSettings === undefined ? {} : { pluginSettings }),
+    }),
     'mogomogo/config': () => CONFIG,
     'mogomogo/speak/start': () => ({ sessionId: `speak-${++speaking}`, sessionDescription: { type: 'answer', sdp: 'answer' } }),
     'mogomogo/listen/start': (params) => ({ sessionId: `tap-${params.userId}-${++tapping}`, tracks: [], requiresImmediateRenegotiation: false }),
@@ -26,14 +38,26 @@ async function opened({ users = [lite('a'), lite('b')], saved = undefined, clien
   const timers = fakeTimers()
   const host = hostPorts(server, timers, 't')
   const infra = await createRealInfra(
-    { origin: ORIGIN, token: () => 't', user: () => ({ id: 'me', avatarUrl: `${ORIGIN}/me.png` }), claimAchievement: (name) => { claims.push(name) }, ...host.ports },
+    {
+      origin: ORIGIN,
+      token: () => 't',
+      user: () => ({ id: 'me', avatarUrl: `${ORIGIN}/me.png` }),
+      claimAchievement: (name) => {
+        claims.push(name)
+      },
+      ...host.ports,
+    },
     { language: () => 'ja', client, io: { scope }, clock: timers },
   )
   const { session } = infra
   let told = 0
-  session.subscribe(() => { told += 1 })
+  session.subscribe(() => {
+    told += 1
+  })
   const settingsSeen = []
-  session.watchSettings((next) => { settingsSeen.push(next) })
+  session.watchSettings((next) => {
+    settingsSeen.push(next)
+  })
   server.socket.accept()
   await settle()
   const names = () => server.requests.map((request) => request.endpoint)
@@ -55,7 +79,7 @@ describe('ページを開いただけ', () => {
 })
 
 describe('始める・止める', () => {
-  test('config を読んでから始め、人数・実績を出し、止めると元の引数で送る', async () => {
+  test('config を読んでから始め、人数・実績を出し、止めると同じ引数で送る', async () => {
     const { session, names, paramsOf, claims, client } = await opened()
     const starting = session.start()
     assert.equal(session.inputs().locked, true)
@@ -67,8 +91,24 @@ describe('始める・止める', () => {
     assert.equal(session.inputs().locked, false)
     assert.deepEqual(claims, ['mogomogo1'])
     const [mine] = client.sessions
-    assert.deepEqual({ maxBitrate: mine.options.maxBitrate, keepAliveInterval: mine.options.keepAliveInterval, rtc: mine.options.rtcConfiguration, fallback: mine.options.fallbackToDefaultDevice, mode: mine.options.channelMode, reminder: mine.options.reminderInterval },
-      { maxBitrate: 128000, keepAliveInterval: 20000, rtc: { iceServers: CONFIG.iceServers, bundlePolicy: 'max-bundle' }, fallback: true, mode: 'stereo', reminder: 900000 })
+    assert.deepEqual(
+      {
+        maxBitrate: mine.options.maxBitrate,
+        keepAliveInterval: mine.options.keepAliveInterval,
+        rtc: mine.options.rtcConfiguration,
+        fallback: mine.options.fallbackToDefaultDevice,
+        mode: mine.options.channelMode,
+        reminder: mine.options.reminderInterval,
+      },
+      {
+        maxBitrate: 128000,
+        keepAliveInterval: 20000,
+        rtc: { iceServers: CONFIG.iceServers, bundlePolicy: 'max-bundle' },
+        fallback: true,
+        mode: 'stereo',
+        reminder: 900000,
+      },
+    )
     await session.stop()
     assert.equal(session.own().live, false)
     assert.equal(session.listed(), false)
@@ -114,7 +154,11 @@ describe('始める・止める', () => {
 
   test('マイクの原因の分からない失敗は、micUnknown と、ブラウザーのエラー名を持つ', async () => {
     const client = fakeClient()
-    client.state.failStart = Object.assign(new Error('Audio input failed'), { code: 'MEDIA_INPUT_ERROR', reason: 'unknown', cause: new DOMException('x', 'AbortError') })
+    client.state.failStart = Object.assign(new Error('Audio input failed'), {
+      code: 'MEDIA_INPUT_ERROR',
+      reason: 'unknown',
+      cause: new DOMException('x', 'AbortError'),
+    })
     const { session } = await opened({ client })
     await assert.rejects(session.start(), (error) => reasonOf(error) === 'micUnknown' && detailOf(error) === 'AbortError')
   })
@@ -163,8 +207,13 @@ describe('始める・止める', () => {
     assert.equal(paramsOf('mogomogo/speak/stop').length, 1)
   })
 
-  test('keep-alive の答えの変換（元の muttering.ts）', async () => {
-    const answers = { NOT_MOGOMOGOING: { isActive: false }, MOGOMOGO_DISABLED: { isActive: false }, MOGOMOGO_REPLACED: { isActive: false, reason: 'replaced' }, MOGOMOGO_NOT_ALLOWED: { isActive: false, reason: 'rejected' } }
+  test('keep-alive の答えの変換（配信）', async () => {
+    const answers = {
+      NOT_MOGOMOGOING: { isActive: false },
+      MOGOMOGO_DISABLED: { isActive: false },
+      MOGOMOGO_REPLACED: { isActive: false, reason: 'replaced' },
+      MOGOMOGO_NOT_ALLOWED: { isActive: false, reason: 'rejected' },
+    }
     const { session, server, client } = await opened()
     await session.start()
     const { transport } = client.sessions[0].options
@@ -242,7 +291,10 @@ describe('聞く', () => {
     const { session, claims, client, paramsOf, names } = await opened()
     const listening = session.listen('a')
     assert.equal(session.listeningTo('a'), true)
-    assert.deepEqual(session.listening().map(({ id, connecting, listeners, volume }) => ({ id, connecting, listeners, volume })), [{ id: 'a', connecting: true, listeners: null, volume: 1 }])
+    assert.deepEqual(
+      session.listening().map(({ id, connecting, listeners, volume }) => ({ id, connecting, listeners, volume })),
+      [{ id: 'a', connecting: true, listeners: null, volume: 1 }],
+    )
     session.setVolume('a', 0.4)
     await listening
     assert.deepEqual(names().slice(-2), ['mogomogo/config', 'mogomogo/listen/start'])
@@ -315,8 +367,12 @@ describe('聞く', () => {
     assert.equal(client.sessions[0].ended, true)
   })
 
-  test('keep-alive の答えの変換（元の ears.ts）', async () => {
-    const answers = { NO_SUCH_LISTEN_SESSION: { isActive: false }, MOGOMOGO_DISABLED: { isActive: false }, MOGOMOGO_LISTEN_NOT_ALLOWED: { isActive: false, reason: 'rejected' } }
+  test('keep-alive の答えの変換（聞き耳）', async () => {
+    const answers = {
+      NO_SUCH_LISTEN_SESSION: { isActive: false },
+      MOGOMOGO_DISABLED: { isActive: false },
+      MOGOMOGO_LISTEN_NOT_ALLOWED: { isActive: false, reason: 'rejected' },
+    }
     const { session, server, client } = await opened()
     await session.listen('a')
     const { transport } = client.sessions[0].options
@@ -330,7 +386,12 @@ describe('聞く', () => {
     assert.deepEqual(await transport.keepAlive({ mogomogoSessionId: 's' }), { isActive: true, tappersCount: 2 })
   })
 
-  for (const [reason, expected] of [['sessionLost', 'sessionLost'], ['backendUnreachable', 'backendUnreachable'], ['connectionFailed', 'connectionFailed'], ['rejected', 'rejected']]) {
+  for (const [reason, expected] of [
+    ['sessionLost', 'sessionLost'],
+    ['backendUnreachable', 'backendUnreachable'],
+    ['connectionFailed', 'connectionFailed'],
+    ['rejected', 'rejected'],
+  ]) {
     test(`ひとりでに畳まれると ended ${reason}`, async () => {
       const { session, client } = await opened()
       await session.listen('a')
@@ -461,7 +522,9 @@ describe('通知の設定', () => {
   test('丸ごと置き換えて保存し、見る人に知らせる。範囲外は送らない', async () => {
     const { session, paramsOf, settingsSeen } = await opened()
     await session.updateSettings({ reminderIntervalMinutes: 30 })
-    assert.deepEqual(paramsOf('i/plugin-settings/update'), [{ name: 'mogomogo', value: { reminder: true, reminderIntervalMinutes: 30, statusNotification: true } }])
+    assert.deepEqual(paramsOf('i/plugin-settings/update'), [
+      { name: 'mogomogo', value: { reminder: true, reminderIntervalMinutes: 30, statusNotification: true } },
+    ])
     assert.equal(settingsSeen.at(-1).reminder.intervalMinutes, 30)
     await session.updateSettings({ reminderIntervalMinutes: 0 })
     assert.equal(paramsOf('i/plugin-settings/update').length, 1)
@@ -485,7 +548,7 @@ describe('通知の設定', () => {
   })
 
   test('通知のボタンに対応する端末だけ、常時表示の節を出す。許可が無いと notPermitted', async () => {
-    const Notification = Object.assign(function () {}, { maxActions: 2, permission: 'default', prototype: { actions: [] } })
+    const Notification = Object.assign(() => {}, { maxActions: 2, permission: 'default', prototype: { actions: [] } })
     Notification.prototype = { actions: [] }
     const { session } = await opened({ scope: fakeScope({ notification: Notification }) })
     assert.deepEqual(await session.statusNotificationSettings(), { id: 'statusNotification', enabled: true, notPermitted: true })
@@ -500,7 +563,10 @@ describe('閉じる時', () => {
     await session.listen('a')
     scope.fire('pagehide')
     assert.deepEqual(scope.beacons.map(({ url }) => url), [`${ORIGIN}/api/mogomogo/speak/stop`, `${ORIGIN}/api/mogomogo/listen/stop`])
-    assert.deepEqual(await Promise.all(scope.beacons.map(async ({ body }) => JSON.parse(await body.text()))), [{ sessionId: 'speak-1', i: 't' }, { sessionId: 'tap-a-1', i: 't' }])
+    assert.deepEqual(await Promise.all(scope.beacons.map(async ({ body }) => JSON.parse(await body.text()))), [
+      { sessionId: 'speak-1', i: 't' },
+      { sessionId: 'tap-a-1', i: 't' },
+    ])
   })
 
   test('何もしていなければ送らない', async () => {
@@ -519,9 +585,10 @@ describe('ライブラリを持たない入口', () => {
   })
 })
 
-describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同じ文）', () => {
+describe('読み上げ', () => {
   const T = TEXTS.ja
   const folded = (name) => T.announceFoldedEars.replace('{name}', name)
+
   /** 読み上げの依頼を控える偽の端末 */
   function listening() {
     const scope = fakeScope()
@@ -576,7 +643,7 @@ describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同�
     assert.deepEqual(said, [])
   })
 
-  test('相手が始め直して聞き直せたら、聞き耳を立てたことを読み上げる（元の ears.ts は prickEars を呼び直す）', async () => {
+  test('相手が始め直して聞き直せたら、聞き耳を立てたことを読み上げる', async () => {
     const { scope, said } = listening()
     const { session, server } = await opened({ scope })
     await session.listen('a')
@@ -589,7 +656,15 @@ describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同�
   test('相手が始め直して聞き直せなければ、失敗のわけを持つ終わり（読み上げは、終わりの知らせ）', async () => {
     let started = 0
     const { scope, said } = listening()
-    const { session, server } = await opened({ scope, routes: { 'mogomogo/listen/start': () => { if (++started > 1) apiError('NOT_MOGOMOGOING')(); return { sessionId: 'tap-a-1', tracks: [], requiresImmediateRenegotiation: false } } } })
+    const { session, server } = await opened({
+      scope,
+      routes: {
+        'mogomogo/listen/start': () => {
+          if (++started > 1) apiError('NOT_MOGOMOGOING')()
+          return { sessionId: 'tap-a-1', tracks: [], requiresImmediateRenegotiation: false }
+        },
+      },
+    })
     await session.listen('a')
     said.length = 0
     server.socket.emit(USERS_CHANNEL, 'started', lite('a'))
@@ -619,7 +694,7 @@ describe('読み上げ（元の utility/mogomogo/announce.ts を呼ぶ所と同�
   })
 })
 
-describe('入力の機器の欄を開いた時の許可（元の pages/mogomogo.vue の loadDevices(true)）', () => {
+describe('入力の機器の欄を開いた時の許可', () => {
   /** 許可の前は id も名前も空で、求められると、答え（granted）に従う偽のライブラリ */
   function gated({ granted = true, devices = [{ deviceId: 'mic-a', label: 'A' }] } = {}) {
     const client = fakeClient({ devices })
@@ -645,7 +720,7 @@ describe('入力の機器の欄を開いた時の許可（元の pages/mogomogo.
     assert.deepEqual([asked, session.inputs().devices], [[false, true], [{ id: 'mic-a', label: 'A' }]])
   })
 
-  test('断られたら、元と同じ「マイクの使用が許可されていません」のわけで失敗し、ログに残る', async (t) => {
+  test('断られたら、「マイクの使用が許可されていません」のわけで失敗し、ログに残る', async (t) => {
     const logged = []
     t.mock.method(console, 'error', (text) => { logged.push(text) })
     const { client } = gated({ granted: false })

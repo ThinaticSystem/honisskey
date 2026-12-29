@@ -76,8 +76,18 @@ const ERRORS = Object.freeze({
   noSuchUserOnShow: { message: 'No such user.', code: 'NO_SUCH_USER', id: '4362f8dc-731f-4ad8-a694-be5a88922a24', status: 404 },
   invalidParam: { message: 'Invalid param.', code: 'INVALID_PARAM', id: '3d81ceae-475f-4600-b2a8-2bc116157532', status: 400 },
   credentialRequired: { message: 'Credential required.', code: 'CREDENTIAL_REQUIRED', id: '1384574d-a912-4b81-8601-c7b1c4085df1', status: 401 },
-  authenticationFailed: { message: 'Authentication failed. Please ensure your token is correct.', code: 'AUTHENTICATION_FAILED', id: 'b0a7f5f8-dc2f-4171-b91f-de88ad238e14', status: 401 },
-  rateLimitExceeded: { message: 'Rate limit exceeded. Please try again later.', code: 'RATE_LIMIT_EXCEEDED', id: 'd5826d14-3982-4d2e-8011-b9e9f02499ef', status: 429 },
+  authenticationFailed: {
+    message: 'Authentication failed. Please ensure your token is correct.',
+    code: 'AUTHENTICATION_FAILED',
+    id: 'b0a7f5f8-dc2f-4171-b91f-de88ad238e14',
+    status: 401,
+  },
+  rateLimitExceeded: {
+    message: 'Rate limit exceeded. Please try again later.',
+    code: 'RATE_LIMIT_EXCEEDED',
+    id: 'd5826d14-3982-4d2e-8011-b9e9f02499ef',
+    status: 429,
+  },
   unknownEndpoint: { message: 'Unknown API endpoint.', code: 'UNKNOWN_API_ENDPOINT', id: '2ca3b769-540a-4f08-9dd5-b5a825b6d0f1', status: 404 },
 })
 
@@ -117,7 +127,11 @@ export async function startMockServer({ requestCount = 25 } = {}) {
   ]
   /** @type {StoredLink[]} 申請の記録。古い順 */
   const followRequests = [
-    ...Array.from({ length: requestCount }, (_, index) => ({ id: idOf('req', index + 1), followerId: idOf('user', REQUESTER_BASE + index + 1), followeeId: ME })),
+    ...Array.from({ length: requestCount }, (_, index) => ({
+      id: idOf('req', index + 1),
+      followerId: idOf('user', REQUESTER_BASE + index + 1),
+      followeeId: ME,
+    })),
     { id: idOf('req', requestCount + 1), followerId: ME, followeeId: 'user005' },
   ]
   /** ブロック。blockerId が followerId の位置、blockeeId が followeeId の位置 */
@@ -191,7 +205,11 @@ export async function startMockServer({ requestCount = 25 } = {}) {
       limited: true,
       requireCredential: true,
       run: (body) => {
-        const invalid = invalidId(body, 'userId', true) ?? (body.withReplies === undefined || typeof body.withReplies === 'boolean' ? null : refusal(ERRORS.invalidParam, {}, { param: '#/properties/withReplies/type', reason: 'must be boolean' }))
+        const invalid =
+          invalidId(body, 'userId', true) ??
+          (body.withReplies === undefined || typeof body.withReplies === 'boolean'
+            ? null
+            : refusal(ERRORS.invalidParam, {}, { param: '#/properties/withReplies/type', reason: 'must be boolean' }))
         if (invalid !== null) return invalid
         // 本家の順: 自分自身 → 相手が居るか → ブロックしている → されている → すでにフォローしている
         if (body.userId === ME) return refusal(ERRORS.followeeIsYourselfOnCreate)
@@ -276,7 +294,10 @@ export async function startMockServer({ requestCount = 25 } = {}) {
           .filter((request) => (typeof sinceId !== 'string' || request.id > sinceId) && (typeof untilId !== 'string' || request.id < untilId))
           .toSorted((left, right) => (ascending ? left.id.localeCompare(right.id) : right.id.localeCompare(left.id)))
           .slice(0, Number(limit))
-        return { status: 200, body: page.map((request) => ({ id: request.id, follower: lite(stored(request.followerId)), followee: lite(stored(request.followeeId)) })) }
+        return {
+          status: 200,
+          body: page.map((request) => ({ id: request.id, follower: lite(stored(request.followerId)), followee: lite(stored(request.followeeId)) })),
+        }
       },
     },
     '/api/users/relation': {
@@ -285,8 +306,10 @@ export async function startMockServer({ requestCount = 25 } = {}) {
       run: (body) => {
         const { userId } = body
         const ids = Array.isArray(userId) ? userId : [userId]
-        if (userId === undefined) return refusal(ERRORS.invalidParam, {}, { param: '#/required', reason: "must have required property 'userId'" })
-        if (!ids.every((id) => typeof id === 'string' && ID.test(id))) return refusal(ERRORS.invalidParam, {}, { param: '#/properties/userId/oneOf', reason: 'must match exactly one schema in oneOf' })
+        if (userId === undefined) return refusal(ERRORS.invalidParam, {}, { param: '#/required', reason: 'must have required property \'userId\'' })
+        if (!ids.every((id) => typeof id === 'string' && ID.test(id))) {
+          return refusal(ERRORS.invalidParam, {}, { param: '#/properties/userId/oneOf', reason: 'must match exactly one schema in oneOf' })
+        }
         // 本家は、相手が居るかを確かめない（居なければ、すべて偽）。1人でも、長さ 1 の配列で返す
         return {
           status: 200,
@@ -331,7 +354,9 @@ export async function startMockServer({ requestCount = 25 } = {}) {
     requests.push({ method, path, credential: fromHeader ? 'header' : token === undefined || token === null ? 'none' : 'body', body })
     if (token !== undefined && token !== null && typeof token !== 'string') return { status: 400 }
     const signedIn = token === TOKEN
-    if (typeof token === 'string' && !signedIn) return refusal(ERRORS.authenticationFailed, { 'WWW-Authenticate': 'Bearer realm="Misskey", error="invalid_token", error_description="Authentication failed. Please ensure your token is correct."' })
+    if (typeof token === 'string' && !signedIn) return refusal(ERRORS.authenticationFailed, {
+        'WWW-Authenticate': 'Bearer realm="Misskey", error="invalid_token", error_description="Authentication failed. Please ensure your token is correct."',
+      })
     // 本家の回数の制限は、利用者ごと。利用者が分からない要求には、（IP での制限を有効にしていなければ）掛からない
     if (endpoint.limited && signedIn && rateLimited) return refusal(ERRORS.rateLimitExceeded, { 'Retry-After': String(RETRY_AFTER_IN_SECONDS) })
     if (endpoint.requireCredential && !signedIn) return refusal(ERRORS.credentialRequired, { 'WWW-Authenticate': 'Bearer realm="Misskey"' })

@@ -60,7 +60,11 @@ export function fakePorts({
     ports: {
       /** @param {string} endpoint @param {Record<string, unknown>} [params] */
       api: async (endpoint, params = {}) => {
-        const response = await fetch(`${origin}/api/${endpoint}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(token === null ? params : { ...params, i: token }) })
+        const response = await fetch(`${origin}/api/${endpoint}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(token === null ? params : { ...params, i: token }),
+        })
         if (response.status === 204) return null
         const body = await response.json()
         if (response.ok) return body
@@ -108,7 +112,8 @@ export function fakePorts({
 }
 
 /** @param {Record<string, unknown>} policies `i` の形（頭が `mogomogo:`） @returns {Record<string, unknown>} ホストの account の形 */
-export const ownPolicies = (policies) => Object.fromEntries(Object.entries(policies).flatMap(([name, value]) => (name.startsWith('mogomogo:') ? [[name.slice('mogomogo:'.length), value]] : [])))
+export const ownPolicies = (policies) =>
+  Object.fromEntries(Object.entries(policies).flatMap(([name, value]) => (name.startsWith('mogomogo:') ? [[name.slice('mogomogo:'.length), value]] : [])))
 
 /**
  * 試験のページのための、ホストの代わり。利用者の分は、本家の $i と同じく、起こす時の `i` と、main の meUpdated で持つ（どちらも、ホストの仕事で、プラグインは呼ばない）
@@ -121,7 +126,10 @@ export async function hostStandIn({ origin, token }) {
     /** @param {string} type @param {any} body */
     message: (type, body) => {
       if (type !== 'meUpdated') return
-      host.update({ ...(body.policies === undefined ? {} : { policies: ownPolicies(body.policies) }), ...(body.pluginSettings === undefined ? {} : { settings: body.pluginSettings.mogomogo ?? null }) })
+      host.update({
+        ...(body.policies === undefined ? {} : { policies: ownPolicies(body.policies) }),
+        ...(body.pluginSettings === undefined ? {} : { settings: body.pluginSettings.mogomogo ?? null }),
+      })
     },
   })
   return host

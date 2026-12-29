@@ -7,11 +7,11 @@
  * @typedef {object} Io 差し替えられる実行環境。省くと globalThis のもの
  * @property {any} [scope] ブラウザーの全体（window・navigator・localStorage・Notification の持ち主）
  * @typedef {object} Transport
- * @property {(endpoint: string, params: Record<string, unknown>) => void} beacon ページが閉じる時の送信。答えは読まない（元の init.ts の beacon）
- * @property {{ get: (key: string) => any, set: (key: string, value: unknown) => void }} device 端末ごとの保存（元の store の where: 'device'。アカウントをまたぐ）
+ * @property {(endpoint: string, params: Record<string, unknown>) => void} beacon ページが閉じる時の送信。答えは読まない
+ * @property {{ get: (key: string) => any, set: (key: string, value: unknown) => void }} device 端末ごとの保存（アカウントをまたぐ）
  * @property {(run: () => void) => () => void} onLeave ページが閉じる・離れる時に呼ぶ
  * @property {(run: () => void) => () => void} onDeviceChange 入力の機器が抜き差しされたら呼ぶ
- * @property {() => { supported: boolean, limited: boolean }} notificationFacts この端末の、通知の事実（元の isStatusNotificationSupported・isReminderLimitedToForeground）
+ * @property {() => { supported: boolean, limited: boolean }} notificationFacts この端末の、通知の事実
  * @property {(text: string) => void} announce 画面のライブラリの読み上げの区画へ、文を頼む（出来事 honiplug:announce。受けるのは kit/misskey/announce.js）
  * @typedef {Transport & { api: (endpoint: string, params?: Record<string, unknown>) => Promise<any> }} Reaching ホストの api を足したもの（配信・聞き耳・設定が使う）
  */

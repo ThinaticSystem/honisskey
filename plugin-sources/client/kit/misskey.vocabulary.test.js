@@ -15,7 +15,8 @@ describe('Misskey の語彙', () => {
     assert.deepEqual(misskey.icon('ti ti-microphone'), { 'x-misskey-icon': 'ti ti-microphone' })
     assert.deepEqual(misskey.icon('🐰'), { 'x-misskey-icon': '🐰' })
     assert.deepEqual(misskey.icon('❤️'), { 'x-misskey-icon': '❤️' })
-    for (const value of ['microphone', 'ti-microphone', 'ti ti-microphone big', '🐰🐶', 'red', '', 'ti ti-Mic', '<i>']) assert.throws(() => misskey.icon(value), /鍵の値の形に合いません/, value)
+    const values = ['microphone', 'ti-microphone', 'ti ti-microphone big', '🐰🐶', 'red', '', 'ti ti-Mic', '<i>']
+    for (const value of values) assert.throws(() => misskey.icon(value), /鍵の値の形に合いません/, value)
   })
 
   test('icons は、選択肢の値から、絵の名前への対応', () => {
@@ -47,7 +48,10 @@ describe('Misskey の語彙', () => {
     const shape = shapeOf(/** @type {never} */ (z.toJSONSchema(z.object({ live: z.boolean().meta({ ...misskey.avatarMark('🎶') }), plain: z.boolean() }))))
     const [live, plain] = shape.kind === 'object' ? shape.fields.map((field) => field.shape) : []
     assert.deepEqual([avatarMarkOf(live), avatarMarkOf(plain)], ['🎶', null])
-    assert.throws(() => shapeOf(/** @type {never} */ (z.toJSONSchema(z.object({ count: z.int().meta({ ...misskey.avatarMark('🎶') }) })))), /x-misskey-avatarMark は、ここ（integer）には書けません/)
+    assert.throws(
+      () => shapeOf(/** @type {never} */ (z.toJSONSchema(z.object({ count: z.int().meta({ ...misskey.avatarMark('🎶') }) })))),
+      /x-misskey-avatarMark は、ここ（integer）には書けません/,
+    )
     assert.throws(() => app('misskeyVocabularyMark', () => {
       present(operation('reset', { changes: [state('total', z.int(), { read: () => 0 })], run: () => {} }), { name: '戻す', ...misskey.avatarMark('🎶') })
     })({}), /reset の present の x-misskey-avatarMark は、ここ（operation）には書けません/)
@@ -70,7 +74,10 @@ describe('Misskey の語彙', () => {
   })
 
   test('書けない所（一覧・項目の決まった object・状態の present）に書くと、位置を言う例外', () => {
-    assert.throws(() => shapeOf(/** @type {never} */ (z.toJSONSchema(z.array(z.string()).meta({ ...misskey.icon('ti ti-ear') })))), /# の x-misskey-icon は、ここ（list）には書けません/)
+    assert.throws(
+      () => shapeOf(/** @type {never} */ (z.toJSONSchema(z.array(z.string()).meta({ ...misskey.icon('ti ti-ear') })))),
+      /# の x-misskey-icon は、ここ（list）には書けません/,
+    )
     assert.throws(() => app('misskeyVocabularyState', () => {
       present(state('total', z.int(), { read: () => 0 }), { name: '数', ...misskey.icon('ti ti-ear') })
     })({}), /total の present の x-misskey-icon は、ここ（state）には書けません/)

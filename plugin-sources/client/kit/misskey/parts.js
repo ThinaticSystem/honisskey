@@ -97,7 +97,8 @@ function reader(form, name, tools, { primary = false, appear = null } = {}) {
     if (event.currentTarget instanceof HTMLFormElement) emit(SUBMITTED, { requirement: form, form: event.currentTarget })
   }
   return html`${form.busy ? spinner(tools) : html`<form class="mk-read" @submit=${submit}>
-      <button class=${primary ? 'mk-button mk-primary' : 'mk-button'} ?disabled=${!run.enabled} title=${run.refusal === null ? nothing : refusalLines(run.refusal).join('\n')} ${appear === null ? nothing : ref(appear)}>${name}</button>
+      <button class=${primary ? 'mk-button mk-primary' : 'mk-button'} ?disabled=${!run.enabled} title=${run.refusal === null ? nothing :
+        refusalLines(run.refusal).join('\n')} ${appear === null ? nothing : ref(appear)}>${name}</button>
     </form>`}
     ${failure === null ? nothing : html`<p class="mk-error" role="alert">${failure.message}</p>`}`
 }
@@ -113,7 +114,9 @@ function serverImages() {
   for (const read of [() => localStorage.getItem('instance'), () => document.getElementById('misskey_meta')?.textContent ?? null]) {
     try {
       const meta = /** @type {unknown} */ (JSON.parse(read() ?? 'null'))
-      if (typeof meta === 'object' && meta !== null) return { info: urlOf(Reflect.get(meta, 'infoImageUrl')), error: urlOf(Reflect.get(meta, 'serverErrorImageUrl')) }
+      if (typeof meta === 'object' && meta !== null) {
+        return { info: urlOf(Reflect.get(meta, 'infoImageUrl')), error: urlOf(Reflect.get(meta, 'serverErrorImageUrl')) }
+      }
     } catch {
       // 読めない値（保存場所を使えない、JSON でない）は、無いものとして、次を見る
     }
@@ -130,7 +133,8 @@ function serverImages() {
  */
 function resultBox(type, body, tools) {
   const image = serverImages()[type]
-  return tools.html`<div class="mk-result">${image === null ? mark(type, tools) : tools.html`<img class="mk-result-image" src=${image} alt="" draggable="false">`}${body}</div>`
+  return tools.html`<div class="mk-result">${image === null ? mark(type, tools) : tools.html`<img class="mk-result-image" src=${image} \
+alt="" draggable="false">`}${body}</div>`
 }
 
 /** @type {WeakMap<HTMLElement, { opener: Element | null, listening: AbortController }>} 開いているメニューから、開く前にフォーカスのあった要素と、閉じるきっかけの見張りへ */
@@ -151,8 +155,20 @@ export function showMenu(menu, { x, y }) {
   menu.style.setProperty('--mk-menu-y', `${y}px`)
   menu.showPopover()
   menu.querySelector('button')?.focus()
-  document.addEventListener('pointerdown', (event) => { if (!event.composedPath().includes(menu)) hideMenu(menu, false) }, { capture: true, signal: listening.signal })
-  menu.addEventListener('focusout', (event) => { if (!(event.relatedTarget instanceof Node && menu.contains(event.relatedTarget))) hideMenu(menu, false) }, { signal: listening.signal })
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!event.composedPath().includes(menu)) hideMenu(menu, false)
+    },
+    { capture: true, signal: listening.signal },
+  )
+  menu.addEventListener(
+    'focusout',
+    (event) => {
+      if (!(event.relatedTarget instanceof Node && menu.contains(event.relatedTarget))) hideMenu(menu, false)
+    },
+    { signal: listening.signal },
+  )
 }
 
 /**
@@ -191,7 +207,13 @@ export function moveInMenu(event) {
  * @returns {boolean} 外から読む状態で、まだ値が無いあいだ（読む前で、すぐ読み始めるときと、読んでいる途中）か。このあいだは、値が無いことの印ではなく、回る印を出す
  */
 export function stillWaiting({ reading, body }) {
-  return reading !== undefined && body.type === 'value' && body.empty === undefined && body.content.form === 'empty' && (reading.phase === 'loading' || (reading.phase === 'idle' && reading.auto))
+  return (
+    reading !== undefined &&
+    body.type === 'value' &&
+    body.empty === undefined &&
+    body.content.form === 'empty' &&
+    (reading.phase === 'loading' || (reading.phase === 'idle' && reading.auto))
+  )
 }
 
 /**
@@ -215,7 +237,8 @@ export const misskeyState = {
     const openMenu = (event) => {
       const [target] = event.composedPath()
       const menu = event.currentTarget instanceof HTMLElement ? event.currentTarget.querySelector(':scope > [popover]') : null
-      if (!(menu instanceof HTMLElement) || (target instanceof Element && target.closest('a[href]') !== null) || (getSelection()?.toString() ?? '') !== '') return
+      const onLink = target instanceof Element && target.closest('a[href]') !== null
+      if (!(menu instanceof HTMLElement) || onLink || (getSelection()?.toString() ?? '') !== '') return
       event.preventDefault()
       event.stopPropagation()
       showMenu(menu, { x: event.clientX, y: event.clientY })
@@ -226,15 +249,29 @@ export const misskeyState = {
       if (menu instanceof HTMLElement) hideMenu(menu, true)
       emit(SUBMITTED, { requirement: reading.form, form: document.createElement('form') })
     }
-    const content = stillWaiting(requirement) ? spinner(tools)
-      // 作者が「いまは通らない」と断った読み（サーバーで無効になっている、など）は、誤りではなく、お知らせ。やり直す口は、出さない
-      : body.type === 'failure' && body.refusal?.code === 'unavailable' ? notice('warn', body.message, tools)
-      // 作者が「この利用者には許されていない」と断った読み（ロールの決まり、など）も、誤りではなく、お知らせ（注意の色では、ない）。やり直す口は、出さない
-      : body.type === 'failure' && body.refusal?.code === 'not_permitted' ? notice('info', body.message, tools)
-      // 待てば通る断り: 作者の文言が見えているので、読む口の下には、同じ文を繰り返さない
-      : body.type === 'failure' && waitsOut(body.refusal) ? resultBox('error', html`<div class="mk-result-text" role="alert">${body.message}</div>${reader({ ...reading.form, failure: null }, words.retry, tools)}`, tools)
-      : body.type === 'failure' ? resultBox('error', html`<div class="mk-result-text" role="alert" title=${[body.message, ...body.details].join('\n')}>${words.failed}</div>${reader(reading.form, words.retry, tools)}`, tools)
-        : html`<div class="mk-gaps">
+    const content = stillWaiting(requirement)
+      ? spinner(tools)
+      : // 作者が「いまは通らない」と断った読み（サーバーで無効になっている、など）は、誤りではなく、お知らせ。やり直す口は、出さない
+        body.type === 'failure' && body.refusal?.code === 'unavailable'
+        ? notice('warn', body.message, tools)
+        : // 作者が「この利用者には許されていない」と断った読み（ロールの決まり、など）も、誤りではなく、お知らせ（注意の色では、ない）。やり直す口は、出さない
+          body.type === 'failure' && body.refusal?.code === 'not_permitted'
+          ? notice('info', body.message, tools)
+          : // 待てば通る断り: 作者の文言が見えているので、読む口の下には、同じ文を繰り返さない
+            body.type === 'failure' && waitsOut(body.refusal)
+            ? resultBox(
+                'error',
+                html`<div class="mk-result-text" role="alert">${body.message}</div>${reader({ ...reading.form, failure: null }, words.retry, tools)}`,
+                tools,
+              )
+            : body.type === 'failure'
+              ? resultBox(
+                  'error',
+                  html`<div class="mk-result-text" role="alert" title=${[body.message, ...body.details].join('\n')}>${words.failed}</div>${reader(reading.form,
+                    words.retry, tools)}`,
+                  tools,
+                )
+              : html`<div class="mk-gaps">
           ${reading.phase === 'idle' ? reader(reading.form, words.reload, tools, { primary: true }) : nothing}
           ${reading.held === null ? nothing : reader(reading.held.form, reading.held.form.run.name, tools, { primary: true })}
           ${earlier === null ? nothing : reader(earlier, words.more, tools, { primary: true })}
@@ -293,7 +330,14 @@ function keepElapsed(element) {
 function absoluteOf(iso) {
   const at = Date.parse(iso)
   if (Number.isNaN(at)) return null
-  return new Intl.DateTimeFormat(document.documentElement.lang || undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).format(at)
+  return new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  }).format(at)
 }
 
 /**
@@ -318,7 +362,8 @@ function drawn(content, tools) {
       return html`<a class="mk-link" href=${content.url} rel="noreferrer">${content.text}</a>`
     case 'richText':
       // SAFETY: 文字は文字列のまま Lit へ渡すので、中の HTML は要素にならず、文字として置かれる
-      return html`<span class="mk-text">${content.parts.map((piece) => (typeof piece === 'string' ? piece : html`<img src=${piece.image} alt=${piece.alt}>`))}</span>`
+      return html`<span class="mk-text">${content.parts.map((piece) => (typeof piece === 'string' ? piece :
+        html`<img src=${piece.image} alt=${piece.alt}>`))}</span>`
     case 'boolean':
       // 真偽は、操作できないチェックの部品で表す（既定の部品と同じ。文字にすると、作者の書いていない語が、画面に出る）
       return html`<input type="checkbox" disabled aria-label=${content.label} ?checked=${content.value}>`
@@ -360,7 +405,11 @@ export const isPicture = (pair) => pair.content.form === 'image' || userPictureA
  */
 export function faceOf(content) {
   const pairs = content.form === 'pairs' ? content.pairs : []
-  const [picture, page, identifier] = [pairs.find((pair) => pair.content.form === 'image'), pairs.find((pair) => pair.content.form === 'link'), pairs.find((pair) => pair.itemprop === 'identifier' && pair.content.form === 'text')]
+  const [picture, page, identifier] = [
+    pairs.find((pair) => pair.content.form === 'image'),
+    pairs.find((pair) => pair.content.form === 'link'),
+    pairs.find((pair) => pair.itemprop === 'identifier' && pair.content.form === 'text'),
+  ]
   return {
     picture: picture?.content.form === 'image' ? picture.content.url : null,
     page: page?.content.form === 'link' ? page.content.url : null,
@@ -427,7 +476,8 @@ export function handle(identifier, { html }) {
  * @param {Pick<Tools, 'html' | 'nothing' | 'ref' | 'draw'>} tools
  * @returns {unknown} 表示名と値の並び
  */
-const pairsOf = (pairs, tools) => tools.html`<dl class="mk-pairs">${pairs.map((pair) => tools.html`<div><dt>${pair.term}</dt><dd>${drawn(pair.content, tools)}</dd></div>`)}</dl>`
+const pairsOf = (pairs, tools) =>
+  tools.html`<dl class="mk-pairs">${pairs.map((pair) => tools.html`<div><dt>${pair.term}</dt><dd>${drawn(pair.content, tools)}</dd></div>`)}</dl>`
 
 /** @param {Content} content @returns {boolean} 主の中身（項目の役 content）を持つ、表示名と値の組か */
 const hasMainContent = (content) => content.form === 'pairs' && content.pairs.some((pair) => pair.itemprop === 'content')
@@ -461,7 +511,8 @@ export const misskeyList = {
 export const misskeyItem = {
   tag: 'honiplug-item',
   // 項目に、フォーカスが止まる（本家の一覧の、ノートと同じ。本家は、止まった項目の上で、キーの操作を受ける。ここは、止まるだけ）
-  render: (requirement, { html, nothing, draw }) => html`<div class="mk-panel" tabindex="0" aria-current=${requirement.current ? 'true' : nothing}>${draw(requirement.content)}</div>`,
+  render: (requirement, { html, nothing, draw }) =>
+    html`<div class="mk-panel" tabindex="0" aria-current=${requirement.current ? 'true' : nothing}>${draw(requirement.content)}</div>`,
 }
 
 /** @type {import('msie/adapter/dom.lit.js').Declared<'thing'>} */
@@ -476,8 +527,16 @@ export const misskeyThing = {
     // 選択肢の折りたたみを開いた時に実行する操作は、口を出さずに、隠して置く（行 = page.js の actionsOf と同じ）
     const onOpen = new Set(actions.flatMap((action) => action.fields.flatMap((field) => onOpenOf(field.shape) ?? [])))
     /** @param {import('msie/adapter/dom.contract.js').FormRequirement} action */
-    const slot = (action) => [...(onOpen.has(action.atom) ? [INLINE_WAIT] : []), ...(away.has(action.atom) || onOpen.has(action.atom) ? ['mk-away'] : [])].join(' ')
-    const footer = actions.length === 0 ? nothing : html`<footer class="mk-thing-actions">${repeat(actions, (action) => action.key, (action) => html`<div class=${slot(action) || nothing} data-mk-operation=${action.atom}>${draw(action)}</div>`)}</footer>`
+    const slot = (action) =>
+      [...(onOpen.has(action.atom) ? [INLINE_WAIT] : []), ...(away.has(action.atom) || onOpen.has(action.atom) ? ['mk-away'] : [])].join(' ')
+    const footer =
+      actions.length === 0
+        ? nothing
+        : html`<footer class="mk-thing-actions">${repeat(
+            actions,
+            (action) => action.key,
+            (action) => html`<div class=${slot(action) || nothing} data-mk-operation=${action.atom}>${draw(action)}</div>`,
+          )}</footer>`
     const { content } = requirement
     if (content.form === 'pairs' && hasMainContent(content)) {
       /** @param {import('msie/core/shape.js').Itemprop} role @returns {Pair | undefined} その役の項目（値が在るものだけ） */
@@ -498,8 +557,14 @@ export const misskeyThing = {
         : page?.content.form === 'link' ? html`<a class="mk-note-time" href=${page.content.url}>${time}</a>` : html`<span class="mk-note-time">${time}</span>`
       // 排他な操作の組の事実は、操作が言っている（いまの側が、まだ分からないあいだ（読み直している途中）も、出さない: 出たり消えたりさせない）。見分ける項目は、利用者に見せる値では、ない
       const told = new Set((requirement.exclusive ?? []).map((set) => set.label))
-      const rest = content.pairs.filter((pair) => pair.itemprop === undefined && pair.content.form !== 'empty' && !told.has(pair.term) && !userPictureAsText(pair)
-        && !((pair.content.form === 'text' || pair.content.form === 'plain') && pair.content.text === requirement.key))
+      const rest = content.pairs.filter(
+        (pair) =>
+          pair.itemprop === undefined &&
+          pair.content.form !== 'empty' &&
+          !told.has(pair.term) &&
+          !userPictureAsText(pair) &&
+          !((pair.content.form === 'text' || pair.content.form === 'plain') && pair.content.text === requirement.key),
+      )
       return html`<article class="mk-thing mk-note">
         ${face === null ? nothing : avatar(face, who?.name, tools)}
         <div class="mk-note-main">
@@ -523,7 +588,8 @@ export const misskeyThing = {
 
 /** 面の影の木に入る CSS。既定のスタイルの CSS のあとに入り、面の箱と、上の部品の見た目を、Misskey のものにする */
 export const MISSKEY_CSS = `
-:host { max-inline-size: none; margin: 0; padding: 0; font: inherit; color: inherit; background: none; color-scheme: inherit; container-type: inline-size; overflow-wrap: inherit; line-break: inherit; }
+:host { max-inline-size: none; margin: 0; padding: 0; font: inherit; color: inherit; background: none; color-scheme: inherit; container-type: inline-size; \
+overflow-wrap: inherit; line-break: inherit; }
 .mk-gaps { display: flex; flex-direction: column; gap: var(--MI-margin, 16px); }
 .mk-panel { background: var(--MI_THEME-panel); border-radius: var(--MI-radius, 12px); overflow: clip; }
 .mk-panel:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: -2px; }
@@ -562,7 +628,8 @@ honiplug-tip-watch { display: none; }
 }
 .mk-note-main { flex: 1; min-inline-size: 0; }
 .mk-note-header { display: flex; align-items: baseline; margin-block-end: 4px; white-space: nowrap; }
-.mk-note-author { flex-shrink: 1; display: block; margin-inline-end: 0.5em; font-weight: bold; color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+.mk-note-author { flex-shrink: 1; display: block; margin-inline-end: 0.5em; font-weight: bold; color: inherit; text-decoration: none; overflow: hidden; \
+text-overflow: ellipsis; }
 a.mk-note-author:hover { text-decoration: underline; }
 .mk-note-handle { flex-shrink: 9999999; margin-inline-end: 0.5em; overflow: hidden; text-overflow: ellipsis; }
 .mk-note-time { flex-shrink: 0; margin-inline-start: auto; font-size: 0.9em; color: inherit; text-decoration: none; }
@@ -582,7 +649,8 @@ form.mk-read { display: block; margin: 0; }
 .mk-menu {
   position: fixed; inset: auto; inset-block-start: var(--mk-menu-y, 0); inset-inline-start: var(--mk-menu-x, 0); margin: 0; padding: 8px 0; border: none;
   min-inline-size: 200px; max-inline-size: calc(100vw - 16px); box-sizing: border-box;
-  color: var(--MI_THEME-fg, inherit); background: var(--MI_THEME-popup, var(--MI_THEME-panel)); border-radius: var(--MI-radius, 12px); box-shadow: 0 3px 12px rgb(0 0 0 / 0.2);
+  color: var(--MI_THEME-fg, inherit); background: var(--MI_THEME-popup, var(--MI_THEME-panel)); border-radius: var(--MI-radius, 12px); \
+box-shadow: 0 3px 12px rgb(0 0 0 / 0.2);
 }
 .mk-menu-item {
   display: flex; align-items: center; gap: 12px; inline-size: 100%; box-sizing: border-box; padding: 5px 16px; border: none; background: none;

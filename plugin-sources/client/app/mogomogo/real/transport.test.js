@@ -9,7 +9,10 @@ test('閉じる時の送信は、token を本文の i にして sendBeacon で�
   createTransport({ origin: ORIGIN, token: 'test-token', scope }).beacon('mogomogo/speak/stop', { sessionId: 's' })
   createTransport({ origin: ORIGIN, token: null, scope }).beacon('mogomogo/listen/stop', { sessionId: 't' })
   assert.deepEqual(scope.beacons.map((beacon) => beacon.url), [`${ORIGIN}/api/mogomogo/speak/stop`, `${ORIGIN}/api/mogomogo/listen/stop`])
-  assert.deepEqual(await Promise.all(scope.beacons.map(async (beacon) => JSON.parse(await beacon.body.text()))), [{ sessionId: 's', i: 'test-token' }, { sessionId: 't' }])
+  assert.deepEqual(await Promise.all(scope.beacons.map(async (beacon) => JSON.parse(await beacon.body.text()))), [
+    { sessionId: 's', i: 'test-token' },
+    { sessionId: 't' },
+  ])
 })
 
 test('端末の保存は、プラグインの名前を頭にする。使えない端末では、覚えないだけ', (t) => {

@@ -80,6 +80,7 @@ function tell(text, spoken = text) {
 
 /** @type {Promise<ServiceWorkerRegistration | null> | null} */
 let registering = null
+
 /** @returns {Promise<ServiceWorkerRegistration | null>} ライブラリの Service Worker の登録（動き始めるまで待つ）。使えなければ null（次に、やり直す） */
 function libraryWorker() {
   const container = workers()

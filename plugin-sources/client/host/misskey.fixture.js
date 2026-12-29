@@ -23,7 +23,9 @@ import { wordsFor } from '../kit/misskey/words.js'
  */
 
 /**
- * @typedef {['linkMenu', string] | ['noteMenu'] | ['page', string] | ['navigation', string] | ['claimAchievement', string] | ['follow', string] | ['navigate', string] | ['persistent'] | ['place', string] | ['widget', string] | ['timelineButton', string] | ['settings', string] | ['readStorage', string] | ['writeStorage', string]} Call
+ * @typedef {['linkMenu', string] | ['noteMenu'] | ['page', string] | ['navigation', string] | ['claimAchievement', string] | ['follow', string] |
+ *   ['navigate', string] | ['persistent'] | ['place', string] | ['widget', string] | ['timelineButton', string] | ['settings', string] | ['readStorage',
+ *   string] | ['writeStorage', string]} Call
  *   呼ばれた口の名前と、控える引数（page と navigation と navigate は経路、claimAchievement は実績の名前、follow は操作の名前、place は置き場所の名前、widget はウィジェットの名前、settings と保存の口はプラグインの名前）
  * @typedef {{ ok: true } | { ok: false, failure: Failure }} Outcome
  *   follow で始めた実行の成り行き。failure は、断りを、Failure の形（出どころがあれば、その code と id。無ければ、コアの断りの種類と null）にしたもの
@@ -43,10 +45,12 @@ import { wordsFor } from '../kit/misskey/words.js'
  * @property {(index: number, container: Element) => () => void} openPersistent
  *   本家が、足された面を、置く先の要素に置くことにする（本物のホストは、足されたときに、自分で用意した要素に置く。偽のホストは、文書に触れないので、テストが呼ぶ）。返るのは、外す関数。
  *   置く先の要素は、面が消えているあいだ、隠す（hidden 属性）
- * @property {(name: keyof import('../adapter/misskey.contract.js').Places, pointed: import('../adapter/misskey.contract.js').HostUser) => ((container: Element) => () => void)[]} openPlace
+ * @property {(name: keyof import('../adapter/misskey.contract.js').Places, pointed: import('../adapter/misskey.contract.js').HostUser) => ((container:
+ *   Element) => () => void)[]} openPlace
  *   本家が、その名前の置き場所を、指されたものについて描くことにする。返るのは、描くものが在ると答えた登録ごとの、置く関数（置く先の要素を渡すと、外す関数が返る）。
  *   どの登録も、描くものが無いと答えたら、空（本物のホストは、置く先の要素を、作らない）
- * @property {(name: keyof import('../adapter/misskey.contract.js').Places, changed: () => void) => void} watchPlace その名前の置き場所の登録の、答えが変わったら、changed を呼ばせる（本物のホストは、出ている置き場所を、聞き直す）
+ * @property {(name: keyof import('../adapter/misskey.contract.js').Places, changed: () => void) => void} watchPlace その名前の置き場所の登録の、答えが変わったら、changed
+ *   を呼ばせる（本物のホストは、出ている置き場所を、聞き直す）
  * @property {import('../adapter/misskey.contract.js').HostWidget[]} widgets 足されたウィジェット。足された順
  * @property {{ button: import('../adapter/misskey.contract.js').HostTimelineButton, shown: boolean }[]} timelineButtons 足されたタイムラインのボタンの中身と、いま、出ているか
  * @property {(container: Element) => () => void} openTimelineButton 本家が、ボタンの窓を初めて開いて、中身を置くことにする。返るのは、外す関数
@@ -74,10 +78,16 @@ function deepActive() {
 }
 
 /** @param {Element} element @returns {element is HTMLElement} いま出ていて、フォーカスを受けられる口 */
-const usable = (element) => element instanceof HTMLElement && element.isConnected && element.matches('a[href], button, input') && !element.matches(':disabled') && element.getClientRects().length > 0
+const usable = (element) =>
+  element instanceof HTMLElement &&
+  element.isConnected &&
+  element.matches('a[href], button, input') &&
+  !element.matches(':disabled') &&
+  element.getClientRects().length > 0
 
 /** @param {Element} element @returns {Element | null} 中の最初の、使える口 */
-const firstUsable = (element) => (usable(element) ? element : [...element.shadowRoot?.children ?? [], ...element.children].map(firstUsable).find((found) => found !== null) ?? null)
+const firstUsable = (element) =>
+  usable(element) ? element : ([...(element.shadowRoot?.children ?? []), ...element.children].map(firstUsable).find((found) => found !== null) ?? null)
 
 /**
  * 本体の窓の後と同じに、開く前の要素へ戻す。消えていれば、いちばん近い、出ている口へ（frontend の honiplug-dialogs.ts の決まりの簡略形）
@@ -98,8 +108,15 @@ function returning() {
       const now = deepActive()
       if (document.querySelector('dialog[open]') !== null || (now !== null && now !== document.body && usable(now))) return
       const [origin] = trail
-      const found = origin !== undefined && usable(origin.element) ? origin.element
-        : trail.flatMap(({ parent, index }) => [...parent.children].map((child, at) => ({ child, distance: Math.abs(at - index) })).sort((one, other) => one.distance - other.distance)).map(({ child }) => firstUsable(child)).find((child) => child !== null)
+      const found =
+        origin !== undefined && usable(origin.element)
+          ? origin.element
+          : trail
+              .flatMap(({ parent, index }) =>
+                [...parent.children].map((child, at) => ({ child, distance: Math.abs(at - index) })).sort((one, other) => one.distance - other.distance),
+              )
+              .map(({ child }) => firstUsable(child))
+              .find((child) => child !== null)
       if (found instanceof HTMLElement) found.focus()
     }, 0)
   }
@@ -129,7 +146,9 @@ function openDialog({ role, name, body }) {
 /** @returns {{ dialog: NonNullable<MisskeyHost['dialog']>, toast: (text: string) => void }} 窓とトーストの偽物 */
 export function fakeWindows() {
   /** @param {string | undefined} title @param {string} text */
-  const lines = (title, text) => litHtml`<div class="mk-window-text">${title === undefined ? null : litHtml`<div class="mk-window-title">${title}</div>`}${text.split('\n').map((line) => litHtml`<div>${line}</div>`)}</div>`
+  const lines = (title, text) =>
+    litHtml`<div class="mk-window-text">${title === undefined ? null : litHtml`<div class="mk-window-title">${title}</div>`}${text.split('\n').map((line) =>
+      litHtml`<div>${line}</div>`)}</div>`
   return {
     dialog: {
       confirm: ({ title, text, ok, cancel }) => {
@@ -137,24 +156,43 @@ export function fakeWindows() {
         /** @type {(answer: boolean | null) => void} */
         let answer = () => {}
         const answered = new Promise((resolve) => { answer = resolve })
-        const element = openDialog({ role: 'dialog', name: title ?? text, body: litHtml`${mark('warn', { html: litHtml })}${lines(title, text)}<form method="dialog" class="mk-window-buttons"><button class="mk-button mk-primary" value="agreed">${ok ?? 'OK'}</button><button class="mk-button">${cancel ?? words.cancel}</button></form>` })
+        const element = openDialog({
+          role: 'dialog',
+          name: title ?? text,
+          body: litHtml`${mark('warn', { html: litHtml })}${lines(title, text)}<form method="dialog" class="mk-window-buttons"><button class="mk-button \
+mk-primary" value="agreed">${ok ?? 'OK'}</button><button class="mk-button">${cancel ?? words.cancel}</button></form>`,
+        })
         element.addEventListener('close', () => { answer(element.returnValue === 'agreed') })
         return { answered, close: () => { answer(null); element.close() } }
       },
       alert: ({ title, text }) => {
         const words = wordsFor(document.documentElement)
-        const element = openDialog({ role: 'alertdialog', name: title ?? text, body: litHtml`${mark('error', { html: litHtml })}${lines(title, text)}<form method="dialog" class="mk-window-buttons"><button class="mk-button mk-primary">${words.gotIt}</button></form>` })
+        const element = openDialog({
+          role: 'alertdialog',
+          name: title ?? text,
+          body: litHtml`${mark('error', { html: litHtml })}${lines(title, text)}<form method="dialog" class="mk-window-buttons"><button class="mk-button \
+mk-primary">${words.gotIt}</button></form>`,
+        })
         const closed = new Promise((resolve) => { element.addEventListener('close', () => { resolve(undefined) }) })
         return { closed, close: () => { element.close() } }
       },
       waiting: ({ label, text }) => {
-        const element = openDialog({ role: 'dialog', name: label, body: litHtml`<div role="status">${spinner({ html: litHtml, nothing: null }, label)}${text === undefined ? null : litHtml`<div>${text}...</div>`}</div>` })
+        const element = openDialog({
+          role: 'dialog',
+          name: label,
+          body: litHtml`<div role="status">${spinner({ html: litHtml, nothing: null }, label)}${text === undefined ? null :
+            litHtml`<div>${text}...</div>`}</div>`,
+        })
         element.addEventListener('cancel', (event) => { event.preventDefault() })
         return {
           done: (doneLabel) => {
             const shown = doneLabel ?? (document.documentElement.lang.startsWith('ja') ? '完了' : 'Done')
             element.setAttribute('aria-label', shown)
-            render(litHtml`<div class="mk-window-done" role="status"><i class="ti ti-check" role="img" aria-label=${shown} style="display: inline-block; inline-size: 24px; block-size: 24px;"></i></div>`, element)
+            render(
+              litHtml`<div class="mk-window-done" role="status"><i class="ti ti-check" role="img" aria-label=${shown} style="display: inline-block; \
+inline-size: 24px; block-size: 24px;"></i></div>`,
+              element,
+            )
             setTimeout(() => { element.close() }, DONE_SHOWN_IN_MS)
           },
           close: () => { element.close() },
@@ -215,7 +253,10 @@ export function createFakeHost({ origin, user = null, token = null, language = '
       }
       const acct = who.host ? `${who.username}@${who.host}` : who.username
       const image = who.avatarUrl ? litHtml`<img class="fake-avatar" src=${who.avatarUrl} alt="">` : litHtml`<span class="fake-avatar"></span>`
-      render(now.link ? litHtml`<a href=${`${origin}/@${acct}`} title=${acct} data-preview=${now.preview === true}>${image}</a>` : litHtml`<span>${image}</span>`, element)
+      render(
+        now.link ? litHtml`<a href=${`${origin}/@${acct}`} title=${acct} data-preview=${now.preview === true}>${image}</a>` : litHtml`<span>${image}</span>`,
+        element,
+      )
     }
     lent.add(entry)
     draw(props)
@@ -299,7 +340,10 @@ export function createFakeHost({ origin, user = null, token = null, language = '
   const settling = []
   /** @type {ProvideNoteMenu | null} */
   let provideNoteMenu = null
-  /** @type {Record<keyof import('../adapter/misskey.contract.js').Places, import('../adapter/misskey.contract.js').PlaceProvider<import('../adapter/misskey.contract.js').HostUser>[]>} 置き場所の名前から、登録へ（登録の順） */
+  /**
+   * @type {Record<keyof import('../adapter/misskey.contract.js').Places,
+   *   import('../adapter/misskey.contract.js').PlaceProvider<import('../adapter/misskey.contract.js').HostUser>[]>} 置き場所の名前から、登録へ（登録の順）
+   */
   const places = { avatar: [], 'user.header': [], 'user.popup': [], 'admin.user': [] }
   return {
     host: {
@@ -320,7 +364,9 @@ export function createFakeHost({ origin, user = null, token = null, language = '
         const placed = { item, indicated: false }
         navigations.push(placed)
         return {
-          indicate: (on) => { placed.indicated = on },
+          indicate: (on) => {
+            placed.indicated = on
+          },
           show: (on) => {
             if (on) hidden.delete(item.path)
             else hidden.add(item.path)
@@ -358,17 +404,29 @@ export function createFakeHost({ origin, user = null, token = null, language = '
         calls.push(['timelineButton', button.title])
         const placed = { button, shown: true }
         timelineButtons.push(placed)
-        return { show: (on) => { placed.shown = on } }
+        return {
+          show: (on) => {
+            placed.shown = on
+          },
+        }
       },
       watchDisabled: (turnedOff) => {
         disabledWatchers.add(turnedOff)
-        return () => { disabledWatchers.delete(turnedOff) }
+        return () => {
+          disabledWatchers.delete(turnedOff)
+        }
       },
       animation: () => animation,
-      claimAchievement: (name) => { calls.push(['claimAchievement', name]) },
-      navigate: (path) => { calls.push(['navigate', path]) },
+      claimAchievement: (name) => {
+        calls.push(['claimAchievement', name])
+      },
+      navigate: (path) => {
+        calls.push(['navigate', path])
+      },
       part,
-      knowUsers: (users) => { known = new Map(users.map((found) => [found.id, found])) },
+      knowUsers: (users) => {
+        known = new Map(users.map((found) => [found.id, found]))
+      },
       tips,
       ...fakeWindows(),
       // 本体の MkA と同じ: ふつうの click だけを、読み込み直さずに移る（右クリックのメニューは、呼ばれたことを控える）
@@ -395,7 +453,9 @@ export function createFakeHost({ origin, user = null, token = null, language = '
       if (placed === undefined) throw new Error('タイムラインのボタンは、足されていません')
       return owning(container, placed.button.mount(container))
     },
-    turnOff: () => { for (const watcher of [...disabledWatchers]) watcher() },
+    turnOff: () => {
+      for (const watcher of [...disabledWatchers]) watcher()
+    },
     stored,
     writeStorage,
     calls,
@@ -418,8 +478,11 @@ export function createFakeHost({ origin, user = null, token = null, language = '
       return placed.surface.mount(container)
     },
     navigationShown: (path) => navigations.some(({ item }) => item.path === path) && !hidden.has(path),
-    openPlace: (name, pointed) => places[name].filter((provider) => provider.wants(pointed)).map((provider) => (container) => provider.mount(container, pointed)),
-    watchPlace: (name, changed) => { for (const provider of places[name]) provider.subscribe?.(changed) },
+    openPlace: (name, pointed) =>
+      places[name].filter((provider) => provider.wants(pointed)).map((provider) => (container) => provider.mount(container, pointed)),
+    watchPlace: (name, changed) => {
+      for (const provider of places[name]) provider.subscribe?.(changed)
+    },
     openNoteMenu: (note, state) => provideNoteMenu?.({ note, state }) ?? [],
     openPage: (path, container) => {
       const page = pages.find((candidate) => candidate.path === path)
@@ -428,15 +491,17 @@ export function createFakeHost({ origin, user = null, token = null, language = '
     },
     follow: ({ session, operation, subject }) => {
       calls.push(['follow', operation])
-      settling.push((async () => {
-        for await (const element of session.invoke(operation, subject === null ? {} : { [subject.field]: subject.id })) {
-          if ('error' in element) {
-            const { code, message, origin } = element.error
-            return { ok: /** @type {const} */ (false), failure: { code: origin?.code ?? code, id: origin?.id ?? null, message } }
+      settling.push(
+        (async () => {
+          for await (const element of session.invoke(operation, subject === null ? {} : { [subject.field]: subject.id })) {
+            if ('error' in element) {
+              const { code, message, origin } = element.error
+              return { ok: /** @type {const} */ (false), failure: { code: origin?.code ?? code, id: origin?.id ?? null, message } }
+            }
           }
-        }
-        return { ok: /** @type {const} */ (true) }
-      })())
+          return { ok: /** @type {const} */ (true) }
+        })(),
+      )
     },
     outcomes: () => Promise.all(settling),
   }

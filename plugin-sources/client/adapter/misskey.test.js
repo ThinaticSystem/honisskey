@@ -1,7 +1,7 @@
 /**
  * Misskey プラグインのアダプターの仕様。ホストは、ホストの口を持ち、呼ばれたことを控えるだけの偽物（host/misskey.fixture.js）で、ブラウザーは使わない。
- * 宣言は、ファイルの中の「照明」。題材の機能ではなく、テストのための小さな定義（お気に入りを載せた確かめは、app/favorite/plugin.test.js）。
- * ページを描く所（置く先の要素に、dom アダプターで描く）は、文書が要るので、ここでは確かめない（app/favorite/plugin.page.test.js が、Chromium で確かめる）。
+ * 宣言は、ファイルの中の「照明」。題材の機能ではなく、テストのための小さな定義。
+ * ページを描く所（置く先の要素に、dom アダプターで描く）は、文書が要るので、ここでは確かめない（app/mogomogo/plugin.page.test.js が、Chromium で確かめる）。
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -111,7 +111,10 @@ function mounted({ world = worldOf(), known = false, user = ALPHA, settings = SE
 const dataOf = ({ action, ...data }) => ({ ...data, action: typeof action })
 
 /** テストのための、レンダラーの語彙（アダプターは、印の中身を読まずに、描くポートへ渡す） */
-const lantern = vocabulary('lantern', { id: 'https://honiplug.invalid/vocabulary/lantern/test', keywords: { glow: keyword(['boolean'], z.enum(['warm', 'cold'])) } })
+const lantern = vocabulary('lantern', {
+  id: 'https://honiplug.invalid/vocabulary/lantern/test',
+  keywords: { glow: keyword(['boolean'], z.enum(['warm', 'cold'])) },
+})
 
 /**
  * 当番の、外の世界。
@@ -144,7 +147,10 @@ function rosterOf(here = ['u2']) {
  * @param {{ name?: string, glow?: 'warm' | 'cold' }} [options] name は、定義の名前。glow は、居るかに付ける印の値
  */
 const dutyOf = (roster, { name = 'duty', glow = 'warm' } = {}) => app(name, () => {
-  const member = entity('member', fields({ id: id('利用者ID'), here: z.boolean().meta({ title: '居る', ...lantern.glow(glow) }), off: z.boolean().meta({ title: '休み' }) }))
+  const member = entity(
+    'member',
+    fields({ id: id('利用者ID'), here: z.boolean().meta({ title: '居る', ...lantern.glow(glow) }), off: z.boolean().meta({ title: '休み' }) }),
+  )
   const signedIn = derived([caller], ([who]) => who.identity !== null)
   const read = () => ['u1', 'u2', 'u3'].map((userId) => ({ id: userId, here: roster.here.has(userId), off: false }))
   const members = state('members', z.array(member), {
@@ -193,7 +199,10 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
       const { fake, world } = mounted()
 
       assert.deepEqual(fake.calls, [['page', '/lamps'], ['noteMenu']])
-      assert.deepEqual(fake.pages.map(({ mount, ...data }) => ({ ...data, mount: typeof mount })), [{ path: '/lamps', title: '照明', icon: 'ti ti-bulb', mount: 'function' }])
+      assert.deepEqual(
+        fake.pages.map(({ mount, ...data }) => ({ ...data, mount: typeof mount })),
+        [{ path: '/lamps', title: '照明', icon: 'ti ti-bulb', mount: 'function' }],
+      )
       assert.deepEqual(world.calls, [], '登録しただけでは、何も読まない')
     })
 
@@ -227,7 +236,10 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
 
       const entries = openMenu('l1')
 
-      assert.deepEqual(entries.map((entry) => (entry instanceof Promise ? 'Promise' : dataOf(entry))), [{ text: '点ける', icon: 'ti ti-bulb', action: 'function' }])
+      assert.deepEqual(
+        entries.map((entry) => (entry instanceof Promise ? 'Promise' : dataOf(entry))),
+        [{ text: '点ける', icon: 'ti ti-bulb', action: 'function' }],
+      )
       assert.deepEqual(world.calls, [])
     })
 
@@ -346,7 +358,9 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
           present(state('own', member, { when: signedIn, read: () => ({ id: 'me', here: true }) }), { name: '自分' })
           present(state('visitor', guest, { when: signedIn, read: () => ({ id: 'g1', here: true }) }), { name: '客' })
         })(undefined)
-        misskeyPlugin(fake.host, { follow: fake.follow, avatarMark: () => () => {} }).mount(definition, { avatarMark: { members: 'here', own: 'here', visitor: 'here' } })
+        misskeyPlugin(fake.host, { follow: fake.follow, avatarMark: () => () => {} }).mount(definition, {
+          avatarMark: { members: 'here', own: 'here', visitor: 'here' },
+        })
         await settled()
 
         assert.deepEqual(['me', 'g1'].map((userId) => fake.openPlace('avatar', { id: userId }).length), expected, `一覧に許されている: ${listed}`)
@@ -405,7 +419,9 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
     })
 
     test('ナビゲーションの項目の印と、同じ状態を指しても、その状態を読むのは、1 度だけ', async () => {
-      const { roster } = onDuty({ settings: { page: { path: '/duty', state: 'members' }, navigation: { indicated: { members: 'here' } }, avatarMark: { members: 'here' } } })
+      const { roster } = onDuty({
+        settings: { page: { path: '/duty', state: 'members' }, navigation: { indicated: { members: 'here' } }, avatarMark: { members: 'here' } },
+      })
       await settled()
 
       assert.deepEqual(roster.calls, ['duty members'])
@@ -443,7 +459,8 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
       return { fake, world, wanted }
     }
 
-    test('設定に userActions を書くと、ホストの置き場所 user.header と user.popup に、1 つずつ登録する。指した操作の、どれかで指せる「もの」と、同じ id の利用者の所にだけ、描くものが在ると答える。そのための読みは、ものを持つ状態の 1 度だけ', async () => {
+    test('設定に userActions を書くと、ホストの置き場所 user.header と user.popup に、1 つずつ登録する。指した操作の、どれかで指せる「もの」と、同じ id の利用者の所にだけ、描くものが在ると答える。そのための読みは、ものを持つ状態の 1 度だけ',
+      async () => {
       const { fake, world, wanted } = placedOn(ACTIONS)
 
       assert.deepEqual(fake.calls, [['place', 'user.header'], ['place', 'user.popup']])
@@ -473,18 +490,29 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
       const host = { ...fake.host, pathOf: (path) => (path === '/lamps' ? '/lamps-b' : path), titleOf: (path) => (path === '/lamps' ? '照明（B）' : null) }
       /** @type {{ path: string, title: string }[]} */
       const links = []
-      misskeyPlugin(host, { follow: fake.follow, pageLink: (_container, link) => { links.push({ path: link.path, title: link.title }); return () => {} } }).mount(lightingOf(worldOf(), { known: true }), LINKED)
+      misskeyPlugin(host, {
+        follow: fake.follow,
+        pageLink: (_container, link) => {
+          links.push({ path: link.path, title: link.title })
+          return () => {}
+        },
+      }).mount(lightingOf(worldOf(), { known: true }), LINKED)
       await settled()
       // 置く先の要素を作る所だけ、文書の代わりを置く（操作の口の無い設定なので、中には何も描かない）
       const globals = /** @type {Record<string, unknown>} */ (globalThis)
       globals.document = { createElement: () => ({ remove() {} }) }
       try {
-        for (const place of fake.openPlace('user.header', { id: 'l1' })) place(/** @type {never} */ ({ addEventListener() {}, removeEventListener() {}, append() {} }))
+        for (const place of fake.openPlace('user.header', { id: 'l1' })) {
+          place(/** @type {never} */ ({ addEventListener() {}, removeEventListener() {}, append() {} }))
+        }
       } finally {
         delete globals.document
       }
 
-      assert.deepEqual([fake.pages.map((page) => [page.path, page.title]), fake.calls.filter(([name]) => name === 'page'), links], [[['/lamps', '照明（B）']], [['page', '/lamps']], [{ path: '/lamps-b', title: '照明（B）' }]])
+      assert.deepEqual(
+        [fake.pages.map((page) => [page.path, page.title]), fake.calls.filter(([name]) => name === 'page'), links],
+        [[['/lamps', '照明（B）']], [['page', '/lamps']], [{ path: '/lamps-b', title: '照明（B）' }]],
+      )
     })
 
     test('ログインしていないホストでは、登録しない', async () => {
@@ -511,15 +539,32 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
 
     test('userActions と、いっしょに書ける（置き場所ごとに、別の操作）。設定の操作が、定義に無ければ、鍵の名前を挙げて投げる。ログインしていないホストでは、登録しない', async () => {
       const fake = createFakeHost({ origin: 'http://127.0.0.1:1', user: ALPHA })
-      misskeyPlugin(fake.host, { follow: fake.follow }).mount(lightingOf(worldOf(), { known: true }), { userActions: { operations: ['turnOn'] }, adminUserActions: { operations: ['turnOff'] } })
+      misskeyPlugin(fake.host, { follow: fake.follow }).mount(lightingOf(worldOf(), { known: true }), {
+        userActions: { operations: ['turnOn'] },
+        adminUserActions: { operations: ['turnOff'] },
+      })
       assert.deepEqual(fake.calls, [['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user']])
       await settled()
-      assert.deepEqual(['user.header', 'admin.user'].map((site) => ['l1', 'l2'].map((lampId) => fake.openPlace(/** @type {'user.header' | 'admin.user'} */ (site), { id: lampId }).length)), [[1, 0], [0, 1]])
+      assert.deepEqual(
+        ['user.header', 'admin.user'].map((site) =>
+          ['l1', 'l2'].map((lampId) => fake.openPlace(/** @type {'user.header' | 'admin.user'} */ (site), { id: lampId }).length),
+        ),
+        [
+          [1, 0],
+          [0, 1],
+        ],
+      )
 
       const other = createFakeHost({ origin: 'http://127.0.0.1:1', user: ALPHA })
-      assert.throws(() => misskeyPlugin(other.host, { follow: other.follow }).mount(lightingOf(worldOf(), { known: true }), { adminUserActions: { operations: ['nothing'] } }), /設定 adminUserActions\.operations の nothing は/)
+      assert.throws(
+        () =>
+          misskeyPlugin(other.host, { follow: other.follow }).mount(lightingOf(worldOf(), { known: true }), { adminUserActions: { operations: ['nothing'] } }),
+        /設定 adminUserActions\.operations の nothing は/,
+      )
       const anonymous = createFakeHost({ origin: 'http://127.0.0.1:1', user: null })
-      misskeyPlugin(anonymous.host, { follow: anonymous.follow }).mount(lightingOf(worldOf(), { known: true }), { adminUserActions: { operations: ['turnOff'] } })
+      misskeyPlugin(anonymous.host, { follow: anonymous.follow }).mount(lightingOf(worldOf(), { known: true }), {
+        adminUserActions: { operations: ['turnOff'] },
+      })
       assert.deepEqual(anonymous.calls, [])
     })
   })
@@ -529,7 +574,10 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
       const { fake } = mounted({ settings: { page: { path: '/lamps', state: 'lamps', icon: 'ti ti-bulb' }, widget: { state: 'lamps', icon: 'ti ti-bulb' } } })
       assert.deepEqual(fake.calls, [['page', '/lamps'], ['widget', 'lamps']])
       const [{ mount, ...data }] = fake.widgets
-      assert.deepEqual([data, typeof mount], [{ name: 'lamps', title: fake.pages[0].title, icon: 'ti ti-bulb', link: { path: '/lamps', title: fake.pages[0].title } }, 'function'])
+      assert.deepEqual(
+        [data, typeof mount],
+        [{ name: 'lamps', title: fake.pages[0].title, icon: 'ti ti-bulb', link: { path: '/lamps', title: fake.pages[0].title } }, 'function'],
+      )
     })
 
     test('絵も、page の設定も無ければ、絵とリンクは、鍵ごと無い（ホストの既定の絵。リンクは、出ない）', () => {
@@ -540,7 +588,10 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
 
     test('設定の widget.state が、定義に無い状態を指すと、mount が、その名前を挙げて投げる（ホストへは、足さない）', () => {
       const fake = createFakeHost({ origin: 'http://127.0.0.1:1', user: ALPHA })
-      assert.throws(() => misskeyPlugin(fake.host, { follow: fake.follow }).mount(lightingOf(worldOf()), { widget: { state: 'lanterns' } }), /設定 widget\.state の lanterns という状態が、定義 lighting にありません/)
+      assert.throws(
+        () => misskeyPlugin(fake.host, { follow: fake.follow }).mount(lightingOf(worldOf()), { widget: { state: 'lanterns' } }),
+        /設定 widget\.state の lanterns という状態が、定義 lighting にありません/,
+      )
       assert.deepEqual(fake.widgets, [])
     })
   })
@@ -575,7 +626,10 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
     })
 
     test('設定の persistent に、定義に無い状態か操作の名前があると、mount が、その名前を挙げて投げる', () => {
-      assert.throws(() => mounted({ settings: { persistent: { title: '照明', states: ['rooms', 'lanterns'], operations: ['turnOn', 'dim'] } } }), /設定 persistent の lanterns、dim という状態（か操作）が、定義 lighting にありません/)
+      assert.throws(
+        () => mounted({ settings: { persistent: { title: '照明', states: ['rooms', 'lanterns'], operations: ['turnOn', 'dim'] } } }),
+        /設定 persistent の lanterns、dim という状態（か操作）が、定義 lighting にありません/,
+      )
     })
 
     test('設定の avatarMark が、定義に無い状態か、語彙の印を持つ真偽の項目でない項目を指すと、mount が、その名前を挙げて投げる', () => {
@@ -586,7 +640,10 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
 
     test('設定の userActions が、ものを 1 つ指す操作でない名前・定義に無い状態・「もの」でない値の状態を指すか、page の設定なしに page を書くと、mount が、その名前を挙げて投げる', () => {
       const page = { path: '/lamps', state: 'lamps' }
-      assert.throws(() => mounted({ settings: { userActions: { operations: ['dim'] } } }), /設定 userActions\.operations の dim は、定義 lighting の、ものを 1 つ指す操作ではありません/)
+      assert.throws(
+        () => mounted({ settings: { userActions: { operations: ['dim'] } } }),
+        /設定 userActions\.operations の dim は、定義 lighting の、ものを 1 つ指す操作ではありません/,
+      )
       assert.throws(() => mounted({ settings: { page, userActions: { page: 'lanterns' } } }), /設定 userActions\.page の lanterns という状態が、定義 lighting にありません/)
       assert.throws(() => mounted({ settings: { page, userActions: { page: 'rooms' } } }), /設定 userActions\.page の状態 rooms の値は、「もの」ではありません/)
       assert.throws(() => mounted({ settings: { userActions: { page: 'lamps' } } }), /設定 userActions\.page には、page の設定が要ります/)
@@ -631,7 +688,8 @@ describe('Misskey プラグインのアダプター（偽のホスト）', () =>
 describe('ナビゲーションの項目を出す条件（設定 navigation.operations）', () => {
   /**
    * 受付。札（外から読む一覧）と、札を出す・呼ぶ操作。出せるか・呼べるかは、利用者ごとの決まり（手元で分かる値）で、別々に決まる。
-   * @param {{ issue: boolean, call: boolean, closed?: boolean, view?: boolean }} grant いまの利用者の決まり（書き換えて、changed を呼ぶと、変わったことが届く）。closed が真なら、札の読みを、作者が「いまは通らない」と断る（受付が、閉まっている）。
+   * @param {{ issue: boolean, call: boolean, closed?: boolean, view?: boolean }} grant いまの利用者の決まり（書き換えて、changed を呼ぶと、変わったことが届く）。
+   *   closed が真なら、札の読みを、作者が「いまは通らない」と断る（受付が、閉まっている）。
    *   view が偽なら、札を、読むことが、許されていない（読める条件が、偽。省くと、許されている）
    * @param {string[]} calls 読みの控え
    */
@@ -649,8 +707,16 @@ describe('ナビゲーションの項目を出す条件（設定 navigation.oper
           return []
         },
       })
-      const issue = operation('issue', { when: derived([caller, grants], ([who, held]) => who.identity !== null && held.issue), changes: [tickets], run: () => {} })
-      const call = operation('call', { when: derived([caller, grants], ([who, held]) => who.identity !== null && held.call), changes: [tickets], run: () => {} })
+      const issue = operation('issue', {
+        when: derived([caller, grants], ([who, held]) => who.identity !== null && held.issue),
+        changes: [tickets],
+        run: () => {},
+      })
+      const call = operation('call', {
+        when: derived([caller, grants], ([who, held]) => who.identity !== null && held.call),
+        changes: [tickets],
+        run: () => {},
+      })
       const sync = operation('sync', { changes: [grants], run: () => {} })
       world.changed = () => { void sync.invoke() }
       present(tickets, { name: '札' })
@@ -659,13 +725,20 @@ describe('ナビゲーションの項目を出す条件（設定 navigation.oper
     })(undefined)
     return { definition, world }
   }
-  /** @param {{ issue: boolean, call: boolean, closed?: boolean, view?: boolean }} grant @param {import('./misskey.js').NavigationSettings} navigation @param {typeof ALPHA | null} [user] @param {boolean} [widget] ウィジェットも、足すか */
+  /**
+   * @param {{ issue: boolean, call: boolean, closed?: boolean, view?: boolean }} grant @param {import('./misskey.js').NavigationSettings} navigation @param
+   *   {typeof ALPHA | null} [user] @param {boolean} [widget] ウィジェットも、足すか
+   */
   const desk = (grant, navigation, user = ALPHA, widget = false) => {
     /** @type {string[]} */
     const calls = []
     const fake = createFakeHost({ origin: 'http://127.0.0.1:1', user })
     const { definition, world } = deskOf(grant, calls)
-    misskeyPlugin(fake.host, { follow: fake.follow }).mount(definition, { page: { path: '/desk', state: 'tickets' }, navigation, ...(widget ? { widget: { state: 'tickets' } } : {}) })
+    misskeyPlugin(fake.host, { follow: fake.follow }).mount(definition, {
+      page: { path: '/desk', state: 'tickets' },
+      navigation,
+      ...(widget ? { widget: { state: 'tickets' } } : {}),
+    })
     return { fake, world, calls }
   }
   const settled = () => new Promise((resolve) => { setTimeout(resolve, 0) })

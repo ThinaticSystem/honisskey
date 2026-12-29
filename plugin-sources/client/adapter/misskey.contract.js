@@ -155,14 +155,14 @@
  *   ホストは、中身（何の一覧か、どの機能か）を知らない
  * @property {(button: HostTimelineButton) => WidgetHandle} [timelineButton]
  *   タイムラインの見出し（チャンネルの右）のボタンに、押すと開く小さな窓の中身を足す。ボタン自体（絵と名前）は、manifest の client.timelineButton の宣言から、ホストが出す。
- *   返るのは、ボタンを出す・隠すの口。宣言の無いプラグインの分は、何もしない。古いホストには無い
+ *   返るのは、ボタンを出す・隠すの口。宣言の無いプラグインの分は、何もしない。無いホストもある
  * @property {(settings: HostSettings) => void} [settings]
- *   利用者ごとの設定の面を 1 つ足す。この口と storage は、プラグインごとに束ねて渡す（起こす口 launch が受け取る host だけが持つ。古いホストと、古い形の入口には、無い）
+ *   利用者ごとの設定の面を 1 つ足す。この口と storage は、プラグインごとに束ねて渡す（起こす口 launch が受け取る host だけが持つ。無いホストもある）
  * @property {HostStorage} [storage] このプラグインの保存の置き場
  * @property {(endpoint: string, params?: Record<string, unknown>) => Promise<unknown>} [api]
  *   本家の misskeyApi で送る。本文の無い答え（204）は null。サーバーが断ったら `{ code, id, message }` を投げる（届かなかったときなどは、そのままの例外）。
  *   `PLUGIN_BUSY`（プラグインの実体がふさがっていて、code が動く前の断り）は、100ms くらいから倍々に延ばして（1 回 1 秒まで）送り直し、合わせて 8 秒を過ぎたら投げる。
- *   この口から下の 5 つは、サーバーの一覧で起こすプラグインにだけ渡る（起こす口 launch が受け取る host。古いホストと、古い形の入口には、無い）
+ *   この口から下の 5 つは、サーバーの一覧で起こすプラグインにだけ渡る（起こす口 launch が受け取る host。無いホストもある）
  * @property {HostStream | null} [stream] 知らせの口。利用者がリアルタイムモードを切っていれば null（pollingIntervalInMs の間隔で取り直す）。起こした時に決まる
  * @property {() => number} [pollingIntervalInMs] 取り直す間隔（本家の「ポーリング間隔」の設定の値）
  * @property {() => HostAccount | null} [account] ログインしていなければ null。通信しない（呼び出すたびに、写しを返す）
@@ -179,7 +179,7 @@
  *   影の木の中の `<slot>` に見せるなら、element は、影の木を持つ要素の子にする（本家の CSS は、影の木の中に届かない）
  * @property {(users: readonly HostUser[]) => void} [knowUsers]
  *   このプラグインが、いま画面に出しうる利用者の全部（本家の UserLite のまま）。呼ぶたびに置き換わる。自分はホストが足す。
- *   サーバーの一覧で起こすプラグインにだけ渡る（起こす口 launch が受け取る host。古いホストには無い）
+ *   サーバーの一覧で起こすプラグインにだけ渡る（起こす口 launch が受け取る host。無いホストもある）
  * @property {(event: MouseEvent, link: HTMLAnchorElement, path: string) => void} [openLink]
  *   クライアントの中のリンクの動きを、本家の MkA と同じにする。path は、開く経路（pathOf で読み替えた物）。click と contextmenu の両方を渡す
  *   （click は、置かれた画面の中で移る。Ctrl などはブラウザーに任せ、Shift はウィンドウで開く。contextmenu は、本家と同じメニュー）。

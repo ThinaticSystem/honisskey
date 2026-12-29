@@ -8,7 +8,22 @@ import { runInNewContext } from 'node:vm'
 const esbuild = createRequire(import.meta.url)('esbuild')
 
 test('iife に束ねた通知の部品を読み込んでも、例外にならない', async () => {
-  const built = await esbuild.build({ entryPoints: [fileURLToPath(new URL('./notification.js', import.meta.url))], bundle: true, format: 'iife', write: false, logOverride: { 'empty-import-meta': 'silent' } })
+  const built = await esbuild.build({
+    entryPoints: [fileURLToPath(new URL('./notification.js', import.meta.url))],
+    bundle: true,
+    format: 'iife',
+    write: false,
+    logOverride: { 'empty-import-meta': 'silent' },
+  })
   assert.doesNotThrow(() => { // 部品の土台（lit）が、読み込む時に触る物だけを置く
-    runInNewContext(built.outputFiles[0].text, { URL, Math, HTMLElement: class {}, document: { createElement: () => ({}), createTreeWalker: () => ({}), createComment: () => ({}) }, window: {}, navigator: {}, console }) })
+    runInNewContext(built.outputFiles[0].text, {
+      URL,
+      Math,
+      HTMLElement: class {},
+      document: { createElement: () => ({}), createTreeWalker: () => ({}), createComment: () => ({}) },
+      window: {},
+      navigator: {},
+      console,
+    }) 
+})
 })

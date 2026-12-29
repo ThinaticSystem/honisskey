@@ -13,9 +13,14 @@
  * @param {string | null} [label] 読み上げの名前。省くと、飾りとして、支援技術から隠す（意味は、まわりが持つ）
  * @returns {unknown}
  */
-export const spinner = ({ html, nothing }, label = null) => html`<div class="mk-loading" role=${label === null ? nothing : 'img'} aria-label=${label ?? nothing} aria-hidden=${label === null ? 'true' : nothing}><div>
-  <svg class="mk-loading-bg" viewBox="0 0 168 168"><g transform="matrix(1.125,0,0,1.125,12,12)"><circle cx="64" cy="64" r="64" fill="none" stroke="currentColor" stroke-width="21.33"/></g></svg>
-  <svg class="mk-loading-fg" viewBox="0 0 168 168"><g transform="matrix(1.125,0,0,1.125,12,12)"><path d="M128,64C128,28.654 99.346,0 64,0C99.346,0 128,28.654 128,64Z" fill="none" stroke="currentColor" stroke-width="21.33"/></g></svg>
+export const spinner = (
+  { html, nothing },
+  label = null,
+) => html`<div class="mk-loading" role=${label === null ? nothing : 'img'} aria-label=${label ?? nothing} aria-hidden=${label === null ? 'true' : nothing}><div>
+  <svg class="mk-loading-bg" viewBox="0 0 168 168"><g transform="matrix(1.125,0,0,1.125,12,12)"><circle cx="64" cy="64" r="64" fill="none" \
+stroke="currentColor" stroke-width="21.33"/></g></svg>
+  <svg class="mk-loading-fg" viewBox="0 0 168 168"><g transform="matrix(1.125,0,0,1.125,12,12)"><path d="M128,64C128,28.654 99.346,0 64,0C99.346,0 128,28.654 \
+128,64Z" fill="none" stroke="currentColor" stroke-width="21.33"/></g></svg>
 </div></div>`
 
 /**
@@ -24,11 +29,15 @@ export const spinner = ({ html, nothing }, label = null) => html`<div class="mk-
  * @param {Pick<Tools, 'html'>} tools
  * @returns {unknown}
  */
-export const mark = (type, { html }) => (type === 'info'
-  ? html`<svg class="mk-mark mk-mark-info" viewBox="0 0 160 160" aria-hidden="true"><path d="M80,108L80,72"/><path d="M80,52L80,52"/><circle cx="80" cy="80" r="56"/></svg>`
-  : type === 'warn'
-    ? html`<svg class="mk-mark mk-mark-warn" viewBox="0 0 160 160" aria-hidden="true"><path d="M80,64L80,88"/><path d="M80,108L80,108"/><path d="M92,28L144,116C148.709,124.65 144.083,135.82 136,136L24,136C15.917,135.82 11.291,124.65 16,116L68,28C73.498,19.945 86.771,19.945 92,28Z"/></svg>`
-    : html`<svg class="mk-mark mk-mark-error" viewBox="0 0 160 160" aria-hidden="true"><path d="M63,63L96,96"/><path d="M96,63L63,96"/><circle cx="80" cy="80" r="56"/></svg>`)
+export const mark = (type, { html }) =>
+  type === 'info'
+    ? html`<svg class="mk-mark mk-mark-info" viewBox="0 0 160 160" aria-hidden="true"><path d="M80,108L80,72"/><path d="M80,52L80,52"/><circle cx="80" \
+cy="80" r="56"/></svg>`
+    : type === 'warn'
+      ? html`<svg class="mk-mark mk-mark-warn" viewBox="0 0 160 160" aria-hidden="true"><path d="M80,64L80,88"/><path d="M80,108L80,108"/><path \
+d="M92,28L144,116C148.709,124.65 144.083,135.82 136,136L24,136C15.917,135.82 11.291,124.65 16,116L68,28C73.498,19.945 86.771,19.945 92,28Z"/></svg>`
+      : html`<svg class="mk-mark mk-mark-error" viewBox="0 0 160 160" aria-hidden="true"><path d="M63,63L96,96"/><path d="M96,63L63,96"/><circle cx="80" \
+cy="80" r="56"/></svg>`
 
 /**
  * お知らせの箱（本家の MkInfo）。絵は、飾り（意味は、文が持つ）。役割は、付けない（本家と同じ。読み上げは、文字として読まれる）。
@@ -74,12 +83,12 @@ export function twemojiPath(emoji) {
   return `/twemoji/${(codes.includes('200d') ? codes : codes.filter((code) => code !== 'fe0f')).join('-')}.svg`
 }
 
-/** 絵文字の絵の白いふち取りの太さ（CSS の px。元の MkMogomogoIcon.vue の OUTLINE_WIDTH） */
+/** 絵文字の絵の白いふち取りの太さ（CSS の px） */
 const OUTLINE_WIDTH = 0.25
 const OUTLINE_ID = 'mk-emoji-outline'
 
 /**
- * 絵を描いた木に、ふち取りの SVG フィルターを 1 つだけ置く（元の ensureOutlineFilter と同じ中身）。
+ * 絵を描いた木に、ふち取りの SVG フィルターを 1 つだけ置く。
  * NOTE: `url(#…)` は、同じ木の中しか引けないので、文書ではなく、影の木ごとに置く（絵が読み込まれた時に。面の影の木は、外からは、分からない）
  * @param {Event} event 絵の load
  */
@@ -94,7 +103,9 @@ function ensureOutline(event) {
   // 定義を置くだけで、何も描かない（visibility が hidden でも、フィルターは効く）。見えている絵の数に入れない
   svg.style.cssText = 'position: absolute; visibility: hidden;'
   // drop-shadow を 8 方向に重ねるやり方は、1px 未満だと影のずれが整数に丸められて左上に偏るので、形を太らせる feMorphology で全方向に同じ太さのふちを付ける
-  svg.innerHTML = `<filter id="${OUTLINE_ID}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="${OUTLINE_WIDTH}" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
+  svg.innerHTML = `<filter id="${OUTLINE_ID}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" \
+operator="dilate" radius="${OUTLINE_WIDTH}" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" \
+operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
   holder.append(svg)
 }
 
@@ -107,7 +118,9 @@ function ensureOutline(event) {
  */
 export function icon(name, { html }) {
   // 緑のボタンの上でも見分けられるよう、絵文字の絵には白いふち取りを付ける
-  if (!name.startsWith('ti ')) return html`<img class="mk-emoji" src=${twemojiPath(name)} alt="" decoding="async" draggable="false" aria-hidden="true" @load=${ensureOutline}>`
+  if (!name.startsWith('ti ')) {
+    return html`<img class="mk-emoji" src=${twemojiPath(name)} alt="" decoding="async" draggable="false" aria-hidden="true" @load=${ensureOutline}>`
+  }
   const glyph = glyphOf(name.slice(3))
   // 字が分かれば、その字を置く。分からなければ（文書に、書体の CSS が無い）、名前だけを持つ、空の箱（字 1 つ分の幅を取る）
   return html`<i class="${name} mk-glyph" style=${glyph === '' ? '' : `--mk-glyph: ${glyph}`} aria-hidden="true"></i>`
@@ -133,15 +146,18 @@ button.mk-button:disabled, .mk-thing-actions button:disabled, .mk-thing-actions 
 button.mk-button:focus-visible, .mk-thing-actions button:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: 2px; }
 .mk-loading { padding: 32px; text-align: center; cursor: wait; color: var(--MI_THEME-accent); }
 .mk-loading > div { position: relative; inline-size: 38px; block-size: 38px; margin: 0 auto; }
-.mk-loading svg { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 38px; block-size: 38px; stroke-linecap: round; stroke-linejoin: round; }
+.mk-loading svg { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 38px; block-size: 38px; stroke-linecap: round; \
+stroke-linejoin: round; }
 .mk-loading-bg { opacity: 0.275; }
 .mk-loading-fg { animation: mk-spin 0.5s linear infinite; }
 @keyframes mk-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.mk-mark { inline-size: 65px; block-size: 65px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 8px; stroke-linecap: round; stroke-linejoin: round; }
+.mk-mark { inline-size: 65px; block-size: 65px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 8px; stroke-linecap: round; \
+stroke-linejoin: round; }
 .mk-mark-info { color: var(--MI_THEME-accent); }
 .mk-mark-warn { color: var(--MI_THEME-warn); }
 .mk-mark-error { color: var(--MI_THEME-error); }
-.ti { inline-size: 1.28em; vertical-align: -12%; font-family: "tabler-icons"; font-style: normal; font-weight: normal; font-variant: normal; line-height: 1; text-transform: none; -webkit-font-smoothing: antialiased; }
+.ti { inline-size: 1.28em; vertical-align: -12%; font-family: "tabler-icons"; font-style: normal; font-weight: normal; font-variant: normal; line-height: 1; \
+text-transform: none; -webkit-font-smoothing: antialiased; }
 .ti::before { font-size: 128%; }
 .mk-glyph::before { content: var(--mk-glyph, ""); }
 .mk-glyph:not([style*="--mk-glyph"]) { display: inline-block; }
@@ -157,7 +173,8 @@ button.mk-button:focus-visible, .mk-thing-actions button:focus-visible { outline
 .ti-chevron-up::before { content: "\\ea62"; }
 .ti-circle::before { content: "\\ea6b"; }
 .ti-circle-check::before { content: "\\ea67"; }
-.mk-info { display: flex; align-items: center; padding: 12px 14px; font-size: 90%; color: var(--MI_THEME-infoFg); background: var(--MI_THEME-infoBg); border-radius: var(--MI-radius, 12px); }
+.mk-info { display: flex; align-items: center; padding: 12px 14px; font-size: 90%; color: var(--MI_THEME-infoFg); background: var(--MI_THEME-infoBg); \
+border-radius: var(--MI-radius, 12px); }
 .mk-info > .ti { margin-inline-end: 4px; }
 .mk-info-warn { color: var(--MI_THEME-infoWarnFg); background: var(--MI_THEME-infoWarnBg); }
 @media (prefers-reduced-motion: reduce) { .mk-loading-fg { animation: none; } }

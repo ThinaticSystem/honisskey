@@ -3,7 +3,7 @@
  * コアごしに、状態（自分のモゴモゴ・入力の設定・モゴモゴ中の人・聞いているか）と、操作（始める・止める・入力の機器・送るチャンネル・聞く・聞くのをやめる）と、
  * 断り（誤りの種類と文言）と、外から届く変化（聞いている人数、だれかが始めた・止めた）が通ること。
  * 同じ宣言が、cli と webmcp のアダプターで出ること、Misskey のプラグインのアダプターが、ページとナビゲーションの項目（印つき）と、どのページにも残る面を、ホストの口へ登録すること。
- * ページを描く所は、plugin.page.test.js（Chromium）が確かめる。元は、honisskey の feature/mogomogo。
+ * ページを描く所は、plugin.page.test.js（Chromium）が確かめる。
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -30,7 +30,10 @@ function opened(options = {}, identity = ME.id) {
   const infra = createFakeInfra(options)
   const definition = mogomogo(infra)
   const session = definition.connect({ kind: 'person', client: null, identity })
-  /** @param {string} name @param {Record<string, unknown>} [input] @returns {Promise<{ value?: unknown, error?: { code: string, message: string, origin?: unknown } }>} 操作の、最後の成り行き */
+  /**
+   * @param {string} name @param {Record<string, unknown>} [input] @returns {Promise<{ value?: unknown, error?: { code: string, message: string, origin?:
+   *   unknown } }>} 操作の、最後の成り行き
+   */
   const run = async (name, input = {}) => {
     let last = {}
     for await (const event of session.invoke(name, input)) last = event
@@ -63,7 +66,7 @@ const runCli = async (definition, argv) => {
   return result
 }
 
-describe('始めた時の読み上げの文（元の muttering.ts の start の announce）', () => {
+describe('始めた時の読み上げの文', () => {
   /** @param {ReturnType<typeof opened>['session']} session */
   const done = (session) => session.describe().find((view) => view.name === 'start')?.text.done
 
@@ -81,7 +84,8 @@ describe('始めた時の読み上げの文（元の muttering.ts の start の 
 })
 
 describe('モゴモゴの宣言が言うこと', () => {
-  test('見えるのは、状態 14（自分のモゴモゴ・モゴモゴ中の人・聞いているか・配信中の自分のモゴモゴ・聞いている相手・通知の設定 2 つ・配信中のお知らせ・終わりの知らせ・続いていること・調べた人・機器の問い・聞けないモデレーターが止める指す先）と、操作 16。表示名は、元の文言（元に、文字の無いものは、足した語）', () => {
+  test('見えるのは、状態 14（自分のモゴモゴ・モゴモゴ中の人・聞いているか・配信中の自分のモゴモゴ・聞いている相手・通知の設定 2 つ・配信中のお知らせ・終わりの知らせ・続いていること・調べた人・機器の問い・聞けないモデレーターが止める指す先）と、操作 16。表示名は、モゴモゴの文言（' +
+    'そこに無いものは、足した語）', () => {
     const { session } = opened()
     assert.deepEqual(session.describe().map((view) => `${view.type} ${view.name} ${view.text.name}`), [
       `state broadcast ${T.options}`,
@@ -141,7 +145,7 @@ describe('モゴモゴの宣言が言うこと', () => {
     assert.deepEqual(choices(), ['@default', ...DEVICES.map(({ id }) => id)])
   })
 
-  test('欄を開いて許可を断ると、元と同じ誤り（マイクの使用が許可されていません）', async () => {
+  test('欄を開いて許可を断ると、同じ誤り（マイクの使用が許可されていません）', async () => {
     const { session, run, control } = opened({ devicePermission: 'prompt' })
     control.failNext('loadDevices', 'micNotAllowed')
     const { error } = await run('loadInputDevices', { broadcast: ME.id })
@@ -219,7 +223,7 @@ describe('自分のモゴモゴ', () => {
     assert.equal(/** @type {{ deviceUnavailable: boolean }} */ (await read('broadcast')).deviceUnavailable, false)
   })
 
-  test('送るチャンネルは、機器ごとに覚える。モノラルの機器で配信中は、選択肢が「モノラル」1 つだけ（選んでいたモードは、覚えたまま。止めるか、ステレオの機器に替えると、元の選択肢と値に戻る）', async () => {
+  test('送るチャンネルは、機器ごとに覚える。モノラルの機器で配信中は、選択肢が「モノラル」1 つだけ（選んでいたモードは、覚えたまま。止めるか、ステレオの機器に替えると、切り替える前の選択肢と値に戻る）', async () => {
     const { session, run } = opened({ savedDeviceId: 'mic-built-in' })
     /** @returns {{ default: string, enum: string[], 'x-labels': Record<string, string> }} */
     const mode = () => /** @type {any} */ (session.describe().find((view) => view.name === 'setChannelMode')).input.properties.mode
@@ -252,7 +256,7 @@ describe('自分のモゴモゴ', () => {
     ['internal', 'failed', T.$internalServerErrorDescription, null],
   ]
   for (const [reason, code, text, origin] of START_FAILURES) {
-    test(`始められない（${reason}）: 断りの種類は ${code}。文言は、元の「始められませんでした」と、わけ。配信中にならない`, async () => {
+    test(`始められない（${reason}）: 断りの種類は ${code}。文言は「始められませんでした」と、わけ。配信中にならない`, async () => {
       const { run, read, control } = opened()
       control.failNext('start', reason)
       const { error } = await run('start', { broadcast: ME.id })
@@ -267,7 +271,7 @@ describe('自分のモゴモゴ', () => {
     })
   }
 
-  test('サーバーで有効かは、読まない（ホストのプラグインの管理が、起こす前に決める）。モゴモゴする・聞くための設定（mogomogo/config）は、初めて、始める・聞くときに、1 度だけ読む（元の loadConfig）', async () => {
+  test('サーバーで有効かは、読まない（ホストのプラグインの管理が、起こす前に決める）。モゴモゴする・聞くための設定（mogomogo/config）は、初めて、始める・聞くときに、1 度だけ読む', async () => {
     const { read, run, control } = opened()
     await read('broadcast')
     assert.deepEqual(control.requests, [], '自分のモゴモゴは、手元で分かる')
@@ -278,18 +282,24 @@ describe('自分のモゴモゴ', () => {
     assert.deepEqual(control.requests, ['mogomogo/users', 'mogomogo/config', 'mogomogo/speak/start', 'i/registry/get-all', 'mogomogo/listen/start'])
   })
 
-  test('プラグインは起きているのに、サーバーが、モゴモゴを断る（管理の設定で切られた = MOGOMOGO_DISABLED）なら、状態は読めて、始める・聞く操作が、断られる（いまは通らない。文言は、元の「有効になっていません」）', async () => {
+  test('プラグインは起きているのに、サーバーが、モゴモゴを断る（管理の設定で切られた = MOGOMOGO_DISABLED）なら、状態は読めて、始める・聞く操作が、断られる（いまは通らない。文言は「有効になっていません」）', async () => {
     const { read, run } = opened({ enabled: false })
     assert.equal(/** @type {{ live: boolean }} */ (await read('broadcast')).live, false)
     assert.deepEqual(idsOf(await read('broadcasters')), ['yuzu', 'popo'])
     const started = (await run('start', { broadcast: ME.id })).error
-    assert.deepEqual([started?.code, started?.message, started?.origin], ['unavailable', `${T.failedToStart}\n${T.disabled}`, { code: 'MOGOMOGO_DISABLED', id: null }])
+    assert.deepEqual(
+      [started?.code, started?.message, started?.origin],
+      ['unavailable', `${T.failedToStart}\n${T.disabled}`, { code: 'MOGOMOGO_DISABLED', id: null }],
+    )
     const listened = (await run('prickEars', { user: 'popo' })).error
-    assert.deepEqual([listened?.code, listened?.message, listened?.origin], ['unavailable', `${T.failedToPrickEars}\n${T.disabled}`, { code: 'MOGOMOGO_DISABLED', id: null }])
+    assert.deepEqual(
+      [listened?.code, listened?.message, listened?.origin],
+      ['unavailable', `${T.failedToPrickEars}\n${T.disabled}`, { code: 'MOGOMOGO_DISABLED', id: null }],
+    )
     assert.equal(/** @type {{ live: boolean }} */ (await read('broadcast')).live, false)
   })
 
-  test('ロールの決まりで「聞くだけ」なら、自分のモゴモゴは、読めない（読める条件が、偽。読みに行かずに、コアが断る = 作者の文は、無い。元は、できないことを、伝えない）。モゴモゴ中の人は読めて、聞ける', async () => {
+  test('ロールの決まりで「聞くだけ」なら、自分のモゴモゴは、読めない（読める条件が、偽。読みに行かずに、コアが断る = 作者の文は、無い。できないことは、伝えない）。モゴモゴ中の人は読めて、聞ける', async () => {
     const { session, read, run } = opened({ availability: { speak: false, listen: true } })
     assert.deepEqual(await read('broadcast'), { code: 'not_permitted', message: 'この呼び出し元は、この状態を読めません' })
     assert.equal(session.loaded('broadcast').refusal?.code, 'not_permitted', '読む前から、断りが分かる（面は、節を出さない）')
@@ -300,9 +310,13 @@ describe('自分のモゴモゴ', () => {
     assert.deepEqual(await run('prickEars', { user: 'popo' }), { last: true, value: null })
   })
 
-  test('ロールの決まりで「使えない」（どちらも出来ない）なら、自分のモゴモゴは、読む所で断る（文言は、元の「モゴモゴを使えません」= 知らせになる）。モゴモゴ中の人は、読めない（一覧の要求も、送らない）', async () => {
+  test('ロールの決まりで「使えない」（どちらも出来ない）なら、自分のモゴモゴは、読む所で断る（文言は「モゴモゴを使えません」= 知らせになる）。モゴモゴ中の人は、読めない（一覧の要求も、送らない）', async () => {
     const { session, read, control } = opened({ availability: { speak: false, listen: false } })
-    assert.deepEqual(await read('broadcast'), { code: 'not_permitted', message: T.notAvailableForThisAccount, origin: { code: 'MOGOMOGO_NOT_ALLOWED', id: null } })
+    assert.deepEqual(await read('broadcast'), {
+      code: 'not_permitted',
+      message: T.notAvailableForThisAccount,
+      origin: { code: 'MOGOMOGO_NOT_ALLOWED', id: null },
+    })
     assert.equal(T.notAvailableForThisAccount, 'このアカウントではモゴモゴを使えません')
     assert.deepEqual(await read('broadcasters'), { code: 'not_permitted', message: 'この呼び出し元は、この状態を読めません' })
     assert.equal(session.can('start', { broadcast: ME.id }), false)
@@ -339,7 +353,11 @@ describe('モゴモゴ中の人', () => {
     assert.equal((await run('prickEars', { user: 'popo' })).error?.code, 'already_done')
     assert.deepEqual(await run('foldEars', { user: 'popo' }), { last: true, value: null })
     assert.deepEqual(await read('ears', { user: 'popo' }), { id: 'popo', listening: false })
-    assert.deepEqual(control.requests, ['mogomogo/users', 'i/registry/get-all', 'mogomogo/config', 'mogomogo/listen/start', 'mogomogo/users', 'mogomogo/listen/stop'], '「もう済んでいる」の断りは、インフラ層へ届かない')
+    assert.deepEqual(
+      control.requests,
+      ['mogomogo/users', 'i/registry/get-all', 'mogomogo/config', 'mogomogo/listen/start', 'mogomogo/users', 'mogomogo/listen/stop'],
+      '「もう済んでいる」の断りは、インフラ層へ届かない',
+    )
   })
 
   test('見ているセッションには、だれかが始めた・止めたが、読み直さずに届く。聞いている相手が止めたら、聞くのをやめる', async () => {
@@ -353,7 +371,7 @@ describe('モゴモゴ中の人', () => {
     assert.deepEqual(idsOf(session.loaded('broadcasters').value), ['nyanko', 'yuzu'])
   })
 
-  test('もう止めていた人を聞こうとすると、断り（いまは通らない）。文言は、元の「聞き耳を立てられませんでした」と、わけ', async () => {
+  test('もう止めていた人を聞こうとすると、断り（いまは通らない）。文言は「聞き耳を立てられませんでした」と、わけ', async () => {
     const { run, read, control } = opened()
     await read('broadcasters')
     control.failNext('listen', 'notMogomogoing')
@@ -364,15 +382,18 @@ describe('モゴモゴ中の人', () => {
   })
 })
 
-describe('モデレーターが、モゴモゴ中の人のモゴモゴを止める（元の stopMogomogoAsModerator）', () => {
-  /** @param {ReturnType<typeof opened>['session']} session @param {string} userId @param {boolean} [confirmed] 確かめ済みの印 @returns {Promise<Record<string, unknown>>} 操作の、最後の成り行き */
+describe('モデレーターが、モゴモゴ中の人のモゴモゴを止める（stopAsModerator）', () => {
+  /**
+   * @param {ReturnType<typeof opened>['session']} session @param {string} userId @param {boolean} [confirmed] 確かめ済みの印 @returns {Promise<Record<string,
+   *   unknown>>} 操作の、最後の成り行き
+   */
   const stopped = async (session, userId, confirmed = false) => {
     let last = {}
     for await (const event of session.invoke('stopAsModerator', { user: userId }, { confirmed })) last = event
     return last
   }
 
-  test('モデレーターか管理者は、実行の前に、確かめられる（問いは、元の、確かめの窓の文）。確かめ済みなら、止まって、その人は、モゴモゴ中の人から消える。本物なら送る API は admin/mogomogo/stop', async () => {
+  test('モデレーターか管理者は、実行の前に、確かめられる（確かめの窓で問う）。確かめ済みなら、止まって、その人は、モゴモゴ中の人から消える。本物なら送る API は admin/mogomogo/stop', async () => {
     const { session, read, control } = opened({ moderator: true })
     assert.deepEqual(idsOf(await read('broadcasters')), ['yuzu', 'popo'])
 
@@ -381,12 +402,15 @@ describe('モデレーターが、モゴモゴ中の人のモゴモゴを止め�
     assert.equal((await stopped(session, 'yuzu', true)).error, undefined)
 
     assert.deepEqual(control.requests, ['mogomogo/users', 'admin/mogomogo/stop'])
-    assert.deepEqual(idsOf(await read('broadcasters')), ['popo'], '一覧から消える（元の removeMogomogoingUser）')
+    assert.deepEqual(idsOf(await read('broadcasters')), ['popo'], '一覧から消える')
   })
 
   test('モデレーターでも管理者でもない利用者には、許されていない（not_permitted）。インフラ層へは、届かない。ログインしていない呼び出し元も、同じ', async () => {
     const { session, control } = opened({ moderator: false })
-    assert.deepEqual([(await stopped(session, 'yuzu')).error, (await stopped(session, 'yuzu', true)).error].map((error) => /** @type {{ code: string }} */ (error).code), ['not_permitted', 'not_permitted'])
+    assert.deepEqual(
+      [(await stopped(session, 'yuzu')).error, (await stopped(session, 'yuzu', true)).error].map((error) => /** @type {{ code: string }} */ (error).code),
+      ['not_permitted', 'not_permitted'],
+    )
     assert.deepEqual(control.requests, [])
 
     const anonymous = opened({ moderator: true }, null)
@@ -418,15 +442,14 @@ describe('プラグインとしての記述（plugin.js）', () => {
     test('記述は、名前・版・絵・表示名・説明と、新しく足すページの経路。経路は、載せ方の設定のページの経路と、同じ', () => {
       const about = mogomogoPlugin('ja')
 
-      assert.deepEqual(about, { name: 'mogomogo', version: '0.14.0', icon: 'ti ti-microphone', path: '/mogomogo', title: T.mogomogo, description: T.own.about })
+      assert.deepEqual(about, { name: 'mogomogo', icon: 'ti ti-microphone', path: '/mogomogo', title: T.mogomogo, description: T.own.about })
       assert.equal(mogomogoSettings('ja').misskeyPlugin.page.path, about.path)
     })
   })
 })
 
 describe('同じ宣言を、ほかのアダプターで出す', () => {
-
-  test('マイクの原因の分からない失敗は、ブラウザーのエラー名も出す（元の utility/mogomogo/api.ts の errorText）', async () => {
+  test('マイクの原因の分からない失敗は、ブラウザーのエラー名も出す', async () => {
     const { run, control } = opened()
     control.failNext('start', 'micUnknown', 'AbortError')
     const { error } = await run('start', { broadcast: ME.id })
@@ -441,7 +464,11 @@ describe('同じ宣言を、ほかのアダプターで出す', () => {
     assert.deepEqual(await runCli(definition, ['start', '--broadcast', ME.id]), { stdout: '完了しました\n', stderr: '', exitCode: 0 })
     assert.deepEqual(await runCli(definition, ['stop', '--broadcast', ME.id]), { stdout: '完了しました\n', stderr: '', exitCode: 0 })
     control.failNext('start', 'micNotAllowed')
-    assert.deepEqual(await runCli(definition, ['start', '--broadcast', ME.id]), { stdout: '', stderr: `失敗（unavailable）: ${T.failedToStart}\n${T._errors.micNotAllowed}\n`, exitCode: 1 })
+    assert.deepEqual(await runCli(definition, ['start', '--broadcast', ME.id]), {
+      stdout: '',
+      stderr: `失敗（unavailable）: ${T.failedToStart}\n${T._errors.micNotAllowed}\n`,
+      exitCode: 1,
+    })
     assert.match((await runCli(definition, ['broadcasters'])).stdout, /^- ゆずはら\n {2}利用者ID: yuzu\n/)
   })
 
@@ -451,22 +478,50 @@ describe('同じ宣言を、ほかのアダプターで出す', () => {
     const tools = []
     const adapter = webmcp({ modelContext: { registerTool: async (tool) => { tools.push(tool) } }, identify: () => ME.id, confirm: () => true })
     await adapter.mount(definition, mogomogoSettings('ja').webmcp)
-    assert.deepEqual(tools.map((tool) => `${tool.name}${tool.annotations?.readOnlyHint ? '（読む）' : ''}${tool.annotations?.untrustedContentHint ? '（信頼できない中身）' : ''}`), [
-      'mogomogo_broadcast（読む）', 'mogomogo_selectInputDevice', 'mogomogo_setChannelMode', 'mogomogo_start', 'mogomogo_stop',
-      'mogomogo_broadcasters（読む）（信頼できない中身）', 'mogomogo_ears（読む）', 'mogomogo_playback（読む）', 'mogomogo_prickEars', 'mogomogo_foldEars',
-      'mogomogo_onAir（読む）', 'mogomogo_listening（読む）', 'mogomogo_setEarsVolume', 'mogomogo_stopAsModerator',
-      'mogomogo_reminder（読む）', 'mogomogo_setReminder', 'mogomogo_setReminderInterval', 'mogomogo_foldAllEars', 'mogomogo_statusNotification（読む）', 'mogomogo_setStatusNotification',
-    ])
+    assert.deepEqual(
+      tools.map(
+        (tool) => `${tool.name}${tool.annotations?.readOnlyHint ? '（読む）' : ''}${tool.annotations?.untrustedContentHint ? '（信頼できない中身）' : ''}`,
+      ),
+      [
+        'mogomogo_broadcast（読む）',
+        'mogomogo_selectInputDevice',
+        'mogomogo_setChannelMode',
+        'mogomogo_start',
+        'mogomogo_stop',
+        'mogomogo_broadcasters（読む）（信頼できない中身）',
+        'mogomogo_ears（読む）',
+        'mogomogo_playback（読む）',
+        'mogomogo_prickEars',
+        'mogomogo_foldEars',
+        'mogomogo_onAir（読む）',
+        'mogomogo_listening（読む）',
+        'mogomogo_setEarsVolume',
+        'mogomogo_stopAsModerator',
+        'mogomogo_reminder（読む）',
+        'mogomogo_setReminder',
+        'mogomogo_setReminderInterval',
+        'mogomogo_foldAllEars',
+        'mogomogo_statusNotification（読む）',
+        'mogomogo_setStatusNotification',
+      ],
+    )
     adapter.close()
   })
 
   test('cli: モデレーターの「止める」は、--yes を付けなければ、問いの文を出して、実行しない（終了コード 4）。モデレーターでなければ、許されていない', async () => {
     const { definition, control } = opened({ moderator: true })
-    assert.match((await runCli(definition, [])).stdout, /stop-as-moderator --user <利用者（broadcaster） の id> \[--yes\]\n {4}モゴモゴを止める\n {4}--user: .+\n {4}実行の前に確かめる: このユーザーのモゴモゴを止めますか？/)
+    assert.match(
+      (await runCli(definition, [])).stdout,
+      /stop-as-moderator --user <利用者（broadcaster） の id> \[--yes\]\n {4}モゴモゴを止める\n {4}--user: .+\n {4}実行の前に確かめる: このユーザーのモゴモゴを止めますか？/,
+    )
     const asked = await runCli(definition, ['stop-as-moderator', '--user', 'yuzu'])
     assert.deepEqual([asked.exitCode, asked.stderr.includes(T.stopAsModeratorConfirm), control.requests.includes('admin/mogomogo/stop')], [4, true, false])
     assert.deepEqual(await runCli(definition, ['stop-as-moderator', '--user', 'yuzu', '--yes']), { stdout: '完了しました\n', stderr: '', exitCode: 0 })
-    assert.deepEqual(await runCli(opened().definition, ['stop-as-moderator', '--user', 'yuzu', '--yes']), { stdout: '', stderr: '失敗（not_permitted）: この呼び出し元は、この操作を実行できません\n', exitCode: 1 })
+    assert.deepEqual(await runCli(opened().definition, ['stop-as-moderator', '--user', 'yuzu', '--yes']), {
+      stdout: '',
+      stderr: '失敗（not_permitted）: この呼び出し元は、この操作を実行できません\n',
+      exitCode: 1,
+    })
   })
 
   test('cli: 聞いている相手の一覧と、音量を変えるコマンド', async () => {
@@ -477,7 +532,7 @@ describe('同じ宣言を、ほかのアダプターで出す', () => {
   })
 })
 
-describe('終わりの知らせ（自分で止めたのでは、ないのに、終わった。文は、元の muttering.ts・ears.ts の引き分け）', () => {
+describe('終わりの知らせ（自分で止めたのでは、ないのに、終わった。配信と聞き耳で、引き分けが違う）', () => {
   /** @param {(name: string, input?: Record<string, unknown>) => Promise<unknown>} read @returns {Promise<string | null>} いまの知らせの文 */
   const bodyOf = async (read) => (/** @type {{ body: string } | null} */ (await read('endedNotice')))?.body ?? null
 
@@ -490,7 +545,7 @@ describe('終わりの知らせ（自分で止めたのでは、ないのに、�
       await run('start', { broadcast: ME.id })
       control.end(null, reason)
       assert.equal(await bodyOf(read), text)
-      // 読み上げる文は、元の muttering.ts の end と同じ（わけの知らせは画面に出し、読み上げは「やめました」。モデレーターの時だけ、知らせの文そのもの）
+      // 読み上げる文は「やめました」（わけの知らせは画面に出し、読み上げは「やめました」。モデレーターの時だけ、知らせの文そのもの）
       assert.equal((await read('endedNotice')).summary, reason === 'moderator' ? null : T.announceStopped)
       assert.equal(/** @type {{ live: boolean }} */ (await read('broadcast')).live, false)
     })
@@ -514,7 +569,7 @@ describe('終わりの知らせ（自分で止めたのでは、ないのに、�
     ['notMogomogoing', null, T._errors.notMogomogoing],
     ['micUnknown', 'AbortError', `${T._errors.micUnknown}\nAbortError`],
   ])) {
-    test(`始め直した相手を聞き直せない（${failure}） → 「ぽぽ: 」と、その失敗の文（元の ears.ts の reprickEarsBecauseRestarted）`, async () => {
+    test(`始め直した相手を聞き直せない（${failure}） → 「ぽぽ: 」と、その失敗の文`, async () => {
       const { run, read, control } = opened()
       await run('prickEars', { user: 'popo' })
       control.end('popo', 'restartFailed', failure, detail)
@@ -610,12 +665,23 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     }
     return { fake, control: infra.control, run }
   }
+
   /** 待ちの無い偽物でも、読みと通知は、マイクロタスクを挟む */
   const settled = () => new Promise((resolve) => { setTimeout(resolve, 0) })
 
   test('新しい経路 /mogomogo のページ（題は「モゴモゴ」、絵はマイク）と、そこへ移るナビゲーションの項目を、登録する', async (t) => {
     const { fake } = await hosted(t)
-    assert.deepEqual(fake.calls, [['persistent'], ['page', '/mogomogo'], ['navigation', '/mogomogo'], ['place', 'avatar'], ['place', 'user.header'], ['place', 'user.popup'], ['place', 'admin.user'], ['widget', 'broadcasters'], ['timelineButton', 'モゴモゴオプション']])
+    assert.deepEqual(fake.calls, [
+      ['persistent'],
+      ['page', '/mogomogo'],
+      ['navigation', '/mogomogo'],
+      ['place', 'avatar'],
+      ['place', 'user.header'],
+      ['place', 'user.popup'],
+      ['place', 'admin.user'],
+      ['widget', 'broadcasters'],
+      ['timelineButton', 'モゴモゴオプション'],
+    ])
     assert.deepEqual(fake.pages.map(({ path, title, icon }) => ({ path, title, icon })), [{ path: '/mogomogo', title: T.mogomogo, icon: 'ti ti-microphone' }])
     assert.deepEqual(fake.navigations, [{ item: { path: '/mogomogo', title: T.mogomogo, icon: 'ti ti-microphone' }, indicated: false }])
   })
@@ -656,7 +722,7 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     assert.deepEqual(infra.control.requests.filter((request) => request.endsWith('/stop')), ['mogomogo/speak/stop', 'mogomogo/listen/stop'])
   })
 
-  test('終わりの知らせは、画面の中の知らせ（トーストと読み上げ）へ、終わるたびに 1 回ずつ渡る。端末の通知（alert）には、しない', async (t) => {
+  test('終わりの知らせは、画面の中の知らせ（トーストと読み上げ）へ、終わるたびに 1 回ずつ渡る。端末の通知（alert）には、しない', async () => {
     const fake = createFakeHost({ origin: 'https://example.invalid', user: { id: ME.id, username: ME.username }, token: 'token' })
     const infra = createFakeInfra()
     /** @type {string[]} */
@@ -688,7 +754,7 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     assert.deepEqual(alerted, [])
   })
 
-  test('項目は、モゴモゴ出来るか、聞ける利用者にだけ、出す（元の navbar.ts の show = canMogomogo || canListen。サーバーで使えるかは、ホストが、起こす前に決める）', async (t) => {
+  test('項目は、モゴモゴ出来るか、聞ける利用者にだけ、出す（始める操作か、聞く操作が、許されている。サーバーで使えるかは、ホストが、起こす前に決める）', async (t) => {
     /** @param {FakeOptions} options */
     const shown = async (options) => {
       const { fake } = await hosted(t, options)
@@ -701,7 +767,7 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     assert.equal(await shown({ availability: { speak: false, listen: false } }), false, 'どちらも出来ない')
   })
 
-  test('項目に、印（点）は、付かない（元の版にも無い）。配信中でも、だれかを聞いていても', async (t) => {
+  test('項目に、印（点）は、付かない。配信中でも、だれかを聞いていても', async (t) => {
     const { fake, run } = await hosted(t)
     await settled()
     const indicated = () => fake.navigations[0].indicated
@@ -809,7 +875,11 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     control.setBroadcasting('yuzu', false)
     await settled()
     assert.deepEqual([everywhere('popo'), everywhere('yuzu'), everywhere('nyanko')], [[0, 0], [0, 0], [1, 1]], '止めた人の所には、何も置かない')
-    assert.deepEqual(control.requests, ['mogomogo/users', 'i/registry/get-all', 'mogomogo/config', 'mogomogo/listen/start'], '起動の 1 つと、保存されている通知の設定と、聞くための設定と、聞く要求だけ')
+    assert.deepEqual(
+      control.requests,
+      ['mogomogo/users', 'i/registry/get-all', 'mogomogo/config', 'mogomogo/listen/start'],
+      '起動の 1 つと、保存されている通知の設定と、聞くための設定と、聞く要求だけ',
+    )
   })
 
   test('利用者のページの頭と、利用者の小窓: ロールの決まりで、聞くだけの人には、口は出て、自分のページへのリンクは出ない。使えない人には、どこにも、何も置かない', async (t) => {
@@ -844,7 +914,7 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     assert.deepEqual(['yuzu', 'popo'].map((userId) => ordinary.fake.openPlace('admin.user', { id: userId }).length), [0, 0])
   })
 
-  test('ウィジェットは、聞ける利用者にだけ、出る（聞けない人には、モゴモゴ中の人を、見せない。元の components/MkWidgets.vue の canListen。使えないサーバーでは、ホストが、プラグインを起こさないので、ウィジェットは、足されない）', async (t) => {
+  test('ウィジェットは、聞ける利用者にだけ、出る（聞けない人には、モゴモゴ中の人を、見せない。使えないサーバーでは、ホストが、プラグインを起こさないので、ウィジェットは、足されない）', async (t) => {
     /** @param {FakeOptions} options */
     const shown = async (options) => {
       const { fake } = await hosted(t, options)
@@ -867,7 +937,11 @@ describe('Misskey のプラグインとして載せる（偽のホスト）', ()
     control.endByServer()
     await settled()
     assert.equal(fake.persistents[0].shown, false)
-    assert.deepEqual(control.requests, ['mogomogo/users', 'mogomogo/config', 'mogomogo/speak/start', 'i/registry/get-all', 'mogomogo/listen/start'], '止める・やめる要求は、送らない（もう、終わっている）')
+    assert.deepEqual(
+      control.requests,
+      ['mogomogo/users', 'mogomogo/config', 'mogomogo/speak/start', 'i/registry/get-all', 'mogomogo/listen/start'],
+      '止める・やめる要求は、送らない（もう、終わっている）',
+    )
   })
 
   test('ログインしていなければ、印（アバターの印・利用者の頭の口・ウィジェット）のための読みは、しない（ホストは、項目を出さない）', async (t) => {
@@ -901,7 +975,15 @@ describe('ほかのページへ移っても見せる分（配信中の自分の�
     const { session, run, read, control } = opened()
     assert.equal(await read('onAir'), null)
     await run('start', { broadcast: ME.id })
-    assert.deepEqual(await read('onAir'), { id: ME.id, avatarUrl: ME.avatarUrl, live: true, reconnecting: false, unreachable: false, listeners: 0, url: 'https://honisskey.invalid/mogomogo' })
+    assert.deepEqual(await read('onAir'), {
+      id: ME.id,
+      avatarUrl: ME.avatarUrl,
+      live: true,
+      reconnecting: false,
+      unreachable: false,
+      listeners: 0,
+      url: 'https://honisskey.invalid/mogomogo',
+    })
     session.subscribe(() => {})
     await session.load('onAir')
     control.setListeners(3)
@@ -916,10 +998,37 @@ describe('ほかのページへ移っても見せる分（配信中の自分の�
     await read('broadcasters')
     await run('prickEars', { user: 'popo' })
     await run('prickEars', { user: 'yuzu' })
-    assert.deepEqual(/** @type {Record<string, unknown>[]} */ (await read('listening')).map(({ avatarUrl: _avatarUrl, ...user }) => user), [
-      { id: 'popo', name: 'ぽぽ', acct: '@popo', url: 'https://honisskey.invalid/@popo', live: true, connecting: false, reconnecting: false, unreachable: false, listeners: 1, volume: 1, playback: 'playing' },
-      { id: 'yuzu', name: 'ゆずはら', acct: '@yuzuhara', url: 'https://honisskey.invalid/@yuzuhara', live: true, connecting: false, reconnecting: false, unreachable: false, listeners: 1, volume: 1, playback: 'playing' },
-    ])
+    assert.deepEqual(
+      /** @type {Record<string, unknown>[]} */ (await read('listening')).map(({ avatarUrl: _avatarUrl, ...user }) => user),
+      [
+        {
+          id: 'popo',
+          name: 'ぽぽ',
+          acct: '@popo',
+          url: 'https://honisskey.invalid/@popo',
+          live: true,
+          connecting: false,
+          reconnecting: false,
+          unreachable: false,
+          listeners: 1,
+          volume: 1,
+          playback: 'playing',
+        },
+        {
+          id: 'yuzu',
+          name: 'ゆずはら',
+          acct: '@yuzuhara',
+          url: 'https://honisskey.invalid/@yuzuhara',
+          live: true,
+          connecting: false,
+          reconnecting: false,
+          unreachable: false,
+          listeners: 1,
+          volume: 1,
+          playback: 'playing',
+        },
+      ],
+    )
     await run('foldEars', { user: 'popo' })
     assert.deepEqual(/** @type {{ id: string }[]} */ (await read('listening')).map((user) => user.id), ['yuzu'])
   })
@@ -931,14 +1040,17 @@ describe('ほかのページへ移っても見せる分（配信中の自分の�
     await run('prickEars', { user: 'yuzu' })
     const sent = [...control.requests]
     assert.deepEqual(await run('setEarsVolume', { user: 'popo', volume: 0.37 }), { last: true, value: null })
-    assert.deepEqual(/** @type {{ id: string, volume: number }[]} */ (await read('listening')).map((user) => `${user.id} ${user.volume}`), ['popo 0.37', 'yuzu 1'])
+    assert.deepEqual(
+      /** @type {{ id: string, volume: number }[]} */ (await read('listening')).map((user) => `${user.id} ${user.volume}`),
+      ['popo 0.37', 'yuzu 1'],
+    )
     assert.deepEqual(control.requests, sent, '音量は、要求を送らない')
     assert.equal((await run('setEarsVolume', { user: 'popo', volume: 1.5 })).error?.code, 'invalid_input', '範囲の外')
     assert.equal((await run('setEarsVolume', { user: 'popo', volume: 0.555 })).error?.code, 'invalid_input', 'きざみの外')
     await run('foldEars', { user: 'popo' })
     assert.equal(session.can('setEarsVolume', { user: 'popo', volume: 0.5 }), false)
     assert.equal((await run('setEarsVolume', { user: 'popo', volume: 0.5 })).error?.code, 'unavailable', '聞いていない相手（いまは通らない）')
-    // 聞き直すと、音量は、初めの値から（元の ears.ts も、聞くのをやめたら、音量を捨てる）
+    // 聞き直すと、音量は、初めの値から（聞くのをやめたら、音量は捨てる）
     await run('prickEars', { user: 'popo' })
     assert.deepEqual(/** @type {{ id: string, volume: number }[]} */ (await read('listening')).map((user) => `${user.id} ${user.volume}`), ['yuzu 1', 'popo 1'])
   })
@@ -978,9 +1090,15 @@ describe('通知の設定（利用者ごと）', () => {
 
   test('欠けた値・形の違う値は、項目ごとに既定にする（黙って無効にしない）', async () => {
     const cases = /** @type {[unknown, [boolean, number, boolean]][]} */ ([
-      [null, [true, 15, true]], ['off', [true, 15, true]], [{}, [true, 15, true]], [{ reminder: 'false', reminderIntervalMinutes: '30', statusNotification: 0 }, [true, 15, true]],
-      [{ reminderIntervalMinutes: 0 }, [true, 15, true]], [{ reminderIntervalMinutes: 1441 }, [true, 15, true]], [{ reminderIntervalMinutes: 1.5 }, [true, 15, true]],
-      [{ reminder: false, reminderIntervalMinutes: 1440, statusNotification: false }, [false, 1440, false]], [{ reminderIntervalMinutes: 1 }, [true, 1, true]],
+      [null, [true, 15, true]],
+      ['off', [true, 15, true]],
+      [{}, [true, 15, true]],
+      [{ reminder: 'false', reminderIntervalMinutes: '30', statusNotification: 0 }, [true, 15, true]],
+      [{ reminderIntervalMinutes: 0 }, [true, 15, true]],
+      [{ reminderIntervalMinutes: 1441 }, [true, 15, true]],
+      [{ reminderIntervalMinutes: 1.5 }, [true, 15, true]],
+      [{ reminder: false, reminderIntervalMinutes: 1440, statusNotification: false }, [false, 1440, false]],
+      [{ reminderIntervalMinutes: 1 }, [true, 1, true]],
     ])
     for (const [value, expected] of cases) {
       const { read } = kept(value)
@@ -998,7 +1116,7 @@ describe('通知の設定（利用者ごと）', () => {
     assert.deepEqual(saved(host), { reminder: false, reminderIntervalMinutes: 30, statusNotification: false })
   })
 
-  test('間隔は、1〜1440 の整数だけ。ほかは、元の同じ文で断り、保存しない', async () => {
+  test('間隔は、1〜1440 の整数だけ。ほかは、同じ文で断り、保存しない', async () => {
     const { host, run, read } = kept()
     await read('reminder')
     for (const minutes of [0, 1441, 1.5, Number.NaN]) {
@@ -1045,7 +1163,7 @@ describe('通知の設定（利用者ごと）', () => {
     assert.equal(await unsupported.read('statusNotification'), null)
   })
 
-  test('ロールで話せない・聞けない利用者にも、設定は読める（元も、有効かだけを見る）', async () => {
+  test('ロールで話せない・聞けない利用者にも、設定は読める（有効かだけを見る）', async () => {
     const { read } = opened({ availability: { speak: false, listen: false } })
     assert.deepEqual(await read('reminder'), { id: 'reminder', enabled: true, intervalMinutes: 15 })
   })
@@ -1056,19 +1174,32 @@ describe('通知の設定（利用者ごと）', () => {
     assert.match((await runCli(definition, ['reminder'])).stdout, /お知らせの間隔: 15/)
   })
 
-  test('設定の検索に足す項目は、元の検索に出る 3 つ（折りたたみ 2 つと、お知らせの間隔）。元で検索に出ない「有効にする」は、項目にしない', async (t) => {
+  test('設定の検索に足す項目は、検索に出す 3 つ（折りたたみ 2 つと、お知らせの間隔）。「有効にする」は、項目にしない', async (t) => {
     const host = createFakeHost({ origin: 'https://example.invalid', user: { id: ME.id, username: 'honi' }, plugin: 'mogomogo' })
     t.after(() => { delete (/** @type {any} */ (globalThis)).msie })
     install(host.host)
     await start(mogomogo(createFakeInfra()), mogomogoSettings('ja'))
 
-    assert.deepEqual(host.settingsSurfaces[0].settings.items.map(({ label, parent }) => [label, parent ?? null]), [['モゴモゴ中のリマインド', null], ['お知らせの間隔', 'reminder'], ['モゴモゴ中/聞き耳中', null]])
+    assert.deepEqual(
+      host.settingsSurfaces[0].settings.items.map(({ label, parent }) => [label, parent ?? null]),
+      [
+        ['モゴモゴ中のリマインド', null],
+        ['お知らせの間隔', 'reminder'],
+        ['モゴモゴ中/聞き耳中', null],
+      ],
+    )
   })
 
   test('プラグインとして載せると、設定の面を、ホストの置き場に 1 つ足す。ログインしていなければ、足さない。置き場の口の無いホストでも、起きる', async (t) => {
-    for (const [identity, plugin, expected] of /** @type {const} */ ([[{ id: ME.id, username: 'honi' }, 'mogomogo', 1], [null, 'mogomogo', 0], [{ id: ME.id, username: 'honi' }, null, 0]])) {
+    for (const [identity, plugin, expected] of /** @type {const} */ ([
+      [{ id: ME.id, username: 'honi' }, 'mogomogo', 1],
+      [null, 'mogomogo', 0],
+      [{ id: ME.id, username: 'honi' }, null, 0],
+    ])) {
       const host = createFakeHost({ origin: 'https://example.invalid', user: identity, plugin })
-      t.after(() => { delete (/** @type {any} */ (globalThis)).msie })
+      t.after(() => {
+        delete /** @type {any} */ (globalThis).msie
+      })
       const entry = install(host.host)
       await start(mogomogo(createFakeInfra()), mogomogoSettings('ja'))
       assert.equal(host.settingsSurfaces.length, expected)

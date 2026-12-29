@@ -33,7 +33,8 @@ test('画面の file は、サーバーが載せる拡張子と名前だけ', ()
 })
 
 test('束に入るのは app/mogomogo/・取り次ぎ・通話のライブラリの client だけで、zod・lit・画面のライブラリは入らない', () => {
-  for (const input of first.inputs) assert.match(input, /^(app\/mogomogo\/|client\/entry\.js$|tools\/plugin-library\/shim\.js$|mogomogo\/(client\/|util\/|error\.js$))/)
+  const allowed = /^(app\/mogomogo\/|client\/entry\.js$|tools\/plugin-library\/shim\.js$|mogomogo\/(client\/|util\/|error\.js$))/
+  for (const input of first.inputs) assert.match(input, allowed)
   assert.doesNotMatch(readFileSync(bundle, 'utf8'), /Invalid input|LitElement|customElements|msie-surface|from\s*["']|import\(/)
   assert.ok(first.inputs.includes('mogomogo/client/session.js'))
   assert.match(readFileSync(bundle, 'utf8'), /MIT License\. Copyright \(c\) ThinaticSystem\n \* Permission is hereby granted/)
@@ -57,26 +58,70 @@ test('manifest は、サーバー側の宣言（版も）と WASM を変えず�
   const { description, ...expected } = base
   assert.deepEqual(rest, expected)
   assert.equal(icon, 'ti ti-microphone')
-  // 実績は 3 つ。絵・色・枠は、元の ACHIEVEMENT_BADGES のまま
-  assert.deepEqual(achievements.map((/** @type {{ name: string, image: string, background: string[], frame: string }} */ { name, image, background, frame }) => [name, image, ...background, frame]), [
-    ['mogomogo1', '/fluent-emoji/1f399.png', '#ffa8fc', '#90e0ff', 'bronze'],
-    ['prickEars1', '/fluent-emoji/1f430.png', '#ffa8fc', '#90e0ff', 'bronze'],
-    ['mogomogoListeners5', '/fluent-emoji/1f442.png', '#ffe486', '#ffa8fc', 'silver'],
-  ])
+  // 実績は 3 つ
+  assert.deepEqual(
+    achievements.map((/** @type {{ name: string, image: string, background: string[], frame: string }} */ { name, image, background, frame }) => [
+      name,
+      image,
+      ...background,
+      frame,
+    ]),
+    [
+      ['mogomogo1', '/fluent-emoji/1f399.png', '#ffa8fc', '#90e0ff', 'bronze'],
+      ['prickEars1', '/fluent-emoji/1f430.png', '#ffa8fc', '#90e0ff', 'bronze'],
+      ['mogomogoListeners5', '/fluent-emoji/1f442.png', '#ffe486', '#ffa8fc', 'silver'],
+    ],
+  )
   assert.equal(typeof description, 'string')
-  assert.deepEqual({ apiVersion: client.apiVersion, entry: client.entry, load: client.load, pages: client.pages, widgets: client.widgets, timelineButton: client.timelineButton, coreApi: client.coreApi }, {
-    apiVersion: 1,
-    entry: 'client/index.js',
-    load: { signedIn: 'shown', signedOut: 'opened' },
-    pages: [{ path: '/mogomogo', navigation: { before: 'games', policies: ['canMogomogo', 'canListenMogomogo'] } }],
-    widgets: [{ name: 'broadcasters', titles: ['widget.broadcasters'], page: '/mogomogo', policies: ['canListenMogomogo'] }],
-    timelineButton: { policies: ['canMogomogo'] },
-    coreApi: ['i/plugin-settings/update'],
-  })
+  assert.deepEqual(
+    {
+      apiVersion: client.apiVersion,
+      entry: client.entry,
+      load: client.load,
+      pages: client.pages,
+      widgets: client.widgets,
+      timelineButton: client.timelineButton,
+      coreApi: client.coreApi,
+    },
+    {
+      apiVersion: 1,
+      entry: 'client/index.js',
+      load: { signedIn: 'shown', signedOut: 'opened' },
+      pages: [{ path: '/mogomogo', navigation: { before: 'games', policies: ['canMogomogo', 'canListenMogomogo'] } }],
+      widgets: [{ name: 'broadcasters', titles: ['widget.broadcasters'], page: '/mogomogo', policies: ['canListenMogomogo'] }],
+      timelineButton: { policies: ['canMogomogo'] },
+      coreApi: ['i/plugin-settings/update'],
+    },
+  )
   // 宣言の決まりは、サーバーの宣言にある真偽の決まりで、ウィジェットの題の鍵は訳語に在る
   const declared = read(join(out, 'manifest.json'))
-  assert.deepEqual([...client.pages[0].navigation.policies, ...client.widgets[0].policies, ...client.timelineButton.policies].filter((name) => declared.policies[name]?.type !== 'boolean'), [])
-  assert.deepEqual(client.uses, ['page', 'navigation', 'widget', 'timelineButton', 'persistent', 'place:avatar', 'place:user.header', 'place:user.popup', 'place:admin.user', 'api', 'stream', 'policies', 'deviceStore', 'userSettings', 'onLeave', 'notifications', 'microphone', 'webrtc', 'audioPlayback'])
+  assert.deepEqual(
+    [...client.pages[0].navigation.policies, ...client.widgets[0].policies, ...client.timelineButton.policies].filter(
+      (name) => declared.policies[name]?.type !== 'boolean',
+    ),
+    [],
+  )
+  assert.deepEqual(client.uses, [
+    'page',
+    'navigation',
+    'widget',
+    'timelineButton',
+    'persistent',
+    'place:avatar',
+    'place:user.header',
+    'place:user.popup',
+    'place:admin.user',
+    'api',
+    'stream',
+    'policies',
+    'deviceStore',
+    'userSettings',
+    'onLeave',
+    'notifications',
+    'microphone',
+    'webrtc',
+    'audioPlayback',
+  ])
   assert.equal(sha256(join(out, 'plugin.component.wasm')), sha256(join(server, 'plugin.component.wasm')))
 })
 
@@ -90,22 +135,58 @@ test('訳語は texts.js の文の全部と _manifest で、2 つの言語の形
   for (const [language, short] of [['ja-JP', 'ja'], ['en-US', 'en']]) {
     const { _manifest, ...words } = read(join(out, `locale.${language}.json`))
     assert.deepEqual(words, TEXTS[short])
-    // 名前は、元の locales の文のまま（_role._options と _moderationLogTypes）
-    const names = short === 'ja'
-      ? { policies: { canMogomogo: 'モゴモゴを許可', canListenMogomogo: '聞き耳を許可' }, moderationLogTypes: { stopMogomogo: 'モゴモゴを止める' }, permissions: { 'read:plugin:mogomogo': 'モゴモゴを見る', 'write:plugin:mogomogo': 'モゴモゴしたり、聞き耳を立てたりする', 'write:admin:plugin:mogomogo': 'ほかの人のモゴモゴを止める' } }
-      : { policies: { canMogomogo: 'Allow mogomogo', canListenMogomogo: 'Allow eavesdropping' }, moderationLogTypes: { stopMogomogo: 'Stop mogomogo' }, permissions: { 'read:plugin:mogomogo': 'View mogomogo', 'write:plugin:mogomogo': 'Mogomogo and eavesdrop', 'write:admin:plugin:mogomogo': "Stop other people's mogomogos" } }
-    const earned = short === 'ja'
-      ? { mogomogo1: ['はじめてのモゴモゴ', '初めてモゴモゴした', 'なにか聞こえる…？'], prickEars1: ['耳初め', '初めて聞き耳を立てた', '壁に耳あり'], mogomogoListeners5: ['ひそひそ話のはずが', '一度に5人に聞き耳を立てられた'] }
-      : { mogomogo1: ['My first mogomogo', 'Mogomogo-ed for the first time', 'Can you hear something...?'], prickEars1: ['All ears', 'Pricked up your ears for the first time', 'The walls have ears.'], mogomogoListeners5: ['Not so secret after all', 'Five people pricked up their ears to your mogomogo at once'] }
+    // 名前（権限の名前を含む）
+    const names =
+      short === 'ja'
+        ? {
+            policies: { canMogomogo: 'モゴモゴを許可', canListenMogomogo: '聞き耳を許可' },
+            moderationLogTypes: { stopMogomogo: 'モゴモゴを止める' },
+            permissions: {
+              'read:plugin:mogomogo': 'モゴモゴを見る',
+              'write:plugin:mogomogo': 'モゴモゴしたり、聞き耳を立てたりする',
+              'write:admin:plugin:mogomogo': 'ほかの人のモゴモゴを止める',
+            },
+          }
+        : {
+            policies: { canMogomogo: 'Allow mogomogo', canListenMogomogo: 'Allow eavesdropping' },
+            moderationLogTypes: { stopMogomogo: 'Stop mogomogo' },
+            permissions: {
+              'read:plugin:mogomogo': 'View mogomogo',
+              'write:plugin:mogomogo': 'Mogomogo and eavesdrop',
+              'write:admin:plugin:mogomogo': 'Stop other people\'s mogomogos',
+            },
+          }
+    const earned =
+      short === 'ja'
+        ? {
+            mogomogo1: ['はじめてのモゴモゴ', '初めてモゴモゴした', 'なにか聞こえる…？'],
+            prickEars1: ['耳初め', '初めて聞き耳を立てた', '壁に耳あり'],
+            mogomogoListeners5: ['ひそひそ話のはずが', '一度に5人に聞き耳を立てられた'],
+          }
+        : {
+            mogomogo1: ['My first mogomogo', 'Mogomogo-ed for the first time', 'Can you hear something...?'],
+            prickEars1: ['All ears', 'Pricked up your ears for the first time', 'The walls have ears.'],
+            mogomogoListeners5: ['Not so secret after all', 'Five people pricked up their ears to your mogomogo at once'],
+          }
     const { achievements, config, ...about } = _manifest
-    assert.deepEqual(about, { title: TEXTS[short].mogomogo, description: TEXTS[short].own.about, ...names, names: { 'widget.broadcasters': TEXTS[short].mogomogoingUsers } })
-    assert.deepEqual(Object.fromEntries(Object.entries(achievements).map(([name, words]) => [name, Object.values(/** @type {Record<string, string>} */ (words))])), earned)
+    assert.deepEqual(about, {
+      title: TEXTS[short].mogomogo,
+      description: TEXTS[short].own.about,
+      ...names,
+      names: { 'widget.broadcasters': TEXTS[short].mogomogoingUsers },
+    })
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(achievements).map(([name, words]) => [name, Object.values(/** @type {Record<string, string>} */ (words))])),
+      earned,
+    )
     const manifest = read(join(out, 'manifest.json'))
-    assert.equal(manifest.version, '0.14.0')
+    assert.equal(manifest.version, read(join(server, 'manifest.json')).version)
     assert.deepEqual(Object.keys(names.policies), Object.keys(manifest.policies))
     assert.deepEqual(Object.keys(names.moderationLogTypes), manifest.moderationLogTypes)
     // サーバーが口の宣言から作る権限の名前の全部に、説明が在る
-    const declared = Object.values(/** @type {Record<string, { permission?: string }>} */ (manifest.endpoints)).flatMap(({ permission }) => (permission ? [`${permission}:plugin:${manifest.id}`] : []))
+    const declared = Object.values(/** @type {Record<string, { permission?: string }>} */ (manifest.endpoints)).flatMap(({ permission }) =>
+      permission ? [`${permission}:plugin:${manifest.id}`] : [],
+    )
     assert.deepEqual(Object.keys(names.permissions).sort(), [...new Set(declared)].sort())
   }
   const shapes = ['ja-JP', 'en-US'].map((language) => shapeOf(read(join(out, `locale.${language}.json`))))
@@ -116,16 +197,26 @@ test('訳語は texts.js の文の全部と _manifest で、2 つの言語の形
 test('設定の欄の見出しと説明（_manifest.config）は、宣言の設定の道筋の全部に在る。日本語は指示の表のまま', () => {
   const manifest = read(join(out, 'manifest.json'))
   /** @param {any} schema @returns {string[]} 宣言の設定の道筋（組の見出しも） */
-  const pathsOf = (schema, prefix = '') => Object.entries(schema.properties ?? {}).flatMap(([key, field]) => [`${prefix}${key}`, ...pathsOf(field, `${prefix}${key}.`)])
+  const pathsOf = (schema, prefix = '') =>
+    Object.entries(schema.properties ?? {}).flatMap(([key, field]) => [`${prefix}${key}`, ...pathsOf(field, `${prefix}${key}.`)])
   const [ja, en] = ['ja-JP', 'en-US'].map((language) => read(join(out, `locale.${language}.json`))._manifest.config)
   assert.deepEqual(Object.keys(ja), pathsOf(manifest.config))
   assert.deepEqual(Object.keys(en), pathsOf(manifest.config))
   assert.deepEqual(ja, {
-    cloudflareRealtime: { title: 'Cloudflare Realtime', description: '音声を中継するサービスです。Cloudflare のダッシュボードの「Realtime」→「Serverless SFU」でアプリを作成して、App ID と App Token を設定します。' },
+    cloudflareRealtime: {
+      title: 'Cloudflare Realtime',
+      description:
+        '音声を中継するサービスです。Cloudflare のダッシュボードの「Realtime」→「Serverless SFU」でアプリを作成して、App ID と App Token を設定します。',
+    },
     'cloudflareRealtime.appId': { title: 'App ID' },
     'cloudflareRealtime.appToken': { title: 'App Token' },
     'cloudflareRealtime.baseUrl': { title: 'API の URL', description: '通常は変更する必要はありません。' },
-    iceServers: { title: 'ICE サーバー', description: 'ブラウザーに渡す STUN/TURN サーバーの一覧です。ここに書いた値は、モゴモゴを使う人のブラウザーに送られます。TURN のパスワード（credential）は値を書かず、サーバーの環境変数を {"env": "HONIPLUG_PLUGIN_MOGOMOGO__TURN_PASSWORD"} の形で指定します。' },
+    iceServers: {
+      title: 'ICE サーバー',
+      description:
+        'ブラウザーに渡す STUN/TURN サーバーの一覧です。ここに書いた値は、モゴモゴを使う人のブラウザーに送られます。TURN のパスワード（credential）は値を書かず、サーバーの環境変数を {"env": ' +
+          '"HONIPLUG_PLUGIN_MOGOMOGO__TURN_PASSWORD"} の形で指定します。',
+    },
     audio: { title: '音声' },
     'audio.maxBitrate': { title: '最大ビットレート（bps）', description: '32000〜510000 の範囲で指定します。範囲の外の値は、近い方の端の値になります。' },
   })

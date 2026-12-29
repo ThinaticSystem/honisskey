@@ -34,7 +34,10 @@ const worldOf = () => ({ calls: [], lent: new Set(['b2']) })
 const library = (world, { listed = true, discardable = true } = {}) => app('library', () => {
   const book = entity('book', fields({ id: id('本ID'), title: z.string().meta({ title: '題' }) }).meta({ title: '本' }), { name: (found) => `「${found.title}」` })
   const lending = entity(book, fields({ id: id('本ID'), lent: z.boolean().meta({ title: '貸し出し中' }) }))
-  const listedBook = entity(book, fields({ id: id('本ID'), title: z.string().meta({ title: '題' }), lent: z.boolean().meta({ title: '貸し出し中' }) }).meta({ title: '本' }))
+  const listedBook = entity(
+    book,
+    fields({ id: id('本ID'), title: z.string().meta({ title: '題' }), lent: z.boolean().meta({ title: '貸し出し中' }) }).meta({ title: '本' }),
+  )
   const notice = entity('notice', z.discriminatedUnion('kind', [
     z.object({ id: id('知らせID'), kind: z.literal('inquiry'), text: z.string().meta({ title: '問い' }) }).meta({ title: '問い合わせ' }),
     z.object({ id: id('知らせID'), kind: z.literal('news'), text: z.string().meta({ title: '本文' }) }).meta({ title: 'お知らせ' }),
@@ -44,7 +47,9 @@ const library = (world, { listed = true, discardable = true } = {}) => app('libr
     pages: [after],
     read: async (_input, page) => {
       world.calls.push('books')
-      return page.after === null ? ['b1', 'b2', 'b3'].map((bookId, index) => ({ id: bookId, title: `本${index + 1}`, ...(listed ? { lent: world.lent.has(bookId) } : {}) })) : []
+      return page.after === null
+        ? ['b1', 'b2', 'b3'].map((bookId, index) => ({ id: bookId, title: `本${index + 1}`, ...(listed ? { lent: world.lent.has(bookId) } : {}) }))
+        : []
     },
   })
   const lendingState = state('lending', lending, {
@@ -168,7 +173,10 @@ describe('Misskey プラグイン用のホスト（偽のホストの口を渡�
     test('設定に書いた名前が、定義に無いと、登録（start）が拒否される', async () => {
       install(createFakeHost({ origin: 'http://127.0.0.1:1' }).host)
 
-      await assert.rejects(start(library(worldOf()), { misskeyPlugin: { page: { path: '/shelf', state: 'shelf' } } }), /設定 page\.state の shelf という状態が、定義 library にありません/)
+      await assert.rejects(
+        start(library(worldOf()), { misskeyPlugin: { page: { path: '/shelf', state: 'shelf' } } }),
+        /設定 page\.state の shelf という状態が、定義 library にありません/,
+      )
     })
   })
 })

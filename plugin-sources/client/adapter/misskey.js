@@ -1,69 +1,8 @@
 /**
- * Misskey プラグインのアダプター。本家の画面の 6 つの差し込み口（ノートのメニューと、ページと、ナビゲーションと、どのページにも残る面と、名前つきの置き場所 = アバターの上・利用者のページの頭・利用者の小窓・管理の利用者のページと、ウィジェット）へ、定義を出す。
- * 呼び出し元の種類は person。題材を知らない。どの状態をどの経路に出すか、どの操作にどの絵を付けるかは、このアダプター宛ての設定で受ける。
+ * Misskey プラグインのアダプター。本家の画面の差し込み口（ノートのメニュー、ページ、ナビゲーション、どのページにも残る面、名前つきの置き場所、ウィジェット、
+ * タイムラインの見出しのボタン、利用者ごとの設定、知らせ）へ、定義を出す。呼び出し元の種類は person。題材を知らない。
+ * どの状態をどの経路に出すか、どの操作にどの絵を付けるかは、このアダプター宛ての設定（MisskeyPluginSettings）で受ける。描き方は、差し込み口ごとに、その関数の説明に書く。
  * ホストとの約束（ホストの口の形）は misskey.contract.js。ホストの口は、組み立てのときに受け取る（持つのは、ホストの実行ファイル host/misskey.js）。
- *
- * メニュー: ホストが、指したノートを渡して呼ぶたびに、新しいセッションをつなぎ、排他な操作の組（コアが表現から導いたもの）のうち、
- * そのノートについて、いま実行できる側の操作を、項目の記述（データ）にして返す。描くのは、ホスト。部品は選ばない。
- * どちらの側かが、まだ分からない組は、コアが「確かめるために読む」と答えた状態を読んでから決める（そのあいだは Promise）。
- * 読むのは、作者の read（ホストが、もう持っている答えを使うかは、アプリのインフラ層が決める。ここは、知らない）。
- * 押されたら、設定に書いた実績をホストに付けさせてから、始められた操作を、成り行きを描くポートへ渡す（ポートが、実行して、待ち・済んだ印・誤りの窓を描く）。
- * ポートは、組み立てる側が渡す。省くと、dom アダプターの follow で、文書の body に置いた面に描く（部品は、スタイルが、要件から選ぶ。ホストは、何も出さない）。
- *
- * ページ: ホストが、置く先の要素を渡して呼んだら、dom アダプターで、設定で指された状態の区画だけを描く。置く先の要素の中は、全部、dom アダプターが、要件から選んだ部品で描く。
- * スタイルは、組み立てる側（ホストの実行ファイル）が渡す（省くと、dom アダプターの既定）。ページの中の操作の成り行きも、面が出す。
- * 1 つの状態だけを描くために、定義を、その状態と、その状態が含むものの操作・別の形を読む状態だけが見える定義に見せて、dom アダプターへ渡す
- * （dom アダプターは、定義の全体を描く口しか持たない）。設定が、状態を指していなければ、定義の全体を描く（題は、設定に書く）。
- *
- * ナビゲーション: ページへ移る項目を 1 つ、ホストに足させる。題・絵・行き先は、ページのもの。描くのは、ホスト。
- * 項目の印は、設定で指された状態の、真偽の項目が、どれか真のあいだ、付けさせる。そのために、利用者がいれば、その状態を読んで、見続ける（外から届く変化も受ける）。
- *
- * どのページにも残る面: 設定で指された状態と、その状態が含むものの操作（設定で、操作を絞れる）だけを、ホストが用意した、ページが替わっても残る要素に、dom アダプターで描く
- * （面の置かれる所は persistent。箱の見た目も、スタイルが選んだ部品が描く）。その状態のどれかが、見せる値を持つあいだだけ、ホストに、面を出させる。
- * その状態は、ページ（定義の全体を描くページ）には、描かない。
- *
- * 名前つきの置き場所（いまは、アバターだけ）: 設定で指された状態の中の「もの」のうち、指された真偽の項目が真のものの、見分ける値を持ち、ホストが描くアバターの利用者の id が、それに当たるとき、
- * ホストが用意した、アバターの上の要素に、印を描かせる（描くのは、組み立てる側が渡したポート。ここは、項目に付いた、レンダラーの語彙の印を、読まずに渡すだけ）。
- * ホストの「もの」（利用者）と、宣言の「もの」は、見分ける値が同じ、という決まりで当てる（ノートのメニューと、同じ決まり）。
- * 状態は、ナビゲーションの項目の印のための読みと、同じセッションで、1 度だけ読む（同じ状態を、印のためだけに、読み直さない）。
- * ホストへの登録は、定義がいくつ在っても、1 つ（1 つのアバターの印を、まとめて、描くポートへ渡す）。
- *
- * 名前つきの置き場所（利用者のページの頭と、利用者の小窓）: 設定で指された、利用者を指す操作のうち、ホストが指した利用者を、いま指せるものが在るとき、
- * ホストが用意した要素に、その操作の口だけを、dom アダプターの point で描く（面の置かれる所は attached。置き場所ごとの見た目は、スタイルが選んだ部品が、面の site から決める）。
- * 当て方は、同じ決まり（操作が指す「もの」の、見分ける値が、利用者の id）。指せるかは、そのものを持つ状態（引数なしで読めるもの）を、印のための読みと同じセッションで読んで、
- * コアに聞く（そのためだけの通信は、しない。同期に答える）。指せる利用者が替わったら、ホストに知らせる（読み込み直さずに、出る・消える）。
- * 設定で指された状態の「もの」と、同じ id の利用者（自分）のページの頭には、ページへのリンクを描かせる（描くのは、組み立てる側が渡したポート。小窓には、出さない）。
- *
- * 名前つきの置き場所（管理の、利用者のページ）: 利用者の頭と小窓と、同じ仕組み（置き場所の名前と、設定の鍵だけが違う。操作の口だけ。リンクは、無い）。
- *
- * 利用者を出した時の調べ（userActions.seen・adminUserActions.seen）: ホストがその置き場所に利用者を出すと（wants を聞かれると）、操作を呼ぶ。同じ利用者の形では 1 回。失敗は、何も出さない。
- * 調べの操作と状態は、ページに描かない。
- *
- * 問いの窓（question）: 読み方は、知らせと同じ。開く・閉じる・答えは、組み立てる側が渡したポート（notifier）。
- *
- * 設定（利用者ごと）: 設定で指された状態と、その状態が含むものの操作だけを、ホストの置き場（本家の「設定 → HoniPlug」の、そのプラグインの節）に、dom アダプターで描く（面の site は settings。
- * 折りたたみ・スイッチ・数の入力は、スタイルが選んだ部品）。その状態と、それだけを指す操作は、定義の全体を描くページには、描かない。ホストに置き場の口が無ければ（古いホスト）、置かない。
- *
- * 知らせ（alert）: 設定で指された状態の値（「もの」1 つ）の、見分ける値が、替わるたびに、1 回知らせる（値が無いあいだは、何もしない）。題は、ものの呼び名、本文・絵・行き先は、
- * 項目の役 itemprop の content・image・url。出し方（画面を見ていれば画面の中、裏にあれば端末の通知）は、組み立てる側が渡したポート（notifier）。利用者がいれば、ナビゲーションの項目の印と同じセッションで読んで、見続ける。
- *
- * 画面の中の知らせ（toast）: 読み方は、知らせと同じ。出し方は、画面の中だけ（画面を見ていなくても、端末の通知にはしない。呼び名の無いものは、本文だけを出す）。
- * 読み上げる文が、出す文と違う時は、項目の役 itemprop の summary に、読み上げる文を置く（無ければ、出す文を読む）。
- *
- * 出し続ける通知（status）: 設定で指された状態の値が在るあいだ、端末の通知を 1 件出し続ける（読み替えは、知らせと同じ）。ボタンは、設定で指された操作のうち、いま実行できるもの
- * （ものを指す操作は、指せるものが 1 つのときに、それを指す）。文は、操作の表示名。押されたら、そのまま実行する（成り行きの窓は、出さない）。
- * ボタンにする操作のうち、ものを指さないものは、知らせのためのもので、定義の全体を描くページには描かない。同じ定義の知らせは、出し続ける通知が出ていれば、それを鳴らす。
- *
- * 許可の求め（ask）: 設定で指された操作を、面で始めたら、始める前に、端末の通知の許可を、わけの文を添えて求める（答えが出てから、実行する）。
- * 条件（when。状態の名前から、項目の名前へ）のどれかが、値を持って真のときだけ求める。条件の状態をまだ読めていないあいだは、求める。
- * 条件の状態は、その操作の在る面を置いたときに、許可をこれから求められる端末でだけ、読む（押してから読むと、利用者の操作の中で、許可を求められない）。
- *
- * タイムラインの見出しのボタン（ログインしているときだけ）: 設定で指された状態 1 つと、それを指す操作を、ボタンを押すと開く小さな窓に描く（ホストに口があるときだけ）。ページの、状態を 1 つ指したときと同じ絞り方。
- * ボタンは、ウィジェットと同じ条件で隠す。
- *
- * ウィジェット: 設定で指された状態 1 つを、ホストのウィジェットにする。ホストに、名前（定義の名前と、状態の名前）・題（状態の表示名）・絵・ページへのリンクを渡し、ホストが、置かれたウィジェットごとに、
- * 置く先の要素を渡して呼んだら、dom アダプターで、その状態の区画だけを描く（ページの、状態を 1 つ指したときと、同じ絞り方。面の site は widget。箱の中での見た目は、スタイルが選んだ部品が、面の site から決める）。
- * 枠（題の帯・設定・並べ替え・外す・高さ）は、ホストが描く。
  */
 import { exclusiveSetsOf, holdersOf, instancesOf, shapeOf, subjectOf, unwrap, weight } from 'msie'
 import { MARKED } from 'msie/adapter/dom.contract.js'
@@ -127,25 +66,30 @@ import { dom } from 'msie/adapter/dom.js'
  *   ウィジェットは、その状態が、作者の「いまは通らない」の断り（機能が、いまは使えない。サーバーで無効、など）で読めないと分かっているあいだと、
  *   いまの利用者に、読むことが許されていないあいだ（読める条件が、呼び出し元のせいで偽）、隠す（ウィジェットの一覧にも、置いた先にも、出ない）。
  *   分かるために、登録のときに、その状態を 1 度読む（印のための読みと、分け合う）。ログインしていなければ、読まない（隠しもしない）
- * @typedef {{ status?: { state: string, operations: readonly string[] }, alert?: { state: string }, toast?: { state: string }, question?: { state: string, accept: string, decline: string }, ask?: { operations: readonly string[], reason: string, when: Readonly<Record<string, string>> } }} NotificationSettings
+ * @typedef {{ status?: { state: string, operations: readonly string[] }, alert?: { state: string }, toast?: { state: string }, question?: { state: string,
+ *   accept: string, decline: string }, ask?: { operations: readonly string[], reason: string, when: Readonly<Record<string, string>> } }} NotificationSettings
  *   端末の知らせ。status は、出し続ける通知（state は、知らせと同じ形の状態。operations は、ボタンにする操作の名前。書いた順）。alert.state は、知らせにする状態（値は「もの」1 つか null。そのものは、呼び名と、itemprop.content の文字の項目を持つ）。
  *   toast.state は、画面の中だけで知らせる状態（値は「もの」1 つか null。itemprop.content の文字の項目を持つ。呼び名は、無くてよい）。
  *   question は、画面の外で起きたことを問う確かめの窓（state は知らせと同じ形で、呼び名が題。値の見分ける値が替わると窓を開き、値が無くなると閉じる。accept は実行する口の操作、decline はやめる口（Esc・窓の外も）の操作。
  *   口の名前は、操作の表示名。ものを指す操作は、指せるものが 1 つのときに、それを指す。accept がものを指さなければ、定義の全体を描くページには描かない。失敗は、誤りの窓にする）。
  *   ask は、許可を求める時（operations の操作を面で始める前）と、わけの文（reason）と、求める条件（when。状態の名前から、項目の名前へ。どれかが値を持って真なら求める）
- * @typedef {{ page?: PageSettings, noteMenu?: NoteMenuSettings, navigation?: NavigationSettings, persistent?: PersistentSettings, avatarMark?: AvatarMarkSettings,
- *   userActions?: UserActionsSettings, adminUserActions?: AdminUserActionsSettings, widget?: WidgetSettings, timelineButton?: { state: string }, settings?: readonly string[],
+ * @typedef {{ page?: PageSettings, noteMenu?: NoteMenuSettings, navigation?: NavigationSettings, persistent?: PersistentSettings, avatarMark?:
+ *   AvatarMarkSettings,
+ *   userActions?: UserActionsSettings, adminUserActions?: AdminUserActionsSettings, widget?: WidgetSettings, timelineButton?: { state: string }, settings?:
+ *   readonly string[],
  *   notification?: NotificationSettings }} MisskeyPluginSettings
  *   このアダプター宛ての設定。書いていない差し込み口へは、何も出さない。
  *   settings は、利用者ごとの設定の面に描く状態の名前（書いた順）。状態 1 つが、設定 1 組（折りたたみ 1 つ）で、変える操作は、そのものに結ぶ。
  *   値の無い状態（null = この端末では使えない設定、など）は、何も描かれない
- * @typedef {{ name: 'misskeyPlugin', available: () => boolean, mount: (definition: Definition, settings?: MisskeyPluginSettings) => void }} MisskeyPluginAdapter
+ * @typedef {{ name: 'misskeyPlugin', available: () => boolean, mount: (definition: Definition, settings?: MisskeyPluginSettings) => void }}
+ *   MisskeyPluginAdapter
  * @typedef {{ operation: string, subject: { field: string, id: string }, refs: Record<string, string> }} Side
  *   排他な操作の組の、片方の側。操作の名前と、指したノート（入力の名前と、ノートの id）と、それを入れた入力
  * @typedef {import('msie/adapter/dom.js').Following} Following
  * @typedef {{ site: string, path: string, title: string, icon?: string, hint: string }} PageLink
  *   ページへのリンクの記述。site は、置き場所の名前。path は、経路。title と icon は、ページの題と絵。hint は、説明（吹き出し）
- * @typedef {{ style?: import('msie/adapter/dom.style.js').Style, follow?: (following: Following) => void, avatarMark?: (container: Element, marked: readonly Marked[]) => () => void,
+ * @typedef {{ style?: import('msie/adapter/dom.style.js').Style, follow?: (following: Following) => void, avatarMark?: (container: Element, marked: readonly
+ *   Marked[]) => () => void,
  *   pageLink?: (container: Element, link: PageLink) => () => void, notifier?: import('../kit/misskey/notification.js').Notifier }} Assembly
  *   組み立てる側が渡すもの。style は、ページと、成り行きを描くスタイル（ホストの見た目の部品を選ぶもの）。省くと、dom アダプターの既定のスタイル。
  *   follow は、メニューで始められた操作を実行して、成り行き（待ち・結果・失敗）を描くポート。すぐ戻る。省くと、dom アダプターの follow で、文書の body に描く。
@@ -176,29 +120,72 @@ export function misskeyPlugin(host, assembly = {}) {
     name: 'misskeyPlugin',
     // ホストの口を受け取っているので、動ける。文書（DOM）が要るのは、ホストが、ページの置く先の要素を渡したときだけ
     available: () => true,
-    mount: (definition, { page, noteMenu, navigation, persistent, avatarMark, userActions, adminUserActions, widget, timelineButton, settings, notification } = {}) => {
+    mount: (
+      definition,
+      { page, noteMenu, navigation, persistent, avatarMark, userActions, adminUserActions, widget, timelineButton, settings, notification } = {},
+    ) => {
       const views = definition.connect(person()).describe()
       const watch = watcherOf(definition, person())
       // 面に出す定義は、許可の求めを、操作の前に挟む（ほかは、定義のまま）
       const surfaced = askingFirst(views, notification?.ask, assembly.notifier)
       // ほかの面に描くもの。設定の面の分は、状態だけでなく、それだけを指す操作も外す（残すと、指す先を選ぶフォームとして、ページに出る）
       // 知らせと通知にする状態と、そのボタンだけの操作（ものを指さない操作）は、知らせるためのもので、面には描かない
-      const buttons = (notification?.status?.operations ?? []).filter((name) => views.some((view) => view.type === 'operation' && view.name === name && subjectOf(view) === null))
+      const buttons = (notification?.status?.operations ?? []).filter((name) =>
+        views.some((view) => view.type === 'operation' && view.name === name && subjectOf(view) === null),
+      )
       // 問いの状態と、問いだけの操作・利用者を出した時の調べの操作と状態も、面には描かない
       const asked = notification?.question
       const unseen = [userActions?.seen, adminUserActions?.seen].flatMap((seen) => (seen === undefined ? [] : [seen.operation, seen.state]))
-      const answers = asked === undefined ? [] : [asked.accept, asked.decline].filter((name) => views.some((view) => view.type === 'operation' && view.name === name && subjectOf(view) === null))
-      const notified = [...[notification?.alert?.state, notification?.status?.state, notification?.toast?.state, asked?.state].flatMap((name) => (name === undefined ? [] : [name])), ...buttons, ...answers, ...unseen]
-      const apart = [...(persistent?.states ?? []), ...(persistent?.only ?? []), ...(adminUserActions?.only ?? []), ...notified, ...(settings === undefined ? [] : settingsOf(definition, views, settings, person, assembly, host))]
+      const answers =
+        asked === undefined
+          ? []
+          : [asked.accept, asked.decline].filter((name) => views.some((view) => view.type === 'operation' && view.name === name && subjectOf(view) === null))
+      const notified = [
+        ...[notification?.alert?.state, notification?.status?.state, notification?.toast?.state, asked?.state].flatMap((name) =>
+          name === undefined ? [] : [name],
+        ),
+        ...buttons,
+        ...answers,
+        ...unseen,
+      ]
+      const apart = [
+        ...(persistent?.states ?? []),
+        ...(persistent?.only ?? []),
+        ...(adminUserActions?.only ?? []),
+        ...notified,
+        ...(settings === undefined ? [] : settingsOf(definition, views, settings, person, assembly, host)),
+      ]
       const shown = page === undefined ? null : pageOf(definition, views, page, () => person().identity, assembly, host, apart, surfaced)
       if (persistent !== undefined) persistentOf(definition, views, persistent, person, assembly, host, surfaced)
       const notifier = assembly.notifier
       if (notification?.alert !== undefined) {
         const tag = `honiplug:${definition.name}.${notification.alert.state}`
-        watchNotice(definition, views, 'alert', notification.alert, person(), watch, notifier && ((content) => { notifier.alert({ tag, group: definition.name, ...content }) }))
+        watchNotice(
+          definition,
+          views,
+          'alert',
+          notification.alert,
+          person(),
+          watch,
+          notifier &&
+            ((content) => {
+              notifier.alert({ tag, group: definition.name, ...content })
+            }),
+        )
       }
       if (notification?.toast !== undefined) {
-        watchNotice(definition, views, 'toast', notification.toast, person(), watch, notifier && (({ title, body, spoken }) => { notifier.tell(title === null ? body : `${title} ${body}`, spoken) }))
+        watchNotice(
+          definition,
+          views,
+          'toast',
+          notification.toast,
+          person(),
+          watch,
+          notifier &&
+            (({ title, body, spoken }) => {
+              notifier.tell(title === null ? body : `${title} ${body}`, spoken)
+            }),
+        )
       }
       if (notification?.status !== undefined) watchPinned(definition, views, notification.status, person(), watch, assembly.notifier)
       if (asked !== undefined) watchQuestion(definition, views, asked, person(), watch, assembly.notifier)
@@ -209,7 +196,9 @@ export function misskeyPlugin(host, assembly = {}) {
         const { path, title, icon } = shown
         const handle = host.navigation({ path, title, ...(icon === undefined ? {} : { icon }) })
         // ページに、節として描かれる状態（ものの、別の形を読む状態は、ものの所で、要るときに読まれるので、数えない）
-        const drawn = (page?.state === undefined ? views.filter((view) => !apart.includes(view.name)) : regionOf(views, [page.state])).flatMap((view) => (view.type === 'state' && view.external?.of == null ? [view.name] : []))
+        const drawn = (page?.state === undefined ? views.filter((view) => !apart.includes(view.name)) : regionOf(views, [page.state])).flatMap((view) =>
+          view.type === 'state' && view.external?.of == null ? [view.name] : [],
+        )
         watchNavigation(definition, views, { indicated: navigation.indicated ?? {}, operations: navigation.operations ?? [], drawn }, person(), handle, watch)
       }
       if (avatarMark !== undefined) watchAvatarMarks(definition, views, avatarMark, person(), watch, markAvatars)
@@ -221,9 +210,11 @@ export function misskeyPlugin(host, assembly = {}) {
         const handle = host.widget(widgetOf(definition, views, widget, () => person().identity, assembly, host, shown, surfaced, persistent?.only ?? []))
         watchWidget(widget, person(), handle, watch)
       }
-      // この口の無いホスト（古い版）では、置かない
+      // この口の無いホストでは、置かない
       if (timelineButton !== undefined && host.timelineButton !== undefined && person().identity !== null) {
-        const handle = host.timelineButton(timelineButtonOf(definition, views, timelineButton, () => person().identity, assembly, host, surfaced, persistent?.only ?? []))
+        const handle = host.timelineButton(
+          timelineButtonOf(definition, views, timelineButton, () => person().identity, assembly, host, surfaced, persistent?.only ?? []),
+        )
         watchWidget(timelineButton, person(), handle, watch)
       }
     },
@@ -256,6 +247,12 @@ function courseInDocument(style) {
 }
 
 /**
+ * ページの登録を作る。
+ *
+ * ページ: ホストが、置く先の要素を渡して呼んだら、dom アダプターで、設定で指された状態の区画だけを描く。置く先の要素の中は、全部、dom アダプターが、要件から選んだ部品で描く。
+ * スタイルは、組み立てる側（ホストの実行ファイル）が渡す（省くと、dom アダプターの既定）。ページの中の操作の成り行きも、面が出す。
+ * 1 つの状態だけを描くために、定義を、その状態と、その状態が含むものの操作・別の形を読む状態だけが見える定義に見せて、dom アダプターへ渡す
+ * （dom アダプターは、定義の全体を描く口しか持たない）。設定が、状態を指していなければ、定義の全体を描く（題は、設定に書く）。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {PageSettings} settings
@@ -296,6 +293,11 @@ function pageOf(definition, views, { path, state: stateName, title: written, ico
 }
 
 /**
+ * ウィジェットの登録を作る。
+ *
+ * ウィジェット: 設定で指された状態 1 つを、ホストのウィジェットにする。ホストに、名前（定義の名前と、状態の名前）・題（状態の表示名）・絵・ページへのリンクを渡し、ホストが、置かれたウィジェットごとに、
+ * 置く先の要素を渡して呼んだら、dom アダプターで、その状態の区画だけを描く（ページの、状態を 1 つ指したときと、同じ絞り方。面の site は widget。箱の中での見た目は、スタイルが選んだ部品が、面の site から決める）。
+ * 枠（題の帯・設定・並べ替え・外す・高さ）は、ホストが描く。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {WidgetSettings} settings
@@ -332,6 +334,10 @@ function widgetOf(definition, views, { state: stateName, icon }, identify, { sty
 }
 
 /**
+ * タイムラインの見出しのボタンの登録を作る。
+ *
+ * タイムラインの見出しのボタン（ログインしているときだけ）: 設定で指された状態 1 つと、それを指す操作を、ボタンを押すと開く小さな窓に描く（ホストに口があるときだけ）。ページの、状態を 1 つ指したときと同じ絞り方。
+ * ボタンは、ウィジェットと同じ条件で隠す。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {{ state: string }} settings
@@ -363,6 +369,9 @@ function timelineButtonOf(definition, views, { state: stateName }, identify, { s
 
 /**
  * 利用者ごとの設定の面を、ホストの置き場に足させる。ログインしていないか、ホストに置き場の口が無ければ、足さない。
+ *
+ * 設定（利用者ごと）: 設定で指された状態と、その状態が含むものの操作だけを、ホストの置き場（本家の「設定 → HoniPlug」の、そのプラグインの節）に、dom アダプターで描く（面の site は settings。
+ * 折りたたみ・スイッチ・数の入力は、スタイルが選んだ部品）。その状態と、それだけを指す操作は、定義の全体を描くページには、描かない。ホストに置き場の口が無ければ、置かない。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {readonly string[]} states 設定の面に描く状態の名前（書いた順）
@@ -445,8 +454,12 @@ function watchWidget({ state: stateName }, who, { show }, watch) {
 }
 
 /**
- * どのページにも残る面を、ホストに足させて、設定で指された状態のどれかが、見せる値を持つあいだだけ、出させる。利用者がいなければ、何もしない（元の画面も、ログインしていなければ、出さない）。
+ * どのページにも残る面を、ホストに足させて、設定で指された状態のどれかが、見せる値を持つあいだだけ、出させる。利用者がいなければ、何もしない（ログインしていなければ、出さない）。
  * NOTE: 見続けるのを、やめる口は無い（ホストの面は、ページを閉じるまで在る）
+ *
+ * どのページにも残る面: 設定で指された状態と、その状態が含むものの操作（設定で、操作を絞れる）だけを、ホストが用意した、ページが替わっても残る要素に、dom アダプターで描く
+ * （面の置かれる所は persistent。箱の見た目も、スタイルが選んだ部品が描く）。その状態のどれかが、見せる値を持つあいだだけ、ホストに、面を出させる。
+ * その状態は、ページ（定義の全体を描くページ）には、描かない。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {PersistentSettings} settings
@@ -457,21 +470,29 @@ function watchWidget({ state: stateName }, who, { show }, watch) {
  * @throws 設定の状態か操作が、定義に無いとき
  */
 function persistentOf(definition, views, { title, states, operations }, person, { style }, host, surfaced) {
-  const strangers = [...states.filter((name) => !views.some((view) => view.type === 'state' && view.name === name)), ...(operations ?? []).filter((name) => !views.some((view) => view.type === 'operation' && view.name === name))]
+  const strangers = [
+    ...states.filter((name) => !views.some((view) => view.type === 'state' && view.name === name)),
+    ...(operations ?? []).filter((name) => !views.some((view) => view.type === 'operation' && view.name === name)),
+  ]
   if (strangers.length > 0) throw new Error(`設定 persistent の ${strangers.join('、')} という状態（か操作）が、定義 ${definition.name} にありません`)
   const who = person()
   if (who.identity === null) return
   // 操作は、設定に書いた順に置く（もの の所の操作は、describe() の順に並ぶ）
   const placedAt = (/** @type {View} */ view) => (view.type === 'state' || operations === undefined ? -1 : operations.indexOf(view.name))
-  const narrowed = narrowedTo(definition, (all) => regionOf(all, states).filter((view) => view.type === 'state' || operations === undefined || operations.includes(view.name))
-    .sort((one, other) => placedAt(one) - placedAt(other)))
+  const narrowed = narrowedTo(definition, (all) =>
+    regionOf(all, states)
+      .filter((view) => view.type === 'state' || operations === undefined || operations.includes(view.name))
+      .sort((one, other) => placedAt(one) - placedAt(other)),
+  )
   const { show } = host.persistent({
     mount: (container) => {
       const holder = document.createElement('div')
       container.append(holder)
       keepInClient(holder, host)
       // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
-      void dom({ container: holder, identify: () => person().identity, place: 'persistent', name: title, ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
+      void dom({ container: holder, identify: () => person().identity, place: 'persistent', name: title, ...(style === undefined ? {} : { style }) }).mount(
+        surfaced(narrowed),
+      )
       return () => { holder.remove() }
     },
   })
@@ -488,6 +509,10 @@ function persistentOf(definition, views, { title, states, operations }, person, 
 
 /**
  * 許可の求めを、設定で指された操作の実行の前に挟む。
+ *
+ * 許可の求め（ask）: 設定で指された操作を、面で始めたら、始める前に、端末の通知の許可を、わけの文を添えて求める（答えが出てから、実行する）。
+ * 条件（when。状態の名前から、項目の名前へ）のどれかが、値を持って真のときだけ求める。条件の状態をまだ読めていないあいだは、求める。
+ * 条件の状態は、その操作の在る面を置いたときに、許可をこれから求められる端末でだけ、読む（押してから読むと、利用者の操作の中で、許可を求められない）。
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {NotificationSettings['ask']} ask
  * @param {Assembly['notifier']} notifier
@@ -497,7 +522,10 @@ function persistentOf(definition, views, { title, states, operations }, person, 
 function askingFirst(views, ask, notifier) {
   if (ask === undefined) return (definition) => definition
   const { operations, reason, when } = ask
-  const strangers = [...operations.filter((name) => !views.some((view) => view.type === 'operation' && view.name === name)), ...Object.keys(when).filter((name) => !views.some((view) => view.type === 'state' && view.name === name))]
+  const strangers = [
+    ...operations.filter((name) => !views.some((view) => view.type === 'operation' && view.name === name)),
+    ...Object.keys(when).filter((name) => !views.some((view) => view.type === 'state' && view.name === name)),
+  ]
   // ログインしていない利用者には、何も見えないことがある（設定の誤りは、利用者がいるときに分かる）
   if (strangers.length > 0 && views.length > 0) throw new Error(`設定 notification.ask の ${strangers.join('、')} という操作（か状態）が、定義にありません`)
   if (notifier === undefined) return (definition) => definition
@@ -532,6 +560,12 @@ function askingFirst(views, ask, notifier) {
 
 /**
  * 知らせにする状態を読んで、見続け、値の見分ける値が替わるたびに、知らせる。利用者がいなければ、何もしない。
+ *
+ * 知らせ（alert）: 設定で指された状態の値（「もの」1 つ）の、見分ける値が、替わるたびに、1 回知らせる（値が無いあいだは、何もしない）。題は、ものの呼び名、本文・絵・行き先は、
+ * 項目の役 itemprop の content・image・url。出し方（画面を見ていれば画面の中、裏にあれば端末の通知）は、組み立てる側が渡したポート（notifier）。利用者がいれば、ナビゲーションの項目の印と同じセッションで読んで、見続ける。
+ *
+ * 画面の中の知らせ（toast）: 読み方は、知らせと同じ。出し方は、画面の中だけ（画面を見ていなくても、端末の通知にはしない。呼び名の無いものは、本文だけを出す）。
+ * 読み上げる文が、出す文と違う時は、項目の役 itemprop の summary に、読み上げる文を置く（無ければ、出す文を読む）。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {'alert' | 'toast'} kind 設定の鍵。alert は、呼び名（知らせの題）が要る
@@ -562,6 +596,10 @@ function watchNotice(definition, views, kind, { state: stateName }, who, watch, 
 
 /**
  * 出し続ける通知にする状態と、ボタンにする操作が指せるかを見続け、通知の中身を置き換える。利用者がいなければ、何もしない。
+ *
+ * 出し続ける通知（status）: 設定で指された状態の値が在るあいだ、端末の通知を 1 件出し続ける（読み替えは、知らせと同じ）。ボタンは、設定で指された操作のうち、いま実行できるもの
+ * （ものを指す操作は、指せるものが 1 つのときに、それを指す）。文は、操作の表示名。押されたら、そのまま実行する（成り行きの窓は、出さない）。
+ * ボタンにする操作のうち、ものを指さないものは、知らせのためのもので、定義の全体を描くページには描かない。同じ定義の知らせは、出し続ける通知が出ていれば、それを鳴らす。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {{ state: string, operations: readonly string[] }} settings
@@ -654,6 +692,8 @@ async function performed(session, name, input) {
 
 /**
  * 問いにする状態を読んで、見続け、値の見分ける値が替わったら、確かめの窓を開く。値が無くなったら、答えを返さずに閉じる。利用者がいなければ、何もしない。
+ *
+ * 問いの窓（question）: 読み方は、知らせと同じ。開く・閉じる・答えは、組み立てる側が渡したポート（notifier）。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {{ state: string, accept: string, decline: string }} settings
@@ -706,7 +746,8 @@ function watchQuestion(definition, views, { state: stateName, accept, decline },
  * @param {readonly View[]} views
  * @param {string} key 設定の鍵（誤りの文に出す）
  * @param {string} stateName
- * @returns {(session: Session) => { id: string, title: string | null, body: string, icon?: string, url?: string } | null} 値が無い（読めていない）あいだは null。title は、呼び名を持たないものでは null
+ * @returns {(session: Session) => { id: string, title: string | null, body: string, icon?: string, url?: string } | null} 値が無い（読めていない）あいだは null。
+ *   title は、呼び名を持たないものでは null
  * @throws 状態が無いか、値が、本文（itemprop.content）を持つ「もの」でないとき
  */
 function noticeOf(definition, views, key, stateName) {
@@ -739,7 +780,14 @@ function noticeOf(definition, views, key, stateName) {
     const icon = text(image)
     const target = text(url)
     const spoken = text(summary)
-    return { id, title, body: text(content) ?? '', ...(icon === null ? {} : { icon }), ...(target === null ? {} : { url: target }), ...(spoken === null ? {} : { spoken }) }
+    return {
+      id,
+      title,
+      body: text(content) ?? '',
+      ...(icon === null ? {} : { icon }),
+      ...(target === null ? {} : { url: target }),
+      ...(spoken === null ? {} : { spoken }),
+    }
   }
 }
 
@@ -787,6 +835,9 @@ function keepInClient(holder, host) {
  * 利用者がいなければ、何もしない（印は、付かない。項目は、ホストが、ログインしている利用者にだけ出す）。
  * 状態は、印に使うものだけを、初めに 1 度読み、あとは、変更の通知のたびに、セッションの覚えを見る（外から届く変化は、状態の受ける口が、覚えに入れる）。
  * NOTE: 見続けるのを、やめる口は無い（ホストの項目は、ページを閉じるまで在る）
+ *
+ * ナビゲーション: ページへ移る項目を 1 つ、ホストに足させる。題・絵・行き先は、ページのもの。描くのは、ホスト。
+ * 項目の印は、設定で指された状態の、真偽の項目が、どれか真のあいだ、付けさせる。そのために、利用者がいれば、その状態を読んで、見続ける（外から届く変化も受ける）。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {{ indicated: Readonly<Record<string, string>>, operations: readonly string[], drawn: readonly string[] }} watched
@@ -960,7 +1011,14 @@ function markedIn(shape, field) {
         const flag = inner.fields.find((candidate) => candidate.key === field)
         const key = inner.fields.find((candidate) => candidate.itemKey)
         const { extensions } = flag?.shape ?? {}
-        if (inner.entity !== undefined && key !== undefined && flag !== undefined && unwrap(flag.shape).kind === 'boolean' && extensions !== undefined && !found.some((known) => known.entity === inner.entity)) {
+        if (
+          inner.entity !== undefined &&
+          key !== undefined &&
+          flag !== undefined &&
+          unwrap(flag.shape).kind === 'boolean' &&
+          extensions !== undefined &&
+          !found.some((known) => known.entity === inner.entity)
+        ) {
           found.push({ entity: inner.entity, key: key.key, marked: { extensions } })
         }
         return inner.fields.forEach((candidate) => { walk(candidate.shape) })
@@ -975,6 +1033,12 @@ function markedIn(shape, field) {
 /**
  * ホストが描くアバターに、設定で指された状態の「もの」の印を、出させる。利用者がいなければ、何もしない（状態を、読めない）。
  * 一覧の状態が呼び出し元に許されていない印は、どの出どころの分も出さない（印の一覧を読めない利用者には、自分の分も見せない）。
+ *
+ * 名前つきの置き場所（いまは、アバターだけ）: 設定で指された状態の中の「もの」のうち、指された真偽の項目が真のものの、見分ける値を持ち、ホストが描くアバターの利用者の id が、それに当たるとき、
+ * ホストが用意した、アバターの上の要素に、印を描かせる（描くのは、組み立てる側が渡したポート。ここは、項目に付いた、レンダラーの語彙の印を、読まずに渡すだけ）。
+ * ホストの「もの」（利用者）と、宣言の「もの」は、見分ける値が同じ、という決まりで当てる（ノートのメニューと、同じ決まり）。
+ * 状態は、ナビゲーションの項目の印のための読みと、同じセッションで、1 度だけ読む（同じ状態を、印のためだけに、読み直さない）。
+ * ホストへの登録は、定義がいくつ在っても、1 つ（1 つのアバターの印を、まとめて、描くポートへ渡す）。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {AvatarMarkSettings} settings
@@ -1028,17 +1092,32 @@ function topThingOf(shape) {
 }
 
 /**
- * @typedef {{ key: 'userActions' | 'adminUserActions', places: readonly (readonly [site: 'user.header' | 'user.popup' | 'admin.user', withLink: boolean])[] }} UserSites
+ * @typedef {{ key: 'userActions' | 'adminUserActions', places: readonly (readonly [site: 'user.header' | 'user.popup' | 'admin.user', withLink: boolean])[]
+ *   }} UserSites
  *   利用者を指す操作の口を出す、置き場所の組。key は、設定の鍵（誤りの文に出す）。places は、ホストの置き場所の名前と、そこに、ページへのリンクも出すか
  */
 /** 利用者のページの頭（リンクも出す）と、利用者の小窓 @type {UserSites} */
-const USER_SITES = Object.freeze({ key: 'userActions', places: Object.freeze([Object.freeze(/** @type {const} */ (['user.header', true])), Object.freeze(/** @type {const} */ (['user.popup', false]))]) })
+const USER_SITES = Object.freeze({
+  key: 'userActions',
+  places: Object.freeze([Object.freeze(/** @type {const} */ (['user.header', true])), Object.freeze(/** @type {const} */ (['user.popup', false]))]),
+})
 /** 管理の、利用者のページ @type {UserSites} */
 const ADMIN_USER_SITES = Object.freeze({ key: 'adminUserActions', places: Object.freeze([Object.freeze(/** @type {const} */ (['admin.user', false]))]) })
 
 /**
  * 利用者を指す置き場所（利用者のページの頭と、利用者の小窓。管理の、利用者のページ）に、設定で指された操作の口（と、ページへのリンク）を出す。利用者がいなければ、何もしない（ホストも、ログインしていなければ、置き場所を作らない）。
  * NOTE: 登録を、外す口は無い（ホストの置き場所は、ページを閉じるまで在る）
+ *
+ * 名前つきの置き場所（利用者のページの頭と、利用者の小窓）: 設定で指された、利用者を指す操作のうち、ホストが指した利用者を、いま指せるものが在るとき、
+ * ホストが用意した要素に、その操作の口だけを、dom アダプターの point で描く（面の置かれる所は attached。置き場所ごとの見た目は、スタイルが選んだ部品が、面の site から決める）。
+ * 当て方は、同じ決まり（操作が指す「もの」の、見分ける値が、利用者の id）。指せるかは、そのものを持つ状態（引数なしで読めるもの）を、印のための読みと同じセッションで読んで、
+ * コアに聞く（そのためだけの通信は、しない。同期に答える）。指せる利用者が替わったら、ホストに知らせる（読み込み直さずに、出る・消える）。
+ * 設定で指された状態の「もの」と、同じ id の利用者（自分）のページの頭には、ページへのリンクを描かせる（描くのは、組み立てる側が渡したポート。小窓には、出さない）。
+ *
+ * 名前つきの置き場所（管理の、利用者のページ）: 利用者の頭と小窓と、同じ仕組み（置き場所の名前と、設定の鍵だけが違う。操作の口だけ。リンクは、無い）。
+ *
+ * 利用者を出した時の調べ（userActions.seen・adminUserActions.seen）: ホストがその置き場所に利用者を出すと（wants を聞かれると）、操作を呼ぶ。同じ利用者の形では 1 回。失敗は、何も出さない。
+ * 調べの操作と状態は、ページに描かない。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {UserActionsSettings} settings
@@ -1053,8 +1132,12 @@ const ADMIN_USER_SITES = Object.freeze({ key: 'adminUserActions', places: Object
  */
 function userActionsOf(definition, views, { operations = [], page: linked, seen }, who, watch, { style, pageLink }, host, shown, { key, places }, looked) {
   if (seen !== undefined) {
-    if (!views.some((view) => view.type === 'operation' && view.name === seen.operation)) throw new Error(`設定 ${key}.seen の ${seen.operation} という操作が、定義 ${definition.name} にありません`)
-    if (!views.some((view) => view.type === 'state' && view.name === seen.state)) throw new Error(`設定 ${key}.seen の ${seen.state} という状態が、定義 ${definition.name} にありません`)
+    if (!views.some((view) => view.type === 'operation' && view.name === seen.operation)) {
+      throw new Error(`設定 ${key}.seen の ${seen.operation} という操作が、定義 ${definition.name} にありません`)
+    }
+    if (!views.some((view) => view.type === 'state' && view.name === seen.state)) {
+      throw new Error(`設定 ${key}.seen の ${seen.state} という状態が、定義 ${definition.name} にありません`)
+    }
   }
   const subjects = operations.map((name) => {
     const view = views.find((candidate) => candidate.type === 'operation' && candidate.name === name)
@@ -1072,8 +1155,13 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
   if (who.identity === null) return
   // 指される「もの」を持つ状態のうち、引数なしで読めるもの（同じものの別の形を読む状態は、数えない）。コアが、指す先を探すときに、先に読む状態と、同じ決まり
   const holders = entity === undefined ? [] : views.flatMap((view) => {
-    const required = view.type !== 'state' || view.external === undefined || view.external.input === null ? [] : /** @type {{ required?: readonly string[] }} */ (view.external.input).required ?? []
-    return view.type === 'state' && view.external?.of == null && required.length === 0 && holdersOf(views, entity).some((holder) => holder.state === view.name) ? [view.name] : []
+    const required =
+      view.type !== 'state' || view.external === undefined || view.external.input === null
+        ? []
+        : /** @type {{ required?: readonly string[] }} */ ((view.external.input).required ?? [])
+    return view.type === 'state' && view.external?.of == null && required.length === 0 && holdersOf(views, entity).some((holder) => holder.state === view.name)
+      ? [view.name]
+      : []
   })
   /** @type {Set<() => void>} 指せる利用者か、リンクの要る利用者が、変わったときに呼ぶ相手（ホストと、置いてある要素） */
   const listeners = new Set()
@@ -1089,8 +1177,13 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
   let told = ''
   const refresh = () => {
     acting = new Set(subjects.flatMap(({ name, field }) => session.candidates(name, field).filter((id) => session.can(name, { [field]: id }))))
-    const things = link?.type === 'state' && linkedThing !== null && pageLink !== undefined ? instancesOf(shapeOf(link.schema), session.loaded(link.name).value, linkedThing.entity) : []
-    linking = new Set(things.flatMap((thing) => (linkedThing !== null && typeof thing[linkedThing.key] === 'string' ? [/** @type {string} */ (thing[linkedThing.key])] : [])))
+    const things =
+      link?.type === 'state' && linkedThing !== null && pageLink !== undefined
+        ? instancesOf(shapeOf(link.schema), session.loaded(link.name).value, linkedThing.entity)
+        : []
+    linking = new Set(
+      things.flatMap((thing) => (linkedThing !== null && typeof thing[linkedThing.key] === 'string' ? [(thing[linkedThing.key])] : [])),
+    )
     const telling = JSON.stringify([[...acting], [...linking]])
     if (telling === told) return
     told = telling
@@ -1101,7 +1194,7 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
   const look = (pointed) => {
     if (seen === undefined || looked.has(pointed)) return
     looked.add(pointed)
-    // NOTE: 調べられなくても、口が出ないだけ（元も、失敗は捨てる）
+    // NOTE: 調べられなくても、口が出ないだけ
     queueMicrotask(() => { void performed(session, seen.operation, { [seen.input]: pointed }) })
   }
   // 面に見せるのは、指される「もの」を持つ状態と、設定に書いた操作だけ（書いた順）。面は、同じセッションの覚えを見る
@@ -1126,7 +1219,15 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
           const wanted = withLink && linking.has(id) && pageLink !== undefined && shown !== null && link != null
           if (wanted === (undo !== null)) return
           if (!wanted) undo?.()
-          undo = wanted ? pageLink(container, { site, path: shown.href ?? shown.path, title: shown.title, ...(shown.icon === undefined ? {} : { icon: shown.icon }), hint: link.text.name }) : null
+          undo = wanted
+            ? pageLink(container, {
+                site,
+                path: shown.href ?? shown.path,
+                title: shown.title,
+                ...(shown.icon === undefined ? {} : { icon: shown.icon }),
+                hint: link.text.name,
+              })
+            : null
         }
         redraw()
         listeners.add(redraw)
@@ -1158,7 +1259,11 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
           if (flights > 0 || polling !== null) return
           polling = setInterval(() => {
             // 面が描き直しを控えている間は、まだ出ていない窓が在りうる
-            if (flights > 0 || hasOpenWindow(holder) || /** @type {{ isUpdatePending?: boolean } | null} */ (holder.firstElementChild)?.isUpdatePending === true) return
+            if (
+              flights > 0 ||
+              hasOpenWindow(holder) ||
+              /** @type {{ isUpdatePending?: boolean } | null} */ (holder.firstElementChild)?.isUpdatePending === true
+            ) return
             if (kept) drop()
             else release()
             if (!acting.has(id)) for (const listener of [...listeners]) listener()
@@ -1181,7 +1286,12 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
             }
           })(),
         }
-        if (entity !== undefined) void dom({ container: holder, place: 'attached', site, ...(style === undefined ? {} : { style }) }).point({ session: tracked, appName: definition.name, entity, id })
+        if (entity !== undefined) void dom({ container: holder, place: 'attached', site, ...(style === undefined ? {} : { style }) }).point({
+            session: tracked,
+            appName: definition.name,
+            entity,
+            id,
+          })
         return () => {
           listeners.delete(redraw)
           unkeep()
@@ -1273,6 +1383,14 @@ function regionOf(views, stateNames) {
 }
 
 /**
+ * ノートのメニューの項目を出す関数を作る。
+ *
+ * メニュー: ホストが、指したノートを渡して呼ぶたびに、新しいセッションをつなぎ、排他な操作の組（コアが表現から導いたもの）のうち、
+ * そのノートについて、いま実行できる側の操作を、項目の記述（データ）にして返す。描くのは、ホスト。部品は選ばない。
+ * どちらの側かが、まだ分からない組は、コアが「確かめるために読む」と答えた状態を読んでから決める（そのあいだは Promise）。
+ * 読むのは、作者の read（ホストが、もう持っている答えを使うかは、アプリのインフラ層が決める。ここは、知らない）。
+ * 押されたら、設定に書いた実績をホストに付けさせてから、始められた操作を、成り行きを描くポートへ渡す（ポートが、実行して、待ち・済んだ印・誤りの窓を描く）。
+ * ポートは、組み立てる側が渡す。省くと、dom アダプターの follow で、文書の body に置いた面に描く（部品は、スタイルが、要件から選ぶ。ホストは、何も出さない）。
  * @param {Definition} definition
  * @param {readonly View[]} views 登録のときの describe() の結果
  * @param {NoteMenuSettings} items
@@ -1297,10 +1415,17 @@ function noteMenuOf(definition, views, items, host, person, course) {
       .filter((set) => set.members.some((member) => Object.hasOwn(items, member.operation)))
       .flatMap(/** @returns {(MenuEntry | Promise<MenuEntry>)[]} */ (set) => {
         /** @type {Side[]} */
-        const sides = set.members.map((member) => ({ operation: member.operation, subject: { field: member.field, id: note.id }, refs: { [member.field]: note.id } }))
+        const sides = set.members.map((member) => ({
+          operation: member.operation,
+          subject: { field: member.field, id: note.id },
+          refs: { [member.field]: note.id },
+        }))
         const open = () => sides.filter((side) => session.can(side.operation, side.refs))
         /** @param {Side} side */
-        const entry = (side) => entryOf(now, items, host, side, () => { course.follow({ session, appName: definition.name, operation: side.operation, subject: side.subject }) })
+        const entry = (side) =>
+          entryOf(now, items, host, side, () => {
+            course.follow({ session, appName: definition.name, operation: side.operation, subject: side.subject })
+          })
         // 確かめるために読むものが無ければ、いま決まる。どちらも実行できない組（ログインしていない、など）は、項目を出さない
         if (sides.every((side) => session.undetermined(side.operation, side.refs).length === 0)) return open().map(entry)
         return [(async () => {
