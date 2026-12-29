@@ -1598,8 +1598,8 @@ importers:
         specifier: 3.3.3
         version: 3.3.3
       msie:
-        specifier: https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/e8563a02b93e5e46c283d9b54d9ea704e9fef8d25cdf9c67ced9800483b442dc
-        version: multi-surface-interface-exposer@https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/e8563a02b93e5e46c283d9b54d9ea704e9fef8d25cdf9c67ced9800483b442dc(esbuild@0.28.2)(playwright-core@1.58.2)(zod@4.6.7)
+        specifier: https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/17e13b885d9751786fb3f73a79bc8026f8e1f6b8a496a45e539a84bfd7a7af3f
+        version: multi-surface-interface-exposer@https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/17e13b885d9751786fb3f73a79bc8026f8e1f6b8a496a45e539a84bfd7a7af3f(esbuild@0.28.2)(playwright-core@1.58.2)(zod@4.6.7)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -6769,8 +6769,8 @@ packages:
   muggle-string@0.4.1:
     resolution: {integrity: sha512-VNTrAak/KhO2i8dqqnqnAHOa3cYBwXEZe9h+D5h/1ZqFSTEFHdM65lR7RoIqq3tBBYavsOXV84NoHXZ0AkPyqQ==}
 
-  multi-surface-interface-exposer@https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/e8563a02b93e5e46c283d9b54d9ea704e9fef8d25cdf9c67ced9800483b442dc:
-    resolution: {integrity: sha512-Q64PUG0ILOYx8dJDc5UgwlsFaf8iY8Asnayzj9howw9LvYXgZjfeiKfW4oLsGzlqj50AmECyKZjq1rjgNrZz/Q==, tarball: https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/e8563a02b93e5e46c283d9b54d9ea704e9fef8d25cdf9c67ced9800483b442dc}
+  multi-surface-interface-exposer@https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/17e13b885d9751786fb3f73a79bc8026f8e1f6b8a496a45e539a84bfd7a7af3f:
+    resolution: {integrity: sha512-mVFNF2v60DmPcnVDoQ8BjG8ITtx0pfs5PpZh2WpoD/0MYy/ULEdJ61C61/5o3EUgvzHfdg9o5o34lgQ9HNKT6Q==, tarball: https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/17e13b885d9751786fb3f73a79bc8026f8e1f6b8a496a45e539a84bfd7a7af3f}
     version: 0.1.0
     peerDependencies:
       arktype: 3.0.6
@@ -14723,7 +14723,7 @@ snapshots:
 
   muggle-string@0.4.1: {}
 
-  multi-surface-interface-exposer@https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/e8563a02b93e5e46c283d9b54d9ea704e9fef8d25cdf9c67ced9800483b442dc(esbuild@0.28.2)(playwright-core@1.58.2)(zod@4.6.7):
+  multi-surface-interface-exposer@https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/17e13b885d9751786fb3f73a79bc8026f8e1f6b8a496a45e539a84bfd7a7af3f(esbuild@0.28.2)(playwright-core@1.58.2)(zod@4.6.7):
     dependencies:
       lit: 3.3.3
     optionalDependencies:
