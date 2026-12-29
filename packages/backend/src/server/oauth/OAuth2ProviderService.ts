@@ -738,6 +738,14 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 					permission: scopes,
 				});
 
+				// A new approval made after a revocation while the token was being written did not see it
+				const held = await withoutRevokedSinceConsent(this.pluginStateService, scopes, granted.pluginConsent);
+				if (held.length === 0) {
+					await this.accessTokensRepository.delete({ token: accessToken });
+					throw new InvalidGrantError('grant request is invalid');
+				}
+				if (held.length < scopes.length) await this.accessTokensRepository.update({ token: accessToken }, { permission: held });
+
 				if (granted.revoked) {
 					this.#logger.info('Canceling the token as the authorization code was revoked in parallel during the process.');
 					await this.accessTokensRepository.delete({ token: accessToken });
@@ -745,12 +753,12 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				}
 
 				granted.grantedToken = accessToken;
-				this.#logger.info(`Generated access token for ${granted.clientId} for user ${granted.userId}, with scope: [${scopes}]`);
+				this.#logger.info(`Generated access token for ${granted.clientId} for user ${granted.userId}, with scope: [${held}]`);
 
 				reply.send({
 					access_token: accessToken,
 					token_type: 'Bearer',
-					scope: scopes.join(' '),
+					scope: held.join(' '),
 				});
 			} catch (error) {
 				sendOAuthProviderError(reply, normalizeOAuthProviderError(error));

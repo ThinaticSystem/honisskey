@@ -327,6 +327,47 @@ describe('permissions of plugins for other apps', () => {
 		assert.strictEqual((await use('i', token)).status, 200);
 	});
 
+	test('a revocation and a new approval made while the token is being written count for it', async () => {
+		await approveMogomogo();
+		await approve('probe');
+		// The insert of the token waits for a lock that is held here until the plugin is revoked and approved again
+		const lock = db.createQueryRunner();
+		await db.query('CREATE OR REPLACE FUNCTION hold_token() RETURNS trigger AS $f$ BEGIN PERFORM pg_advisory_xact_lock(4242); RETURN NEW; END $f$ LANGUAGE plpgsql');
+		await db.query('CREATE TRIGGER hold_token BEFORE INSERT ON "access_token" FOR EACH ROW EXECUTE FUNCTION hold_token()');
+		const writing = async (scope: string) => {
+			const request = await authorize(scope);
+			assert.ok(request.consent, request.error ?? '');
+			const exchange = await request.consent();
+			await lock.query('SELECT pg_advisory_lock(4242)');
+			const answer = exchange();
+			while ((await db.query('SELECT 1 FROM pg_locks WHERE locktype = \'advisory\' AND objid = 4242 AND NOT granted')).length === 0) {
+				await new Promise(resolve => setTimeout(resolve, 20));
+			}
+			await change('mogomogo', { revoke: true });
+			await approveMogomogo();
+			await lock.query('SELECT pg_advisory_unlock(4242)');
+			return await answer;
+		};
+
+		try {
+			const token = await writing(`read:account ${READ} write:plugin:probe`);
+			assert.deepStrictEqual(token.scope?.split(' '), ['read:account', 'write:plugin:probe']);
+			assert.strictEqual(await refusedFor('mogomogo/config', token.access_token!), 'PERMISSION_DENIED');
+			// The permissions of core and of other plugins stay
+			assert.strictEqual((await use('i', token.access_token!)).status, 200);
+			assert.strictEqual(await runProbe(token.access_token!), 'ran');
+
+			// Nothing left to give: no token at all, as for an exchange after the revocation
+			const count = async () => (await db.query('SELECT 1 FROM "access_token"')).length;
+			const before = await count();
+			assert.strictEqual((await writing(READ)).error, 'invalid_grant');
+			assert.strictEqual(await count(), before);
+		} finally {
+			await lock.release();
+			await db.query('DROP TRIGGER hold_token ON "access_token"');
+		}
+	});
+
 	test('the words of a plugin come as one line of plain text', async () => {
 		await approve('probe');
 		const words = (await describable('en-US')).find(entry => entry.permission === 'write:plugin:probe')!;
