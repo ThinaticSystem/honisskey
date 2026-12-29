@@ -1,5 +1,5 @@
 /**
- * 本家が外して取っておく面（閉じたタイムラインの小窓・離れたページ）で始めた操作が、その場で成り行きを出すこと。
+ * 本家が外して取っておく面（閉じたタイムラインの小窓・離れたページ・外したウィジェット）で始めた操作が、その場で成り行きを出すこと。
  * テスト用のページ（test-browser/page/rollCall.js。点呼の、小さな定義）を、実際のヘッドレス Chromium で開く。通信しない。
  * 確かめること: 失敗は、面が外れていても、すぐ誤りの窓に出る（戻した後でも）。成功は、待ちの窓が閉じるだけで、済んだ印も出さない。
  * 窓が閉じた後は、生かしていた面が片付く
@@ -16,7 +16,7 @@ const FAILED = '点呼できませんでした'
 
 /**
  * @param {import('node:test').TestContext} t
- * @param {'page' | 'window'} place
+ * @param {'page' | 'window' | 'widget'} place
  * @returns {ReturnType<typeof openPage>} 開いたページ。出た窓の名前と、読み上げの区画の文を、ページの中で覚える
  */
 async function openRoll(t, place) {
@@ -46,7 +46,7 @@ const kept = (page) => page.locator('[data-surface-kept], [data-surface-away]').
 /**
  * 操作を押して、実行の途中で止める
  * @param {import('node:test').TestContext} t
- * @param {'page' | 'window'} place
+ * @param {'page' | 'window' | 'widget'} place
  * @param {string} name 口の名前
  */
 async function started(t, place, name) {
@@ -76,7 +76,7 @@ async function assertCleared(page) {
 }
 
 describe('本家が外して取っておく面で始めた操作（ヘッドレス Chromium）', () => {
-  for (const [where, place] of /** @type {const} */ ([['ページ', 'page'], ['タイムラインの小窓', 'window']])) {
+  for (const [where, place] of /** @type {const} */ ([['ページ', 'page'], ['タイムラインの小窓', 'window'], ['ウィジェット', 'widget']])) {
     test(`${where}: 途中で外れて失敗すると、その場で誤りの窓が出る。戻しても、2 度は出ない`, async (t) => {
       const { page, pageErrors, consoleErrors } = await started(t, place, '確認する')
       await control(page, 'failNext')

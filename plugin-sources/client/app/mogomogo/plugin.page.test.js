@@ -1019,6 +1019,36 @@ describe('本家が外して取っておく面で始めたモゴモゴの失敗�
   }
 })
 
+describe('ウィジェットで聞き始めた失敗（偽のホスト、幅 390）', () => {
+  for (const [how, removed] of /** @type {const} */ ([
+    ['ページを移って面が取っておかれても', () => { globalThis.fakeHost.takeOutMain() }],
+    ['ウィジェットを外しても（列を消しても）', () => {
+      globalThis.fakeHost.leavePage()
+      globalThis.fakeHost.takeOutMain()
+    }],
+  ])) {
+    test(`答えの前に${how}、誤りの窓が、その場で出る`, async (t) => {
+      const opened = await openPage(t, 'mogomogoPlugin', { width: 390, files: HOST_FILES, page: { fake: {}, latencyInMs: 30 } })
+      const { page } = opened
+      await page.evaluate(() => globalThis.fakeHost.openWidget())
+      await page.evaluate(() => {
+        globalThis.mogomogoFake.holdNext('listen', 600)
+        globalThis.mogomogoFake.failNext('listen', 'disabled')
+      })
+      await row(page, 'ぽぽ').getByRole('button', { name: T.prickEars }).click()
+      await eventually(async () => (await requests(page)).includes('mogomogo/listen/start'), true)
+      await page.evaluate(removed)
+
+      const dialog = page.locator('dialog[open]')
+      await dialog.waitFor({ timeout: 3_000 })
+      assert.match(await dialog.innerText(), new RegExp(T.failedToPrickEars))
+      await dialog.getByRole('button', { name: GOT_IT }).click()
+      await eventually(() => page.locator('[data-surface-kept], [data-surface-away]').count(), 0)
+      assertQuiet(opened)
+    })
+  }
+})
+
 describe('どのページにも残る面の、ほかの場面（偽のホスト、幅 390）', () => {
   test('ログインしていなければ、面を足さない', async (t) => {
     const opened = await openPage(t, 'mogomogoPlugin', { width: 390, files: HOST_FILES, page: { user: null, path: PATH }, permissions: ['notifications'] })

@@ -317,15 +317,10 @@ function widgetOf(definition, views, { state: stateName, icon }, identify, { sty
     title: view.text.name,
     ...(icon === undefined ? {} : { icon }),
     ...(shown === null ? {} : { link: { path: shown.path, title: shown.title } }),
-    mount: (container) => {
-      // ページと同じに、自分の入れ物を 1 つ挟んで、入れ物ごと外す。置かれたウィジェットごとに、別の面（同じ状態の読みを、分け合うかは、アプリのインフラ層が決める）
-      const holder = document.createElement('div')
-      container.append(holder)
-      keepInClient(holder, host)
-      // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
-      void dom({ container: holder, identify, site: 'widget', ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
-      return () => { holder.remove() }
-    },
+    // ページと同じに、自分の入れ物を 1 つ挟んで、入れ物ごと外す。置かれたウィジェットごとに、別の面（同じ状態の読みを、分け合うかは、アプリのインフラ層が決める）
+    mount: (container) => keptSurface(container, surfaced(narrowed), host, (holder, tracked) => {
+      void dom({ container: holder, identify, site: 'widget', ...(style === undefined ? {} : { style }) }).mount(tracked)
+    }),
   }
 }
 
@@ -1343,7 +1338,7 @@ function anchorOf(moved) {
 }
 
 /**
- * ページと、タイムラインのボタンの小窓の面を、置く先の要素に置く。本家は、離れたページと、閉じた窓の中身を、外して取っておくが、
+ * ページと、タイムラインのボタンの小窓と、ウィジェットの面を、置く先の要素に置く。本家は、離れたページと、閉じた窓の中身を、外して取っておくが、
  * 文書から外れた面は描かれず、成り行きの窓も出ない。そこで、面で始めた操作の途中で外れたら、面を見えない所へ移して、
  * 答えが来て、出した窓が閉じるまで、生かす（利用者の小窓の面と同じ）。置く先の要素が戻ったら、面も戻す。
  * @param {Element} container ホストが渡した、置く先の要素

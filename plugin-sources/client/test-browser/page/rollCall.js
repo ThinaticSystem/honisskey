@@ -3,10 +3,10 @@
  * 宣言は、この中の、小さな定義「点呼」: まだ確認していない人の一覧（見ている側へ、値を知らせる）と、その人を確認する操作が 2 つ。
  * check は値を返さず、stamp は時刻を返す。どちらも、排他な操作の組ではない。
  * 置き方は `globalThis.pageOptions.place`: 'user' は、偽のホスト（host/misskey.fixture.js）の利用者の小窓に添える面、'persistent' は、どのページにも残る面、
- * 'page' は、ページ、'window' は、タイムラインのボタンの小窓。通信しない。
+ * 'page' は、ページ、'window' は、タイムラインのボタンの小窓、'widget' は、ウィジェット。通信しない。
  * `globalThis.testControl`: `hold()` は実行を止め、`release()` は放す。`contradictNext()` は、次の 1 回の実行の途中に、「まだ確認していない」という値を知らせ、確認しない。
  * `failNext()` は、次の 1 回を、失敗させる。`leave()` は、小窓を閉じる（添えた面を外す）。`calls()` は、実行の記録。
- * 'page' と 'window' では、本家が、面を外して取っておくこと（閉じた小窓・離れたページ）が `takeOut()`、戻すことが `putBack()`、捨てることが `discard()`。`turnOff()` は、このプラグインを切る
+ * 'page' と 'window' と 'widget' では、本家が、面を外して取っておくこと（閉じた小窓・離れたページ）が `takeOut()`、戻すことが `putBack()`、捨てることが `discard()`。`turnOff()` は、このプラグインを切る
  */
 import { z } from 'zod'
 import { app, operation, present, start, state } from 'msie'
@@ -79,16 +79,24 @@ let leave = () => {}
 /** 本家が持つ、ページか小窓の面の操作 */
 let held = { takeOut: () => {}, putBack: () => {}, discard: () => {}, turnOff: () => {} }
 
-/** 偽のホストの、ページかタイムラインのボタンの小窓に、面を置く */
+/** 偽のホストの、ページかタイムラインのボタンの小窓かウィジェットに、面を置く */
 async function inHost() {
   const fake = createFakeHost({ origin: location.origin, user: { id: 'me', username: 'me' }, token: 'token' })
   install(fake.host)
-  await start(roll(undefined), {
-    misskeyPlugin: place === 'page' ? { page: { path: '/roll', title: '点呼' } } : { timelineButton: { state: 'members' } },
-  })
+  const settings = {
+    page: { page: { path: '/roll', title: '点呼' } },
+    window: { timelineButton: { state: 'members' } },
+    widget: { widget: { state: 'members' } },
+  }[place]
+  await start(roll(undefined), { misskeyPlugin: settings })
   const container = document.createElement('div')
   document.body.append(container)
-  const unmount = place === 'page' ? fake.openPage('/roll', container) : fake.openTimelineButton(container)
+  const placing = {
+    page: () => fake.openPage('/roll', container),
+    window: () => fake.openTimelineButton(container),
+    widget: () => fake.openWidget('members', container),
+  }[place]
+  const unmount = placing()
   held = {
     takeOut: () => { container.remove() },
     putBack: () => { document.body.append(container) },

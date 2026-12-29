@@ -48,6 +48,11 @@ globalThis.fakeHost = {
     fake.openTimelineButton(document.querySelector('main'))
     while (document.querySelector(`main ${SURFACE}`) === null) await new Promise((resolve) => { requestAnimationFrame(resolve) })
   },
+  /** 本家が、置いたウィジェットの中身を main に置く（外すのは leavePage） */
+  openWidget: async () => {
+    leave = fake.openWidget('broadcasters', document.querySelector('main'))
+    while (document.querySelector(`main ${SURFACE}`) === null) await new Promise((resolve) => { requestAnimationFrame(resolve) })
+  },
   /** 本家が、利用者の小窓を出して、置き場所を描く。返るのは、置けた数。小窓は closePopup で閉じる */
   openPopup: (userId) => {
     const box = document.createElement('div')
