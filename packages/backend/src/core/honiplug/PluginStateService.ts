@@ -328,6 +328,13 @@ export class PluginStateService {
 		this.activeCache = null;
 	}
 
+	/** Whether a token has this permission now */
+	@bindThis
+	public async tokenHas(tokenId: string, permission: string): Promise<boolean> {
+		const found: unknown[] = await this.pluginStatesRepository.query('SELECT 1 FROM "access_token" WHERE "id" = $1 AND $2 = ANY("permission")', [tokenId, permission]);
+		return found.length > 0;
+	}
+
 	@bindThis
 	public async revocations(name: string): Promise<number> {
 		return (await this.readState(name))?.revocations ?? 0;

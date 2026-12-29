@@ -859,6 +859,11 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		return plugin != null && (await this.pluginStateService.status(plugin.manifest)).usable;
 	}
 
+	@bindThis
+	public async tokenHas(tokenId: string, permission: string): Promise<boolean> {
+		return this.pluginStateService.tokenHas(tokenId, permission);
+	}
+
 	/** Whether `blockerId` blocks `blockeeId` at this moment, asked of the database: caches can be a minute old */
 	@bindThis
 	public async blocksNow(blockerId: string, blockeeId: string): Promise<boolean> {
