@@ -41,6 +41,8 @@ describe('Misskey の見た目の、ものに添えた面を、本棚の宣言�
   test('頭（user.header）: 指された人の、いま押せる側の口だけが、「…」の口の手前に、同じ高さで並ぶ。見えるのは、絵と短い名前。正式な名前は、読み上げと吹き出し。人の名前は、描かない', async (t) => {
     const { page, pageErrors, consoleErrors } = await openPage(t, 'attachedLibrary')
     const [lender, borrower] = [await draw(page, 'user.header', 'u1'), await draw(page, 'user.header', 'u2')]
+    await lender.getByRole('button', { name: '本を貸す' }).waitFor()
+    await borrower.getByRole('button', { name: '本を返してもらう' }).waitFor()
 
     assert.deepEqual([await treeOf(lender), await treeOf(borrower)], [['- button "本を貸す": 貸', '- button "…"'], ['- button "本を返してもらう": 返', '- button "…"']])
     const lend = lender.getByRole('button', { name: '本を貸す' })
@@ -184,6 +186,7 @@ describe('Misskey の見た目の、ものに添えた面を、本棚の宣言�
       for (const [name, value] of Object.entries(colors)) document.documentElement.style.setProperty(`--MI_THEME-${name}`, value)
     })
     const [borrower, lender] = [await draw(page, 'admin.user', 'u2'), await draw(page, 'admin.user', 'u1')]
+    await borrower.getByRole('button', { name: '本を取り上げる' }).waitFor()
 
     assert.deepEqual(
       [await treeOf(borrower), await treeOf(lender), await lender.evaluate((box) => box.children.length)],

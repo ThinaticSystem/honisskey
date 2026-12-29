@@ -26,13 +26,40 @@ const TIP = 'ヒントとコツ:'
 const LISTENERS = (/** @type {number} */ count) => T.listenersCount.replace('{n}', String(count))
 
 /**
+ * 偽の層の遅れ（latencyInMs）にこの値を渡すと、遅れる要求は、テストが放すまで終わらない。「読み込み中」「実行の途中」の姿を、機械の速さに左右されずに見るため。
+ * ページのスクリプトより先に置く setTimeout の差し替えで作る。holdFake() で以後の要求を止め、releaseFake() で止めた要求を進める（放した後の要求は、30ms で終わる）
+ */
+const HELD = 999_999_999
+/** @param {boolean} holding 開いた直後から止めるか */
+const holdable = (holding) => `{
+  const native = setTimeout
+  const waiting = []
+  let holding = ${holding}
+  globalThis.setTimeout = (run, delay, ...rest) => {
+    if (delay !== ${HELD}) return native(run, delay, ...rest)
+    return holding ? waiting.push(run) : native(run, 30)
+  }
+  globalThis.holdFake = () => { holding = true }
+  globalThis.releaseFake = () => {
+    holding = false
+    for (const run of waiting.splice(0)) run()
+  }
+}`
+
+/**
  * @param {import('node:test').TestContext} t
- * @param {{ width?: number, fake?: Record<string, unknown>, latencyInMs?: number }} [options]
+ * @param {{ width?: number, fake?: Record<string, unknown>, latencyInMs?: number, holding?: boolean }} [options]
  * @returns {Promise<Opened>} モゴモゴの経路を描いた所
  */
 // 通知は、許してある端末にする。許可を求める出方は、kit/misskey.notification.test.js と、本物のホストのテストが見る
-const open = (t, { width = 390, fake = {}, latencyInMs = 30 } = {}) =>
-  openPage(t, 'mogomogoPlugin', { width, files: HOST_FILES, page: { path: PATH, fake, latencyInMs }, permissions: ['notifications'] })
+const open = (t, { width = 390, fake = {}, latencyInMs = 30, holding = false } = {}) =>
+  openPage(t, 'mogomogoPlugin', {
+    width, files: HOST_FILES, page: { path: PATH, fake, latencyInMs }, permissions: ['notifications'], scripts: [holdable(holding)],
+  })
+/** @param {Page} page */
+const hold = (page) => page.evaluate(() => { globalThis.holdFake() })
+/** @param {Page} page */
+const release = (page) => page.evaluate(() => { globalThis.releaseFake() })
 
 /** @param {Page} page @returns {Promise<string[]>} 面に出ている文字 */
 const lines = async (page) => (await shownScene(page)).lines
@@ -75,6 +102,8 @@ const player = (page) => page.locator(PERSISTENT)
 /** @param {Page} page @returns {Promise<string[]>} どのページにも残る面の、支援技術向けの木（1 行ずつ。リンクの行き先は、除く） */
 const playerTree = async (page) =>
   (await player(page).count()) === 0 ? [] : (await player(page).ariaSnapshot()).split('\n').filter((line) => line !== '' && !/^\s*- \/url:/.test(line))
+/** @param {Page} page 面の「聞くのをやめる」口が、繋いでいる途中の姿でなくなるまで待つ（描かれた直後は、まだ繋いでいる途中） */
+const connected = (page) => eventually(() => player(page).getByRole('button', { name: T.foldEars, exact: true }).getAttribute('aria-disabled'), null)
 /** @param {Page} page @returns {Promise<string>} フォーカスのある口（「役割 名前」。ラジオボタンは、選ばれていれば ✓）。どこにも無ければ body */
 const focused = (page) => page.evaluate(() => {
   let active = document.activeElement
@@ -230,9 +259,10 @@ for (const width of [390, 1280]) {
 describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 390）', () => {
   test('読み込み中: 自分のモゴモゴ（手元で分かる）は、待たずに出る。モゴモゴ中の人は、読めるまで、節の題と、待ちの印 1 つ。読めたら、中身に替わる', async (t) => {
     // どの状態も、まだ読めていないあいだは、待ちの印 1 つだけ、という決まり（kit/misskey/page.js）は、そのまま（kit/misskey.page.test.js）。モゴモゴは、起動で、設定を読まなくなったので、その相が無い
-    const { page } = await open(t, { latencyInMs: 700 })
+    const { page } = await open(t, { latencyInMs: HELD, holding: true })
     assert.deepEqual(await lines(page), [...HEAD, ...SETTINGS, T.start, T.mogomogoingUsers])
     assert.equal(await page.locator('.mk-loading').count(), 1, '待ちの印（本家の MkLoading と同じく、読み上げには出さない絵）')
+    await release(page)
     await eventually(() => lines(page), IDLE)
     assert.equal(await page.locator('.mk-loading').count(), 0)
   })
@@ -391,9 +421,10 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
   })
 
   test('待ちのあいだは、口が、薄くなって、押せない（本家の MkButton の wait と同じ。待ちの印も、窓も、出ない）。済んだことは、読み上げへ、作者の文で知らせる', async (t) => {
-    const { page } = await open(t, { latencyInMs: 400 })
+    const { page } = await open(t, { latencyInMs: HELD })
     await eventually(() => lines(page), IDLE)
     const live = page.locator('body > [aria-live="polite"]')
+    await hold(page)
     await button(page, T.start).click()
     // 口は disabled にしない（フォーカスを失わせない）。実行の途中であることは、操作のフォームの aria-busy が持つ
     await eventually(
@@ -409,11 +440,13 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
       ['true', 'true', 0, false, '0.5', 'wait'],
     )
     assert.equal(await page.locator('dialog[open]').count(), 0)
-    assert.equal(await page.getByRole('radiogroup', { name: T.channelMode }).getAttribute('aria-disabled'), 'true', '始めている途中は、選択肢も変えられない')
+    await eventually(() => page.getByRole('radiogroup', { name: T.channelMode }).getAttribute('aria-disabled'), 'true', '始めている途中は、選択肢も変えられない')
+    await release(page)
     await button(page, T.stop).waitFor()
     await eventually(() => live.innerText(), T.announceStarted)
     assert.equal(await page.locator('dialog[open]').count(), 0, '済んだ印の窓も、出ない')
     // 聞く: すぐ、「聞くのをやめる」の口に替わり、繋いでいるあいだ、その口は、押せない
+    await hold(page)
     await row(page, 'ゆずはら').getByRole('button', { name: T.prickEars }).click()
     await eventually(
       () =>
@@ -422,6 +455,7 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
           .evaluate((element) => [element.getAttribute('aria-disabled'), element.querySelectorAll('.mk-loading').length]),
       ['true', 0],
     )
+    await release(page)
     await eventually(() => live.innerText(), T.announcePrickedEars.replace('{name}', 'ゆずはら'))
     await eventually(() => row(page, 'ゆずはら').getByRole('button', { name: T.foldEars }).getAttribute('aria-disabled'), null)
     // 幅 390 では、配信中・聞いているあいだ、どのページにも残る面が、この行の口の上に重なる。ここは、口へ、じかに click を送る
@@ -955,9 +989,10 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
   })
 
   test('繋いでいる途中の相手は、人数の代わりに「接続中」。そのあいだ、面の「聞くのをやめる」口は、薄くなって、押せない（音量のつまみは、動かせる）。繋がると、人数が出て、押せる', async (t) => {
-    const opened = await open(t, { latencyInMs: 600 })
+    const opened = await open(t, { latencyInMs: HELD })
     const { page } = opened
     await eventually(() => lines(page), IDLE)
+    await hold(page)
     await row(page, 'ぽぽ').getByRole('button', { name: T.prickEars }).click()
     await eventually(async () => (await playerTree(page))[2], `  - text: ぽぽ ${T.connecting}`)
     const fold = player(page).getByRole('button', { name: T.foldEars })
@@ -972,6 +1007,7 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
     assert.deepEqual((await playerTree(page)).slice(3), ['  - group "ぽぽの音量":', '    - slider "ぽぽの音量": "1"', `  - button "${T.foldEars}" [disabled]`])
     await fold.click({ force: true })
     assert.equal(await player(page).getByRole('slider').isDisabled(), false, '音量のつまみは、繋いでいる途中も、動かせる')
+    await release(page)
     await eventually(async () => (await playerTree(page))[2], `  - text: ぽぽ ${LISTENERS(1)}`)
     assert.deepEqual(await look(), [null, false, '1', 'pointer'], '繋がったあとの、面の口')
     assert.deepEqual(
@@ -993,6 +1029,8 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
     await row(page, 'ゆずはら').getByRole('button', { name: T.prickEars }).click()
     await row(page, 'ゆずはら').getByRole('button', { name: T.foldEars }).waitFor()
     await eventually(() => page.evaluate(() => globalThis.fakeHost.persistents()), [true])
+    // 続いている聞き耳を終わらせる（繋いでいる途中の終わりは、real/app.test.js）
+    await connected(page)
     await page.evaluate(() => { globalThis.mogomogoFake.endByServer() })
     await eventually(
       () => page.evaluate(() => [globalThis.fakeHost.persistents(), document.querySelector('#persistent')?.hasAttribute('hidden')]),
@@ -1012,6 +1050,8 @@ describe('どのページにも残る面の、ほかの場面（偽のホスト�
     await button(page, T.stop).waitFor()
     await row(page, 'ぽぽ').getByRole('button', { name: T.prickEars }).click()
     await eventually(async () => (await playerTree(page)).some((line) => line.includes('slider')), true)
+    // 乱れは、繋がった聞き耳にだけ起こせる
+    await connected(page)
     const calm = await playerTree(page)
     const notices = () => player(page).getByRole('status').allInnerTexts().then((texts) => texts.map((text) => text.trim()))
     const enabled = () => Promise.all([T.stop, T.foldEars].map((name) => player(page).getByRole('button', { name, exact: true }).isEnabled()))
@@ -1127,8 +1167,10 @@ describe('行に並ぶ、入力の無い操作の口（偽のホスト。モデ�
 
 describe('変えられないあいだに、選んだ口（偽のホスト）', () => {
   test('入力の機器を替えている途中に、送信するチャンネルを矢印で選んでも、印もフォーカスも、いまの値に残る（次の Tab は、組の外へ出る）', async (t) => {
-    const opened = await open(t, { width: 1280, latencyInMs: 3_000 })
+    const opened = await open(t, { width: 1280 })
     const { page } = opened
+    // 機器の切り替えは、このテストのあいだは終わらない（遅さに頼ると、混んだ機械で、切り替えが先に終わる）
+    await page.evaluate(() => { globalThis.mogomogoFake.holdNext('selectInputDevice', 600_000) })
     const group = page.getByRole('radiogroup', { name: T.channelMode })
     const radio = (/** @type {string} */ name) => page.getByRole('radio', { name })
     // 鍵の掛かる所までは、押すたびに、フォーカスの移った先を待つ（描く前に次のキーを押すと、機器が選ばれず、鍵が掛からない。混んだ機械で落ちた）
@@ -1141,8 +1183,8 @@ describe('変えられないあいだに、選んだ口（偽のホスト）', (
     await press('Tab', `radio ${T.defaultDevice} ✓`)
     await press('ArrowDown', 'radio 内蔵マイク ✓')
     await press('Tab', `radio ${T.channelModeStereo} ✓`)
-    // ここからは、待たない（機器を替え終わる前 = 偽のホストの遅れ 3 秒のあいだに、押す）
-    assert.equal(await group.getAttribute('aria-disabled'), 'true', '替えている途中')
+    // 切り替えているあいだの姿が、描かれるのを待つ（キーの後の描き直しは、すぐとは限らない）
+    await eventually(() => group.getAttribute('aria-disabled'), 'true', '替えている途中')
     await page.keyboard.press('ArrowLeft')
     const state = (/** @type {string} */ name) => radio(name).evaluate((input) => [input.matches(':focus'), /** @type {HTMLInputElement} */ (input).checked])
     assert.deepEqual([await state(T.channelModeStereo), await state(T.channelModeMono)], [[true, true], [false, false]])

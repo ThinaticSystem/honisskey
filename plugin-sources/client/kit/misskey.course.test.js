@@ -27,14 +27,15 @@ const CANCEL = 'キャンセル'
 
 /**
  * @param {import('node:test').TestContext} t
+ * @param {readonly string[]} [scripts] ページのスクリプトより先に実行するスクリプト
  * @returns {Promise<Opened & { server: MockServer }>} フォローの画面を、Misskey のスタイルで開いたもの
  */
-async function openFollow(t) {
+async function openFollow(t, scripts = []) {
   const server = await startMockServer()
   t.after(server.close)
   const relay = await startCorsRelay(server.url)
   t.after(relay.close)
-  const opened = await openPage(t, 'follow', { page: { origin: relay.url, token: TOKEN, identity: ME, shown: shownFrom(server), style: 'misskey' } })
+  const opened = await openPage(t, 'follow', { page: { origin: relay.url, token: TOKEN, identity: ME, shown: shownFrom(server), style: 'misskey' }, scripts })
   await userOf(opened.page, 'user004').waitFor()
   return { ...opened, server }
 }
@@ -48,6 +49,16 @@ const requestsOf = (server) =>
   server.requests
     .filter((request) => request.path !== '/api/following/requests/list')
     .map((request) => `${request.path.replace('/api/', '')} ${request.body.userId}`)
+/**
+ * 済んだ印の窓が自分で閉じる時計（1 秒。kit/misskey/course.js の DONE_SHOWN_IN_MS）を、テストが放すまで止める。
+ * 行の読み直しが 1 秒より遅い機械では、行が消えたのを見る前に窓が閉じてしまうため
+ */
+const HELD_DONE = `{
+  const native = setTimeout
+  const waiting = []
+  globalThis.setTimeout = (run, delay, ...rest) => (delay === 1000 ? waiting.push(run) : native(run, delay, ...rest))
+  globalThis.closeDone = () => { for (const run of waiting.splice(0)) run() }
+}`
 /** 要求が、続けて増えないことを確かめるために、少し待つ */
 const settle = () => new Promise((resolve) => { setTimeout(resolve, 300) })
 /** 窓を閉じる、送らないやり方 */
@@ -195,7 +206,7 @@ describe('待ちの印の色（本家の MkLoading と同じ主の色。ヘッ�
 
 describe('行が消える操作の成り行き（ヘッドレス Chromium）', () => {
   test('行の「許可」を押すと行は読み直しで消えるが、待ちと済んだ印の窓は面に残って、済んだ印を見せてから自分で閉じる', async (t) => {
-    const opened = await openFollow(t)
+    const opened = await openFollow(t, [HELD_DONE])
     const { page, server } = opened
     const row = page.getByRole('article').filter({ has: page.getByRole('button', { name: '許可', exact: true }) }).first()
     const who = /user\d+/.exec(await row.innerText())?.[0] ?? ''
@@ -207,9 +218,10 @@ describe('行が消える操作の成り行き（ヘッドレス Chromium）', (
       .getByRole('article')
       .filter({ hasText: who })
       .filter({ has: page.getByRole('button', { name: '許可', exact: true }) })
-      .waitFor({ state: 'detached', timeout: 500 })
+      .waitFor({ state: 'detached' })
     await new Promise((resolve) => { setTimeout(resolve, 300) })
     assert.equal(await window.getByRole('img', { name: '完了' }).isVisible(), true)
+    await page.evaluate(() => { globalThis.closeDone() })
     await window.waitFor({ state: 'detached' })
     assert.equal(requestsOf(server).filter((line) => line.startsWith('following/requests/accept')).length, 1)
     assert.deepEqual({ pageErrors: opened.pageErrors, consoleErrors: opened.consoleErrors }, { pageErrors: [], consoleErrors: [] })
