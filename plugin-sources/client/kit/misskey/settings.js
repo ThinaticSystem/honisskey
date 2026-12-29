@@ -151,8 +151,9 @@ export const misskeySettingsPanel = {
 /** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeySwitch = {
   tag: 'honiplug-switch',
-  render: (requirement, tools) => {
+  render: (given, tools) => {
     const { html, nothing, ref, emit, host } = tools
+    const requirement = courseWindow(given, tools)
     const [field] = requirement.fields
     const shown = markedOf(host) === `${requirement.atom}.${field.key}`
     const checked = field.control.form === 'boolean' && field.control.initial
@@ -161,7 +162,6 @@ export const misskeySwitch = {
     const inputId = `${requirement.id}-switch`
     const labelId = `${requirement.id}-label`
     const captionId = `${requirement.id}-caption`
-    courseWindow(requirement, tools)
     /** @param {Event} event 切り替えは、すぐ実行。つまみと入力の印は、事実のまま（済んで、状態が変わったら、描き直しで変わる） */
     const change = (event) => {
       const input = event.target
@@ -207,17 +207,20 @@ function padForSuffix(suffix) {
 /** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeyNumber = {
   tag: 'honiplug-number',
-  render: (requirement, tools) => {
+  render: (given, tools) => {
     const { html, nothing, ref, emit, host } = tools
-    const [field] = requirement.fields
+    const [field] = given.fields
     const { control, shape } = field
     if (control.form !== 'line') return nothing
+    const messages = [...new Set(field.messages)]
+    /** 誤りの窓が閉じたら、直す入力欄へ戻す */
+    const closed = () => { if (messages.length > 0) requestAnimationFrame(() => { host.querySelector('input')?.focus() }) }
+    const requirement = courseWindow(given, tools, { invalid: messages, closed })
     const { run, busy } = requirement
     const words = wordsFor(host)
     const value = control.initial ?? ''
     const shown = markedOf(host) === `${requirement.atom}.${field.key}`
     const inputId = `${requirement.id}-number`
-    const messages = [...new Set(field.messages)]
     const changed = changedInputs.get(host) ?? false
     const change = () => {
       changedInputs.set(host, true)
@@ -235,9 +238,6 @@ export const misskeyNumber = {
     }
     /** @param {KeyboardEvent} event Enter では、保存しない（本家と同じ） */
     const keydown = (event) => { if (event.key === 'Enter') event.preventDefault() }
-    /** 誤りの窓が閉じたら、直す入力欄へ戻す */
-    const closed = () => { if (messages.length > 0) requestAnimationFrame(() => { host.querySelector('input')?.focus() }) }
-    courseWindow(requirement, tools, { invalid: messages, closed })
     return html`<form novalidate class=${`${run.enabled ? 'mk-input-form' : 'mk-input-form mk-disabled'}${shown ? ' mk-marked' :
       ''}`} ${ref(reveal)} aria-busy=${busy ? 'true' : nothing} @submit=${submit}>
         <label class="mk-input-label" for=${inputId}>${field.label}</label>

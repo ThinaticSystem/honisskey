@@ -1019,6 +1019,40 @@ describe('本家が外して取っておく面で始めたモゴモゴの失敗�
   }
 })
 
+describe('始めている間に戻った面（偽のホスト、幅 390）', () => {
+  for (const [where, path] of /** @type {const} */ ([['ページ', PATH], ['タイムラインの小窓', null]])) {
+    test(`${where}: 始める要求の答えの前に離れて戻ると、済むまで「モゴモゴする」は押せず、失敗が出る`, async (t) => {
+      const settings = { width: 390, files: HOST_FILES, page: { path, fake: {}, latencyInMs: 30 }, permissions: ['notifications'] }
+      const opened = await openPage(t, 'mogomogoPlugin', settings)
+      const { page } = opened
+      if (path === null) await page.evaluate(() => globalThis.fakeHost.openTimelineButton())
+      const start = button(page, T.start)
+      await start.waitFor()
+      await page.evaluate(() => {
+        globalThis.kept = document.querySelector('main')
+        globalThis.mogomogoFake.holdNext('start', 2_000)
+        globalThis.mogomogoFake.failNext('start', 'network')
+      })
+      await start.click()
+      // 偽のインフラ層は、遅らせて失敗させる要求を、送った記録に入れない。口が実行中になったことで、始めたと分かる
+      await eventually(() => start.getAttribute('aria-disabled'), 'true')
+      await page.evaluate(() => { globalThis.fakeHost.takeOutMain() })
+      await page.evaluate(() => { document.body.append(globalThis.kept) })
+
+      await eventually(() => start.getAttribute('aria-disabled'), 'true')
+      await start.evaluate((element) => { element.click() })
+      const dialog = page.locator('dialog[open]')
+      await dialog.waitFor({ timeout: 5_000 })
+      assert.match(await dialog.innerText(), new RegExp(T.failedToStart))
+      await dialog.getByRole('button', { name: GOT_IT }).click()
+      await eventually(() => start.getAttribute('aria-disabled'), null)
+      // 戻ってから押した分は、始めていない（始めていれば、失敗しない 2 回目の要求が、記録に入る）
+      assert.deepEqual((await requests(page)).filter((name) => name === 'mogomogo/speak/start'), [])
+      assertQuiet(opened)
+    })
+  }
+})
+
 describe('ウィジェットで聞き始めた失敗（偽のホスト、幅 390）', () => {
   for (const [how, removed] of /** @type {const} */ ([
     ['ページを移って面が取っておかれても', () => { globalThis.fakeHost.takeOutMain() }],

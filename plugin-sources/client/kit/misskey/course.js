@@ -15,6 +15,7 @@
  *   済んだことは、宣言に、済んだことを知らせる文（done）があれば、読み上げへ知らせる。誤りと、確かめは、窓に出す
  * - 済んだが、済むと成り立つことが成り立っていない操作（要件の ensured: false）は、実行の途中ではなく、失敗でもない。待ちの窓を閉じるだけで、済んだ印も、読み上げも出さない
  * - 入力の不正は、ふつうは、入力の所に出る。部品が、不正の文を渡したとき（options.invalid）は、誤りの窓にも出す（設定の面の数の入力）
+ * - 移した面が戻ると、フォームは始まりの状態に戻るが、実行は続いている。済むまで、口は押せない（courseWindow が、実行の途中の要件を返す）
  * - 窓の様子（いま、どれを出しているか）は、部品の要素ごとに持つ。要件が持つのは、実行の途中か・結果・失敗で、「いま届いたか」は持たないので、
  *   実行の途中から、途中でなくなった所を見て、窓を替える。前からあった結果や失敗では、窓を開かない。
  *   窓を出している間は、部品の要素に WINDOW_OPEN の属性を付ける（面を外す側が、窓の済むのを待てる）
@@ -253,23 +254,34 @@ function present(host, course, requirement, { emit }, { invalid, retry, closed }
  * @param {{ quiet?: boolean, invalid?: readonly string[], retry?: (() => void) | null, closed?: (() => void) | null }} [options] quiet が真なら、待ちと、済んだ印は、
  *   出さない（誤りと、確かめだけを出す。待ちを、自分の所に出す部品が使う）。
  *   invalid は、窓に出す、入力の不正の文。retry は、同じ操作を、もう 1 度送る関数（在れば、待てば通る断りの窓を、やり直す口の在る窓にする）。closed は、誤りの窓が閉じた後に呼ぶ
- * @returns {void}
+ * @returns {FormRequirement} 部品が描くのに使う要件。移して生かした面が戻ると、要件は、始まりの状態に戻る。実行が済むまでは、実行の途中（口は押せない）にして返す
  */
 export function courseWindow(requirement, tools, { quiet = false, invalid = [], retry = null, closed = null } = {}) {
   const { host } = tools
   // 閉じた小窓・離れたページの面は、待ちと済んだ印を、窓に出さない（誤りと、確かめは出す）
   const silent = quiet || within(host, AWAY)
   const course = courseOf(host, requirement, silent, invalid)
+  const running = course.phase === 'waiting' && !requirement.busy
   if (silent && (course.phase === 'waiting' || course.phase === 'done')) course.phase = null
   // 描いている途中で、ホストの部品を作らない
   queueMicrotask(() => { present(host, course, requirement, tools, { invalid, retry, closed }) })
+  return running ? { ...requirement, busy: true, run: { ...requirement.run, busy: true } } : requirement
 }
 
 /** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeyAction = {
   tag: 'honiplug-action',
-  render: (requirement, tools) => {
+  render: (given, tools) => {
     const { html, nothing, draw, drawAll, emit, host } = tools
+    const apart = given.place === 'apart' && given.fields.length === 0
+    const requirement = courseWindow(given, tools, {
+      quiet: !apart && waitsInline(host),
+      retry: apart
+        ? null
+        : () => {
+            host.querySelector(':scope > form.mk-action')?.requestSubmit()
+          },
+    })
     /** @param {SubmitEvent} event */
     const submit = (event) => {
       event.preventDefault()
@@ -281,15 +293,6 @@ export const misskeyAction = {
         emit(SUBMITTED, { requirement, form: event.currentTarget })
       }
     }
-    const apart = requirement.place === 'apart' && requirement.fields.length === 0
-    courseWindow(requirement, tools, {
-      quiet: !apart && waitsInline(host),
-      retry: apart
-        ? null
-        : () => {
-            host.querySelector(':scope > form.mk-action')?.requestSubmit()
-          },
-    })
     return html`${apart ? nothing : html`<form novalidate class="mk-action" aria-busy=${requirement.busy ? 'true' : nothing} @submit=${submit}>
         ${drawAll(requirement.fields)}
         ${draw(requirement.run)}

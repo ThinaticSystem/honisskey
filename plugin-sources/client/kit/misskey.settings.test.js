@@ -232,6 +232,29 @@ describe('保存の途中で離れた設定の面（ヘッドレス Chromium）'
   }
 })
 
+describe('保存の途中で戻った設定の面（ヘッドレス Chromium）', () => {
+  test('済むまで、スイッチは実行中で、もう一度の切り替えは実行しない', async (t) => {
+    const { page, pageErrors, consoleErrors } = await openPage(t, 'settingsPanel')
+    await eventually(async () => (await headers(page)).length, 3)
+    const duplex = await opened(page, '両面印刷')
+    const form = duplex.locator('form.mk-switch')
+    await page.evaluate(() => { globalThis.testControl.hold() })
+    await duplex.locator('.mk-switch-toggle').click()
+    await page.locator('dialog[open]').waitFor()
+    await page.evaluate(() => { globalThis.testControl.takeOut() })
+    await page.evaluate(() => { globalThis.testControl.putBack() })
+
+    await eventually(() => form.getAttribute('aria-busy'), 'true')
+    await duplex.getByRole('checkbox').evaluate((input) => { input.click() })
+    await page.evaluate(() => { globalThis.testControl.release() })
+    await eventually(async () => (await worldOf(page)).calls, ['setDuplex false'])
+    await eventually(() => form.getAttribute('aria-busy'), null)
+    await eventually(() => page.locator('dialog').count(), 0)
+    assert.deepEqual((await worldOf(page)).calls, ['setDuplex false'])
+    assert.deepEqual([pageErrors, consoleErrors], [[], []])
+  })
+})
+
 describe('設定の検索で選ばれた項目（ヘッドレス Chromium）', () => {
   test('項目の並びは、状態（折りたたみ）の表示名と、その中の、初めのスイッチでない入力の表示名。説明は、探す文', async (t) => {
     const { page } = await openPage(t, 'settingsPanel')

@@ -401,18 +401,18 @@ const captionTooltip = (element) => { attachTooltip(element, () => element?.text
 /** @type {import('msie/adapter/dom.lit.js').Declared<'form'>} */
 export const misskeySetting = {
   tag: 'honiplug-setting',
-  render: (requirement, tools) => {
+  render: (given, tools) => {
     const { html, nothing, ref, emit, host } = tools
-    const [field] = requirement.fields
+    const [field] = given.fields
     const { control } = field
     if (control.form !== 'choice') return nothing
+    const requirement = courseWindow(given, tools, { quiet: true })
     const { run, busy } = requirement
     const current = control.initial
     // 口が、実行の途中として渡されたとき（もの の部品が、ものの事実を読み直しているあいだ、押せなくしている）も、変えられない
     const locked = busy || run.busy || !run.enabled
     const labelId = `${requirement.id}-label`
     const captionId = `${requirement.id}-caption`
-    courseWindow(requirement, tools, { quiet: true })
     const reason = run.refusal === null ? nothing : refusalLines(run.refusal).join('\n')
     /**
      * 選んだら、すぐ実行する。変えられないあいだ（実行の途中・実行できない）は、選ばれている印を、いまの値へ戻し、フォーカスも、そこへ戻す
