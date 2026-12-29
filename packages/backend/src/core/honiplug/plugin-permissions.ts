@@ -36,10 +36,12 @@ const UNSHOWABLE = /[\p{Cc}\u061C\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u20
  * Each permission of the plugins that are approved and turned on, with the plugin that declares it. Read now:
  * `activePluginIds` of the registry can be some seconds behind what an admin did
  */
-async function grantable(states: PluginStateService): Promise<{ permission: string; manifest: PluginManifest }[]> {
-	const found = await Promise.all(installedPlugins().map(async ({ manifest }) => manifest != null && (await states.status(manifest)).active
-		? approvalSubject(manifest).declaration.permissions.map(permission => ({ permission, manifest }))
-		: []));
+async function grantable(states: PluginStateService): Promise<{ permission: string; manifest: PluginManifest; revocations: number }[]> {
+	const found = await Promise.all(installedPlugins().map(async ({ manifest }) => {
+		if (manifest == null) return [];
+		const { active, revocations } = await states.status(manifest);
+		return active ? approvalSubject(manifest).declaration.permissions.map(permission => ({ permission, manifest, revocations })) : [];
+	}));
 	return found.flat();
 }
 
@@ -52,6 +54,26 @@ export async function withoutUngrantablePluginPermissions(states: PluginStateSer
 	if (!permissions.some(isPluginPermission)) return [...permissions];
 	const allowed = await grantablePluginPermissions(states);
 	return permissions.filter(permission => !isPluginPermission(permission) || allowed.has(permission));
+}
+
+/**
+ * For a consent that is turned into a token later: each of `permissions` that is of a plugin and can be given now,
+ * with how often that plugin has been revoked
+ */
+export async function pluginConsentOf(states: PluginStateService, permissions: readonly string[]): Promise<ReadonlyMap<string, number>> {
+	if (!permissions.some(isPluginPermission)) return new Map();
+	return new Map((await grantable(states))
+		.filter(({ permission }) => permissions.includes(permission))
+		.map(({ permission, revocations }) => [permission, revocations]));
+}
+
+/**
+ * `permissions` without those of plugins that were not in `consented`, cannot be given now, or were revoked since (a
+ * deletion of the data revokes too): a new approval takes them from the tokens there are, and this one comes after it
+ */
+export async function withoutRevokedSinceConsent(states: PluginStateService, permissions: readonly string[], consented: ReadonlyMap<string, number>): Promise<string[]> {
+	const now = await pluginConsentOf(states, permissions);
+	return permissions.filter(permission => !isPluginPermission(permission) || (now.has(permission) && now.get(permission) === consented.get(permission)));
 }
 
 /** A word of a plugin as one line of plain text, so that it cannot break out of where the screen puts it */
