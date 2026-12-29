@@ -33,9 +33,4 @@ export default [
     files: ['**/*.test.js', '**/*.fixture.js'],
     rules: { 'no-throw-literal': 'off' },
   },
-  {
-    // NOTE: a few lines of these two files are still longer than 160
-    files: ['adapter/misskey.js', 'kit/misskey/page.js'],
-    rules: { 'max-len': ['warn', { code: 160, ignoreUrls: true }] },
-  },
 ]

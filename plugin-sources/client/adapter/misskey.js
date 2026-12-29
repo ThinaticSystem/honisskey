@@ -1067,13 +1067,17 @@ function watchAvatarMarks(definition, views, settings, who, watch, add) {
       const { error, refusal } = session.loaded(name)
       return error?.code === 'not_permitted' || refusal?.code === 'not_permitted'
     }
-    const withheld = new Set(sources.flatMap(({ name, shape, things }) => (unwrap(shape).kind === 'list' && barred(name) ? things.map((thing) => JSON.stringify(thing.marked)) : [])))
+    const withheld = new Set(sources.flatMap(({ name, shape, things }) => (
+      unwrap(shape).kind === 'list' && barred(name) ? things.map((thing) => JSON.stringify(thing.marked)) : []
+    )))
     return sources.flatMap(({ name, field, shape, things }) => {
       const { value } = session.loaded(name)
-      return things.filter((found) => !withheld.has(JSON.stringify(found.marked))).flatMap(({ entity, key, marked }) => instancesOf(shape, value, entity).flatMap(/** @returns {(readonly [string, Marked])[]} */ (thing) => {
-        const id = thing[key]
-        return thing[field] === true && typeof id === 'string' ? [[id, marked]] : []
-      }))
+      return things.filter((found) => !withheld.has(JSON.stringify(found.marked))).flatMap(({ entity, key, marked }) => (
+        instancesOf(shape, value, entity).flatMap(/** @returns {(readonly [string, Marked])[]} */ (thing) => {
+          const id = thing[key]
+          return thing[field] === true && typeof id === 'string' ? [[id, marked]] : []
+        })
+      ))
     })
   })
   refresh()

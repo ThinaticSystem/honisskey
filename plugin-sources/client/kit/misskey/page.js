@@ -597,7 +597,8 @@ button.mk-button.mk-small { display: inline-block; inline-size: auto; margin: 0;
 .mk-row-sub { font-size: 0.85em; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-row-fact { font-weight: bold; color: var(--MI_THEME-accent); }
 .mk-row > .mk-row-actions button {
-  display: block; inline-size: max-content; min-inline-size: 100px; min-block-size: 0; padding: 6px 12px; border: none; border-radius: 999px; font: inherit; font-size: 90%; text-align: center; cursor: pointer;
+  display: block; inline-size: max-content; min-inline-size: 100px; min-block-size: 0; padding: 6px 12px; border: none; border-radius: 999px; font: inherit; \
+font-size: 90%; text-align: center; cursor: pointer;
   color: var(--MI_THEME-fgOnPanel, inherit); background: var(--MI_THEME-buttonBg); transition: background 0.1s ease;
 }
 .mk-row > .mk-row-actions button:not(:disabled):hover { background: var(--MI_THEME-buttonHoverBg); }
@@ -605,29 +606,39 @@ button.mk-button.mk-small { display: inline-block; inline-size: auto; margin: 0;
 button.mk-button.mk-run { margin: 0; }
 button.mk-run[aria-disabled="true"] { opacity: 0.5; cursor: wait !important; }
 .mk-folder-icon { flex-shrink: 0; margin-inline-end: 0.75em; text-align: center; opacity: 0.8; }
-button.mk-button.mk-gradate { font-weight: bold; color: var(--MI_THEME-fgOnAccent); background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA, var(--MI_THEME-accent)), var(--MI_THEME-buttonGradateB, var(--MI_THEME-accent))); }
+button.mk-button.mk-gradate { font-weight: bold; color: var(--MI_THEME-fgOnAccent); background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA, \
+var(--MI_THEME-accent)), var(--MI_THEME-buttonGradateB, var(--MI_THEME-accent))); }
 .mk-row > .mk-row-actions button.mk-gradate { color: var(--MI_THEME-fgOnAccent); background: var(--MI_THEME-accent); font-weight: bold; }
 /* 主の色の口に乗せる・押すと、本家の MkButton と同じに、少し明るくする（gradate は両端の色を同じだけ）。実行の途中の口は、変えない */
-button.mk-button.mk-gradate:not(:disabled, [aria-disabled="true"]):is(:hover, :active) { background: linear-gradient(90deg, hsl(from var(--MI_THEME-buttonGradateA, var(--MI_THEME-accent)) h s calc(l + 5)), hsl(from var(--MI_THEME-buttonGradateB, var(--MI_THEME-accent)) h s calc(l + 5))); }
-.mk-row > .mk-row-actions button.mk-gradate:not(:disabled, [aria-disabled="true"]):is(:hover, :active) { background: hsl(from var(--MI_THEME-accent) h s calc(l + 5)); }
+button.mk-button.mk-gradate:not(:disabled, [aria-disabled="true"]):is(:hover, :active) { background: linear-gradient(90deg, \
+hsl(from var(--MI_THEME-buttonGradateA, var(--MI_THEME-accent)) h s calc(l + 5)), hsl(from var(--MI_THEME-buttonGradateB, \
+var(--MI_THEME-accent)) h s calc(l + 5))); }
+.mk-row > .mk-row-actions button.mk-gradate:not(:disabled, [aria-disabled="true"]):is(:hover, :active) { \
+background: hsl(from var(--MI_THEME-accent) h s calc(l + 5)); }
 button.mk-button.mk-danger { font-weight: bold; color: var(--MI_THEME-error); }
 form.mk-setting { display: block; margin: 0; justify-items: normal; }
 .mk-setting-label { padding: 0 0 8px; font-size: 0.85em; }
 .mk-setting-caption { padding: 8px 0 0; font-size: 0.85em; color: color(from var(--MI_THEME-fg, currentColor) srgb r g b / 0.75); }
 .mk-radios { display: flex; flex-wrap: wrap; gap: 10px; }
-.mk-radio { position: relative; display: inline-flex; align-items: center; box-sizing: content-box; min-inline-size: 60px; padding: 8px 10px; font-size: 90%; text-align: start; cursor: pointer;
-  border: solid 1px var(--MI_THEME-divider, transparent); border-radius: 6px; background-color: var(--MI_THEME-panel); background-clip: padding-box; transition: all 0.2s; }
+.mk-radio { position: relative; display: inline-flex; align-items: center; box-sizing: content-box; min-inline-size: 60px; padding: 8px 10px; font-size: 90%; \
+text-align: start; cursor: pointer;
+  border: solid 1px var(--MI_THEME-divider, transparent); border-radius: 6px; background-color: var(--MI_THEME-panel); background-clip: padding-box; \
+transition: all 0.2s; }
 .mk-radio:hover { border-color: var(--MI_THEME-inputBorderHover, currentColor); }
 .mk-radio:has(:focus-visible) { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: -2px; }
-.mk-radio.mk-radio-checked { color: var(--MI_THEME-accent); border-color: var(--MI_THEME-accentedBg); background-color: var(--MI_THEME-accentedBg); cursor: default; }
-.mk-radio-mark { position: relative; display: inline-block; flex: none; box-sizing: content-box; inline-size: 14px; block-size: 14px; border: solid 2px var(--MI_THEME-inputBorder, currentColor); border-radius: 100%; }
+.mk-radio.mk-radio-checked { color: var(--MI_THEME-accent); border-color: var(--MI_THEME-accentedBg); background-color: var(--MI_THEME-accentedBg); \
+cursor: default; }
+.mk-radio-mark { position: relative; display: inline-block; flex: none; box-sizing: content-box; inline-size: 14px; block-size: 14px; \
+border: solid 2px var(--MI_THEME-inputBorder, currentColor); border-radius: 100%; }
 .mk-radio-content { display: flex; align-items: center; gap: 6px; margin-inline-start: 8px; }
 .mk-radio-checked .mk-radio-mark { border-color: var(--MI_THEME-accent); }
 .mk-radio-checked .mk-radio-mark::after { content: ""; position: absolute; inset: 3px; border-radius: 100%; background: var(--MI_THEME-accent); }
 .mk-locked > label { opacity: 0.6; cursor: not-allowed; }
-input.mk-sr-only { position: absolute; clip-path: inset(50%); overflow: hidden; inline-size: 1px; block-size: 1px; min-block-size: 0; margin: 0; padding: 0; border: 0; white-space: nowrap; }
+input.mk-sr-only { position: absolute; clip-path: inset(50%); overflow: hidden; inline-size: 1px; block-size: 1px; min-block-size: 0; margin: 0; padding: 0; \
+border: 0; white-space: nowrap; }
 .mk-radio { font-weight: normal; }
-.mk-folder-header { display: flex; align-items: center; inline-size: 100%; box-sizing: border-box; padding: 9px 12px; border: none; border-radius: 6px; font: inherit; text-align: start;
+.mk-folder-header { display: flex; align-items: center; inline-size: 100%; box-sizing: border-box; padding: 9px 12px; border: none; border-radius: 6px; \
+font: inherit; text-align: start;
   color: inherit; background: var(--MI_THEME-folderHeaderBg); cursor: pointer; }
 .mk-folder-header:hover { background: var(--MI_THEME-folderHeaderHoverBg); }
 .mk-folder-header:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: 2px; }
