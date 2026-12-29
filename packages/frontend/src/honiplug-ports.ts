@@ -28,6 +28,8 @@ export const LIST_MAX_WAIT_MS = 60_000;
 
 /** 許可が変わったという全員あての知らせを受けてから、自分の情報を取り直すまでの間の上限。全員が同時に取り直さないようにばらつかせる */
 const ACCOUNT_SPREAD_MS = 5_000;
+/** リアルタイムモードを切っている利用者の許可を、定期の通信に合わせて取り直す時の、次までの最短の間 */
+const ACCOUNT_POLL_MIN_MS = 60_000;
 
 export type ChannelHandlers = {
 	message?: (type: string, body: unknown) => void;
@@ -362,10 +364,9 @@ export function createClientPorts(id: string): ClientPorts {
 
 	// 本体の composables/use-note-capture.ts と同じ間隔
 	const pollingIntervalInMs = () => prefer.s.pollingInterval === 1 ? 22_500 : prefer.s.pollingInterval === 2 ? 15_000 : 10_000;
-	// リアルタイムモードを切っている利用者には知らせが届かないので、プラグインが何かを呼ぶのに合わせて取り直す（定期の間隔より詰めない）
+	// リアルタイムモードを切っている利用者には知らせが届かないので、プラグインが何かを呼ぶのに合わせて取り直す（`i` は定期の取得ほど頻繁には読まない）
 	const polledApi: typeof api = (endpoint, params) => {
-		// タイマーの揺れで 1 回おきにならないよう、1 秒の余裕を持つ
-		if (performance.now() - accountReadAt >= pollingIntervalInMs() - 1_000) rereadPolicies(0);
+		if (performance.now() - accountReadAt >= ACCOUNT_POLL_MIN_MS) rereadPolicies(0);
 		return api(endpoint, params);
 	};
 

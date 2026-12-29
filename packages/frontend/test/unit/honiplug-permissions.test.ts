@@ -96,7 +96,7 @@ describe('許可が変わった知らせ', () => {
 		expect(reads()).toBe(1);
 	});
 
-	test('リアルタイムモードを切っていると、プラグインが呼ぶのに合わせて、定期の間隔より詰めずに取り直す', async () => {
+	test('リアルタイムモードを切っていると、プラグインが呼ぶのに合わせて、60 秒より詰めずに取り直す', async () => {
 		fakes.realtime.value = false;
 		const ports = (await import('@/honiplug-ports.js')).createClientPorts('p');
 		fakes.api.mockImplementation(async endpoint => endpoint === 'i' ? me({ 'p:flag': false }) : []);
@@ -107,12 +107,12 @@ describe('許可が変わった知らせ', () => {
 		};
 
 		const counted = [await poll()];
-		for (const passedInMs of [10_000, 1_000, 9_000]) {
+		for (const passedInMs of [10_000, 49_999, 1, 1_000, 58_999, 1]) {
 			await vi.advanceTimersByTimeAsync(passedInMs);
 			counted.push(await poll());
 		}
 
-		expect(counted).toStrictEqual([0, 1, 1, 2]);
+		expect(counted).toStrictEqual([0, 0, 0, 1, 1, 1, 2]);
 	});
 
 	test('リアルタイムモードでは、プラグインが呼んでも取り直さない', async () => {
