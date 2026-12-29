@@ -2,13 +2,14 @@
  * モゴモゴの宣言を、ブラウザーなしで動かす。インフラ層は、偽物（infra.fake.js。通信も、マイクも使わない）。
  * コアごしに、状態（自分のモゴモゴ・入力の設定・モゴモゴ中の人・聞いているか）と、操作（始める・止める・入力の機器・送るチャンネル・聞く・聞くのをやめる）と、
  * 断り（誤りの種類と文言）と、外から届く変化（聞いている人数、だれかが始めた・止めた）が通ること。
- * 同じ宣言が、cli と webmcp のアダプターで出ること、Misskey のプラグインのアダプターが、ページとナビゲーションの項目（印つき）と、どのページにも残る面を、ホストの口へ登録すること。
+ * 同じ宣言が、cli・rest・webmcp のアダプターで出ること、Misskey のプラグインのアダプターが、ページとナビゲーションの項目（印つき）と、どのページにも残る面を、ホストの口へ登録すること。
  * ページを描く所は、plugin.page.test.js（Chromium）が確かめる。
  */
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { exclusiveSetsOf, start } from 'msie'
 import { cli } from 'msie/adapter/cli.js'
+import { rest } from 'msie/adapter/rest.js'
 import { webmcp } from 'msie/adapter/webmcp.js'
 import { install } from '../../host/misskey.js'
 import { createFakeHost } from '../../host/misskey.fixture.js'
@@ -506,6 +507,48 @@ describe('同じ宣言を、ほかのアダプターで出す', () => {
       ],
     )
     adapter.close()
+  })
+
+  test('rest: 状態と操作が経路になり、始める・止める・断りが、状態コードで分かる', async (t) => {
+    const { definition, control } = opened()
+    const adapter = rest({ port: 0, identify: () => ME.id })
+    await adapter.mount(definition)
+    t.after(() => adapter.close())
+    const url = adapter.url()
+    assert.deepEqual(Object.keys((await (await fetch(`${url}/openapi.json`)).json()).paths), [
+      '/states/broadcast',
+      '/operations/selectInputDevice',
+      '/operations/setChannelMode',
+      '/operations/start',
+      '/operations/stop',
+      '/states/broadcasters',
+      '/states/ears',
+      '/states/playback',
+      '/operations/prickEars',
+      '/operations/foldEars',
+      '/states/onAir',
+      '/states/listening',
+      '/operations/setEarsVolume',
+      '/operations/stopAsModerator',
+      '/states/reminder',
+      '/operations/setReminder',
+      '/operations/setReminderInterval',
+      '/operations/foldAllEars',
+      '/states/statusNotification',
+      '/operations/setStatusNotification',
+    ])
+    /** @param {string} operation @returns {Promise<[number, string | null]>} 状態コードと、断りの種類 */
+    const send = async (operation) => {
+      const response = await fetch(`${url}/operations/${operation}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ broadcast: ME.id }),
+      })
+      return [response.status, response.status === 204 ? null : (await response.json()).error.code]
+    }
+    assert.deepEqual([await send('start'), await send('start'), await send('stop')], [[204, null], [409, 'already_done'], [204, null]])
+    control.failNext('start', 'micNotAllowed')
+    assert.deepEqual(await send('start'), [409, 'unavailable'])
   })
 
   test('cli: モデレーターの「止める」は、--yes を付けなければ、問いの文を出して、実行しない（終了コード 4）。モデレーターでなければ、許されていない', async () => {
