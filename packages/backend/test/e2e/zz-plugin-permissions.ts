@@ -218,7 +218,7 @@ describe('permissions of plugins for other apps', () => {
 			const { accessToken } = (await call('auth/session/userkey', { appSecret: made.secret, token: session })).body;
 			return { authorized, token: createHash('sha256').update(accessToken + made.secret).digest('hex') };
 		};
-		return { name, authorize };
+		return { name, secret: made.secret, authorize };
 	};
 
 	const runProbe = async (token: string) => {
@@ -491,6 +491,59 @@ describe('permissions of plugins for other apps', () => {
 		assert.strictEqual(await refusedFor('mogomogo/config', token.access_token!), 'PERMISSION_DENIED');
 		assert.strictEqual(await runProbe(token.access_token!), 'PERMISSION_DENIED');
 		assert.strictEqual((await use('i', token.access_token!)).status, 200);
+	});
+
+	/** Makes the look at the plugins fail right after `write` has put a token, or a permission, into the table */
+	const failingOnceWritten = async <TValue>(write: () => Promise<TValue>): Promise<TValue> => {
+		await db.query('CREATE OR REPLACE FUNCTION lose_states() RETURNS trigger AS $f$ BEGIN ALTER TABLE "plugin_state" RENAME TO "plugin_state_lost"; RETURN NULL; END $f$ LANGUAGE plpgsql');
+		await db.query('CREATE TRIGGER lose_states AFTER INSERT ON "access_token" FOR EACH ROW EXECUTE FUNCTION lose_states()');
+		await db.query('CREATE TRIGGER lose_states_given AFTER UPDATE ON "access_token" FOR EACH ROW WHEN (cardinality(NEW."permission") > cardinality(OLD."permission")) EXECUTE FUNCTION lose_states()');
+		try {
+			return await write();
+		} finally {
+			await db.query('DROP TRIGGER lose_states ON "access_token"');
+			await db.query('DROP TRIGGER lose_states_given ON "access_token"');
+			await db.query('ALTER TABLE IF EXISTS "plugin_state_lost" RENAME TO "plugin_state"');
+		}
+	};
+
+	test('a token that cannot be checked once it is written is not kept', async () => {
+		await approveMogomogo();
+		const tokens = async () => (await db.query('SELECT "permission" FROM "access_token"')).length;
+		const before = await tokens();
+
+		const session = randomUUID();
+		const res = await failingOnceWritten(() => call('miauth/gen-token', { session, name: session, permission: ['read:account', READ] }, admin));
+		assert.strictEqual(res.status, 500);
+		const check = await (await fetch(new URL(`/api/miauth/${session}/check`, host), { method: 'post' })).json() as { ok: boolean };
+		assert.strictEqual(check.ok, false);
+		assert.strictEqual(await tokens(), before);
+
+		const request = await authorize(`read:account ${READ}`);
+		assert.ok(request.consent, request.error ?? '');
+		const exchange = await request.consent();
+		assert.strictEqual((await failingOnceWritten(exchange)).access_token, undefined);
+		assert.strictEqual(await tokens(), before);
+
+		const made = (await call('app/create', { name: randomUUID(), description: '', permission: ['read:account', READ] })).body as { secret: string };
+		const appSession = (await call('auth/session/generate', { appSecret: made.secret })).body.token as string;
+		assert.strictEqual((await failingOnceWritten(() => call('auth/accept', { token: appSession }, admin))).status, 500);
+		assert.strictEqual(await tokens(), before);
+	});
+
+	test('what a registered app is given more is taken back when it cannot be checked, and what it had stays', async () => {
+		await change('probe', { revoke: true });
+		await approveMogomogo();
+		const app = await registeredApp(['read:account', READ, 'write:plugin:probe']);
+		const { token } = await app.authorize();
+		await approve('probe');
+
+		const session = (await call('auth/session/generate', { appSecret: app.secret })).body.token as string;
+		assert.strictEqual((await failingOnceWritten(() => call('auth/accept', { token: session }, admin))).status, 500);
+
+		assert.deepStrictEqual(await granted(app.name), ['read:account', READ]);
+		assert.strictEqual((await use('mogomogo/config', token)).status, 200);
+		assert.strictEqual(await runProbe(token), 'PERMISSION_DENIED');
 	});
 
 	test('the words of a plugin come as one line of plain text', async () => {

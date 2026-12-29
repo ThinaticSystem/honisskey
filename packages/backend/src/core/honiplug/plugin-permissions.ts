@@ -86,6 +86,24 @@ export async function takeRevokedFromToken(states: PluginStateService, tokenId: 
 	if (lost.length > 0) await states.takeFromToken(tokenId, lost);
 }
 
+/**
+ * Runs `check` on a token that was just written. Where the check itself fails (the database, say), `remove` takes back
+ * what was written: nothing is kept of a token that could not be checked. Where that fails too, both errors are thrown,
+ * and what was written stays until its user deletes it, or a new approval after a revocation takes it
+ */
+export async function removedIfUnchecked<TValue>(check: () => Promise<TValue>, remove: () => Promise<unknown>): Promise<TValue> {
+	try {
+		return await check();
+	} catch (error) {
+		try {
+			await remove();
+		} catch (removalError) {
+			throw new AggregateError([error, removalError], 'A token that was just written could not be checked, nor taken back');
+		}
+		throw error;
+	}
+}
+
 /** A word of a plugin as one line of plain text, so that it cannot break out of where the screen puts it */
 function plainLine(value: unknown, maxLength: number): string | null {
 	if (typeof value !== 'string') return null;

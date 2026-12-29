@@ -35,7 +35,7 @@ import Logger from '@/logger.js';
 import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
-import { grantablePluginPermissions, pluginConsentOf, takeRevokedFromToken, withoutRevokedSinceConsent } from '@/core/honiplug/plugin-permissions.js';
+import { grantablePluginPermissions, pluginConsentOf, removedIfUnchecked, takeRevokedFromToken, withoutRevokedSinceConsent } from '@/core/honiplug/plugin-permissions.js';
 import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -741,9 +741,11 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				});
 
 				// A new approval made after a revocation while the token was being written did not see it
-				await takeRevokedFromToken(this.pluginStateService, id, scopes, granted.pluginConsent);
 				// What the app is told is what the token holds, after whatever was taken from it meanwhile
-				const held = (await this.accessTokensRepository.findOneBy({ id }))?.permission ?? [];
+				const held = await removedIfUnchecked(async () => {
+					await takeRevokedFromToken(this.pluginStateService, id, scopes, granted.pluginConsent);
+					return (await this.accessTokensRepository.findOneBy({ id }))?.permission ?? [];
+				}, () => this.accessTokensRepository.delete({ id }));
 				if (held.length === 0) {
 					await this.accessTokensRepository.delete({ token: accessToken });
 					throw new InvalidGrantError('grant request is invalid');

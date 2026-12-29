@@ -9,7 +9,7 @@ import type { AccessTokensRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
-import { isPluginPermission, pluginConsentOf, takeRevokedFromToken } from '@/core/honiplug/plugin-permissions.js';
+import { isPluginPermission, pluginConsentOf, removedIfUnchecked, takeRevokedFromToken } from '@/core/honiplug/plugin-permissions.js';
 import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { DI } from '@/di-symbols.js';
 
@@ -80,7 +80,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				permission,
 			});
 
-			await takeRevokedFromToken(this.pluginStateService, id, permission, consent);
+			await removedIfUnchecked(
+				() => takeRevokedFromToken(this.pluginStateService, id, permission, consent),
+				() => this.accessTokensRepository.delete({ id }));
 
 			// アクセストークンが生成されたことを通知
 			this.notificationService.createNotification(me.id, 'createToken', {});

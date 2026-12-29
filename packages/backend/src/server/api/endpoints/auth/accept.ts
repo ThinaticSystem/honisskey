@@ -9,7 +9,7 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { AuthSessionsRepository, AppsRepository, AccessTokensRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
-import { isPluginPermission, pluginConsentOf, takeRevokedFromToken } from '@/core/honiplug/plugin-permissions.js';
+import { isPluginPermission, pluginConsentOf, removedIfUnchecked, takeRevokedFromToken } from '@/core/honiplug/plugin-permissions.js';
 import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
@@ -97,7 +97,9 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					permission: pluginPermissions,
 				});
 
-				await takeRevokedFromToken(this.pluginStateService, id, pluginPermissions, consent);
+				await removedIfUnchecked(
+					() => takeRevokedFromToken(this.pluginStateService, id, pluginPermissions, consent),
+					() => this.accessTokensRepository.delete({ id }));
 			} else if (pluginPermissions.length > 0) {
 				// The token is used again: it gets what its user accepts now. Added to what it holds when written
 				const given: { id: string; before: string[] }[] = await this.accessTokensRepository.query(`
@@ -109,8 +111,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					)
 					SELECT * FROM "written"
 				`, [session.appId, me.id, pluginPermissions]);
-				// What the token had before stays
-				for (const { id, before } of given) await takeRevokedFromToken(this.pluginStateService, id, pluginPermissions.filter(p => !before.includes(p)), consent);
+				// What the token had before stays, also where the check fails: only what was added now is taken back then
+				const added = given.map(({ id, before }) => ({ id, permissions: pluginPermissions.filter(p => !before.includes(p)) }));
+				await removedIfUnchecked(async () => {
+					for (const { id, permissions } of added) await takeRevokedFromToken(this.pluginStateService, id, permissions, consent);
+				}, async () => {
+					for (const { id, permissions } of added) await this.pluginStateService.takeFromToken(id, permissions);
+				});
 			}
 
 			// Update session
