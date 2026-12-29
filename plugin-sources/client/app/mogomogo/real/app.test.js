@@ -209,3 +209,38 @@ describe('聞く許可の無いモデレーター', () => {
     assert.equal((await session.load('broadcasters')).ok, false)
   })
 })
+
+// 元の版の `prickEars` は、繋いでいる途中に畳まれたら、何も言わずに戻る（口は、聞いている相手の一覧に従う）
+describe('聞き耳を繋いでいる途中に、相手がやめた', () => {
+  test('聞き耳は立たない。画面の覚えは「聞いている」に残らず、相手が始め直したら、また「聞き耳を立てる」を押せる', async () => {
+    const { server, session, failed } = await mounted()
+    const answer = Promise.withResolvers()
+    Object.assign(server.routes, {
+      'mogomogo/listen/start': () => answer.promise,
+      'mogomogo/listen/stop': () => undefined,
+    })
+    // 画面と同じく、見続ける（見ている側が居ないと、知らせを受ける状態は、読むたびに読み直される）
+    session.subscribe(() => {})
+    await session.load('broadcasters')
+    await session.load('ears', { user: 'a' })
+    /** @type {any[]} */
+    const events = []
+    const listening = (async () => {
+      for await (const event of session.invoke('prickEars', { user: 'a' })) events.push(event)
+    })()
+    await settle()
+    server.socket.emit(USERS_CHANNEL, 'stopped', { userId: 'a' })
+    answer.resolve({ sessionId: 'l1', tracks: [], requiresImmediateRenegotiation: false })
+    await listening
+    await settle()
+    // 言い直しは、次のタスク。同じ長さの、後から掛けたタイマーで、その後まで待つ
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    assert.deepEqual(session.loaded('ears', { user: 'a' }).value, { id: 'a', listening: false })
+    server.socket.emit(USERS_CHANNEL, 'started', lite('a'))
+    await settle()
+    assert.equal(session.can('prickEars', { user: 'a' }), true)
+    assert.equal(server.count('mogomogo/listen/stop'), 1, '繋がってしまった分は、止める')
+    assert.deepEqual(failed, [], '誤りの窓は、出さない')
+    assert.equal(events.at(-1)?.error, undefined, '断りにもしない')
+  })
+})
