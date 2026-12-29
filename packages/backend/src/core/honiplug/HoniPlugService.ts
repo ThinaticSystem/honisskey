@@ -87,7 +87,7 @@ const unavailableFallback = {
 	id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71',
 };
 
-/** Every instance is at work. Answered before any error a plugin declared for not being available */
+/** Every instance is at work, or something else passes: answered before any error a plugin declared for not being available */
 export const pluginBusy = {
 	/** No code ran for the call: it does not count against the rate limit of the endpoint */
 	notRun: true,
@@ -765,7 +765,11 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				// Core keeps the request's body for its error log: the login token does not stay in it
 				if (isObject(args[0])) delete args[0].i;
 				// Read once for the whole request: a permit of it still ends in time after a revocation (plugin-permit.ts)
-				const status = await this.pluginStateService.status(plugin.manifest);
+				const status = await this.notingFailure(() => this.pluginStateService.status(plugin.manifest)).catch((err: unknown) => {
+					// Not known to be turned off: a screen that took it for that would end what goes on
+					this.pluginLog(plugin.manifest.id, 'error', `Plugin "${plugin.manifest.id}": the approval could not be read: ${err instanceof Error ? err.message : String(err)}`);
+					throw new ApiError(pluginBusy);
+				});
 				if (!status.approved) throw unavailable(declared, meta.errors);
 				// Before the validator reads the body: a visitor chooses its size, the plugin what checking it costs
 				const problem = inputProblem(args[0]);
@@ -817,10 +821,13 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 			}, { kind: asModerator ? 'moderator' : 'user', permit: permitFrom(status) });
 		} catch (err) {
 			// `PluginNotRun`: the code did not start. Anything else is a fault of the runner, and whether it started is
-			// not known. Every reason but `busy`, and a fault, is answered alike
+			// not known. A screen takes the unavailable answer for the end of what goes on, so that is only given for a
+			// plugin that is revoked or cannot run. What may work a moment later can be sent again when no code ran
 			const what = err instanceof PluginNotRun ? 'cannot run' : 'was not answered by its runner';
 			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" ${what}: ${err instanceof Error ? err.message : String(err)}`);
-			throw err instanceof PluginNotRun && err.why === 'busy' ? new ApiError(pluginBusy) : unavailable(declared, meta.errors);
+			if (this.closed) throw new ApiError(pluginBusy);
+			if (!(err instanceof PluginNotRun)) throw new Error(`Plugin "${pluginId}" failed`);
+			throw err.why === 'unavailable' || err.why === 'revoked' ? unavailable(declared, meta.errors) : new ApiError(pluginBusy);
 		}
 		if (reply.ok) {
 			const admitted = admitOutput('result', reply.value);

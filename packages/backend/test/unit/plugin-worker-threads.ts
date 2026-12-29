@@ -368,6 +368,14 @@ describe('plugin runtime: halting', () => {
 		assert.strictEqual(preparing.at(-1), false);
 	}, 40_000);
 
+	test('a request that has waited long enough while it is still tried again is `preparing`, not `unavailable`', async () => {
+		const { runtime, halted } = make({ supervision: supervision(async () => true) });
+		fs.writeFileSync(FAIL, 'refuse');
+		await assert.rejects(runtime.start(0), /refused/);
+		await assert.rejects(runtime.call('handleRequest', ['x', undefined, '{}'], 'caller', { kind: 'user', permit: now(), prepareWaitMs: 300 }), notRun('preparing'));
+		assert.deepStrictEqual(halted, []);
+	}, 40_000);
+
 	test('a request made while it keeps failing is answered when it is given up', async () => {
 		const { runtime, halted, preparing } = make({ supervision: supervision(async () => false) });
 		fs.writeFileSync(FAIL, 'refuse');

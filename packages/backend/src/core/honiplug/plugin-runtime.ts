@@ -587,8 +587,9 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		}
 		const urgent = options.kind !== 'event' && options.kind !== 'timer';
 		const generation = this.generation;
+		// Without a permit it is as that says. A start that failed and is still tried again is `preparing`
 		const notRun = (err: unknown) => new PluginNotRun(
-			generation !== this.generation ? 'revoked' : err instanceof NoPermit ? err.why : 'unavailable',
+			generation !== this.generation ? 'revoked' : err instanceof NoPermit ? err.why : this.failed || this.closed ? 'unavailable' : 'preparing',
 			err instanceof Error ? err.message : String(err), { cause: err });
 		const asked = performance.now();
 		for (let round = 1; ; round++) {

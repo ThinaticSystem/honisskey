@@ -41,8 +41,8 @@ export type CallOptions = {
 export class PluginNotRun extends Error {
 	constructor(
 		/**
-		 * `busy`: no free instance. `preparing`: not ready yet. `unavailable`: it cannot run. `revoked`: stopped.
-		 * `host`: this server's side kept it from starting, not the plugin
+		 * `busy`: no free instance. `preparing`: not ready yet, or a start that failed is still tried again.
+		 * `unavailable`: it cannot run. `revoked`: stopped. `host`: this server's side kept it from starting
 		 */
 		public readonly why: 'busy' | 'preparing' | 'unavailable' | 'revoked' | 'host',
 		message: string,
