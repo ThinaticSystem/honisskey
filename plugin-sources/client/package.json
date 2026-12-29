@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "lit": "3.3.3",
-    "msie": "https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/11b39aab992f6b5dde3faac14560e7c24bc981d309b3c1100ad60dee12e0a331",
+    "msie": "https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/e8563a02b93e5e46c283d9b54d9ea704e9fef8d25cdf9c67ced9800483b442dc",
     "zod": "4.6.7"
   },
   "devDependencies": {
