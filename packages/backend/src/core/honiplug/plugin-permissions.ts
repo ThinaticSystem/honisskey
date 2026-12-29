@@ -4,7 +4,7 @@
  */
 
 // Which permissions of plugins a token of another app may be given, and what a screen of consent says of them.
-// OAuth, MiAuth, the app authorization of before them and the screen that makes access tokens all ask here.
+// OAuth, MiAuth, the authorization of a registered app (`app/create`) and the screen that makes access tokens all ask here.
 // Calling an endpoint still checks the plugin each time: a token keeps what it was given, and is refused while
 // the plugin does not answer. When a plugin is approved again after a revocation, the permissions of it are
 // taken from every token (PluginStateService.update): a user has to give them again.

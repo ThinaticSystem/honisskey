@@ -505,7 +505,7 @@ export class PluginStateService {
 			taken: lost.map(({ page, at, by }) => ({
 				path: page.path,
 				by,
-				// Only where there is something to choose, so that other plugins are listed as before
+				// Only where there is something to choose: other plugins are listed without the field
 				...(page.alternatives === undefined ? {} : { as: at, free: pathsOf(page).filter(path => !holders.has(path)) }),
 			})),
 		}));

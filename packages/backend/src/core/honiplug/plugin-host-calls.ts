@@ -45,7 +45,7 @@ export type Invocation = {
 	asModerator: boolean;
 };
 
-/** What is stored of who used a plugin: a server of before stored a bare number that is not this one */
+/** What is stored of who used a plugin: the number of revocations, marked so that a bare number is told apart */
 const reachMark = (revocations: number) => `r${revocations}`;
 
 type Bound = { tag: 'unbounded' } | { tag: 'inclusive' | 'exclusive'; val: number };
@@ -88,13 +88,13 @@ export class PluginHostCalls {
 
 	/**
 	 * Stored of who used a plugin is the number of revocations of then, so what was stored before a revocation does
-	 * not count after it. A server of before stored the number Valkey counted them with (`reach-epoch`), which need
-	 * not be the database's: what it stored counts only for a plugin that neither of the two has seen revoked
+	 * not count after it. A bare number is one that Valkey counted (`reach-epoch`), which need not be the database's:
+	 * it counts only for a plugin that neither of the two has seen revoked
 	 */
 	private async reachableAmongStored({ manifest, status }: Invocation, userIds: string[]): Promise<Set<string>> {
-		const [revokedOfBefore, ...stored] = await this.redisClient.mget(`plugin:${manifest.id}:reach-epoch`, ...userIds.map(id => this.reachableKey(manifest.id, id)));
-		const asBefore = status.revocations === 0 && revokedOfBefore == null;
-		return new Set(userIds.filter((_, i) => stored[i] === reachMark(status.revocations) || (asBefore && stored[i] === '0')));
+		const [revokedInValkey, ...stored] = await this.redisClient.mget(`plugin:${manifest.id}:reach-epoch`, ...userIds.map(id => this.reachableKey(manifest.id, id)));
+		const neverRevoked = status.revocations === 0 && revokedInValkey == null;
+		return new Set(userIds.filter((_, i) => stored[i] === reachMark(status.revocations) || (neverRevoked && stored[i] === '0')));
 	}
 
 	/** An instance may still be running when the approval is revoked: nothing of it leaves the server then */

@@ -286,7 +286,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		}));
 	}
 
-	/** Takes out of the database what was typed where the manifest has a secret field (an earlier version may not have) */
+	/** Takes out of the database what was typed where the manifest has a secret field (an earlier version of it may not have) */
 	private async forgetSecretValues(manifest: PluginManifest): Promise<void> {
 		try {
 			const { adminConfig } = await this.pluginStateService.status(manifest);

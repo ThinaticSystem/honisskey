@@ -101,7 +101,7 @@ export const openedAt = (page: Page, placement: PluginPlacement): string => plac
 
 /**
  * What a client is told about a page. `as` only where it has alternatives, `title` (a key of `_manifest.names`)
- * only where it has titles, `navigation` only where it is declared, so that other pages are told as before.
+ * only where it has titles, `navigation` only where it is declared: other pages are told without these fields.
  */
 export const bootPageOf = (page: Page, placement: PluginPlacement) => ({
 	path: page.path,
