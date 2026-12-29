@@ -20,6 +20,8 @@ type PluginStreamMessage = GlobalEvents['plugin']['payload'];
 
 export class PluginStreamChannel extends Channel {
 	public readonly chName: string;
+	private joined = false;
+	private revoked = false;
 
 	constructor(
 		request: ChannelRequest,
@@ -35,10 +37,27 @@ export class PluginStreamChannel extends Channel {
 
 	@bindThis
 	public async init() {
+		// From before the reads below: a revocation that comes while they wait is not lost
+		this.subscriber.on('internal', this.onInternal);
 		if (!await this.honiplugService.isUsable(this.spec.pluginId)) return false;
+		const { token } = this.connection;
+		// The connection holds its token as it was when it was opened. A revocation and a new approval take the
+		// permissions of the plugin from it, which only the database says
+		if (token != null && this.spec.requireCredential && !await this.honiplugService.tokenHas(token.id, `read:plugin:${this.spec.pluginId}`)) return false;
+		if (this.revoked) return false;
 		this.subscriber.on(`pluginStream:${this.chName}`, this.onEvent);
 		if (this.user != null) this.subscriber.on(`pluginStream:${this.chName}@${this.user.id}`, this.onEvent);
+		this.joined = true;
 		return true;
+	}
+
+	/** A revocation ends the subscription: what was subscribed under an approval does not go on under the next */
+	@bindThis
+	private onInternal(data: GlobalEvents['internal']['payload']) {
+		if (data.type !== 'pluginChanged' || data.body.name !== this.spec.pluginId) return;
+		this.revoked = true;
+		// While `init` still waits, it refuses the channel itself
+		if (this.joined) this.connection.disconnectChannel(this.id);
 	}
 
 	/**
@@ -76,6 +95,7 @@ export class PluginStreamChannel extends Channel {
 
 	@bindThis
 	public dispose() {
+		this.subscriber.off('internal', this.onInternal);
 		this.subscriber.off(`pluginStream:${this.chName}`, this.onEvent);
 		if (this.user != null) this.subscriber.off(`pluginStream:${this.chName}@${this.user.id}`, this.onEvent);
 	}

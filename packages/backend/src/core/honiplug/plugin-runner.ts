@@ -24,13 +24,12 @@ export type CallKind = 'user' | 'moderator' | 'event' | 'timer';
 
 /**
  * `waitMs` is how long a `user` or `moderator` waits for a free instance, `prepareWaitMs` how long for the
- * plugin to be ready, `runMs` how long the call may then run. Left out: the runner's own limits
+ * plugin to be ready. Left out: the runner's own limits
  */
 export type CallOptions = {
 	kind?: CallKind;
 	waitMs?: number;
 	prepareWaitMs?: number;
-	runMs?: number;
 	/** For an `event` and a `timer`: `performance.now()` after which a call that could not start is given up */
 	until?: number;
 	/** What was read of the approval with the context. A call is not run under another number of revocations */
@@ -41,8 +40,8 @@ export type CallOptions = {
 export class PluginNotRun extends Error {
 	constructor(
 		/**
-		 * `busy`: no free instance. `preparing`: not ready yet. `unavailable`: it cannot run. `revoked`: stopped.
-		 * `host`: this server's side kept it from starting, not the plugin
+		 * `busy`: no free instance. `preparing`: not ready yet, or a start that failed is still tried again.
+		 * `unavailable`: it cannot run. `revoked`: stopped. `host`: this server's side kept it from starting
 		 */
 		public readonly why: 'busy' | 'preparing' | 'unavailable' | 'revoked' | 'host',
 		message: string,

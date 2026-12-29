@@ -121,19 +121,34 @@ describe('plugin runner: the host knows only the interface', () => {
 		]);
 	});
 
-	test.each(NOT_RUN.filter(why => why !== 'busy'))('a request that did not start (%s) gets the unavailable answer', async why => {
+	// A screen takes the unavailable answer for the end of what goes on: only for what is revoked or cannot run
+	test.each(['unavailable', 'revoked'] as const)('a request that did not start (%s) gets the unavailable answer', async why => {
 		const { request, logged } = await host(async () => { throw new PluginNotRun(why, 'no instance'); });
 		await assert.rejects(request('p/declared'), { code: 'GONE', id: GONE.id, message: GONE.message });
 		await assert.rejects(request('p/plain'), { code: 'PLUGIN_UNAVAILABLE', id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71' });
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
 	});
 
-	test('a request that finds every instance busy is answered so, also by an endpoint with its own unavailable error', async () => {
-		const { request, logged } = await host(async () => { throw new PluginNotRun('busy', 'no instance'); });
+	test.each(['busy', 'preparing', 'host'] as const)('a request that did not start for what passes (%s) can be sent again, also by an endpoint with its own unavailable error', async why => {
+		const { request, logged } = await host(async () => { throw new PluginNotRun(why, 'no instance'); });
 		for (const name of ['p/declared', 'p/plain']) {
 			await assert.rejects(request(name), { code: 'PLUGIN_BUSY', kind: 'server', httpStatusCode: 503 });
 		}
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" cannot run: no instance', 'Plugin "p" cannot run: no instance']);
+	});
+
+	test('a request whose approval cannot be read can be sent again, and nothing of it is given to the runner', async () => {
+		const { request, state, done, logged } = await host();
+		state.status = async () => { throw new Error('Connection terminated'); };
+		await assert.rejects(request('p/declared'), { code: 'PLUGIN_BUSY', httpStatusCode: 503 });
+		assert.deepStrictEqual(done, []);
+		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p": the approval could not be read: Connection terminated']);
+	});
+
+	test('a request that a server which is shutting down did not start can be sent again', async () => {
+		const { service, request } = await host(async () => { throw new PluginNotRun('unavailable', 'HoniPlug is closing'); });
+		await service.onApplicationShutdown();
+		await assert.rejects(request('p/declared'), { code: 'PLUGIN_BUSY' });
 	});
 
 	test('what another process changed is tried again and started here, what this one changed is not done twice', async () => {
@@ -215,9 +230,10 @@ describe('plugin runner: the host knows only the interface', () => {
 		await vi.waitFor(() => assert.deepStrictEqual(kinds, ['user', 'timer', 'event']));
 	});
 
-	test('a runner that fails otherwise gets the same answer and is logged as that', async () => {
+	// Whether it started is not known: neither the end of what goes on nor what is sent again by itself
+	test('a runner that fails otherwise is answered as a plugin that failed, without its words, and is logged as that', async () => {
 		const { request, logged } = await host(async () => { throw new Error('socket closed'); });
-		await assert.rejects(request('p/declared'), { code: 'GONE' });
+		await assert.rejects(request('p/declared'), { message: 'Plugin "p" failed' });
 		assert.deepStrictEqual(logged.filter(line => line.startsWith('Plugin "p"')), ['Plugin "p" was not answered by its runner: socket closed']);
 	});
 
@@ -316,8 +332,8 @@ describe('HoniPlug: the users an invocation may name', () => {
 		return { hidden, invocation, commands, logged };
 	}
 
-	// What a server of before stored is the number Valkey counted the revocations with (`reach-epoch`), which is not
-	// the database's: the database has counted only since it has the column
+	// A bare number is the one Valkey counted the revocations with (`reach-epoch`), which is not the database's: the
+	// database counts only since its column is there
 	test.each([
 		['of a plugin that was never revoked still counts', 0, null, '0', true],
 		['does not come back when the database has not counted a revocation that Valkey has', 0, '1', '0', false],

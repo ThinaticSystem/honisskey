@@ -35,7 +35,7 @@ import Logger from '@/logger.js';
 import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
-import { grantablePluginPermissions, withoutUngrantablePluginPermissions } from '@/core/honiplug/plugin-permissions.js';
+import { grantablePluginPermissions, pluginConsentOf, withoutRevokedSinceConsent } from '@/core/honiplug/plugin-permissions.js';
 import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -140,6 +140,7 @@ interface AuthorizationCodeGrant {
 	redirectUri: string;
 	codeChallenge: string;
 	scopes: string[];
+	pluginConsent: ReadonlyMap<string, number>;
 	grantedToken?: string;
 	revoked?: boolean;
 	used?: boolean;
@@ -625,6 +626,8 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 
 				this.#logger.info(`Sending authorization code on behalf of user ${user.id} to ${transaction.client.id} through ${transaction.request.redirectUri}, with scope: [${transaction.request.scopes}]`);
 
+				const pluginConsent = await pluginConsentOf(this.pluginStateService, transaction.request.scopes);
+
 				const code = secureRndstr(128);
 				this.#grantCodeCache.set(code, {
 					clientId: transaction.client.id,
@@ -632,6 +635,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 					redirectUri: transaction.request.redirectUri,
 					codeChallenge: transaction.request.codeChallenge,
 					scopes: transaction.request.scopes,
+					pluginConsent,
 				});
 
 				redirectWithQuery(reply, transaction.request.redirectUri, appendIssuer({
@@ -714,8 +718,8 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 					throw new InvalidGrantError('grant request is invalid');
 				}
 
-				// A plugin can have been turned off since the consent
-				const scopes = await withoutUngrantablePluginPermissions(this.pluginStateService, granted.scopes);
+				// A plugin can have been turned off, or revoked and approved again, since the consent
+				const scopes = await withoutRevokedSinceConsent(this.pluginStateService, granted.scopes, granted.pluginConsent);
 				if (scopes.length === 0) {
 					throw new InvalidGrantError('grant request is invalid');
 				}

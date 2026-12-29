@@ -172,6 +172,40 @@ describe('permissions of plugins for other apps', () => {
 		await approveMogomogo();
 	});
 
+	// Until it is exchanged the code alone holds the consent: no token is there that a new approval could take from
+	test('a plugin revoked after the consent gives nothing to the exchange, also when it was approved again since', async () => {
+		const consented = async (scope: string) => {
+			const request = await authorize(scope);
+			assert.ok(request.consent, request.error ?? '');
+			return await request.consent();
+		};
+		const nothingOfThePlugin = async (exchange: Awaited<ReturnType<typeof consented>>) => {
+			const token = await exchange();
+			assert.strictEqual(token.scope, 'read:account');
+			assert.strictEqual(await refusedFor('mogomogo/config', token.access_token!), 'PERMISSION_DENIED');
+		};
+
+		const mixed = await consented(`read:account ${READ}`);
+		const only = await consented(READ);
+		const screen = await authorize(`read:account ${READ}`);
+		assert.ok(screen.consent != null);
+		await change('mogomogo', { revoke: true });
+		const whileRevoked = await screen.consent();
+		await approveMogomogo();
+		await nothingOfThePlugin(mixed);
+		await nothingOfThePlugin(whileRevoked);
+		assert.strictEqual((await only()).error, 'invalid_grant');
+
+		const beforeDeletion = await consented(`read:account ${READ}`);
+		await change('mogomogo', { enabled: false });
+		assert.strictEqual((await call('admin/plugins/delete-data', { name: 'mogomogo' }, admin)).status, 204);
+		await approveMogomogo();
+		await nothingOfThePlugin(beforeDeletion);
+
+		// A consent given under the approval that is there now gives it
+		assert.strictEqual((await use('mogomogo/config', (await oauth([READ])).token)).status, 200);
+	});
+
 	/** The app authorization of before MiAuth: a registered app, a session that the user accepts, and the app's secret */
 	const registeredApp = async (permission: string[]) => {
 		const name = randomUUID();
@@ -277,6 +311,20 @@ describe('permissions of plugins for other apps', () => {
 		assert.strictEqual((await call('admin/plugins/delete-data', { name: 'mogomogo' }, admin)).status, 204);
 		await approveMogomogo();
 		for (const token of [beforeDeletion.token, ofApp]) assert.strictEqual(await refusedFor('mogomogo/config', token), 'PERMISSION_DENIED');
+	});
+
+	test('an app of the authorization of before that fetches its token after a revocation and a new approval has nothing of the plugin', async () => {
+		const made = (await call('app/create', { name: randomUUID(), description: '', permission: ['read:account', READ] })).body as { secret: string };
+		const session = (await call('auth/session/generate', { appSecret: made.secret })).body.token as string;
+		assert.strictEqual((await call('auth/accept', { token: session }, admin)).status, 204);
+
+		await change('mogomogo', { revoke: true });
+		await approveMogomogo();
+		const { accessToken } = (await call('auth/session/userkey', { appSecret: made.secret, token: session })).body;
+		const token = createHash('sha256').update(accessToken + made.secret).digest('hex');
+
+		assert.strictEqual(await refusedFor('mogomogo/config', token), 'PERMISSION_DENIED');
+		assert.strictEqual((await use('i', token)).status, 200);
 	});
 
 	test('the words of a plugin come as one line of plain text', async () => {

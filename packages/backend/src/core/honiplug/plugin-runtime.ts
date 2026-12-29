@@ -577,7 +577,6 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		return reply;
 	}
 
-	// NOTE: `runMs` is not read: a call has `CALL_TIMEOUT_MS`. `preparing` never happens here
 	public async call(fn: PluginFunction, args: unknown[], context: TContext, options: CallOptions = {}): Promise<PluginReply> {
 		const { permit } = options;
 		// What was started before a revocation that this call was made after ends first
@@ -587,8 +586,9 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		}
 		const urgent = options.kind !== 'event' && options.kind !== 'timer';
 		const generation = this.generation;
+		// Without a permit it is as that says. A start that failed and is still tried again is `preparing`
 		const notRun = (err: unknown) => new PluginNotRun(
-			generation !== this.generation ? 'revoked' : err instanceof NoPermit ? err.why : 'unavailable',
+			generation !== this.generation ? 'revoked' : err instanceof NoPermit ? err.why : this.failed || this.closed ? 'unavailable' : 'preparing',
 			err instanceof Error ? err.message : String(err), { cause: err });
 		const asked = performance.now();
 		for (let round = 1; ; round++) {

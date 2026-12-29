@@ -328,6 +328,13 @@ export class PluginStateService {
 		this.activeCache = null;
 	}
 
+	/** Whether a token has this permission now */
+	@bindThis
+	public async tokenHas(tokenId: string, permission: string): Promise<boolean> {
+		const found: unknown[] = await this.pluginStatesRepository.query('SELECT 1 FROM "access_token" WHERE "id" = $1 AND $2 = ANY("permission")', [tokenId, permission]);
+		return found.length > 0;
+	}
+
 	@bindThis
 	public async revocations(name: string): Promise<number> {
 		return (await this.readState(name))?.revocations ?? 0;
@@ -498,7 +505,7 @@ export class PluginStateService {
 			taken: lost.map(({ page, at, by }) => ({
 				path: page.path,
 				by,
-				// Only where there is something to choose, so that other plugins are listed as before
+				// Only where there is something to choose: other plugins are listed without the field
 				...(page.alternatives === undefined ? {} : { as: at, free: pathsOf(page).filter(path => !holders.has(path)) }),
 			})),
 		}));

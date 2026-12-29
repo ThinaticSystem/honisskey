@@ -49,6 +49,8 @@ export interface BroadcastTypes {
 	pluginDisabled: {
 		id: string;
 	};
+	/** A role or the default policies changed: a screen of a plugin reads again what its user may do */
+	pluginPermissionsChanged: Record<string, never>;
 }
 
 export interface MainEventTypes {
@@ -60,6 +62,8 @@ export interface MainEventTypes {
 	followed: Packed<'UserLite'>;
 	unfollow: Packed<'UserDetailedNotMe'>;
 	meUpdated: Packed<'MeDetailed'>;
+	/** A role was assigned to this user or taken away: see `BroadcastTypes.pluginPermissionsChanged` */
+	pluginPermissionsChanged: undefined;
 	pageEvent: {
 		pageId: MiPage['id'];
 		event: string;
@@ -400,6 +404,9 @@ export class GlobalEventService {
 		this.publish('internal', type, typeof value === 'undefined' ? null : value);
 		// Plugins can subscribe to this one. Told once, in the process that did it, not in every process that gets the message
 		if (type === 'blockingDeleted') emitCoreEvent('blockingDeleted', value as InternalEventTypes['blockingDeleted']);
+		// Screens of plugins are told too, once like the above, and with nothing of what changed
+		if (type === 'userRoleAssigned' || type === 'userRoleUnassigned') this.publishMainStream((value as InternalEventTypes['userRoleAssigned']).userId, 'pluginPermissionsChanged');
+		if (type === 'roleCreated' || type === 'roleUpdated' || type === 'roleDeleted' || type === 'policiesUpdated') this.publishBroadcastStream('pluginPermissionsChanged', {});
 	}
 
 	@bindThis

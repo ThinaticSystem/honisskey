@@ -9,7 +9,7 @@
 
 import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { basename, dirname, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
@@ -403,10 +403,10 @@ export function clientSummaryOf(manifest: PluginManifest) {
 	const files = pluginFiles(manifest).client;
 	return {
 		entry: manifest.client.entry,
-		// Only where declared, so that the list of other plugins is as before
+		// Only where declared: a plugin without it is listed without the field
 		...(manifest.client.load === undefined ? {} : { load: manifest.client.load }),
 		pages: manifest.client.pages ?? [],
-		// Only where declared, so that the list of other plugins is as before
+		// Only where declared: a plugin without it is listed without the field
 		...(manifest.client.widgets === undefined ? {} : { widgets: manifest.client.widgets }),
 		...(manifest.client.timelineButton === undefined ? {} : { timelineButton: manifest.client.timelineButton }),
 		uses: manifest.client.uses ?? [],
@@ -436,7 +436,7 @@ export function bootEntryOf(manifest: PluginManifest, client: PluginClient, stat
 		pages: pages.map(page => bootPageOf(page, placement)),
 		uses: client.uses ?? [],
 		coreApi: client.coreApi ?? [],
-		// Only where declared, so that the meta and documents of other plugins are as before
+		// Only where declared: the meta and documents of a plugin without it have no such field
 		...(client.widgets === undefined ? {} : { widgets: client.widgets.map(widget => bootWidgetOf(widget, placement)) }),
 		...(client.timelineButton === undefined ? {} : { timelineButton: client.timelineButton }),
 		...(manifest.achievements === undefined ? {} : { achievements: manifest.achievements }),
@@ -623,7 +623,7 @@ function declarationOf(manifest: PluginManifest, componentSha256: string | undef
 		channels: byName(channels.map(([name, channel]) => ({
 			name,
 			requireCredential: channel.requireCredential ?? false,
-			// Listed only where it is declared, so that the list of other plugins is as before
+			// Listed only where it is declared: a plugin without it is listed without the field
 			events: byName(Object.entries(channel.events).map(([event, { filter, toOne }]) => ({ name: event, filter, ...(toOne === true ? { toOne } : {}) }))),
 		}))),
 		userEvents: byName(Object.entries(manifest.userEvents ?? {}).map(([name, event]) => ({ name, to: [...event.to].sort() }))),
@@ -679,7 +679,7 @@ export function changedFiles(approved: unknown, current: PluginDeclaration): str
 /** Which parts of an approved manifest (or the component, or the files) are different now */
 export function changedParts(approved: unknown, current: PluginDeclaration): string[] {
 	const before = (approved ?? {}) as Partial<PluginDeclaration>;
-	// Approved by an earlier version of the host, which did not keep the manifest
+	// An approval that did not keep the manifest says nothing of which part of it is different
 	if (before.manifest == null) return ['manifest'];
 	const keys = new Set([...Object.keys(before.manifest), ...Object.keys(current.manifest)]);
 	const changed = [...keys].filter(key => canonicalJson(before.manifest![key] ?? null) !== canonicalJson(current.manifest[key] ?? null));
@@ -776,12 +776,6 @@ function loadOne(dir: string, name: string, used: Totals): InstalledPlugin {
 	} catch (err) {
 		return fail(`invalid manifest: ${withoutServerPaths(err, dir)}`);
 	}
-}
-
-/** One plugin directory as the server would load it, apart from the others: for a tool that is given directories */
-export function loadPluginDirectory(dir: string): InstalledPlugin {
-	const path = resolve(dir);
-	return loadOne(path, basename(path), { heldBytes: 0, listBytes: 0, bootBytes: 0 });
 }
 
 let installed: readonly InstalledPlugin[] | null = null;

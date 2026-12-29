@@ -6,6 +6,7 @@
 import { watch } from 'vue';
 import type * as Misskey from 'misskey-js';
 import type * as HoniPlugDialogsModule from '@/honiplug-dialogs.js';
+import { updateCurrentAccount } from '@/accounts.js';
 import { $i } from '@/i.js';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
@@ -24,6 +25,9 @@ const BUSY_GIVE_UP_MS = 8_000;
 /** 切られた物を確かめる一覧が取れない時の、次に取るまでの間。失敗のたびに倍にする */
 const LIST_FIRST_WAIT_MS = 2_000;
 const LIST_MAX_WAIT_MS = 60_000;
+
+/** 許可が変わったという全員あての知らせを受けてから、自分の情報を取り直すまでの間の上限。全員が同時に取り直さないようにばらつかせる */
+const ACCOUNT_SPREAD_MS = 5_000;
 
 export type ChannelHandlers = {
 	message?: (type: string, body: unknown) => void;
@@ -76,6 +80,40 @@ async function api(endpoint: string, params: Record<string, unknown> = {}): Prom
 			await new Promise(resolve => window.setTimeout(resolve, delay));
 		}
 	}
+}
+
+/** 待っている取り直し。`due` は performance.now() の時刻 */
+let accountRead: { timer: number; due: number; } | null = null;
+/** 取り直し始めた回数。後から始めた取り直しの答えだけを取り込む */
+let accountReads = 0;
+/** 最後に取り直し始めた時。起動の時に本体が取るので、読み込んだ時から数える */
+let accountReadAt = performance.now();
+
+/**
+ * この利用者の許可（ロールの決まり）を、`spreadInMs` までのばらつきを入れて取り直す。それより早い取り直しを待っていれば、その 1 回で足りる。
+ * 取れなければ、間を空けて取り直す
+ */
+function rereadPolicies(spreadInMs: number, waitOnFailureInMs = LIST_FIRST_WAIT_MS): void {
+	if ($i == null) return;
+	const delay = Math.random() * spreadInMs;
+	const due = performance.now() + delay;
+	if (accountRead !== null) {
+		if (accountRead.due <= due) return;
+		window.clearTimeout(accountRead.timer);
+	}
+	accountRead = {
+		due,
+		timer: window.setTimeout(() => {
+			accountRead = null;
+			accountReadAt = performance.now();
+			const own = ++accountReads;
+			void api('i').then(me => {
+				if (own === accountReads) updateCurrentAccount({ policies: (me as Misskey.entities.MeDetailed).policies });
+			}).catch(() => {
+				if (own === accountReads) rereadPolicies(waitOnFailureInMs, Math.min(waitOnFailureInMs * 2, LIST_MAX_WAIT_MS));
+			});
+		}, delay),
+	};
 }
 
 /** ほかの相手の知らせを、1 つの例外で止めない */
@@ -165,6 +203,7 @@ let watchingServer = false;
 /**
  * 全部の画面に届く知らせ（pluginDisabled）を受ける。つながる前と切れていた間の分は届かないので、つながるたび（最初も）に一覧を取り直し、
  * running のうち、もう動かせない物を切る。一覧が取れなければ、間を空けて取り直す。2 回目からは何もしない
+ * 許可が変わった知らせ（pluginPermissionsChanged）と、つながり直した時は、自分の許可を取り直す
  */
 export function watchServerForDisabled(running: () => readonly string[], stillOn: () => Promise<ReadonlySet<string> | null>): void {
 	// リアルタイムモードを切っている利用者では、本体と同じく、WebSocket を開かない（次のキープアライブで止まる）
@@ -173,6 +212,16 @@ export function watchServerForDisabled(running: () => readonly string[], stillOn
 
 	const stream = useStream();
 	stream.on('pluginDisabled', ({ id }) => tellPluginDisabled(id));
+	// 全員あてはロールとベースロールの変更、本人あては割り当ての変更
+	stream.on('pluginPermissionsChanged', () => rereadPolicies(ACCOUNT_SPREAD_MS));
+	stream.useChannel('main').on('pluginPermissionsChanged', () => rereadPolicies(0));
+	let cut = false;
+	stream.on('_disconnected_', () => { cut = true; });
+	stream.on('_connected_', () => {
+		// 切れていた間の知らせは届かない
+		if (cut) rereadPolicies(ACCOUNT_SPREAD_MS);
+		cut = false;
+	});
 
 	/** つながり直すか切れるたびに進め、前の確かめの答えは捨てる */
 	let generation = 0;
@@ -311,8 +360,17 @@ export function createClientPorts(id: string): ClientPorts {
 		return JSON.parse(JSON.stringify({ policies: Object.fromEntries(own), settings }));
 	};
 
+	// 元の utility/mogomogo/init.ts の pollingInterval()（本体の composables/use-note-capture.ts と同じ値）
+	const pollingIntervalInMs = () => prefer.s.pollingInterval === 1 ? 22_500 : prefer.s.pollingInterval === 2 ? 15_000 : 10_000;
+	// リアルタイムモードを切っている利用者には知らせが届かないので、プラグインが何かを呼ぶのに合わせて取り直す（定期の間隔より詰めない）
+	const polledApi: typeof api = (endpoint, params) => {
+		// タイマーの揺れで 1 回おきにならないよう、1 秒の余裕を持つ
+		if (performance.now() - accountReadAt >= pollingIntervalInMs() - 1_000) rereadPolicies(0);
+		return api(endpoint, params);
+	};
+
 	return {
-		api,
+		api: store.s.realtimeMode ? api : polledApi,
 		stream: store.s.realtimeMode ? {
 			subscribe: (channel, handlers) => subscribe(channel, channel !== 'main' ? { ...handlers } : {
 				...handlers,
@@ -322,8 +380,7 @@ export function createClientPorts(id: string): ClientPorts {
 				},
 			}),
 		} : null,
-		// 元の utility/mogomogo/init.ts の pollingInterval()（本体の composables/use-note-capture.ts と同じ値）
-		pollingIntervalInMs: () => prefer.s.pollingInterval === 1 ? 22_500 : prefer.s.pollingInterval === 2 ? 15_000 : 10_000,
+		pollingIntervalInMs,
 		account,
 		watchAccount: (changed) => watch(() => JSON.stringify(account()), () => safely(changed)),
 		watchDisabled: (turnedOff) => watchDisabled(id, turnedOff),

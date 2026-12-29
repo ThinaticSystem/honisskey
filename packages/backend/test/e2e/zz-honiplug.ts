@@ -159,6 +159,18 @@ describe('HoniPlug', () => {
 		await toldOnce();
 	});
 
+	test('a revocation ends the subscriptions of the plugin\'s channels; one made after a new approval gets its events', async () => {
+		await enable('herald', { baseUrl: bellUrl });
+		const before: any[] = [];
+		const old = await connectStream(root, 'herald:news' as never, message => before.push(message));
+		assert.strictEqual((await call('admin/plugins/update', { name: 'herald', revoke: true }, root)).status, 204);
+		const { user, toldOnce } = await joinedAndWatched('host_erin');
+		await call('admin/suspend-user', { userId: user.id }, root);
+		await toldOnce();
+		assert.deepStrictEqual(before.filter(message => message.body.userId === user.id), []);
+		old.close();
+	});
+
 	test('an instance that stops answering is replaced, and the next calls work', async () => {
 		const stuck = await call('probe/run', { op: 'spin' }, alice);
 		assert.strictEqual(stuck.status, 500);

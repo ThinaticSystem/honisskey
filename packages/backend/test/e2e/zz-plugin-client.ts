@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, test } from 'vitest';
-import { api, connectStream, initTestDb, relativeFetch, sendEnvResetRequest, signup } from '../utils.js';
+import { api, connectStream, initTestDb, relativeFetch, role, sendEnvResetRequest, signup } from '../utils.js';
 import { install, write } from '../resources/plugin-package.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -232,7 +232,7 @@ describe('HoniPlug: what browsers get of a plugin', () => {
 		assert.deepStrictEqual(
 			[plugin.client.load, plugin.client.pages, plugin.client.widgets, plugin.declaration.manifest.client.load],
 			[LOAD, [{ path: '/loaded', navigation: NAVIGATION }], WIDGETS, LOAD]);
-		// A plugin without the fields is told of as before them (`restarted` is the sample as it is)
+		// A plugin without the fields is told of without them (`restarted` is the sample as it is)
 		assert.deepStrictEqual(Object.keys(await boot('restarted')), ['id', 'version', 'digest', 'state', 'icon', 'apiVersion', 'entry', 'pages', 'uses', 'coreApi']);
 		assert.deepStrictEqual((await boot('restarted')).pages, [{ path: '/screen-only' }]);
 	});
@@ -312,6 +312,55 @@ describe('HoniPlug: what browsers get of a plugin', () => {
 			assert.deepStrictEqual(await connections.taken(), ONCE);
 		} finally {
 			connections.close();
+		}
+	}, 1000 * 60);
+
+	test('a change of roles or of the default policies tells the screens to read again, with nothing of what changed', async () => {
+		assert.strictEqual(await approve('loaded'), 204);
+		const other = await signup({ username: 'client_other' });
+		const heard: string[] = [];
+		const sockets = await Promise.all(([['user', user], ['other', other]] as const).map(async ([who, as]) => {
+			const socket = await connectStream(as, 'main', () => {});
+			socket.on('message', data => {
+				const message = JSON.parse(data.toString());
+				if (message.type === 'pluginPermissionsChanged') heard.push(`${who}:everyone:${JSON.stringify(message.body)}`);
+				if (message.type === 'channel' && message.body.type === 'pluginPermissionsChanged') heard.push(`${who}:own:${JSON.stringify(message.body.body)}`);
+			});
+			return socket;
+		}));
+		const taken = async () => {
+			await new Promise(resolve => setTimeout(resolve, 500));
+			return heard.splice(0).sort();
+		};
+		const canSee = async (who: any) => (await call('i', {}, who)).body.policies['loaded:canSee'];
+		const ok = async (path: string, params: Record<string, unknown>) => {
+			const res = await call(path, params, admin);
+			assert.ok(res.status < 300, `${path}: ${JSON.stringify(res.body)}`);
+			return res.body;
+		};
+		const EVERYONE = ['other:everyone:{}', 'user:everyone:{}'];
+		try {
+			assert.deepStrictEqual([await canSee(user), await canSee(other)], [true, true]);
+			await ok('admin/roles/update-default-policies', { policies: { 'loaded:canSee': false } });
+			assert.deepStrictEqual(await taken(), EVERYONE);
+			assert.deepStrictEqual([await canSee(user), await canSee(other)], [false, false]);
+
+			const created = await role(admin, { name: 'seers' }, { 'loaded:canSee': { useDefault: false, priority: 0, value: true } });
+			assert.deepStrictEqual(await taken(), EVERYONE);
+			await ok('admin/roles/assign', { userId: user.id, roleId: created.id });
+			assert.deepStrictEqual(await taken(), ['user:own:null']);
+			assert.deepStrictEqual([await canSee(user), await canSee(other)], [true, false]);
+			await ok('admin/roles/unassign', { userId: user.id, roleId: created.id });
+			assert.deepStrictEqual(await taken(), ['user:own:null']);
+			assert.strictEqual(await canSee(user), false);
+
+			await ok('admin/roles/update', { roleId: created.id, name: 'watchers' });
+			assert.deepStrictEqual(await taken(), EVERYONE);
+			await ok('admin/roles/delete', { roleId: created.id });
+			assert.deepStrictEqual(await taken(), EVERYONE);
+		} finally {
+			sockets.forEach(socket => socket.close());
+			await call('admin/roles/update-default-policies', { policies: {} }, admin);
 		}
 	}, 1000 * 60);
 });
