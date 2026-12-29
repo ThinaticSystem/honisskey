@@ -204,12 +204,10 @@ export class PluginHostCalls {
 				const most = budget.arrayItems;
 				const [from, to] = descending ? [redisBound(max, 'max'), redisBound(min, 'min')] : [redisBound(min, 'min'), redisBound(max, 'max')];
 				const found = await rangeWithin(this.redisClient, key(name), { command: descending ? 'zrevrangebyscore' : 'zrangebyscore', from, to, offset, count: Math.min(limit ?? most + 1, most + 1) }, budget.bytes, most);
-				// A refusal is paid like the largest answer: what was asked for was read before it was refused
-				const largest = { items: most, bytes: budget.bytes };
-				if (found === 'bytes') throw new HoniPlugError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`, largest);
-				if (found === 'members') throw new HoniPlugError(`more than ${most} members: ask with a limit`, largest);
+				if (found === 'bytes') throw new HoniPlugError(`the members are longer than ${budget.bytes} bytes together: ask with a smaller limit or a narrower range`);
+				if (found === 'members') throw new HoniPlugError(`more than ${most} members: ask with a limit`);
 				const problem = inputProblem(found, budget);
-				if (problem != null) throw new HoniPlugError(problem, largest);
+				if (problem != null) throw new HoniPlugError(problem);
 				return found;
 			}
 			case 'index.removeRange': return await this.redisClient.zremrangebyscore(key(args[0]), redisBound(args[1], 'min'), redisBound(args[2], 'max'));

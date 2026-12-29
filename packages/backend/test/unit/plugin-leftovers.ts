@@ -10,22 +10,28 @@ import * as assert from 'node:assert';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, test } from 'vitest';
+import { afterAll, beforeAll, describe, test, vi } from 'vitest';
 import UpdateUserSettings from '@/server/api/endpoints/i/plugin-settings/update.js';
-import { loadPluginDirectory } from '@/core/honiplug/plugin-registry.js';
+import { reloadInstalledPlugins } from '@/core/honiplug/plugin-registry.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 describe('plugin manifest: what the database cannot store', () => {
 	let root: string;
-	beforeAll(() => { root = mkdtempSync(join(tmpdir(), 'plugin-text-')); });
-	afterAll(() => rmSync(root, { recursive: true, force: true }));
+	beforeAll(() => {
+		root = mkdtempSync(join(tmpdir(), 'plugin-text-'));
+		vi.stubEnv('HONIPLUG_PLUGINS_DIR', root);
+	});
+	afterAll(() => {
+		vi.unstubAllEnvs();
+		rmSync(root, { recursive: true, force: true });
+	});
 
 	const load = (id: string, extra: Record<string, unknown>) => {
 		const dir = join(root, id);
 		mkdirSync(join(dir, 'client'), { recursive: true });
 		writeFileSync(join(dir, 'client/index.js'), '');
 		writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ apiVersion: 1, id, version: '1.0.0', client: { apiVersion: 1, entry: 'client/index.js' }, ...extra }));
-		return loadPluginDirectory(dir);
+		return reloadInstalledPlugins().find(plugin => plugin.id === id)!;
 	};
 
 	const refused: [string, Record<string, unknown>][] = [

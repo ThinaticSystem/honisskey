@@ -577,7 +577,6 @@ export class PluginRuntime<TContext> implements PluginRunner<TContext> {
 		return reply;
 	}
 
-	// NOTE: `runMs` is not read: a call has `CALL_TIMEOUT_MS`. `preparing` never happens here
 	public async call(fn: PluginFunction, args: unknown[], context: TContext, options: CallOptions = {}): Promise<PluginReply> {
 		const { permit } = options;
 		// What was started before a revocation that this call was made after ends first

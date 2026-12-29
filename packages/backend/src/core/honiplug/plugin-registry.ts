@@ -9,7 +9,7 @@
 
 import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { basename, dirname, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import _Ajv from 'ajv';
 import { htmlSafeJsonStringify } from '@/misc/json-stringify-html-safe.js';
@@ -776,12 +776,6 @@ function loadOne(dir: string, name: string, used: Totals): InstalledPlugin {
 	} catch (err) {
 		return fail(`invalid manifest: ${withoutServerPaths(err, dir)}`);
 	}
-}
-
-/** One plugin directory as the server would load it, apart from the others: for a tool that is given directories */
-export function loadPluginDirectory(dir: string): InstalledPlugin {
-	const path = resolve(dir);
-	return loadOne(path, basename(path), { heldBytes: 0, listBytes: 0, bootBytes: 0 });
 }
 
 let installed: readonly InstalledPlugin[] | null = null;
