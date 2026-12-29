@@ -221,7 +221,7 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
   const moderation = state('moderation', moderationOf, { read: () => session.moderator() })
   /**
    * 聞けないモデレーターが止める時の指す先。管理の利用者のページの口だけが読む（止めるのに、聞く許可は要らない）。
-   * ページの節・ウィジェット・アバターの印は、今までどおり聞ける人だけ（この状態は、そこに出さない）
+   * ページの節・ウィジェット・アバターの印は、聞ける人だけ（この状態は、そこに出さない）
    */
   const moderatable = state('moderatable', localized(broadcasterList), {
     when: derived(

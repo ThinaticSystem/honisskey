@@ -160,7 +160,7 @@ async function mounted({ policies = { 'mogomogo:canMogomogo': true, 'mogomogo:ca
   return { server, client, host, ports, infra, session, questions, failed }
 }
 
-describe('許可が配信中に外れた後の「やめる」（元の stopMogomogo は許可を見ない）', () => {
+describe('許可が配信中に外れた後の「やめる」（止めるのに、許可は要らない）', () => {
   for (const [name, policies] of /** @type {const} */ ([['聞くだけになった', { canListenMogomogo: true }], ['どちらも出来なくなった', {}]])) {
     test(`${name}人の「やめる」と、機器が抜けた時の窓の「やめる」は、マイクを放し、止める要求を 1 回出す`, async () => {
       const { server, client, ports, infra, session, questions, failed } = await mounted()
@@ -210,7 +210,7 @@ describe('聞く許可の無いモデレーター', () => {
   })
 })
 
-// 元の版の `prickEars` は、繋いでいる途中に畳まれたら、何も言わずに戻る（口は、聞いている相手の一覧に従う）
+// 繋いでいる途中に畳まれた聞き耳の口は、聞いている相手の一覧に従う（聞いていないので、「聞き耳を立てる」に戻る）
 describe('聞き耳を繋いでいる途中に、相手がやめた', () => {
   test('聞き耳は立たない。画面の覚えは「聞いている」に残らず、相手が始め直したら、また「聞き耳を立てる」を押せる', async () => {
     const { server, session, failed } = await mounted()

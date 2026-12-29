@@ -179,7 +179,7 @@ export function createEars({ client, transport, loadOptions, changed, ended, say
   })
 }
 
-/** @param {Transport} transport @param {string} userId @returns {object} ライブラリが、聞き耳の要求を送る口（元の ears.ts の transportFor） */
+/** @param {Transport} transport @param {string} userId @returns {object} ライブラリが、聞き耳の要求を送る口 */
 function listenTransport(transport, userId) {
   return {
     start: async () => {

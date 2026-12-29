@@ -309,7 +309,7 @@ border-block-start: solid 0.5px var(--MI_THEME-divider); border-radius: 999px; b
 a.mk-persistent-body:focus-visible { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: -2px; }
 .mk-persistent-title { font-weight: bold; font-size: 0.9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mk-persistent-sub { font-size: 0.8em; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* NOTE: 汎用の描き（adapter/dom.parts.js）の [role="status"]:not(:empty) が、左の線と余白を付けるので、打ち消す（course.js の窓と、同じ） */
+/* NOTE: 汎用の描き（msie の adapter/dom.parts.js）の [role="status"]:not(:empty) が、左の線と余白を付けるので、打ち消す（course.js の窓と、同じ） */
 span.mk-persistent-warn[role="status"] { display: block; margin: 0; padding: 0; border: none; background: none; overflow: hidden; text-overflow: ellipsis; \
 color: var(--MI_THEME-warn); }
 .mk-persistent-spoken { position: absolute; clip-path: inset(50%); overflow: hidden; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; border: 0; \

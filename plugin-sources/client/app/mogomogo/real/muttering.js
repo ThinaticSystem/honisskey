@@ -340,7 +340,7 @@ export function createMuttering({ client, transport, loadOptions, reminderInterv
   })
 }
 
-/** @param {Transport} transport @returns {object} ライブラリが、配信の要求を送る口（元の muttering.ts の transport） */
+/** @param {Transport} transport @returns {object} ライブラリが、配信の要求を送る口 */
 function speakTransport(transport) {
   return {
     start: async (/** @type {{ sessionDescription: { sdp: string }, tracks: unknown }} */ { sessionDescription, tracks }) => {
