@@ -135,6 +135,24 @@ describe('本家が外して取っておく面で始めた操作（ヘッドレ�
       })
     }
 
+    test(`${where}: 見えない所に在るあいだに、本家の窓が inert を付けても、戻した面の口は押せる`, async (t) => {
+      const { page, pageErrors, consoleErrors } = await started(t, place, '確認する')
+      await control(page, 'failNext')
+      await control(page, 'takeOut')
+      await eventuallyAway(page, 1)
+      // 本家の窓は、開くとき、body の子の全部に inert を付ける（utility/focus-trap.ts）。閉じるときは、そこに居なくなった面を、外さない
+      await page.evaluate(() => { document.querySelector('body > [data-surface-away]').inert = true })
+      await control(page, 'putBack')
+      await control(page, 'release')
+
+      await dismissError(page)
+      await assertCleared(page)
+      await page.getByRole('button', { name: '確認する', exact: true }).click({ timeout: 3_000 })
+      await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 3_000 })
+      assert.deepEqual(await page.evaluate(() => globalThis.testControl.calls()), ['check', 'check'])
+      assert.deepEqual([pageErrors, consoleErrors], [[], []])
+    })
+
     test(`${where}: 途中で本家が面を捨てても、答えが来るまで生かして、誤りの窓を出す`, async (t) => {
       const { page } = await started(t, place, '確認する')
       await control(page, 'failNext')

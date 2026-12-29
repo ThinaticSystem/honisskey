@@ -1368,6 +1368,8 @@ function keptSurface(container, definition, host, mount) {
     finish()
     holder.removeAttribute('data-surface-away')
     holder.hidden = false
+    // 見えない所に在るあいだに開いた本体の窓は、body の子の全部に inert を付ける（本家の utility/focus-trap.ts）。窓が閉じる時には、移った後の面は外されないので、ここで外す
+    holder.inert = false
     anchor.append(holder)
   }
   const drop = () => {
