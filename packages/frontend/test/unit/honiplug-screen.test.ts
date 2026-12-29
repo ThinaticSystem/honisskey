@@ -14,6 +14,7 @@ const fakes = vi.hoisted(() => {
 		state: 'initializing' as 'initializing' | 'connected' | 'reconnecting',
 		on: (type: string, listener: (body?: unknown) => void) => listeners.set(type, [...listeners.get(type) ?? [], listener]),
 		emit: (type: string) => (listeners.get(type) ?? []).forEach(listener => listener()),
+		useChannel: () => ({ on: () => {} }),
 	};
 	const popups: Record<string, unknown>[] = [];
 	return {
