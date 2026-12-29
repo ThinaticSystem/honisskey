@@ -94,8 +94,9 @@ import XOrder from './honiplug-plugins.order.vue';
 import { isOrderable } from './honiplug-plugins.order.js';
 import { conflictsOf, isPlaced, placementFieldsOf } from './honiplug-plugins.placement.js';
 import type { Conflict, Placement } from './honiplug-plugins.placement.js';
-import { asPlainMfm, canDeleteData, missingConfigOf, stateOf } from './honiplug-plugins.state.js';
+import { canDeleteData, missingConfigOf, stateOf } from './honiplug-plugins.state.js';
 import type { AdminPlugin, PluginState } from './honiplug-plugins.state.js';
+import { asPlainMfm } from '@/utility/as-plain-mfm.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkInfo from '@/components/MkInfo.vue';
@@ -337,7 +338,7 @@ const rows = computed(() => (plugins.value ?? []).map(plugin => {
 		conflicts: found.map(conflict => conflictLine(plugin, conflict)),
 		// 選ぶ余地のある承認済みの物だけ（サーバーも、承認していない物は断る）
 		hasPlacement: isPlaced(plugin) && plugin.placementDigest != null && placementFieldsOf(plugin).length > 0,
-		// 欄の無いサーバーの答え（configDigest が無い）では、今までどおり出さない
+		// 保存の衝突を見分ける印（configDigest）が無ければ、設定の欄を出さない
 		hasSettings: typeof plugin.configDigest === 'string' && configFieldsOf(plugin.configSchema, plugin.requirements).length > 0,
 		afterTurnOff: afterTurnOffLines(plugin.afterTurnOff),
 	};

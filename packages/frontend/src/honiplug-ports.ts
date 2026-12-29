@@ -322,7 +322,7 @@ export function createClientPorts(id: string): ClientPorts {
 				},
 			}),
 		} : null,
-		// 元の utility/mogomogo/init.ts の pollingInterval()（本体の composables/use-note-capture.ts と同じ値）
+		// 本体の composables/use-note-capture.ts と同じ間隔
 		pollingIntervalInMs: () => prefer.s.pollingInterval === 1 ? 22_500 : prefer.s.pollingInterval === 2 ? 15_000 : 10_000,
 		account,
 		watchAccount: (changed) => watch(() => JSON.stringify(account()), () => safely(changed)),
