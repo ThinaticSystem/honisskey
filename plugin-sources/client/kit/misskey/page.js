@@ -499,7 +499,8 @@ export const misskeyRun = {
  * - 行に並ぶ、入力の無い操作の口（本家に、相手のページの 1 つの口を超える並びは無い。依頼主の直し）: 同じ幅で、8px あける。行が置かれる箱（面）の幅が 500px 以上なら横 1 列、
  *   狭ければ縦 1 列（画面の幅ではなく、箱の幅。ウィジェットや小窓の中でも、同じ決まり）
  * - 横に並べる選択肢: components/MkRadios.vue の .optionRoot（中身の幅の下限 60px + padding 8px 10px + 枠線 1px = 箱の幅の下限 82px。背景は、枠線の下へ塗らない）、
- *   .optionButton（丸。中身 14px + 枠線 2px = 18px）、.optionContent（丸との間 8px）。枠線の色は directives/adaptive-border.ts（自分の背景が、親の背景と同じなら、区切りの色）
+ *   .optionButton（丸。中身 14px + 枠線 2px = 18px）、.optionContent（丸との間 8px）。枠線の色は directives/adaptive-border.ts（自分の背景が、親の背景と同じなら、区切りの色）。
+ *   置き先の地は、節の箱でもタイムラインの小窓でも panel なので、いつも区切りの色
  * - 折りたたみ: components/MkFolder.vue の .header・.headerIcon・.headerText（絵が無いときだけ、左に 4px）・.headerRight。中身の箱の余白は、MkFolder の既定の _spacer（14px。箱の幅が 450px を越えたら 22px）。
  *   中身の箱の地は、panel。折りたたみが、panel の箱の中に在るときは、ページの地の色（.body の .bgSame: 自分の背景が、親の背景と同じなら、bg）
  * - 縦に並べる選択肢（折りたたみの中）: components/MkRadios.vue の .vertical > .body（flex-direction: column。選択肢の箱は、横に並べるときと同じ .optionRoot で、幅いっぱいに伸びる）。
@@ -563,8 +564,7 @@ form.mk-setting { display: block; margin: 0; justify-items: normal; }
 .mk-setting-caption { padding: 8px 0 0; font-size: 0.85em; color: color(from var(--MI_THEME-fg, currentColor) srgb r g b / 0.75); }
 .mk-radios { display: flex; flex-wrap: wrap; gap: 10px; }
 .mk-radio { position: relative; display: inline-flex; align-items: center; box-sizing: content-box; min-inline-size: 60px; padding: 8px 10px; font-size: 90%; text-align: start; cursor: pointer;
-  border: solid 1px var(--MI_THEME-panel, transparent); border-radius: 6px; background-color: var(--MI_THEME-panel); background-clip: padding-box; transition: all 0.2s; }
-.mk-panel .mk-radio { border-color: var(--MI_THEME-divider, transparent); }
+  border: solid 1px var(--MI_THEME-divider, transparent); border-radius: 6px; background-color: var(--MI_THEME-panel); background-clip: padding-box; transition: all 0.2s; }
 .mk-radio:hover { border-color: var(--MI_THEME-inputBorderHover, currentColor); }
 .mk-radio:has(:focus-visible) { outline: 2px solid var(--MI_THEME-focus, currentColor); outline-offset: -2px; }
 .mk-radio.mk-radio-checked { color: var(--MI_THEME-accent); border-color: var(--MI_THEME-accentedBg); background-color: var(--MI_THEME-accentedBg); cursor: default; }
