@@ -43,12 +43,17 @@ export const WINDOW_OPEN = 'data-window-open'
 
 /** 置き場所が消えた後も面を生かしている間、面を入れる要素に付く属性（adapter/misskey.js） */
 const KEPT = 'data-surface-kept'
+/** 本家が外して取っておく面を、見えない所へ移している間の属性（adapter/misskey.js の keptSurface） */
+const AWAY = 'data-surface-away'
+
+/** @param {HTMLElement} host 部品の要素 @param {string} mark @returns {boolean} 部品の在る面が、その属性の要素の中に在るか */
+const within = (host, mark) => {
+  const root = host.getRootNode()
+  return root instanceof ShadowRoot && root.host.closest(`[${mark}]`) !== null
+}
 
 /** @param {HTMLElement} host 部品の要素 @returns {boolean} 面が、移されて生かされているか（移すと、フォームは一旦始まりの状態に戻る） */
-const kept = (host) => {
-  const root = host.getRootNode()
-  return root instanceof ShadowRoot && root.host.closest(`[${KEPT}]`) !== null
-}
+const kept = (host) => within(host, KEPT)
 
 /** 窓を出させた部品が、文書から外れたかを見に行く間隔 */
 const GONE_POLL_IN_MS = 200
@@ -118,7 +123,10 @@ function courseOf(host, requirement, quiet, invalid) {
   } else if (course.wasBusy) {
     const unensured = requirement.ensured === false
     // 移した面の、結果も失敗もまだ無い姿は、実行の途中。成り立たずに済んだ操作（値を返さないものは、結果が無い）は、除く
-    if (kept(host) && !unensured && requirement.failure === null && requirement.result === null) return course
+    if (kept(host) && !unensured && requirement.failure === null && requirement.result === null) {
+      course.phase = 'waiting'
+      return course
+    }
     course.wasBusy = false
     // 入力の不正で、実行されなかったときは、結果も失敗も無い（不正は、入力の所に出る）。部品が不正の文を渡していなければ、窓は、閉じる
     // 成り立たずに済んだときは、値を返す操作でも、済んだ印を出さない（値は、フォームの中に出る）
@@ -249,8 +257,10 @@ function present(host, course, requirement, { emit }, { invalid, retry, closed }
  */
 export function courseWindow(requirement, tools, { quiet = false, invalid = [], retry = null, closed = null } = {}) {
   const { host } = tools
-  const course = courseOf(host, requirement, quiet, invalid)
-  if (quiet && (course.phase === 'waiting' || course.phase === 'done')) course.phase = null
+  // 閉じた小窓・離れたページの面は、待ちと済んだ印を、窓に出さない（誤りと、確かめは出す）
+  const silent = quiet || within(host, AWAY)
+  const course = courseOf(host, requirement, silent, invalid)
+  if (silent && (course.phase === 'waiting' || course.phase === 'done')) course.phase = null
   // 描いている途中で、ホストの部品を作らない
   queueMicrotask(() => { present(host, course, requirement, tools, { invalid, retry, closed }) })
 }

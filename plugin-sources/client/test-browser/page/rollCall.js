@@ -2,9 +2,11 @@
  * テスト用のページ: 済むと成り立つこと（ensures）が、実行の途中に届いた値と合わない操作（要素の ensured: false）を、Misskey のスタイルで描く。
  * 宣言は、この中の、小さな定義「点呼」: まだ確認していない人の一覧（見ている側へ、値を知らせる）と、その人を確認する操作が 2 つ。
  * check は値を返さず、stamp は時刻を返す。どちらも、排他な操作の組ではない。
- * 置き方は `globalThis.pageOptions.place`: 'user' は、偽のホスト（host/misskey.fixture.js）の利用者の小窓に添える面、'persistent' は、どのページにも残る面。通信しない。
+ * 置き方は `globalThis.pageOptions.place`: 'user' は、偽のホスト（host/misskey.fixture.js）の利用者の小窓に添える面、'persistent' は、どのページにも残る面、
+ * 'page' は、ページ、'window' は、タイムラインのボタンの小窓。通信しない。
  * `globalThis.testControl`: `hold()` は実行を止め、`release()` は放す。`contradictNext()` は、次の 1 回の実行の途中に、「まだ確認していない」という値を知らせ、確認しない。
- * `leave()` は、小窓を閉じる（添えた面を外す）。`calls()` は、実行の記録
+ * `failNext()` は、次の 1 回を、失敗させる。`leave()` は、小窓を閉じる（添えた面を外す）。`calls()` は、実行の記録。
+ * 'page' と 'window' では、本家が、面を外して取っておくこと（閉じた小窓・離れたページ）が `takeOut()`、戻すことが `putBack()`、捨てることが `discard()`。`turnOff()` は、このプラグインを切る
  */
 import { z } from 'zod'
 import { app, operation, present, start, state } from 'msie'
@@ -18,6 +20,7 @@ import { followWindows } from '../../kit/misskey/lent.js'
 const { place } = globalThis.pageOptions
 let checked = false
 let contradicting = false
+let throwing = false
 /** @type {Promise<void>} */
 let gate = Promise.resolve()
 let open = () => {}
@@ -31,6 +34,10 @@ const unchecked = () => (checked ? [] : [{ id: 'u1', name: '出席番号 1', che
 async function mark(name) {
   calls.push(name)
   await gate
+  if (throwing) {
+    throwing = false
+    throw new Error('点呼できませんでした')
+  }
   // 合わない回は、「まだ確認していない」が届き、そのまま済む。成り立つ回は、済む前に、一覧から消えたことが届く（行が、実行の途中に消える）
   const failing = contradicting
   contradicting = false
@@ -69,6 +76,29 @@ const roll = app('roll', () => {
 
 /** 添えた面の、置く先の要素を外す（小窓が閉じた） */
 let leave = () => {}
+/** 本家が持つ、ページか小窓の面の操作 */
+let held = { takeOut: () => {}, putBack: () => {}, discard: () => {}, turnOff: () => {} }
+
+/** 偽のホストの、ページかタイムラインのボタンの小窓に、面を置く */
+async function inHost() {
+  const fake = createFakeHost({ origin: location.origin, user: { id: 'me', username: 'me' }, token: 'token' })
+  install(fake.host)
+  await start(roll(undefined), {
+    misskeyPlugin: place === 'page' ? { page: { path: '/roll', title: '点呼' } } : { timelineButton: { state: 'members' } },
+  })
+  const container = document.createElement('div')
+  document.body.append(container)
+  const unmount = place === 'page' ? fake.openPage('/roll', container) : fake.openTimelineButton(container)
+  held = {
+    takeOut: () => { container.remove() },
+    putBack: () => { document.body.append(container) },
+    discard: () => {
+      unmount()
+      container.remove()
+    },
+    turnOff: () => { fake.turnOff() },
+  }
+}
 
 /** 偽のホストの小窓に、面を添える */
 async function attach() {
@@ -106,12 +136,17 @@ async function persist() {
 globalThis.testControl = {
   calls: () => [...calls],
   contradictNext: () => { contradicting = true },
+  failNext: () => { throwing = true },
+  takeOut: () => { held.takeOut() },
+  putBack: () => { held.putBack() },
+  discard: () => { held.discard() },
+  turnOff: () => { held.turnOff() },
   hold: () => { gate = new Promise((resolve) => { open = resolve }) },
   release: () => { open() },
   leave: () => { leave() },
 }
 globalThis.started = (async () => {
   if (document.body === null) await new Promise((resolve) => { document.addEventListener('DOMContentLoaded', resolve, { once: true }) })
-  await (place === 'persistent' ? persist() : attach())
+  await (place === 'persistent' ? persist() : place === 'user' ? attach() : inHost())
   while (document.querySelector('msie-surface') === null) await new Promise((resolve) => { requestAnimationFrame(resolve) })
 })()

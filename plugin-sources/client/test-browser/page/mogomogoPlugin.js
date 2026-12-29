@@ -66,6 +66,8 @@ globalThis.fakeHost = {
   },
   /** 管理者が、このプラグインを切る */
   turnOff: () => { fake.turnOff() },
+  /** 本家が、面を外して取っておく（閉じた小窓・離れたページ） */
+  takeOutMain: () => { document.querySelector('main')?.remove() },
   /** 本家が、その経路から離れる */
   leavePage: () => {
     leave?.()

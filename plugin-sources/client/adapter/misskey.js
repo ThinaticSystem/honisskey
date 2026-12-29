@@ -279,16 +279,12 @@ function pageOf(definition, views, { path, state: stateName, title: written, ico
     ...(href === path ? {} : { href }),
     title,
     ...(icon === undefined ? {} : { icon }),
-    mount: (container) => {
-      // dom アダプターの mount は、置いた要素も、外す手段も返さないので、自分の入れ物を 1 つ挟んで、入れ物ごと外す。
-      // 外したあとに mount が終わっても、面は、文書につながらない入れ物に置かれるだけで、通知の購読は始まらない
-      const holder = document.createElement('div')
-      container.append(holder)
-      keepInClient(holder, host)
-      // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
-      void dom({ container: holder, identify, ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
-      return () => { holder.remove() }
-    },
+    // dom アダプターの mount は、置いた要素も、外す手段も返さないので、自分の入れ物を 1 つ挟んで、入れ物ごと外す。
+    // 外したあとに mount が終わっても、面は、文書につながらない入れ物に置かれるだけで、通知の購読は始まらない
+    // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
+    mount: (container) => keptSurface(container, surfaced(narrowed), host, (holder, tracked) => {
+      void dom({ container: holder, identify, ...(style === undefined ? {} : { style }) }).mount(tracked)
+    }),
   }
 }
 
@@ -355,15 +351,10 @@ function timelineButtonOf(definition, views, { state: stateName }, identify, { s
   const narrowed = narrowedTo(definition, (all) => regionOf(all, [stateName]).filter((view) => !apart.includes(view.name)))
   return {
     title: view.text.name,
-    mount: (container) => {
-      // ページと同じに、自分の入れ物を 1 つ挟んで、入れ物ごと外す
-      const holder = document.createElement('div')
-      container.append(holder)
-      keepInClient(holder, host)
-      // NOTE: ホストとの約束で、mount はすぐ戻る。描く処理の失敗は、未捕捉の拒否として実行環境が伝える
-      void dom({ container: holder, identify, ...(style === undefined ? {} : { style }) }).mount(surfaced(narrowed))
-      return () => { holder.remove() }
-    },
+    // ページと同じに、自分の入れ物を 1 つ挟んで、入れ物ごと外す
+    mount: (container) => keptSurface(container, surfaced(narrowed), host, (holder, tracked) => {
+      void dom({ container: holder, identify, ...(style === undefined ? {} : { style }) }).mount(tracked)
+    }),
   }
 }
 
@@ -1326,6 +1317,140 @@ function userActionsOf(definition, views, { operations = [], page: linked, seen 
 
 /** 置いた面の、成り行きの窓が閉じたかを、見に行く間隔 */
 const COURSE_POLL_IN_MS = 100
+
+/** 置く先の要素が、文書から外れた・戻ったことを知る要素の名前 */
+const ANCHOR = 'honiplug-surface'
+
+/**
+ * 置く先の要素が、文書から外れるか、戻るか、移るたびに、moved を呼ぶ要素を作る
+ * @param {() => void} moved
+ * @returns {HTMLElement}
+ */
+function anchorOf(moved) {
+  // COMPAT: 外れたことを、そのときに知るには、カスタム要素の class が要る
+  if (customElements.get(ANCHOR) === undefined) {
+    customElements.define(ANCHOR, class extends HTMLElement {
+      /** @type {(() => void) | undefined} */
+      moved
+      connectedCallback() { this.moved?.() }
+      disconnectedCallback() { this.moved?.() }
+    })
+  }
+  const anchor = /** @type {HTMLElement & { moved?: () => void }} */ (document.createElement(ANCHOR))
+  anchor.style.display = 'contents'
+  anchor.moved = moved
+  return anchor
+}
+
+/**
+ * ページと、タイムラインのボタンの小窓の面を、置く先の要素に置く。本家は、離れたページと、閉じた窓の中身を、外して取っておくが、
+ * 文書から外れた面は描かれず、成り行きの窓も出ない。そこで、面で始めた操作の途中で外れたら、面を見えない所へ移して、
+ * 答えが来て、出した窓が閉じるまで、生かす（利用者の小窓の面と同じ）。置く先の要素が戻ったら、面も戻す。
+ * @param {Element} container ホストが渡した、置く先の要素
+ * @param {Definition} definition 面に出す定義
+ * @param {MisskeyHost} host
+ * @param {(holder: HTMLElement, definition: Definition) => void} mount holder に、definition の面を置く
+ * @returns {() => void} 外す
+ */
+function keptSurface(container, definition, host, mount) {
+  const holder = document.createElement('div')
+  /** 実行の途中の操作の数 */
+  let flights = 0
+  /** ホストが外したか、切られて外したか（以後は移さない） */
+  let removed = false
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let polling = null
+  /** @type {(() => void) | undefined} */
+  let unwatch
+  const away = () => holder.hasAttribute('data-surface-away')
+  const finish = () => {
+    if (polling !== null) clearInterval(polling)
+    polling = null
+    unwatch?.()
+    unwatch = undefined
+  }
+  const back = () => {
+    finish()
+    holder.removeAttribute('data-surface-away')
+    holder.hidden = false
+    anchor.append(holder)
+  }
+  const drop = () => {
+    removed = true
+    finish()
+    holder.remove()
+  }
+  const leave = () => {
+    holder.setAttribute('data-surface-away', '')
+    holder.hidden = true
+    document.body.append(holder)
+    // このプラグインが切られたら、待たずに外す
+    unwatch = host.watchDisabled?.(drop)
+    polling = setInterval(() => {
+      // 面が描き直しを控えている間は、まだ出ていない窓が在りうる
+      if (
+        flights > 0 ||
+        hasOpenWindow(holder) ||
+        /** @type {{ isUpdatePending?: boolean } | null} */ (holder.firstElementChild)?.isUpdatePending === true
+      ) return
+      if (removed) drop()
+      else back()
+    }, COURSE_POLL_IN_MS)
+  }
+  const anchor = anchorOf(() => {
+    if (removed) return
+    // 実行の途中に移すと、フォームは始まりの状態に戻る。結果も失敗もまだ無い姿は、実行の途中（kit/misskey/course.js）
+    if (flights > 0) holder.setAttribute('data-surface-kept', '')
+    if (anchor.isConnected) {
+      if (away()) back()
+    } else if (flights > 0 && !away()) leave()
+  })
+  const land = () => {
+    flights -= 1
+    if (flights === 0) holder.removeAttribute('data-surface-kept')
+  }
+  /** @type {Definition} 面の実行を、数える定義 */
+  const tracked = {
+    ...definition,
+    connect: (caller) => {
+      const session = definition.connect(caller)
+      return {
+        ...session,
+        invoke: (...given) => (async function* following() {
+          flights += 1
+          let landed = false
+          const arrive = () => {
+            if (!landed) land()
+            landed = true
+          }
+          try {
+            for await (const element of session.invoke(...given)) {
+              // 最後の答えは、面が描く前に、途中でなくす
+              if (element.last) arrive()
+              yield element
+            }
+          } finally {
+            arrive()
+          }
+        })(),
+      }
+    },
+  }
+  anchor.append(holder)
+  container.append(anchor)
+  keepInClient(holder, host)
+  mount(holder, tracked)
+  return () => {
+    removed = true
+    anchor.remove()
+    if (away()) return
+    if (flights === 0 && !hasOpenWindow(holder)) holder.remove()
+    else {
+      holder.setAttribute('data-surface-kept', '')
+      leave()
+    }
+  }
+}
 
 /**
  * @param {Element | ShadowRoot} root
