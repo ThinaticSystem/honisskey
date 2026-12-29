@@ -18,7 +18,6 @@ function channel({ token = null, requireCredential = true, tokenHas = async () =
 	const sent: string[] = [];
 	const ended: string[] = [];
 	const asked: string[][] = [];
-	let made: PluginStreamChannel;
 	const connection = {
 		user: { id: 'me' },
 		token,
@@ -31,7 +30,7 @@ function channel({ token = null, requireCredential = true, tokenHas = async () =
 	};
 	const host = { isUsable, tokenHas: async (tokenId: string, permission: string) => { asked.push([tokenId, permission]); return await tokenHas(); } };
 	const spec = { pluginId: 'p', requireCredential, events: { news: { filter: 'none' as const } } };
-	made = new PluginStreamChannel({ id: 'a', connection: connection as any }, 'p:c', spec, host as any, {} as any, {} as any);
+	const made: PluginStreamChannel = new PluginStreamChannel({ id: 'a', connection: connection as any }, 'p:c', spec, host as any, {} as any, {} as any);
 	const revoke = (name: string) => subscriber.emit('internal', { type: 'pluginChanged', body: { name, revocations: 1 } });
 	const publish = () => subscriber.emit('pluginStream:p:c', { type: 'news', body: { subject: null, actor: null, to: null, body: {} } });
 	return { made, subscriber, sent, ended, asked, revoke, publish };

@@ -8,7 +8,7 @@
  * shipped with it, blocks, the reach of users, upstream paths, sockets and the limits of the host functions.
  * Run with HONIPLUG_PLUGINS_DIR pointing at the output of `hosttest/make-fix-plugins.mjs` and
  * HONIPLUG_PLUGIN_RPROBE__TOKEN set. Booting with a plugin that never starts, private addresses, the proxy,
- * timers and re-approval need a restart or a production build: see `hosttest/fix-prod-check.mjs`.
+ * timers and re-approval need a restart or a production build, so they are not in this file.
  */
 process.env.NODE_ENV = 'test';
 
