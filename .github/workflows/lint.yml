@@ -151,5 +151,5 @@ jobs:
         node-version-file: '.node-version'
         cache: 'pnpm'
     - run: pnpm i --frozen-lockfile
-    # The `lint` script of plugin-sources/client, once there is one. Further checks of it go here
-    - run: pnpm --filter honiplug-client run --if-present lint
+    # Further checks of plugin-sources/client go here
+    - run: pnpm --filter honiplug-client lint
