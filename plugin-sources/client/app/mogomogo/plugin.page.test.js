@@ -465,6 +465,32 @@ describe('モゴモゴのページの、ほかの場面（偽のホスト、幅 
     await eventually(() => live.innerText(), T.announceStopped)
   })
 
+  test('聞き耳を繋いでいる途中に終わったら、口は「聞き耳を立てる」に戻り、「立てました」とは読み上げない', async (t) => {
+    const { page } = await open(t, { latencyInMs: HELD })
+    const prick = row(page, 'ゆずはら').getByRole('button', { name: T.prickEars })
+    await prick.waitFor()
+    await hold(page)
+    // 読み上げの区画に出た文を、すべて覚える（後の文に書き換わっても、残る）
+    await page.evaluate(() => {
+      const said = []
+      Object.assign(globalThis, { said })
+      new MutationObserver(() => {
+        const text = document.querySelector('body > [aria-live="polite"]')?.textContent
+        if (text) said.push(text)
+      }).observe(document.body, { subtree: true, childList: true, characterData: true })
+    })
+    await prick.click()
+    await row(page, 'ゆずはら').getByRole('button', { name: T.foldEars }).waitFor()
+    await page.evaluate(() => { globalThis.mogomogoFake.endByServer() })
+    await prick.waitFor()
+    await release(page)
+    // 読み上げは、済んだ少し後（kit/misskey/announce.js の SETTLE_IN_MS = 500ms）に出る。出ないことを見るので、それより長く待つ
+    await new Promise((resolve) => { setTimeout(resolve, 1_500) })
+    // 終わりの知らせ（画面の知らせ）は、同じ区画で読まれることがある。出てはいけないのは、「立てました」
+    assert.equal((await page.evaluate(() => globalThis.said)).includes(T.announcePrickedEars.replace('{name}', 'ゆずはら')), false)
+    assert.equal(await prick.getAttribute('aria-disabled'), null)
+  })
+
   test('前に選んだ機器が使えないまま始めたら、そのことも続けて読み上げる。プラグインの依頼（honiplug:announce）も、同じ 1 つの区画で読む', async (t) => {
     const { page } = await open(t, { fake: { savedDeviceId: 'gone' } })
     await button(page, T.start).waitFor()

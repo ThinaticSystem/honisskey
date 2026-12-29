@@ -233,8 +233,6 @@ describe('聞き耳を繋いでいる途中に、相手がやめた', () => {
     answer.resolve({ sessionId: 'l1', tracks: [], requiresImmediateRenegotiation: false })
     await listening
     await settle()
-    // 言い直しは、次のタスク。同じ長さの、後から掛けたタイマーで、その後まで待つ
-    await new Promise((resolve) => { setTimeout(resolve, 0) })
     assert.deepEqual(session.loaded('ears', { user: 'a' }).value, { id: 'a', listening: false })
     server.socket.emit(USERS_CHANNEL, 'started', lite('a'))
     await settle()
@@ -242,5 +240,6 @@ describe('聞き耳を繋いでいる途中に、相手がやめた', () => {
     assert.equal(server.count('mogomogo/listen/stop'), 1, '繋がってしまった分は、止める')
     assert.deepEqual(failed, [], '誤りの窓は、出さない')
     assert.equal(events.at(-1)?.error, undefined, '断りにもしない')
+    assert.equal(events.at(-1)?.ensured, false, '聞き耳は立っていないので、面は「立てました」と読み上げない')
   })
 })

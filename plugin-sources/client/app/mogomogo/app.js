@@ -291,22 +291,12 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
   const userIdOf = (input) => (/** @type {{ user: { id: string } }} */ (input)).user.id
   /** @param {string} userId @returns {{ id: string, listening: boolean }} その人を、自分が聞いているか */
   const earsFor = (userId) => ({ id: userId, listening: session.listeningTo(userId) })
-  /** 見られている ears を、いまの値で言い直す関数 @type {Set<() => void>} */
-  const retellEars = new Set()
   // モゴモゴ中の人の、別の形。聞いているかは、手元で分かる（通信しない）。聞く・聞くのをやめるが変えるのは、これだけで、モゴモゴ中の人の一覧（サーバーの一覧）は、変えない
   const ears = state('ears', localized(earsOf), {
     when: signedIn,
     input: localized((t) => fields({ user: ref(broadcasterOf(t), t.own.user) })),
     read: async (input) => earsFor(userIdOf(input)),
-    watch: (input, tell) => {
-      const retell = () => { tell({ value: earsFor(userIdOf(input)) }) }
-      retellEars.add(retell)
-      const leave = session.subscribe(retell)
-      return () => {
-        retellEars.delete(retell)
-        leave()
-      }
-    },
+    watch: (input, tell) => session.subscribe(() => { tell({ value: earsFor(userIdOf(input)) }) }),
   })
   /** @param {boolean} listening 指せる人の条件 */
   const someone = (listening) => localized((t) => fields({ user: ref(earsOf(t), t.own.user, z.object({ listening: z.literal(listening) })) }))
@@ -315,12 +305,9 @@ export const mogomogo = app('mogomogo', (/** @type {MogomogoInfra} */ { session,
     when: listenAllowed,
     changes: [ears],
     ensures: { user: z.object({ listening: z.literal(true) }) },
-    run: (input) => guarded(async () => {
-      await session.listen(userIdOf(input))
-      // 繋いでいる途中に畳まれた（相手がやめた・サーバーが終わらせた）時も、ここは済む（終わりの知らせは、別に出る）。
-      // コアは、済むと ensures のとおり「聞いている」と覚えるので、覚えた後（次のタスク）に、いまの値を言い直す
-      if (!session.listeningTo(userIdOf(input))) setTimeout(() => { for (const retell of retellEars) retell() }, 0)
-    }, (t) => t.failedToPrickEars),
+    // 繋いでいる途中に畳まれた（相手がやめた・サーバーが終わらせた）時も、ここは済む（終わりの知らせは、別に出る）。
+    // 畳まれたことは、実行の途中に届くので、コアは「聞いている」と覚えず、面も「立てました」とは伝えない
+    run: (input) => guarded(() => session.listen(userIdOf(input)), (t) => t.failedToPrickEars),
   })
   const foldEars = operation('foldEars', {
     input: someone(true),
