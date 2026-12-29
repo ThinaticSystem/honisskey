@@ -51,7 +51,7 @@ if (store.s.realtimeMode) {
 .root {
 	position: fixed;
 	z-index: v-bind(zIndex);
-	bottom: calc(var(--MI-minBottomSpacing) + var(--MI-margin));
+	bottom: calc(var(--MI-minBottomSpacing) + var(--MI-honiplugPersistentInsetRight, 0px) + var(--MI-margin));
 	right: var(--MI-margin);
 	margin: 0;
 	padding: 12px;

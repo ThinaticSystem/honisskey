@@ -12,6 +12,8 @@ import type { AdsRepository } from '@/models/_.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { bindThis } from '@/decorators.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
+import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { installedPlugins, shownBasePolicies } from '@/core/honiplug/plugin-registry.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
@@ -29,6 +31,7 @@ export class MetaEntityService {
 		private adsRepository: AdsRepository,
 
 		private systemAccountService: SystemAccountService,
+		private pluginStateService: PluginStateService,
 	) { }
 
 	@bindThis
@@ -127,7 +130,7 @@ export class MetaEntityService {
 
 			serverRules: instance.serverRules,
 
-			policies: { ...DEFAULT_POLICIES, ...instance.policies },
+			policies: await shownBasePolicies(DEFAULT_POLICIES, instance.policies),
 
 			sentryForFrontend: this.config.sentryForFrontend ?? null,
 			mediaProxy: this.config.mediaProxy,
@@ -170,6 +173,8 @@ export class MetaEntityService {
 				serviceWorker: instance.enableServiceWorker,
 				miauth: true,
 			},
+			...(installedPlugins().length > 0 ? { plugins: await this.pluginStateService.usablePluginIds() } : {}),
+			...await this.pluginStateService.pluginClientsMeta(),
 		};
 
 		return packDetailed;

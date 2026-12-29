@@ -34,7 +34,8 @@ type Executor<T extends IEndpointMeta, Ps extends Schema> =
 export abstract class Endpoint<T extends IEndpointMeta, Ps extends Schema> {
 	public exec: (params: any, user: T['requireCredential'] extends true ? MiLocalUser : MiLocalUser | null, token: MiAccessToken | null, file?: File, ip?: string | null, headers?: Record<string, string> | null) => Promise<any>;
 
-	constructor(meta: T, paramDef: Ps, cb: Executor<T, Ps>) {
+	/** `compiled`: for a `paramDef` that was compiled beforehand (the same way as here) instead of at the first request */
+	constructor(meta: T, paramDef: Ps, cb: Executor<T, Ps>, compiled?: () => ValidateFunction) {
 		let validate: ValidateFunction | undefined;
 
 		this.exec = (params: any, user: T['requireCredential'] extends true ? MiLocalUser : MiLocalUser | null, token: MiAccessToken | null, file?: File, ip?: string | null, headers?: Record<string, string> | null) => {
@@ -56,7 +57,7 @@ export abstract class Endpoint<T extends IEndpointMeta, Ps extends Schema> {
 			// 起動時に全エンドポイントをコンパイルせず、最初の検証時に生成した関数を使い回す
 			if (validate == null) {
 				try {
-					validate = ajv.compile(paramDef);
+					validate = compiled?.() ?? ajv.compile(paramDef);
 				} catch (err) {
 					cleanup?.();
 					return Promise.reject(err);

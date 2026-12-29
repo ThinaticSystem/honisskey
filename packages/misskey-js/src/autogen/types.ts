@@ -485,6 +485,42 @@ export type paths = {
          */
         post: operations['admin___meta'];
     };
+    '/admin/plugins/delete-data': {
+        /**
+         * admin/plugins/delete-data
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:plugins*
+         */
+        post: operations['admin___plugins___delete-data'];
+    };
+    '/admin/plugins/list': {
+        /**
+         * admin/plugins/list
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:plugins*
+         */
+        post: operations['admin___plugins___list'];
+    };
+    '/admin/plugins/reorder': {
+        /**
+         * admin/plugins/reorder
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:plugins*
+         */
+        post: operations['admin___plugins___reorder'];
+    };
+    '/admin/plugins/update': {
+        /**
+         * admin/plugins/update
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:plugins*
+         */
+        post: operations['admin___plugins___update'];
+    };
     '/admin/promo/create': {
         /**
          * admin/promo/create
@@ -2707,6 +2743,24 @@ export type paths = {
          */
         post: operations['i___pin'];
     };
+    '/i/plugin-settings/show': {
+        /**
+         * i/plugin-settings/show
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:account*
+         */
+        post: operations['i___plugin-settings___show'];
+    };
+    '/i/plugin-settings/update': {
+        /**
+         * i/plugin-settings/update
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:account*
+         */
+        post: operations['i___plugin-settings___update'];
+    };
     '/i/read-announcement': {
         /**
          * i/read-announcement
@@ -3442,6 +3496,15 @@ export type paths = {
          *     **Credential required**: *No*
          */
         post: operations['pinned-users'];
+    };
+    '/plugins/permissions': {
+        /**
+         * plugins/permissions
+         * @description The permissions of server plugins that a token can be given now
+         *
+         *     **Credential required**: *No*
+         */
+        post: operations['plugins___permissions'];
     };
     '/promo/read': {
         /**
@@ -4354,6 +4417,12 @@ export type components = {
             achievements: components['schemas']['Achievement'][];
             loggedInDays: number;
             policies: components['schemas']['RolePolicies'];
+            /** @description By plugin id, the values of the settings it declares for a user. Left out when no usable plugin declares any */
+            pluginSettings?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
             /** @default false */
             twoFactorEnabled: boolean;
             /** @default false */
@@ -4393,8 +4462,7 @@ export type components = {
             name: components['schemas']['AchievementName'];
             unlockedAt: number;
         };
-        /** @enum {string} */
-        AchievementName: 'notes1' | 'notes10' | 'notes100' | 'notes500' | 'notes1000' | 'notes5000' | 'notes10000' | 'notes20000' | 'notes30000' | 'notes40000' | 'notes50000' | 'notes60000' | 'notes70000' | 'notes80000' | 'notes90000' | 'notes100000' | 'login3' | 'login7' | 'login15' | 'login30' | 'login60' | 'login100' | 'login200' | 'login300' | 'login400' | 'login500' | 'login600' | 'login700' | 'login800' | 'login900' | 'login1000' | 'passedSinceAccountCreated1' | 'passedSinceAccountCreated2' | 'passedSinceAccountCreated3' | 'loggedInOnBirthday' | 'loggedInOnNewYearsDay' | 'noteClipped1' | 'noteFavorited1' | 'myNoteFavorited1' | 'profileFilled' | 'markedAsCat' | 'following1' | 'following10' | 'following50' | 'following100' | 'following300' | 'followers1' | 'followers10' | 'followers50' | 'followers100' | 'followers300' | 'followers500' | 'followers1000' | 'collectAchievements30' | 'viewAchievements3min' | 'iLoveMisskey' | 'foundTreasure' | 'client30min' | 'client60min' | 'noteDeletedWithin1min' | 'postedAtLateNight' | 'postedAt0min0sec' | 'selfQuote' | 'htl20npm' | 'viewInstanceChart' | 'outputHelloWorldOnScratchpad' | 'open3windows' | 'driveFolderCircularReference' | 'reactWithoutRead' | 'clickedClickHere' | 'justPlainLucky' | 'setNameToSyuilo' | 'cookieClicked' | 'brainDiver' | 'smashTestNotificationButton' | 'tutorialCompleted' | 'bubbleGameExplodingHead' | 'bubbleGameDoubleExplodingHead';
+        AchievementName: ('notes1' | 'notes10' | 'notes100' | 'notes500' | 'notes1000' | 'notes5000' | 'notes10000' | 'notes20000' | 'notes30000' | 'notes40000' | 'notes50000' | 'notes60000' | 'notes70000' | 'notes80000' | 'notes90000' | 'notes100000' | 'login3' | 'login7' | 'login15' | 'login30' | 'login60' | 'login100' | 'login200' | 'login300' | 'login400' | 'login500' | 'login600' | 'login700' | 'login800' | 'login900' | 'login1000' | 'passedSinceAccountCreated1' | 'passedSinceAccountCreated2' | 'passedSinceAccountCreated3' | 'loggedInOnBirthday' | 'loggedInOnNewYearsDay' | 'noteClipped1' | 'noteFavorited1' | 'myNoteFavorited1' | 'profileFilled' | 'markedAsCat' | 'following1' | 'following10' | 'following50' | 'following100' | 'following300' | 'followers1' | 'followers10' | 'followers50' | 'followers100' | 'followers300' | 'followers500' | 'followers1000' | 'collectAchievements30' | 'viewAchievements3min' | 'iLoveMisskey' | 'foundTreasure' | 'client30min' | 'client60min' | 'noteDeletedWithin1min' | 'postedAtLateNight' | 'postedAt0min0sec' | 'selfQuote' | 'htl20npm' | 'viewInstanceChart' | 'outputHelloWorldOnScratchpad' | 'open3windows' | 'driveFolderCircularReference' | 'reactWithoutRead' | 'clickedClickHere' | 'justPlainLucky' | 'setNameToSyuilo' | 'cookieClicked' | 'brainDiver' | 'smashTestNotificationButton' | 'tutorialCompleted' | 'bubbleGameExplodingHead' | 'bubbleGameDoubleExplodingHead') | string;
         Ad: {
             /**
              * Format: id
@@ -5567,6 +5635,67 @@ export type components = {
             federation: 'all' | 'specified' | 'none';
         };
         MetaDetailedOnly: {
+            /** @description The ids of the plugins that can be used now. Left out when no plugin is installed */
+            plugins?: string[];
+            /** @description The approved plugins that have a screen. Left out when there is none */
+            pluginClients?: {
+                id: string;
+                version: string;
+                digest: string;
+                /** @enum {string} */
+                state: 'on' | 'off';
+                icon: string | null;
+                apiVersion: number;
+                entry: string;
+                /** @description When to load the code. Left out, and each of the two, means `start` */
+                load?: {
+                    /** @enum {string} */
+                    signedIn?: 'start' | 'shown' | 'opened';
+                    /** @enum {string} */
+                    signedOut?: 'start' | 'shown' | 'opened' | 'never';
+                };
+                pages: {
+                    path: string;
+                    replace?: boolean;
+                    /** @description The path to open the page at. Only for a page with alternatives: without it, `path` */
+                    as?: string;
+                    /** @description A key of `_manifest.names`. Only for a page with titles */
+                    title?: string;
+                    /** @description The page has an item in the navigation bar, to be shown before the code is loaded */
+                    navigation?: {
+                        /** @description The key of the item of the client it wants to stand before */
+                        before?: string;
+                        /** @description Only for who has one of these policies of the plugin */
+                        policies?: string[];
+                    };
+                }[];
+                /** @description Left out for a plugin that declares none */
+                widgets?: {
+                    name: string;
+                    /** @description A key of `_manifest.names`. Only for a widget with titles */
+                    title?: string;
+                    /** @description The `path` of the page the widget leads to */
+                    page?: string;
+                    /** @description Only for who has one of these policies of the plugin */
+                    policies?: string[];
+                }[];
+                /** @description A button in the header of the timeline, to be shown before the code is loaded. Left out for a plugin that declares none */
+                timelineButton?: {
+                    /** @description Only for who has one of these policies of the plugin */
+                    policies?: string[];
+                };
+                uses: string[];
+                coreApi: string[];
+                achievements?: {
+                    name: string;
+                    image: string;
+                    background?: string[];
+                    /** @enum {string} */
+                    frame: 'bronze' | 'silver' | 'gold' | 'platinum';
+                }[];
+                /** @description Where an admin put the plugin among those with navigation items or a timeline button, from 0. Left out until they are put in order */
+                order?: number;
+            }[];
             features?: {
                 registration: boolean;
                 emailRequiredForSignup: boolean;
@@ -9582,6 +9711,473 @@ export interface operations {
                         remoteNotesCleaningMaxProcessingDurationInMinutes: number;
                         showRoleBadgesOfRemoteUsers: boolean;
                     };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___plugins___delete-data': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___plugins___list: {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        name: string;
+                        /** @description False: its files are not there, only stored data is left of it */
+                        installed: boolean;
+                        version: string | null;
+                        description: string | null;
+                        icon: string | null;
+                        /** @description The screen side, as it is approved */
+                        client: {
+                            entry: string;
+                            /** @description When a client loads the code. Left out, and each of the two, means `start` */
+                            load?: {
+                                /** @enum {string} */
+                                signedIn?: 'start' | 'shown' | 'opened';
+                                /** @enum {string} */
+                                signedOut?: 'start' | 'shown' | 'opened' | 'never';
+                            };
+                            pages: {
+                                path: string;
+                                replace?: boolean;
+                                /** @description Other paths the page can be opened at */
+                                alternatives?: string[];
+                                /** @description Keys of `_manifest.names` in `texts`, the default first */
+                                titles?: string[];
+                                /** @description The page has an item in the navigation bar */
+                                navigation?: {
+                                    before?: string;
+                                    policies?: string[];
+                                };
+                            }[];
+                            /** @description Left out for a plugin that declares none */
+                            widgets?: {
+                                name: string;
+                                titles?: string[];
+                                page?: string;
+                                policies?: string[];
+                            }[];
+                            /** @description A button in the header of the timeline. Left out for a plugin that declares none */
+                            timelineButton?: {
+                                policies?: string[];
+                            };
+                            uses: string[];
+                            coreApi: string[];
+                            files: {
+                                name: string;
+                                size: number;
+                                sha256: string;
+                            }[];
+                            fileCount: number;
+                            totalBytes: number;
+                        } | null;
+                        /** @description Something about this server that keeps a part of the plugin from working */
+                        problems: {
+                            /** @enum {string} */
+                            kind: 'clientCodeNotAllowed' | 'pagePathTaken';
+                            path?: string;
+                            by?: string;
+                            as?: string;
+                            free?: string[];
+                        }[];
+                        /** @description By language, the `_manifest` group of each locale file */
+                        texts: {
+                            [key: string]: {
+                                [key: string]: unknown;
+                            };
+                        } | null;
+                        changedFiles: string[];
+                        error: string | null;
+                        enabled: boolean;
+                        configured: boolean;
+                        usable: boolean;
+                        approval: {
+                            /** @enum {string} */
+                            status: 'none' | 'approved' | 'changed';
+                            changed: string[];
+                        } | null;
+                        /** @description What an admin approves. The other fields are a summary of `manifest` for reading */
+                        declaration: {
+                            manifest: {
+                                [key: string]: unknown;
+                            };
+                            componentSha256?: string;
+                            files?: {
+                                [key: string]: string;
+                            };
+                            upstreams: {
+                                name: string;
+                                baseUrl: string;
+                                defaultBaseUrl: string;
+                                baseUrlConfig: string | null;
+                                secretHeader: {
+                                    name: string;
+                                    value: string;
+                                } | null;
+                                timeoutMs: number;
+                            }[];
+                            secrets: {
+                                path: string;
+                                default?: unknown;
+                                /** @description The code of the plugin is given the value */
+                                readable?: boolean;
+                            }[];
+                            permissions: string[];
+                            endpoints: {
+                                name: string;
+                                requireCredential: boolean;
+                                requireModerator: boolean;
+                                requireAdmin: boolean;
+                                permission: string | null;
+                                whenDisabled: string;
+                                reachableForSec: number | null;
+                            }[];
+                            channels: {
+                                name: string;
+                                requireCredential: boolean;
+                                events: {
+                                    name: string;
+                                    filter: string;
+                                    toOne?: boolean;
+                                }[];
+                            }[];
+                            userEvents: {
+                                name: string;
+                                to: string[];
+                            }[];
+                            policies: {
+                                name: string;
+                                type: string;
+                                default: boolean | number;
+                                aggregate: string;
+                            }[];
+                            moderationLogTypes: string[];
+                            achievements?: string[];
+                            timers: {
+                                name: string;
+                                intervalSec: number;
+                            }[];
+                            subscribes: string[];
+                            userSettings: {
+                                [key: string]: unknown;
+                            } | null;
+                        } | null;
+                        declarationDigest: string | null;
+                        coreEvents: {
+                            name: string;
+                            receives: string;
+                            whileTurnedOff: boolean;
+                        }[] | null;
+                        outbound: {
+                            upstream: string;
+                            sendsTo: string;
+                            setting: string | null;
+                            whenSettingIsEmpty: string;
+                            secretHeader: string | null;
+                            secretsSentThere: string[];
+                        }[] | null;
+                        /** @enum {string} */
+                        runs: 'all' | 'cleanup' | 'nothing';
+                        afterTurnOff: {
+                            endpoints: {
+                                name: string;
+                                whenDisabled: string;
+                            }[];
+                            timers: {
+                                name: string;
+                                intervalSec: number;
+                            }[];
+                            events: string[];
+                        } | null;
+                        configSchema: {
+                            [key: string]: unknown;
+                        } | null;
+                        /** @description Only the values an admin changed */
+                        config: {
+                            [key: string]: unknown;
+                        } | null;
+                        requirements: {
+                            path: string;
+                            required: boolean;
+                            isSet: boolean;
+                            env: string | null;
+                        }[] | null;
+                        configDigest: string | null;
+                        /** @description What an admin chose among what the manifest offers. Everything else is the default */
+                        placement: {
+                            pages?: {
+                                [key: string]: string;
+                            };
+                            titles?: {
+                                [key: string]: string;
+                            };
+                            /** @description Where the plugin was put among those with navigation items or a timeline button, from 0 */
+                            order?: number;
+                        } | null;
+                        placementDigest: string | null;
+                        /** @description Of the order of the approved plugins with navigation items or a timeline button: for `admin/plugins/reorder`. The same in every entry */
+                        orderDigest: string;
+                        /** @description How the running of the plugin stands, as the process that answers sees it */
+                        runtime: {
+                            /** @description `off`, `starting`, `running`, `retrying`, `unavailable`, `halted`, or another one added later */
+                            state: string;
+                            /** Format: date-time */
+                            since: string | null;
+                            reason: string | null;
+                        };
+                    }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___plugins___reorder: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    ids: string[];
+                    orderDigest: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___plugins___update: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    name: string;
+                    enabled?: boolean;
+                    config?: {
+                        [key: string]: unknown;
+                    };
+                    declarationDigest?: string;
+                    revoke?: boolean;
+                    configDigest?: string;
+                    placement?: {
+                        pages?: {
+                            [key: string]: string;
+                        };
+                        titles?: {
+                            [key: string]: string;
+                        };
+                    };
+                    placementDigest?: string;
+                    retry?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
                 };
             };
             /** @description Client error */
@@ -25317,8 +25913,7 @@ export interface operations {
         requestBody: {
             content: {
                 'application/json': {
-                    /** @enum {string} */
-                    name: 'notes1' | 'notes10' | 'notes100' | 'notes500' | 'notes1000' | 'notes5000' | 'notes10000' | 'notes20000' | 'notes30000' | 'notes40000' | 'notes50000' | 'notes60000' | 'notes70000' | 'notes80000' | 'notes90000' | 'notes100000' | 'login3' | 'login7' | 'login15' | 'login30' | 'login60' | 'login100' | 'login200' | 'login300' | 'login400' | 'login500' | 'login600' | 'login700' | 'login800' | 'login900' | 'login1000' | 'passedSinceAccountCreated1' | 'passedSinceAccountCreated2' | 'passedSinceAccountCreated3' | 'loggedInOnBirthday' | 'loggedInOnNewYearsDay' | 'noteClipped1' | 'noteFavorited1' | 'myNoteFavorited1' | 'profileFilled' | 'markedAsCat' | 'following1' | 'following10' | 'following50' | 'following100' | 'following300' | 'followers1' | 'followers10' | 'followers50' | 'followers100' | 'followers300' | 'followers500' | 'followers1000' | 'collectAchievements30' | 'viewAchievements3min' | 'iLoveMisskey' | 'foundTreasure' | 'client30min' | 'client60min' | 'noteDeletedWithin1min' | 'postedAtLateNight' | 'postedAt0min0sec' | 'selfQuote' | 'htl20npm' | 'viewInstanceChart' | 'outputHelloWorldOnScratchpad' | 'open3windows' | 'driveFolderCircularReference' | 'reactWithoutRead' | 'clickedClickHere' | 'justPlainLucky' | 'setNameToSyuilo' | 'cookieClicked' | 'brainDiver' | 'smashTestNotificationButton' | 'tutorialCompleted' | 'bubbleGameExplodingHead' | 'bubbleGameDoubleExplodingHead';
+                    name: ('notes1' | 'notes10' | 'notes100' | 'notes500' | 'notes1000' | 'notes5000' | 'notes10000' | 'notes20000' | 'notes30000' | 'notes40000' | 'notes50000' | 'notes60000' | 'notes70000' | 'notes80000' | 'notes90000' | 'notes100000' | 'login3' | 'login7' | 'login15' | 'login30' | 'login60' | 'login100' | 'login200' | 'login300' | 'login400' | 'login500' | 'login600' | 'login700' | 'login800' | 'login900' | 'login1000' | 'passedSinceAccountCreated1' | 'passedSinceAccountCreated2' | 'passedSinceAccountCreated3' | 'loggedInOnBirthday' | 'loggedInOnNewYearsDay' | 'noteClipped1' | 'noteFavorited1' | 'myNoteFavorited1' | 'profileFilled' | 'markedAsCat' | 'following1' | 'following10' | 'following50' | 'following100' | 'following300' | 'followers1' | 'followers10' | 'followers50' | 'followers100' | 'followers300' | 'followers500' | 'followers1000' | 'collectAchievements30' | 'viewAchievements3min' | 'iLoveMisskey' | 'foundTreasure' | 'client30min' | 'client60min' | 'noteDeletedWithin1min' | 'postedAtLateNight' | 'postedAt0min0sec' | 'selfQuote' | 'htl20npm' | 'viewInstanceChart' | 'outputHelloWorldOnScratchpad' | 'open3windows' | 'driveFolderCircularReference' | 'reactWithoutRead' | 'clickedClickHere' | 'justPlainLucky' | 'setNameToSyuilo' | 'cookieClicked' | 'brainDiver' | 'smashTestNotificationButton' | 'tutorialCompleted' | 'bubbleGameExplodingHead' | 'bubbleGameDoubleExplodingHead') | string;
                 };
             };
         };
@@ -26951,6 +27546,138 @@ export interface operations {
                 };
                 content: {
                     'application/json': components['schemas']['MeDetailed'];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'i___plugin-settings___show': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'i___plugin-settings___update': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    name: string;
+                    value: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
                 };
             };
             /** @description Client error */
@@ -32910,6 +33637,79 @@ export interface operations {
                 };
                 content: {
                     'application/json': components['schemas']['UserDetailed'][];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    plugins___permissions: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default en-US */
+                    lang?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        permission: string;
+                        pluginId: string;
+                        /** @description Text of the plugin: show it as plain text */
+                        pluginName: string;
+                        /** @description Text of the plugin: show it as plain text */
+                        description: string | null;
+                    }[];
                 };
             };
             /** @description Client error */

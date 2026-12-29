@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:width="400"
 	:height="450"
 	:withOkButton="true"
-	:okButtonDisabled="false"
+	:okButtonDisabled="loadingPluginPermissions && wantsPluginPermissions"
 	:canClose="false"
 	@close="dialog?.close()"
 	@closed="emit('closed')"
@@ -35,10 +35,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div class="_gaps_s">
 				<MkSwitch v-for="kind in Object.keys(permissionSwitches)" :key="kind" v-model="permissionSwitches[kind as keyof typeof permissionSwitches]">{{ i18n.ts._permissions[kind as keyof typeof permissionSwitches] }}</MkSwitch>
 			</div>
+			<div v-if="userPluginPermissions.length > 0" class="_gaps_s">
+				<div><b>{{ i18n.ts._honiplug.title }}</b></div>
+				<MkSwitch v-for="kind in userPluginPermissions" :key="kind" v-model="pluginPermissionSwitches[kind]"><MkPluginPermission :permission="kind" :offered="offeredPluginPermissions"/></MkSwitch>
+			</div>
 			<div v-if="iAmAdmin" :class="$style.adminPermissions">
 				<div :class="$style.adminPermissionsHeader"><b>{{ i18n.ts.adminPermission }}</b></div>
 				<div class="_gaps_s">
 					<MkSwitch v-for="kind in Object.keys(permissionSwitchesForAdmin)" :key="kind" v-model="permissionSwitchesForAdmin[kind as keyof typeof permissionSwitchesForAdmin]">{{ i18n.ts._permissions[kind as keyof typeof permissionSwitchesForAdmin] }}</MkSwitch>
+					<template v-if="adminPluginPermissions.length > 0">
+						<div><b>{{ i18n.ts._honiplug.title }}</b></div>
+						<MkSwitch v-for="kind in adminPluginPermissions" :key="kind" v-model="pluginPermissionSwitches[kind]"><MkPluginPermission :permission="kind" :offered="offeredPluginPermissions"/></MkSwitch>
+					</template>
 				</div>
 			</div>
 		</div>
@@ -47,13 +55,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { useTemplateRef, ref } from 'vue';
+import { useTemplateRef, ref, computed, watch } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkInput from './MkInput.vue';
 import MkSwitch from './MkSwitch.vue';
 import MkButton from './MkButton.vue';
 import MkInfo from './MkInfo.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
+import MkPluginPermission from '@/components/MkPluginPermission.vue';
+import { isPluginPermission, usePluginPermissions } from '@/utility/plugin-permissions.js';
 import { i18n } from '@/i18n.js';
 import { iAmAdmin } from '@/i.js';
 
@@ -82,9 +92,27 @@ const name = ref(props.initialName);
 const permissionSwitches = ref({} as Record<(typeof Misskey.permissions)[number], boolean>);
 const permissionSwitchesForAdmin = ref({} as Record<(typeof Misskey.permissions)[number], boolean>);
 
+// Those of server plugins come from the server: only the ones it can give now are listed
+const initialPermissions: readonly string[] | null = props.initialPermissions;
+const wantsPluginPermissions = initialPermissions?.some(isPluginPermission) ?? false;
+const { offered: offeredPluginPermissions, loading: loadingPluginPermissions } = usePluginPermissions(true);
+const pluginPermissionSwitches = ref<Record<string, boolean>>({});
+const shownPluginPermissions = computed(() => offeredPluginPermissions.value
+	.map(x => x.permission)
+	.filter(p => (initialPermissions?.includes(p) ?? true) && (iAmAdmin || !p.startsWith('write:admin:'))));
+// The administrator's ones are shown in the frame of the administrator's permissions of core
+const userPluginPermissions = computed(() => shownPluginPermissions.value.filter(p => !p.startsWith('write:admin:')));
+const adminPluginPermissions = computed(() => shownPluginPermissions.value.filter(p => p.startsWith('write:admin:')));
+
+watch(shownPluginPermissions, shown => {
+	for (const kind of shown) {
+		pluginPermissionSwitches.value[kind] = initialPermissions != null;
+	}
+});
+
 if (props.initialPermissions) {
 	for (const kind of props.initialPermissions) {
-		permissionSwitches.value[kind] = true;
+		if (!isPluginPermission(kind)) permissionSwitches.value[kind] = true;
 	}
 } else {
 	for (const kind of defaultPermissions) {
@@ -104,12 +132,20 @@ function ok(): void {
 		permissions: [
 			...Object.keys(permissionSwitches.value).filter(p => permissionSwitches.value[p as (typeof Misskey.permissions)[number]]),
 			...(iAmAdmin ? Object.keys(permissionSwitchesForAdmin.value).filter(p => permissionSwitchesForAdmin.value[p as (typeof Misskey.permissions)[number]]) : []),
+			...shownPluginPermissions.value.filter(p => pluginPermissionSwitches.value[p]),
 		],
 	});
 	dialog.value?.close();
 }
 
+function setAllPluginPermissions(value: boolean): void {
+	for (const kind of shownPluginPermissions.value) {
+		pluginPermissionSwitches.value[kind] = value;
+	}
+}
+
 function disableAll(): void {
+	setAllPluginPermissions(false);
 	for (const p in permissionSwitches.value) {
 		permissionSwitches.value[p as (typeof Misskey.permissions)[number]] = false;
 	}
@@ -121,6 +157,7 @@ function disableAll(): void {
 }
 
 function enableAll(): void {
+	setAllPluginPermissions(true);
 	for (const p in permissionSwitches.value) {
 		permissionSwitches.value[p as (typeof Misskey.permissions)[number]] = true;
 	}

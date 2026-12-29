@@ -1,0 +1,886 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// HoniPlug: turns manifests into API endpoints, stream channels and timers, and runs the WASM components. What
+// a running component may ask of the server is in plugin-host-calls.ts. Nothing here knows what a plugin is for.
+//
+// A plugin receives only what it declares: request params, config values and user settings are picked out by
+// its schemas, and errors of the host's own parts are not passed on.
+//
+// A plugin that keeps failing is halted: stored, so that no process runs it until an admin has it tried again or
+// another component or version is installed, and administrators are told (plugin-failures.ts, plugin-halt.ts).
+//
+// No code of a plugin runs before an admin has approved what it is (by turning it on). Once approved, turning
+// it off leaves only what the manifest declares for that state (`whenDisabled`, timers, core events).
+// Revoking the approval leaves nothing.
+
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import * as Redis from 'ioredis';
+import { DI } from '@/di-symbols.js';
+import type { MiMeta } from '@/models/Meta.js';
+import type { Config } from '@/config.js';
+import type { MiLocalUser } from '@/models/User.js';
+import type { BlockingsRepository, UsersRepository } from '@/models/_.js';
+import type Logger from '@/logger.js';
+import { bindThis } from '@/decorators.js';
+import { CacheService } from '@/core/CacheService.js';
+import { GlobalEventService } from '@/core/GlobalEventService.js';
+import { HttpRequestService } from '@/core/HttpRequestService.js';
+import { LoggerService } from '@/core/LoggerService.js';
+import { ModerationLogService } from '@/core/ModerationLogService.js';
+import { NotificationService } from '@/core/NotificationService.js';
+import { RoleService } from '@/core/RoleService.js';
+import { UserEntityService } from '@/core/entities/UserEntityService.js';
+import { Endpoint } from '@/server/api/endpoint-base.js';
+import { ApiError } from '@/server/api/error.js';
+import type { IEndpoint } from '@/server/api/endpoints.js';
+import { afterTurnOffOf, componentHash, installedPlugins, isPluginId, pluginCacheRoot, pluginsDir, reloadInstalledPlugins, reserveIds, type PluginEndpointDeclaration, type PluginManifest } from './plugin-registry.js';
+import { configDigestOf, withoutSecretValues } from './plugin-config.js';
+import { canonicalJson, isObject, pickDeclared, secretFields, type ValueSchema } from './plugin-schema.js';
+import { admitOutput, BUDGET, inputProblem } from './plugin-budget.js';
+import { prepareValidators, validatorsOf } from './plugin-validators.js';
+import { LogBudget, oneLine } from './plugin-log.js';
+import { HoniPlugError } from './plugin-error.js';
+import { isServerSide, ServerHealth } from './plugin-failures.js';
+import { haltNotice, haltReason } from './plugin-halt.js';
+import { PluginStateService, type PluginStatus, type Revoked } from './PluginStateService.js';
+import { listPlugins } from './plugin-list.js';
+import { PluginRuntime } from './plugin-runtime.js';
+import { PluginHostCalls, type Invocation } from './plugin-host-calls.js';
+import { permitOf, revocationWaitMs, type PermitRead } from './plugin-permit.js';
+import { deletePluginKeys, followDeletedMark } from './plugin-data.js';
+import { PluginNotRun, type PluginReply, type PluginRunner } from './plugin-runner.js';
+import { EventList, eventListKey, pauseMs, readEvent, writeEvent, type PluginEvent } from './plugin-events.js';
+import { CORE_EVENTS, onCoreEvent, type CoreEventName, type CoreEvents } from './core-events.js';
+import type { OnApplicationBootstrap, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+
+/** The permit of the status that was read with a request or an event */
+const permitFrom = (status: PluginStatus) => permitOf(status.revocations, status.readAt);
+
+type Plugin = {
+	manifest: PluginManifest;
+	/** Null for a plugin without a component: nothing of it runs on the server */
+	runtime: PluginRunner<Invocation> | null;
+};
+
+const positiveNumber = (value: string | undefined, fallback: number) => Number(value) > 0 ? Number(value) : fallback;
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms).unref());
+
+class PluginEndpoint extends Endpoint<any, any> {}
+
+const unavailableFallback = {
+	message: 'This feature is not available on this server.',
+	code: 'PLUGIN_UNAVAILABLE',
+	id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71',
+};
+
+/** Every instance is at work, or something else passes: answered before any error a plugin declared for not being available */
+export const pluginBusy = {
+	/** No code ran for the call: it does not count against the rate limit of the endpoint */
+	notRun: true,
+	message: 'This feature is busy. Please try again.',
+	code: 'PLUGIN_BUSY',
+	id: '6a1f0b3c-2d8e-4c97-b5a4-9e0f7c13d8a2',
+	kind: 'server' as const,
+	httpStatusCode: 503,
+};
+
+type EndpointErrors = Record<string, { code: string; id: string; message: string }>;
+
+/** As core answers a param that does not fit */
+const tooLarge = (reason: string) => new ApiError({
+	message: 'Invalid param.',
+	code: 'INVALID_PARAM',
+	id: '3d81ceae-475f-4600-b2a8-2bc116157532',
+}, { reason });
+
+/** The declared error to answer with when an endpoint may not run */
+const unavailable = (declared: PluginEndpointDeclaration, errors: EndpointErrors) => new ApiError(
+	declared.unavailableError != null && Object.hasOwn(errors, declared.unavailableError) ? errors[declared.unavailableError] : unavailableFallback);
+
+const cleanForLog = (value: unknown): unknown => typeof value === 'string' ? oneLine(value)
+	: Array.isArray(value) ? value.map(cleanForLog)
+	: isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [oneLine(key, 128), cleanForLog(item)]))
+	: value;
+
+function subjectsOf(schema: Record<string, unknown>, params: Record<string, unknown>): Set<string> {
+	const properties = (schema.properties ?? {}) as Record<string, { format?: string }>;
+	return new Set(Object.entries(properties)
+		.filter(([name, field]) => field.format === 'misskey:id' && typeof params[name] === 'string')
+		.map(([name]) => params[name] as string));
+}
+
+@Injectable()
+export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown {
+	private logger: Logger;
+	private plugins = new Map<string, Plugin>();
+	private timers: NodeJS.Timeout[] = [];
+	private unsubscribes: (() => void)[] = [];
+	private revocationChecks: NodeJS.Timeout | undefined;
+	private eventLists = new Map<Plugin, EventList>();
+	/** The most revocations of each plugin that this process has read or been told of */
+	private seenRevocations = new Map<string, number>();
+	private eventChecks: NodeJS.Timeout | undefined;
+	/** This process runs plugins: it takes the events that others have written */
+	private takesEvents = false;
+	/** This process runs no plugin: its core events are written for the processes that do */
+	private forwarding = false;
+	private closed = false;
+	private logBudget = new LogBudget();
+	/** What the database and Valkey are seen to do: a failure that is theirs is not counted against a plugin */
+	private health: ServerHealth;
+	/** What the code of a plugin may ask of the server */
+	private readonly hostCalls: PluginHostCalls;
+	/** The plugins that this process has halted and that it has not yet seen being tried again */
+	private haltedHere = new Set<string>();
+	/** Tells its own words apart from those of the other processes */
+	private readonly processMark = randomUUID();
+
+	constructor(
+		@Inject(DI.config)
+		private config: Config,
+
+		@Inject(DI.redis)
+		private redisClient: Redis.Redis,
+
+		@Inject(DI.meta)
+		private meta: MiMeta,
+
+		@Inject(DI.usersRepository)
+		private usersRepository: UsersRepository,
+
+		@Inject(DI.blockingsRepository)
+		private blockingsRepository: BlockingsRepository,
+
+		private pluginStateService: PluginStateService,
+		private httpRequestService: HttpRequestService,
+		private cacheService: CacheService,
+		private globalEventService: GlobalEventService,
+		private userEntityService: UserEntityService,
+		private roleService: RoleService,
+		private moderationLogService: ModerationLogService,
+		private loggerService: LoggerService,
+
+		@Inject(DI.redisForSub)
+		private redisForSub: Redis.Redis,
+
+		private notificationService: NotificationService,
+	) {
+		this.logger = this.loggerService.getLogger('plugin');
+		this.health = new ServerHealth([() => this.pluginStateService.probe(), async () => this.redisClient.ping()]);
+		this.hostCalls = new PluginHostCalls(config, redisClient, meta, usersRepository, cacheService, globalEventService,
+			userEntityService, roleService, moderationLogService, httpRequestService, pluginStateService,
+			(pluginId, level, message) => this.pluginLog(pluginId, level, message));
+	}
+
+	@bindThis
+	public async onModuleInit(): Promise<void> {
+		const root = pluginsDir();
+		// Only the host writes here. It must not be writable by whoever puts files into the plugins directory
+		const cacheRoot = pluginCacheRoot(root);
+		const limits = {
+			prepareTimeoutMs: positiveNumber(process.env.HONIPLUG_PREPARE_TIMEOUT_MS, 60_000),
+			initTimeoutMs: positiveNumber(process.env.HONIPLUG_INIT_TIMEOUT_MS, 10_000),
+			memoryBytes: positiveNumber(process.env.HONIPLUG_MAX_MEMORY_MB, 256) * 1024 * 1024,
+		};
+		const found = reloadInstalledPlugins();
+		if (found.length > 0) prepareValidators();
+		for (const installed of found) {
+			if (installed.manifest == null) {
+				this.logger.error(`Plugin "${installed.id}" is disabled: ${installed.error}`);
+				continue;
+			}
+			const manifest = installed.manifest;
+			// Without a component there is nothing to run: no instance
+			if (manifest.component == null) {
+				this.plugins.set(manifest.id, { manifest, runtime: null });
+				continue;
+			}
+			// The one place that chooses what runs components (plugin-runner.ts)
+			const runtime = new PluginRuntime<Invocation>(
+				{ componentPath: `${installed.dir}/${manifest.component}`, componentSha256: componentHash(manifest), cacheRoot, pluginsDir: root },
+				limits,
+				async () => this.notingFailure(() => this.systemInvocation(manifest)),
+				this.hostCalls.call,
+				(_, level, message, attributes) => this.writeLog(manifest.id, level, message, attributes),
+				(reason, halted) => {
+					this.pluginStateService.setFailure(manifest.id, reason);
+					if (reason == null) return;
+					this.pluginLog(manifest.id, 'error', `Plugin "${manifest.id}" is unavailable: ${reason}`);
+					if (halted !== undefined) void this.halt(manifest, `${halted}: ${reason}`);
+				},
+				preparing => this.pluginStateService.setPreparing(manifest.id, preparing),
+				(method, error) => {
+					if (isServerSide(error)) this.health.note();
+					this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}": ${method} failed: ${error instanceof Error ? error.message : String(error)}`);
+				},
+				this.permitReader(manifest),
+				{
+					serverTrouble: () => this.health.troubled(),
+					onTrouble: reason => {
+						this.pluginStateService.setTrouble(manifest.id, reason);
+						if (reason != null) this.pluginLog(manifest.id, 'warn', `Plugin "${manifest.id}" did not start and is tried again: ${reason}`);
+					},
+				});
+			this.plugins.set(manifest.id, { manifest, runtime });
+		}
+		// The numbers of revocations before any event can happen: see `approvalAt`. One that cannot be read is not
+		// waited for again
+		await Promise.all([...this.plugins.values()].filter(plugin => plugin.runtime != null && plugin.manifest.subscribes?.length).map(async plugin => {
+			try {
+				this.saw(plugin.manifest.id, await this.pluginStateService.revocations(plugin.manifest.id));
+			} catch (err) {
+				this.logger.warn(`The revocations of plugin "${plugin.manifest.id}" could not be read: ${err instanceof Error ? err.message : String(err)}`);
+			}
+		}));
+		for (const name of ['userSuspended', 'userDeleted'] as const) {
+			this.unsubscribes.push(onCoreEvent(name, payload => this.notify(name, payload)));
+		}
+	}
+
+	// NOTE: apart from `onModuleInit` on purpose, which only what runs plugins may change
+	@bindThis
+	public async onApplicationBootstrap(): Promise<void> {
+		this.unsubscribes.push(onCoreEvent('blockingDeleted', payload => this.notify('blockingDeleted', payload)));
+		this.watchRevocations();
+		// A test server starts no daemons: a test of what the timers do asks for them
+		if (process.env.NODE_ENV === 'test' && process.env.HONIPLUG_TEST_TIMERS === '1') this.startTimers();
+		// Before the server answers anything
+		await Promise.all(installedPlugins().map(async ({ manifest }) => {
+			if (manifest?.config != null && secretFields(manifest.config as ValueSchema).length > 0) await this.forgetSecretValues(manifest);
+		}));
+	}
+
+	/** Takes out of the database what was typed where the manifest has a secret field (an earlier version of it may not have) */
+	private async forgetSecretValues(manifest: PluginManifest): Promise<void> {
+		try {
+			const { adminConfig } = await this.pluginStateService.status(manifest);
+			const kept = withoutSecretValues(manifest, adminConfig);
+			if (canonicalJson(kept) === canonicalJson(adminConfig)) return;
+			const written = await this.pluginStateService.update(manifest.id, { config: kept, configDigest: configDigestOf(adminConfig) });
+			if (written.ok) this.logger.warn(`Plugin "${manifest.id}": a value stored where a secret is read from the environment was removed. An admin has to name the variable in its settings`);
+		} catch (err) {
+			// The list and the plugin still never get the value
+			this.logger.error(`Plugin "${manifest.id}": stored values of secret settings could not be removed: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	/**
+	 * For a process that only works on jobs, before it takes its first one: it runs no plugin, and writes its core
+	 * events into lists in Valkey for the processes that do
+	 */
+	@bindThis
+	public forwardOnly(): void {
+		this.forwarding = true;
+		clearInterval(this.revocationChecks);
+	}
+
+	/**
+	 * Ends what a revocation in another process leaves running: told of it, and looked for in the database in case
+	 * the word was lost. Nothing of it starts anyway, as the permits end by themselves (plugin-permit.ts)
+	 */
+	private watchRevocations(): void {
+		const onMessage = (_: string, data: string): void => {
+			const obj = JSON.parse(data) as { channel?: string; message?: { type?: string; body?: { name: string; revocations: number; from: string } } };
+			if (obj.channel !== 'internal') return;
+			if (obj.message?.type === 'pluginChanged') {
+				const { name, revocations } = obj.message.body!;
+				this.saw(name, revocations);
+				this.plugins.get(name)?.runtime?.stop(revocations);
+			} else if (obj.message?.type === 'pluginHalted') {
+				this.plugins.get(obj.message.body!.name)?.runtime?.stop();
+			} else if (obj.message?.type === 'pluginRetried') {
+				const { name, from } = obj.message.body!;
+				if (from !== this.processMark) void this.followChange(name);
+			} else if (obj.message?.type === 'pluginEventsForwarded' && this.takesEvents) {
+				const plugin = this.plugins.get(obj.message.body!.name);
+				if (plugin !== undefined) this.eventsOf(plugin).look();
+			}
+		};
+		this.redisForSub.on('message', onMessage);
+		this.unsubscribes.push(() => this.redisForSub.off('message', onMessage));
+		/** A reading that has not come back is not asked for again */
+		const reading = new Set<Plugin>();
+		this.revocationChecks = setInterval(() => {
+			for (const plugin of this.plugins.values()) {
+				if (plugin.runtime == null || reading.has(plugin)) continue;
+				reading.add(plugin);
+				void this.pluginStateService.revocations(plugin.manifest.id)
+					.then(revocations => {
+						this.saw(plugin.manifest.id, revocations);
+						plugin.runtime!.stop(revocations);
+					})
+					.catch((err: unknown) => this.logger.warn(`The revocations of plugin "${plugin.manifest.id}" could not be read: ${err instanceof Error ? err.message : String(err)}`))
+					.finally(() => reading.delete(plugin));
+			}
+			for (const id of this.haltedHere) void this.lookAtHalt(id);
+		}, BUDGET.revocationCheckMs);
+		this.revocationChecks.unref();
+	}
+
+	private permitReader(manifest: PluginManifest): PermitRead {
+		return async () => {
+			const status = await this.notingFailure(() => this.pluginStateService.status(manifest));
+			// Also where the word of a halt was lost: nothing of a halted plugin is started
+			return status.approved && status.halted == null ? permitFrom(status) : null;
+		};
+	}
+
+	/** A read of the server's own that fails says that a server behind it is in trouble */
+	private async notingFailure<TRead>(read: () => Promise<TRead>): Promise<TRead> {
+		try {
+			return await read();
+		} catch (err) {
+			this.health.note();
+			throw err;
+		}
+	}
+
+	/** Halts a plugin that keeps failing: at once here, for every process as soon as it can be stored */
+	private async halt(manifest: PluginManifest, reason: string): Promise<void> {
+		this.pluginStateService.holdHalt(manifest, haltReason(reason));
+		this.haltedHere.add(manifest.id);
+		await this.storeHalt(manifest.id, haltReason(reason));
+	}
+
+	/** The one process that stores it tells the others, and the administrators */
+	private async storeHalt(pluginId: string, reason: string): Promise<void> {
+		try {
+			if (!await this.pluginStateService.storeHalt(pluginId)) return;
+		} catch (err) {
+			this.pluginLog(pluginId, 'warn', `Plugin "${pluginId}": its halt could not be stored yet: ${err instanceof Error ? err.message : String(err)}`);
+			return;
+		}
+		this.logger.error(`Plugin "${pluginId}" is halted: ${reason}`);
+		this.globalEventService.publishInternalEvent('pluginHalted', { name: pluginId });
+		try {
+			await this.tellAdministrators(pluginId, reason);
+		} catch (err) {
+			this.logger.warn(`The administrators could not be told that plugin "${pluginId}" is halted: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	private async tellAdministrators(pluginId: string, reason: string): Promise<void> {
+		// Once in a while for one plugin, however often and by whichever process it is halted
+		if (await this.redisClient.set(`plugin:${pluginId}:halt-notified`, '1', 'PX', BUDGET.halt.noticeEveryMs, 'NX') == null) return;
+		const administrators = new Set(await this.roleService.getAdministratorIds());
+		if (this.meta.rootUserId != null) administrators.add(this.meta.rootUserId);
+		for (const userId of administrators) {
+			const { lang } = await this.cacheService.userProfileCache.fetch(userId);
+			const { header, body } = await haltNotice(this.config.rootDir, lang, pluginId, reason);
+			this.notificationService.createNotification(userId, 'app', { appAccessTokenId: null, customHeader: header, customBody: body, customIcon: null });
+		}
+	}
+
+	/** Stores a halt that still waits, or forgets one that is no longer there although no word of it came */
+	private async lookAtHalt(pluginId: string): Promise<void> {
+		const plugin = this.plugins.get(pluginId);
+		if (plugin === undefined) return;
+		try {
+			const { halted } = await this.pluginStateService.status(plugin.manifest);
+			if (halted == null) this.tryAgain(pluginId);
+			else if (this.pluginStateService.haltWaits(pluginId)) await this.storeHalt(pluginId, halted.reason);
+		} catch (err) {
+			this.pluginLog(pluginId, 'warn', `Plugin "${pluginId}": its halt could not be looked at: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	/** Forgets what this process gave up of a plugin, so that the next call tries it */
+	private tryAgain(pluginId: string): void {
+		this.haltedHere.delete(pluginId);
+		this.pluginStateService.dropHeldHalt(pluginId);
+		this.plugins.get(pluginId)?.runtime?.reset();
+	}
+
+	/** After another process changed a plugin: this one does as that one did */
+	private async followChange(pluginId: string): Promise<void> {
+		const plugin = this.plugins.get(pluginId);
+		if (plugin === undefined) return;
+		this.tryAgain(pluginId);
+		// One that runs no plugin starts none
+		if (!this.takesEvents) return;
+		try {
+			await this.startIfActive(plugin);
+		} catch (err) {
+			this.pluginLog(pluginId, 'warn', `Plugin "${pluginId}": it could not be started after a change: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	private async startIfActive(plugin: Plugin): Promise<void> {
+		const status = await this.pluginStateService.status(plugin.manifest);
+		// Not awaited: the reason of a failure is shown in the list
+		if (status.active) void this.start(plugin, status.revocations).catch(() => {});
+	}
+
+	@bindThis
+	public async onApplicationShutdown(): Promise<void> {
+		for (const timer of this.timers) clearInterval(timer);
+		this.closed = true;
+		clearInterval(this.revocationChecks);
+		clearInterval(this.eventChecks);
+		for (const unsubscribe of this.unsubscribes) unsubscribe();
+		for (const list of this.eventLists.values()) list.close();
+		await Promise.all([...this.plugins.values()].map(plugin => plugin.runtime?.close()));
+		this.plugins.clear();
+	}
+
+	/**
+	 * Starts the approved plugins now instead of at the first call. The server does not wait for this: a
+	 * plugin that cannot start is marked unusable and nothing else is affected.
+	 */
+	@bindThis
+	public async warmUp(): Promise<void> {
+		// Also what was written while no such process ran
+		this.takesEvents = true;
+		const takeEvents = () => {
+			for (const plugin of this.plugins.values()) {
+				if (plugin.runtime != null && plugin.manifest.subscribes?.length) this.eventsOf(plugin).look();
+			}
+		};
+		takeEvents();
+		this.eventChecks = setInterval(takeEvents, BUDGET.events.takeEveryMs);
+		this.eventChecks.unref();
+		for (const plugin of this.plugins.values()) {
+			const { id } = plugin.manifest;
+			try {
+				const { status } = await this.systemInvocation(plugin.manifest);
+				if (status.halted != null) {
+					this.logger.warn(`Plugin "${id}" is not run as it is halted: ${status.halted.reason}`);
+					continue;
+				}
+				if (!status.approved) {
+					this.logger.info(`Plugin "${id}" is not run: ${status.approval === 'changed' ? `what was approved changed (${status.changed.join(', ')}), an admin has to approve it again` : 'an admin has not turned it on'}`);
+					continue;
+				}
+				// Turned off with no clean-up declared: not even `init` runs
+				const afterTurnOff = afterTurnOffOf(plugin.manifest);
+				if (!status.enabled && afterTurnOff.endpoints.length + afterTurnOff.timers.length + afterTurnOff.events.length === 0) continue;
+				// A plugin with a bad or incomplete config stays off; Misskey keeps running
+				if (!status.config.ok) this.logger.error(`Plugin "${id}" is unavailable: ${status.config.error}`);
+				else if (status.config.missing.length > 0) this.logger.warn(`Plugin "${id}" is not configured yet: ${status.config.missing.join(', ')}`);
+				await this.start(plugin, status.revocations);
+			} catch (err) {
+				// The message can quote the plugin
+				this.pluginLog(id, 'error', `Plugin "${id}" cannot be started: ${err instanceof Error ? err.message : String(err)}`);
+			}
+		}
+	}
+
+	private async start(plugin: Plugin, revocations: number): Promise<void> {
+		if (plugin.runtime == null) return;
+		const started = performance.now();
+		await plugin.runtime.start(revocations);
+		this.logger.info(`Plugin "${plugin.manifest.id}" ${plugin.manifest.version} started in ${Math.round(performance.now() - started)}ms`);
+	}
+
+	/**
+	 * After an admin changed something: tries a failed or halted plugin again, and starts one that may now run.
+	 * `turnedOff`: the change that was just written turned the switch off. `approvedAt`: it approved the plugin, at
+	 * this number of revocations
+	 */
+	@bindThis
+	public async applyChanges(pluginId: string, turnedOff = false, approvedAt?: number): Promise<void> {
+		// Also of one that no longer loads: a screen of it can still be open
+		if (turnedOff) this.tellScreensOff(pluginId);
+		// Before anything of this approval is started
+		if (approvedAt !== undefined) await followDeletedMark(this.redisClient, pluginId, approvedAt);
+		const plugin = this.plugins.get(pluginId);
+		if (plugin == null) return;
+		await this.pluginStateService.clearHalt(pluginId);
+		this.tryAgain(pluginId);
+		this.globalEventService.publishInternalEvent('pluginRetried', { name: pluginId, from: this.processMark });
+		await this.startIfActive(plugin);
+	}
+
+	/**
+	 * Tells every screen that is open that the plugin was turned off or revoked, so that it stops there too.
+	 * Only the process that wrote it calls this, after the write (for a revocation before `revoke`, which waits),
+	 * and only when the write turned the switch off
+	 */
+	@bindThis
+	public tellScreensOff(pluginId: string): void {
+		this.globalEventService.publishBroadcastStream('pluginDisabled', { id: pluginId });
+	}
+
+	/**
+	 * After the approval was revoked (`revocations` of the database now): ends the instances and whatever the
+	 * revocation should not leave behind. Resolves when nothing of the plugin can start any more
+	 */
+	@bindThis
+	public async revoke(pluginId: string, revocations: number): Promise<void> {
+		// Before anything that waits for another server
+		this.plugins.get(pluginId)?.runtime?.stop(revocations);
+		this.globalEventService.publishInternalEvent('pluginChanged', { name: pluginId, revocations });
+		// Every permit that was read before the database had the revocation ends within this. Nothing of Valkey is
+		// waited for, which may be down: who used the plugin is stored with the number of revocations of then, so
+		// the plugin does not reach them after a new approval
+		await new Promise<void>(resolve => setTimeout(resolve, revocationWaitMs()));
+	}
+
+	/** Runs the manifests' timers. Called under the same conditions as the core daemons. */
+	@bindThis
+	public startTimers(): void {
+		for (const plugin of this.plugins.values()) {
+			for (const [name, { intervalSec }] of Object.entries(plugin.manifest.timers ?? {})) {
+				const timer = setInterval(() => {
+					void this.runTimer(plugin.manifest.id, name).catch(err => this.pluginLog(plugin.manifest.id, 'error', `Timer "${name}" of plugin "${plugin.manifest.id}" failed: ${err instanceof Error ? err.message : String(err)}`));
+				}, intervalSec * 1000);
+				timer.unref();
+				this.timers.push(timer);
+			}
+		}
+	}
+
+	@bindThis
+	public async runTimer(pluginId: string, name: string): Promise<void> {
+		const plugin = this.plugins.get(pluginId);
+		if (plugin?.runtime == null) return;
+		const intervalMs = (plugin.manifest.timers?.[name]?.intervalSec ?? 1) * 1000;
+		// What this server's side keeps from starting is tried again within this round only: the next one is another
+		const until = performance.now() + intervalMs - 500;
+		let locked = false;
+		for (let round = 1; ; round++) {
+			let calling = false;
+			try {
+				const invocation = await this.systemInvocation(plugin.manifest);
+				const { approved, configured, failure } = invocation.status;
+				if (!approved || !configured || failure != null) return;
+				// One process per interval, however many processes run timers
+				if (!locked && await this.redisClient.set(`plugin:${pluginId}:timer:${name}`, '1', 'PX', Math.max(intervalMs - 500, 500), 'NX') == null) return;
+				locked = true;
+				calling = true;
+				this.expectOk(pluginId, `timer ${name}`, await plugin.runtime.call('onTimer', [name], invocation, { kind: 'timer', permit: permitFrom(invocation.status), until }));
+				return;
+			} catch (err) {
+				const notStarted = !calling || (err instanceof PluginNotRun && err.why === 'host');
+				if (!notStarted || this.closed || performance.now() + pauseMs(round) >= until) throw err;
+			}
+			await sleep(pauseMs(round));
+		}
+	}
+
+	/** Puts the event on the list of every subscribed plugin. Waits for nothing: core goes on at once */
+	private notify<TName extends CoreEventName>(name: TName, payload: CoreEvents[TName]): void {
+		const at = Date.now();
+		for (const plugin of this.plugins.values()) {
+			if (plugin.runtime == null || !plugin.manifest.subscribes?.includes(name)) continue;
+			this.eventsOf(plugin).add({ name, payload, at, revocations: this.approvalAt(plugin.manifest, at) });
+		}
+	}
+
+	/** Read when the event happens, however long it then waits: see `PluginEvent.revocations` */
+	private async approvalAt(manifest: PluginManifest, at: number): Promise<number | null> {
+		// From before the event: it stands for the number when the database cannot be read now. A later reading
+		// could be of an approval that was given after a revocation which came after the event
+		const seen = this.seenRevocations.get(manifest.id);
+		for (let round = 1; !this.closed && Date.now() - at <= BUDGET.events.maxAgeMs; round++) {
+			try {
+				const { status } = await this.systemInvocation(manifest);
+				return status.approved ? status.revocations : null;
+			} catch {
+				if (seen !== undefined) return seen;
+				await sleep(pauseMs(round));
+			}
+		}
+		return null;
+	}
+
+	private saw(pluginId: string, revocations: number): void {
+		this.seenRevocations.set(pluginId, Math.max(revocations, this.seenRevocations.get(pluginId) ?? 0));
+	}
+
+	private eventsOf(plugin: Plugin): EventList {
+		let list = this.eventLists.get(plugin);
+		if (list === undefined) {
+			const { id } = plugin.manifest;
+			list = new EventList(
+				event => this.forwarding ? this.forwardEvent(plugin, event) : this.giveEvent(plugin, event),
+				() => this.takeEvent(plugin),
+				why => this.pluginLog(id, 'warn', `Plugin "${id}": ${why}`));
+			this.eventLists.set(plugin, list);
+		}
+		return list;
+	}
+
+	/** Always true: an event that may have been written is not written again */
+	private async forwardEvent(plugin: Plugin, event: PluginEvent): Promise<boolean> {
+		const { id } = plugin.manifest;
+		const revocations = await event.revocations;
+		if (revocations === null) return true;
+		const most = BUDGET.events.forwarded;
+		try {
+			const [[error, length] = []] = await this.redisClient.multi()
+				.rpush(eventListKey(id), writeEvent(event, revocations))
+				.ltrim(eventListKey(id), -most, -1)
+				.pexpire(eventListKey(id), BUDGET.events.maxAgeMs)
+				.exec() ?? [];
+			if (error != null) throw error;
+			if (Number(length) > most) this.pluginLog(id, 'warn', `Plugin "${id}": more than ${most} events wait: the oldest was thrown away`);
+			this.globalEventService.publishInternalEvent('pluginEventsForwarded', { name: id });
+		} catch (err) {
+			this.pluginLog(id, 'error', `Plugin "${id}": ${event.name} may not have been written and is not written again: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		return true;
+	}
+
+	/** One event is taken by one process only */
+	private async takeEvent(plugin: Plugin): Promise<PluginEvent | null> {
+		if (!this.takesEvents) return null;
+		const { id } = plugin.manifest;
+		try {
+			for (let text; (text = await this.redisClient.lpop(eventListKey(id))) != null;) {
+				const event = readEvent(text);
+				if (event !== null) return event;
+				this.pluginLog(id, 'warn', `Plugin "${id}": an event that could not be read was thrown away`);
+			}
+		} catch (err) {
+			this.pluginLog(id, 'warn', `Plugin "${id}": the events that wait could not be taken: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		return null;
+	}
+
+	/** False when this server's side kept it from starting */
+	private async giveEvent(plugin: Plugin, { name, payload, at, revocations }: PluginEvent): Promise<boolean> {
+		const { id } = plugin.manifest;
+		const approvedAt = await revocations;
+		if (approvedAt === null || plugin.runtime == null || !plugin.manifest.subscribes?.includes(name)) return true;
+		/** The users the event is about */
+		const named = 'userId' in payload ? [payload.userId] : [payload.blockerId, payload.blockeeId];
+		let invocation: Invocation;
+		try {
+			invocation = { ...await this.systemInvocation(plugin.manifest), subjects: new Set(named), event: name };
+		} catch {
+			return false;
+		}
+		const { approved, configured, failure, usable } = invocation.status;
+		if (invocation.status.revocations !== approvedAt) {
+			this.pluginLog(id, 'info', `Plugin "${id}": ${name} was thrown away: the approval was revoked after it happened`);
+			return true;
+		}
+		// What cleans up waits for a halted plugin until it is tried again or too old. The rest is thrown away
+		if (invocation.status.halted != null && CORE_EVENTS[name].whileOff && approved && configured) return false;
+		// Only an event for cleaning up reaches a plugin that is turned off
+		if (CORE_EVENTS[name].whileOff ? !approved || !configured || failure != null : !usable) return true;
+		try {
+			const problem = inputProblem(payload, BUDGET.coreEvent);
+			if (problem != null) throw new HoniPlugError(problem);
+			const until = performance.now() + at + BUDGET.events.maxAgeMs - Date.now();
+			this.expectOk(id, `event ${name}`, await plugin.runtime.call('onEvent', [name, JSON.stringify(payload)], invocation, { kind: 'event', permit: permitFrom(invocation.status), until }));
+		} catch (err) {
+			if (err instanceof PluginNotRun && err.why === 'host') return false;
+			// Halted while this one waited for it: kept, as above
+			if (err instanceof PluginNotRun && CORE_EVENTS[name].whileOff && (await this.pluginStateService.status(plugin.manifest).catch(() => null))?.halted != null) return false;
+			this.pluginLog(id, 'error', `Plugin "${id}" failed to handle ${name}: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		return true;
+	}
+
+	private async systemInvocation(manifest: PluginManifest): Promise<Invocation> {
+		const status = await this.pluginStateService.status(manifest);
+		this.saw(manifest.id, status.revocations);
+		return { manifest, status, caller: null, subjects: new Set(), event: null, asModerator: false };
+	}
+
+	private expectOk(pluginId: string, what: string, reply: PluginReply): void {
+		if (reply.ok) return;
+		const admitted = admitOutput('arguments', reply.error);
+		this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" failed (${what}): ${admitted.ok ? JSON.stringify(admitted.value) : admitted.problem}`);
+	}
+
+	/** Everything a plugin can make the server log goes through here: capped per plugin, one line each */
+	private pluginLog(pluginId: string, level: 'debug' | 'info' | 'warn' | 'error', message: string, attributes?: Record<string, unknown>): void {
+		const { allowed, droppedBefore } = this.logBudget.take(pluginId);
+		if (droppedBefore > 0) this.logger.warn(`Plugin "${pluginId}": ${droppedBefore} lines were not logged in the minute before`);
+		if (!allowed) return;
+		this.logger.write({ level, message: oneLine(message), ...(attributes === undefined ? {} : { attributes: attributes as never }) });
+	}
+
+	private writeLog(pluginId: string, level: string, message: string, attributes: string | undefined): void {
+		let parsed: unknown;
+		if (attributes !== undefined) {
+			const admitted = admitOutput('message', attributes);
+			parsed = admitted.ok ? admitted.value : { raw: attributes };
+		}
+		// Keys and strings of the plugin's choosing are printed with the line, so they are cleaned like the message
+		const cleaned = isObject(parsed) ? cleanForLog(parsed) as Record<string, unknown> : {};
+		this.pluginLog(pluginId, level as 'debug' | 'info' | 'warn' | 'error', `[${pluginId}] ${message}`, { ...cleaned, 'plugin.id': pluginId });
+	}
+
+	//#region API endpoints
+
+	/**
+	 * `reserved` is the first path segment of each core endpoint (and of each admin one): a plugin with
+	 * such an id is not loaded. The API server passes it, as this service cannot import the endpoint list.
+	 */
+	@bindThis
+	public endpoints(reserved: Iterable<string>): (IEndpoint & { exec: Endpoint<any, any>['exec'] })[] {
+		for (const installed of reserveIds(reserved)) {
+			if (installed.manifest == null && this.plugins.delete(installed.id)) this.logger.error(`Plugin "${installed.id}" is disabled: ${installed.error}`);
+		}
+		return [...this.plugins.values()].flatMap(plugin => Object.entries(plugin.manifest.endpoints ?? {}).map(([name, declared]) => {
+			const meta = this.endpointMeta(plugin.manifest.id, declared);
+			// Only checks the params, and gives back what it checked: what answers is `handleRequest` below
+			const endpoint = new PluginEndpoint(meta, structuredClone(declared.params) as never, (async (params: Record<string, unknown>) => params) as never, () => {
+				const built = validatorsOf(plugin.manifest);
+				if (!built.ok) throw new Error(built.error);
+				return built.validators.params.get(name)!;
+			});
+			// The params are not even validated before an admin approved the plugin
+			const exec: Endpoint<any, any>['exec'] = async (...args) => {
+				// Core keeps the request's body for its error log: the login token does not stay in it
+				if (isObject(args[0])) delete args[0].i;
+				// Read once for the whole request: a permit of it still ends in time after a revocation (plugin-permit.ts)
+				const status = await this.notingFailure(() => this.pluginStateService.status(plugin.manifest)).catch((err: unknown) => {
+					// Not known to be turned off: a screen that took it for that would end what goes on
+					this.pluginLog(plugin.manifest.id, 'error', `Plugin "${plugin.manifest.id}": the approval could not be read: ${err instanceof Error ? err.message : String(err)}`);
+					throw new ApiError(pluginBusy);
+				});
+				if (!status.approved) throw unavailable(declared, meta.errors);
+				// Before the validator reads the body: a visitor chooses its size, the plugin what checking it costs
+				const problem = inputProblem(args[0]);
+				if (problem != null) throw tooLarge(problem);
+				return this.handleRequest(plugin, name, declared, meta, status, await endpoint.exec(...args), args[1]);
+			};
+			return { name, meta, params: declared.params as never, exec } as never;
+		}));
+	}
+
+	private endpointMeta(pluginId: string, declared: PluginEndpointDeclaration) {
+		return {
+			tags: [`plugin:${pluginId}`],
+			requireCredential: declared.requireCredential ?? false,
+			requireModerator: declared.requireModerator ?? false,
+			requireAdmin: declared.requireAdmin ?? false,
+			...(declared.permission ? { kind: `${declared.permission}:plugin:${pluginId}` } : {}),
+			...(declared.limit ? { limit: { duration: declared.limit.durationMs, max: declared.limit.max } } : {}),
+			errors: Object.fromEntries(Object.entries(declared.errors ?? {}).map(([code, error]) => [code, { code, id: error.id, message: error.message }])) as EndpointErrors,
+		};
+	}
+
+	private async handleRequest(plugin: Plugin, name: string, declared: PluginEndpointDeclaration, meta: ReturnType<HoniPlugService['endpointMeta']>, status: PluginStatus, body: Record<string, unknown>, me: MiLocalUser | null): Promise<unknown> {
+		const pluginId = plugin.manifest.id;
+		const declaredError = (code: string) => Object.hasOwn(meta.errors, code) ? meta.errors[code] : null;
+		// NOTE: `body` is the request's body: it holds the login token (`i`) and whatever else a client sent
+		const params = pickDeclared(declared.params as ValueSchema, body) as Record<string, unknown>;
+		const mode = declared.whenDisabled ?? 'reject';
+		// `whenDisabled` is about a plugin that an admin turned on once: before that, nothing of it runs
+		if (!status.approved || status.failure != null || (mode === 'reject' && !status.usable) || (mode === 'run-if-configured' && !status.configured)) {
+			throw unavailable(declared, meta.errors);
+		}
+
+		if (me != null && declared.reachableForSec != null) {
+			await this.hostCalls.markReachable(pluginId, me.id, status.revocations, declared.reachableForSec);
+		}
+
+		let reply: PluginReply;
+		const asModerator = (declared.requireModerator ?? false) || (declared.requireAdmin ?? false);
+		try {
+			// NOTE: only a plugin with a component has endpoints (the registry refuses others)
+			reply = await plugin.runtime!.call('handleRequest', [name, me?.id, JSON.stringify(params)], {
+				manifest: plugin.manifest,
+				status,
+				caller: me,
+				subjects: subjectsOf(declared.params, params),
+				event: null,
+				asModerator,
+			}, { kind: asModerator ? 'moderator' : 'user', permit: permitFrom(status) });
+		} catch (err) {
+			// `PluginNotRun`: the code did not start. Anything else is a fault of the runner, and whether it started is
+			// not known. A screen takes the unavailable answer for the end of what goes on, so that is only given for a
+			// plugin that is revoked or cannot run. What may work a moment later can be sent again when no code ran
+			const what = err instanceof PluginNotRun ? 'cannot run' : 'was not answered by its runner';
+			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" ${what}: ${err instanceof Error ? err.message : String(err)}`);
+			if (this.closed) throw new ApiError(pluginBusy);
+			if (!(err instanceof PluginNotRun)) throw new Error(`Plugin "${pluginId}" failed`);
+			throw err.why === 'unavailable' || err.why === 'revoked' ? unavailable(declared, meta.errors) : new ApiError(pluginBusy);
+		}
+		if (reply.ok) {
+			const admitted = admitOutput('result', reply.value);
+			if (admitted.ok) return admitted.value ?? undefined;
+			this.pluginLog(pluginId, 'error', `Plugin "${pluginId}" answered ${name} with what is refused: ${admitted.problem}`);
+			throw unavailable(declared, meta.errors);
+		}
+		const failure = reply.error as { tag?: string; val?: string };
+		if (failure?.tag === 'declared') {
+			const error = declaredError(failure.val ?? '');
+			if (error != null) throw new ApiError(error);
+		}
+		// The detail stays in the log: it can hold what the plugin knows about others, and paths of the server
+		this.expectOk(pluginId, name, reply);
+		throw new Error(`Plugin "${pluginId}" failed`);
+	}
+
+	//#endregion
+
+	//#region Stream channels
+
+	/** `<plugin id>:<channel>` */
+	@bindThis
+	public channel(name: string): { pluginId: string; requireCredential: boolean; events: Record<string, { filter: 'none' | 'subject' }> } | null {
+		const separator = name.indexOf(':');
+		const plugin = this.plugins.get(name.slice(0, separator));
+		const local = name.slice(separator + 1);
+		if (separator < 0 || plugin == null || !Object.hasOwn(plugin.manifest.channels ?? {}, local)) return null;
+		const declared = plugin.manifest.channels![local];
+		return { pluginId: plugin.manifest.id, requireCredential: declared.requireCredential ?? false, events: declared.events };
+	}
+
+	@bindThis
+	public async isUsable(pluginId: string): Promise<boolean> {
+		const plugin = this.plugins.get(pluginId);
+		return plugin != null && (await this.pluginStateService.status(plugin.manifest)).usable;
+	}
+
+	@bindThis
+	public async tokenHas(tokenId: string, permission: string): Promise<boolean> {
+		return this.pluginStateService.tokenHas(tokenId, permission);
+	}
+
+	/** Whether `blockerId` blocks `blockeeId` at this moment, asked of the database: caches can be a minute old */
+	@bindThis
+	public async blocksNow(blockerId: string, blockeeId: string): Promise<boolean> {
+		return this.blockingsRepository.existsBy({ blockerId, blockeeId });
+	}
+
+	//#endregion
+
+	//#region Admin
+
+	@bindThis
+	public async list() {
+		return listPlugins(this.pluginStateService);
+	}
+
+	/**
+	 * Deletes what is stored of a plugin: the approval, the settings, those of its users and what it keeps in Valkey.
+	 * Not of one that is installed and turned on, and nothing of the files. The approval is revoked first, so that no
+	 * process starts anything of it while or after; `revoked` is told what that replaced
+	 */
+	@bindThis
+	public async deleteData(name: string, revoked: (before: Revoked) => void): Promise<'deleted' | 'enabled' | 'unknown'> {
+		if (!isPluginId(name)) return 'unknown';
+		const installed = installedPlugins().some(plugin => plugin.id === name);
+		if (!installed && !(await this.pluginStateService.namesWithData()).includes(name)) return 'unknown';
+		const before = await this.pluginStateService.revoke(name, installed);
+		if (before === undefined) return 'enabled';
+		revoked(before);
+		// Also of one whose files are gone while its switch is on
+		if (before.enabled) this.tellScreensOff(name);
+		await this.revoke(name, before.revocations);
+		await deletePluginKeys(this.redisClient, name, before.revocations);
+		await this.pluginStateService.deleteData(name, before.revocations);
+		this.tryAgain(name);
+		return 'deleted';
+	}
+
+	@bindThis
+	public manifest(pluginId: string): PluginManifest | null {
+		return this.plugins.get(pluginId)?.manifest ?? null;
+	}
+
+	//#endregion
+}

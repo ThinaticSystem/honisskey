@@ -72,6 +72,8 @@ export const DI = {
 	channelFollowingsRepository: Symbol('channelFollowingsRepository'),
 	channelFavoritesRepository: Symbol('channelFavoritesRepository'),
 	channelMutingRepository: Symbol('channelMutingRepository'),
+	pluginStatesRepository: Symbol('pluginStatesRepository'),
+	pluginUserSettingsRepository: Symbol('pluginUserSettingsRepository'),
 	registryItemsRepository: Symbol('registryItemsRepository'),
 	webhooksRepository: Symbol('webhooksRepository'),
 	systemWebhooksRepository: Symbol('systemWebhooksRepository'),

@@ -419,6 +419,9 @@ export class ApiCallService implements OnApplicationShutdown {
 			throw new ApiError(accessDenied);
 		}
 
+		/** Takes back the count of this request, when it was counted */
+		let giveBack: (() => Promise<void>) | null = null;
+
 		if (ep.meta.limit) {
 			let limitActor: string | null = null;
 			if (user) {
@@ -451,6 +454,8 @@ export class ApiCallService implements OnApplicationShutdown {
 						httpStatusCode: 429,
 					}, rateLimit.info);
 				}
+				const actor = limitActor;
+				giveBack = () => this.rateLimiterService.giveBack(limit as IEndpointMeta['limit'] & { key: NonNullable<string> }, actor);
 			}
 		}
 
@@ -551,7 +556,11 @@ export class ApiCallService implements OnApplicationShutdown {
 		// The API span starts in handleRequest/handleMultipartRequest so it also covers
 		// authentication, rate limiting, and parameter validation.
 		return await ep.exec(data, user, token, file, request.ip, request.headers)
-			.catch((err: Error) => this.#onExecError(ep, data, err, user?.id));
+			.catch(async (err: Error) => {
+				// A failure of this does not change the answer: the request then stays counted
+				if (err instanceof ApiError && err.notRun) await giveBack?.().catch(() => {});
+				return this.#onExecError(ep, data, err, user?.id);
+			});
 	}
 
 	@bindThis

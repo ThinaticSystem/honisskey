@@ -1,0 +1,28 @@
+{
+  "apiVersion": 1,
+  "id": "hello",
+  "version": "0.1.0",
+  "icon": "ti ti-mood-smile",
+  "component": "plugin.component.wasm",
+  "client": {
+    "apiVersion": 1,
+    "entry": "client/index.js",
+    "load": { "signedIn": "shown", "signedOut": "never" },
+    "pages": [{ "path": "/hello", "titles": ["page.hello"], "navigation": {} }],
+    "uses": ["page", "navigation", "api"]
+  },
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "greeting": { "type": "string", "default": "こんにちは" }
+    }
+  },
+  "endpoints": {
+    "hello/greet": {
+      "requireCredential": true,
+      "permission": "read",
+      "params": { "type": "object", "properties": {} }
+    }
+  }
+}

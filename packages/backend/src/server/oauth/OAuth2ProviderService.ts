@@ -35,6 +35,8 @@ import Logger from '@/logger.js';
 import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
+import { grantablePluginPermissions, pluginConsentOf, removedIfUnchecked, takeRevokedFromToken, withoutRevokedSinceConsent } from '@/core/honiplug/plugin-permissions.js';
+import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Document } from 'domhandler';
@@ -138,6 +140,7 @@ interface AuthorizationCodeGrant {
 	redirectUri: string;
 	codeChallenge: string;
 	scopes: string[];
+	pluginConsent: ReadonlyMap<string, number>;
 	grantedToken?: string;
 	revoked?: boolean;
 	used?: boolean;
@@ -416,6 +419,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		private httpRequestService: HttpRequestService,
 		private cacheService: CacheService,
 		private htmlTemplateService: HtmlTemplateService,
+		private pluginStateService: PluginStateService,
 		loggerService: LoggerService,
 	) {
 		this.#authorizationTransactionCache = new MemoryKVCache<AuthorizationTransaction>(1000 * 60 * 5);
@@ -475,8 +479,8 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		};
 	}
 
-	#finalizeAuthorizationRequest(seed: AuthorizationRequestSeed): AuthorizationRequest {
-		const scopes = [...new Set(seed.requestedScope)].filter(scope => (<readonly string[]>kinds).includes(scope));
+	#finalizeAuthorizationRequest(seed: AuthorizationRequestSeed, pluginScopes: ReadonlySet<string>): AuthorizationRequest {
+		const scopes = [...new Set(seed.requestedScope)].filter(scope => (<readonly string[]>kinds).includes(scope) || pluginScopes.has(scope));
 		if (!seed.requestedScope.length || !scopes.length) {
 			throw new InvalidScopeError('`scope` parameter has no known scope', seed.requestedScope.join(' '));
 		}
@@ -522,12 +526,12 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 
 	// https://datatracker.ietf.org/doc/html/rfc8414.html
 	// https://indieauth.spec.indieweb.org/#indieauth-server-metadata
-	public generateRFC8414() {
+	public async generateRFC8414() {
 		return {
 			issuer: this.config.url,
 			authorization_endpoint: new URL('/oauth/authorize', this.config.url),
 			token_endpoint: new URL('/oauth/token', this.config.url),
-			scopes_supported: kinds,
+			scopes_supported: [...kinds, ...await grantablePluginPermissions(this.pluginStateService)],
 			response_types_supported: ['code'],
 			grant_types_supported: ['authorization_code'],
 			service_documentation: 'https://misskey-hub.net',
@@ -556,7 +560,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				const { clientInfo } = seed;
 				validatedRedirectUri = seed.redirectUri;
 				state = seed.state;
-				const authorizationRequest = this.#finalizeAuthorizationRequest(seed);
+				const authorizationRequest = this.#finalizeAuthorizationRequest(seed, await grantablePluginPermissions(this.pluginStateService));
 
 				const transactionId = secureRndstr(128);
 				this.#authorizationTransactionCache.set(transactionId, {
@@ -622,6 +626,8 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 
 				this.#logger.info(`Sending authorization code on behalf of user ${user.id} to ${transaction.client.id} through ${transaction.request.redirectUri}, with scope: [${transaction.request.scopes}]`);
 
+				const pluginConsent = await pluginConsentOf(this.pluginStateService, transaction.request.scopes);
+
 				const code = secureRndstr(128);
 				this.#grantCodeCache.set(code, {
 					clientId: transaction.client.id,
@@ -629,6 +635,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 					redirectUri: transaction.request.redirectUri,
 					codeChallenge: transaction.request.codeChallenge,
 					scopes: transaction.request.scopes,
+					pluginConsent,
 				});
 
 				redirectWithQuery(reply, transaction.request.redirectUri, appendIssuer({
@@ -711,19 +718,38 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 					throw new InvalidGrantError('grant request is invalid');
 				}
 
+				// A plugin can have been turned off, or revoked and approved again, since the consent
+				const scopes = await withoutRevokedSinceConsent(this.pluginStateService, granted.scopes, granted.pluginConsent);
+				if (scopes.length === 0) {
+					throw new InvalidGrantError('grant request is invalid');
+				}
+
 				const accessToken = secureRndstr(128);
 				const now = new Date();
 
+				const id = this.idService.gen(now.getTime());
+
 				// NOTE: we don't have a setup for automatic token expiration
 				await this.accessTokensRepository.insert({
-					id: this.idService.gen(now.getTime()),
+					id,
 					lastUsedAt: now,
 					userId: granted.userId,
 					token: accessToken,
 					hash: accessToken,
 					name: granted.clientId,
-					permission: granted.scopes,
+					permission: scopes,
 				});
+
+				// A new approval made after a revocation while the token was being written did not see it
+				// What the app is told is what the token holds, after whatever was taken from it meanwhile
+				const held = await removedIfUnchecked(async () => {
+					await takeRevokedFromToken(this.pluginStateService, id, scopes, granted.pluginConsent);
+					return (await this.accessTokensRepository.findOneBy({ id }))?.permission ?? [];
+				}, () => this.accessTokensRepository.delete({ id }));
+				if (held.length === 0) {
+					await this.accessTokensRepository.delete({ token: accessToken });
+					throw new InvalidGrantError('grant request is invalid');
+				}
 
 				if (granted.revoked) {
 					this.#logger.info('Canceling the token as the authorization code was revoked in parallel during the process.');
@@ -732,12 +758,12 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				}
 
 				granted.grantedToken = accessToken;
-				this.#logger.info(`Generated access token for ${granted.clientId} for user ${granted.userId}, with scope: [${granted.scopes}]`);
+				this.#logger.info(`Generated access token for ${granted.clientId} for user ${granted.userId}, with scope: [${held}]`);
 
 				reply.send({
 					access_token: accessToken,
 					token_type: 'Bearer',
-					scope: granted.scopes.join(' '),
+					scope: held.join(' '),
 				});
 			} catch (error) {
 				sendOAuthProviderError(reply, normalizeOAuthProviderError(error));

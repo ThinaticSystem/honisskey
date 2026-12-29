@@ -13,6 +13,7 @@ import type { MiApp } from '@/models/App.js';
 import { CacheService } from '@/core/CacheService.js';
 import { isNativeUserToken } from '@/misc/token.js';
 import { bindThis } from '@/decorators.js';
+import { appTokenPermissions } from '@/core/honiplug/plugin-permissions.js';
 
 export class AuthenticationError extends Error {
 	constructor(message: string) {
@@ -83,7 +84,7 @@ export class AuthenticateService implements OnApplicationShutdown {
 
 				return [user, {
 					id: accessToken.id,
-					permission: app.permission,
+					permission: appTokenPermissions(app.permission, accessToken.permission),
 				} as MiAccessToken];
 			} else {
 				return [user, accessToken];

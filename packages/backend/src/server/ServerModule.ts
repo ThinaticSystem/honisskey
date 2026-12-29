@@ -5,6 +5,7 @@
 
 import { Module } from '@nestjs/common';
 import { CoreModule } from '@/core/CoreModule.js';
+import { PluginAssetServerService } from '@/core/honiplug/PluginAssetServerService.js';
 import { ApiCallService } from './api/ApiCallService.js';
 import { FileServerService } from './FileServerService.js';
 import { HealthServerService } from './HealthServerService.js';
@@ -62,6 +63,7 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		HtmlTemplateService,
 		FeedService,
 		HealthServerService,
+		PluginAssetServerService,
 		UrlPreviewService,
 		ActivityPubServerService,
 		FileServerService,

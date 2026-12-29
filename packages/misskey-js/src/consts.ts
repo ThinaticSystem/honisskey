@@ -126,6 +126,8 @@ export const permissions = [
 	'read:admin:drive',
 	'write:admin:ad',
 	'read:admin:ad',
+	'read:admin:plugins',
+	'write:admin:plugins',
 	'write:invite-codes',
 	'read:invite-codes',
 	'write:clip-favorite',
@@ -190,6 +192,7 @@ export const moderationLogTypes = [
 	'deleteGalleryPost',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
+	'updatePlugin',
 ] as const;
 
 export const rolePolicies = [
@@ -537,5 +540,16 @@ export type ModerationLogPayloads = {
 	updateProxyAccountDescription: {
 		before: string | null;
 		after: string | null;
+	}
+	updatePlugin: {
+		pluginName: string;
+		version: string | null;
+		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'placement' | 'retry' | 'deleteData')[];
+		configPaths?: string[];
+		/** What was chosen before and after, when that changed */
+		placement?: {
+			before: { pages?: Record<string, string>; titles?: Record<string, string> };
+			after: { pages?: Record<string, string>; titles?: Record<string, string> };
+		};
 	}
 };

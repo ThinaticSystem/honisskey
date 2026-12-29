@@ -90,4 +90,15 @@ export class RateLimiterService {
 
 		return null;
 	}
+
+	/**
+	 * Takes back what `limit` counted for one request that it let through, when the request was not run after all.
+	 * The newest entry is removed: of the entries only the number and their times matter
+	 */
+	@bindThis
+	public async giveBack(limitation: IEndpointMeta['limit'] & { key: NonNullable<string> }, actor: string): Promise<void> {
+		if (this.disabled) return;
+		if (limitation.minInterval != null) await this.redisClient.zpopmax(`limit:${actor}:${limitation.key}:min`);
+		if (limitation.duration != null && limitation.max != null) await this.redisClient.zpopmax(`limit:${actor}:${limitation.key}`);
+	}
 }

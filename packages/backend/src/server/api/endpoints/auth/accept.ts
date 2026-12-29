@@ -9,6 +9,8 @@ import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { AuthSessionsRepository, AppsRepository, AccessTokensRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
+import { isPluginPermission, pluginConsentOf, removedIfUnchecked, takeRevokedFromToken } from '@/core/honiplug/plugin-permissions.js';
+import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
@@ -49,6 +51,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private accessTokensRepository: AccessTokensRepository,
 
 		private idService: IdService,
+		private pluginStateService: PluginStateService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Fetch token
@@ -61,6 +64,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const accessToken = secureRndstr(32);
 
+			const app = await this.appsRepository.findOneByOrFail({ id: session.appId });
+			// The permissions of core of such a token are the app's. Those of plugins it holds itself (AuthenticateService)
+			const consent = await pluginConsentOf(this.pluginStateService, app.permission.filter(isPluginPermission));
+			const pluginPermissions = app.permission.filter(p => consent.has(p));
+
 			// Fetch exist access token
 			const exist = await this.accessTokensRepository.exists({
 				where: {
@@ -70,8 +78,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			});
 
 			if (!exist) {
-				const app = await this.appsRepository.findOneByOrFail({ id: session.appId });
-
 				// Generate Hash
 				const sha256 = crypto.createHash('sha256');
 				sha256.update(accessToken + app.secret);
@@ -79,13 +85,38 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 				const now = new Date();
 
+				const id = this.idService.gen(now.getTime());
+
 				await this.accessTokensRepository.insert({
-					id: this.idService.gen(now.getTime()),
+					id,
 					lastUsedAt: now,
 					appId: session.appId,
 					userId: me.id,
 					token: accessToken,
 					hash: hash,
+					permission: pluginPermissions,
+				});
+
+				await removedIfUnchecked(
+					() => takeRevokedFromToken(this.pluginStateService, id, pluginPermissions, consent),
+					() => this.accessTokensRepository.delete({ id }));
+			} else if (pluginPermissions.length > 0) {
+				// The token is used again: it gets what its user accepts now. Added to what it holds when written
+				const given: { id: string; before: string[] }[] = await this.accessTokensRepository.query(`
+					WITH "before" AS (SELECT "id", "permission" FROM "access_token" WHERE "appId" = $1 AND "userId" = $2 FOR UPDATE),
+					"written" AS (
+						UPDATE "access_token" AS "token" SET "permission" = ARRAY(SELECT DISTINCT unnest("token"."permission" || $3::varchar[]))
+						FROM "before" WHERE "token"."id" = "before"."id"
+						RETURNING "before"."id", "before"."permission" AS "before"
+					)
+					SELECT * FROM "written"
+				`, [session.appId, me.id, pluginPermissions]);
+				// What the token had before stays, also where the check fails: only what was added now is taken back then
+				const added = given.map(({ id, before }) => ({ id, permissions: pluginPermissions.filter(p => !before.includes(p)) }));
+				await removedIfUnchecked(async () => {
+					for (const { id, permissions } of added) await takeRevokedFromToken(this.pluginStateService, id, permissions, consent);
+				}, async () => {
+					for (const { id, permissions } of added) await this.pluginStateService.takeFromToken(id, permissions);
 				});
 			}
 

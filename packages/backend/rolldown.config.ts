@@ -37,6 +37,8 @@ export default defineConfig((args) => {
 	// 通常のビルド時にexternalとするモジュール
 	const externalModules: ExternalOption = [
 		/^slacc-.*/,
+		// The plugin runtime starts its own worker files and reads them from disk
+		/^@bytecodealliance\//,
 		// CJSのreflect-metadataをバンドルすると、ESMの@nestjs/commonが行う`import 'reflect-metadata'`の評価が
 		// デコレーター適用より後ろへずれ、`Reflect.getOwnMetadata is not a function`で落ちる経路がある（cli.jsなど）
 		// externalにしてNode本来のESM評価順で読み込ませる
@@ -68,7 +70,7 @@ export default defineConfig((args) => {
 
 	if (isE2E) {
 		return {
-			input: ['./test-server/entry.ts', openApiEntry],
+			input: ['./test-server/entry.ts', openApiEntry, './src/core/honiplug/plugin-worker.ts'],
 			platform: 'node',
 			tsconfig: './test-server/tsconfig.json',
 			plugins: [
@@ -101,6 +103,7 @@ export default defineConfig((args) => {
 			input: [
 				'./src/boot/entry.ts',
 				'./src/boot/cli.ts',
+				'./src/core/honiplug/plugin-worker.ts',
 				'./src/config.ts',
 				'./src/postgres.ts',
 				openApiEntry,

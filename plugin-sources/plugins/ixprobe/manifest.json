@@ -1,0 +1,65 @@
+{
+  "apiVersion": 1,
+  "id": "ixprobe",
+  "version": "0.1.0",
+  "description": "Test plugin: reads an index of long members",
+  "component": "plugin.component.wasm",
+  "endpoints": {
+    "ixprobe/fill": {
+      "requireCredential": true,
+      "permission": "write",
+      "params": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "string"
+          },
+          "from": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "char": {
+            "type": "string",
+            "maxLength": 1
+          }
+        },
+        "required": [
+          "index",
+          "count",
+          "size"
+        ]
+      }
+    },
+    "ixprobe/range": {
+      "requireCredential": true,
+      "permission": "read",
+      "params": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "string"
+          },
+          "descending": {
+            "type": "boolean"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "index"
+        ]
+      }
+    }
+  }
+}

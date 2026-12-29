@@ -1,0 +1,26 @@
+{
+  "name": "honiplug-client",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./host/misskey.library.js": {
+      "types": "./types/host/misskey.library.d.ts",
+      "default": "./host/misskey.library.js"
+    }
+  },
+  "scripts": {
+    "prepare": "node tools/msie-types.mjs && tsc -p tsconfig.types.json",
+    "test": "node --test \"{adapter,app,host,kit,shared}/**/*.test.js\"",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "lit": "3.3.3",
+    "msie": "https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/17e13b885d9751786fb3f73a79bc8026f8e1f6b8a496a45e539a84bfd7a7af3f",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.58.2",
+    "typescript": "6.0.3"
+  }
+}

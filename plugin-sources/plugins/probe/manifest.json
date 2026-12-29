@@ -1,0 +1,69 @@
+{
+  "apiVersion": 1,
+  "id": "probe",
+  "version": "0.1.0",
+  "description": "Asks the host for things it must refuse",
+  "component": "plugin.component.wasm",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "greeting": {
+        "type": "string",
+        "default": "hello"
+      },
+      "token": {
+        "type": "object",
+        "secret": true
+      },
+      "baseUrl": {
+        "type": "string",
+        "default": "https://example.invalid/api"
+      }
+    }
+  },
+  "upstreams": [
+    {
+      "name": "x",
+      "baseUrlConfig": "baseUrl",
+      "defaultBaseUrl": "https://example.invalid/api",
+      "timeoutMs": 1000
+    }
+  ],
+  "endpoints": {
+    "probe/run": {
+      "requireCredential": true,
+      "permission": "write",
+      "params": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op"
+        ]
+      }
+    }
+  },
+  "userEvents": {
+    "ping": {
+      "to": [
+        "caller"
+      ]
+    }
+  },
+  "userSettings": {
+    "type": "object",
+    "properties": {
+      "color": {
+        "type": "string",
+        "default": "blue"
+      }
+    }
+  }
+}
