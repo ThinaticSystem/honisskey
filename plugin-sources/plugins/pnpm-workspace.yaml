@@ -4,6 +4,6 @@ allowBuilds:
   esbuild: true
   # `dist` of the call library is built when it is installed. pnpm allows it by the resolved key:
   # change this with the commit in package.json
-  'mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/f31733b9b02d2f46a52170ad89b401532b363b98': true
+  'mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/5b48daca0f4f6246abd3b71df6ef32969d2f8af7': true
 minimumReleaseAge: 10080 # delay 7days to mitigate supply-chain attack
 saveExact: true

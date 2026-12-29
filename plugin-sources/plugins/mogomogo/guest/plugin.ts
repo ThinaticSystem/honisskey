@@ -25,6 +25,7 @@ const KEEP_ALIVE_TRIES = 3;
 
 /** What one clean-up does at most: the rest waits for the next one */
 const MAX_CLOSED_MOGOMOGOS = 50;
+const MAX_OUTDATED_TAPPERS = 100;
 const MAX_SFU_CLOSES = 20;
 /** No further close is begun after this long: each may take the 10s of the upstream, and the call has 30s */
 const SFU_CLOSES_BEGIN_WITHIN_MS = 10_000;
@@ -129,9 +130,8 @@ const tellStopped = (hostId: string, sessionId: string) => {
  * Closes the mogomogo of a user and says so, also when its time was already up: once its record is gone, the
  * clean-up would not say it any more. `closing` is for what else to say when it was open.
  *
- * Not `closeMogomogo` of the library: that deletes the record once more after the call server has answered,
- * also when the user has started again by then. The record goes first here, and all is said before the call
- * server is told, which can take long.
+ * Not `closeMogomogo` of the library: the record goes first here, and all is said before the call server is
+ * told, which can take long.
  */
 const closeAndTell = async (userId: string, closing?: () => void): Promise<{ wasOpen: boolean }> => {
 	const mogomogo = core();
@@ -139,8 +139,10 @@ const closeAndTell = async (userId: string, closing?: () => void): Promise<{ was
 	const record = await storage.loadMogomogo(userId);
 	if (record === null) return { wasOpen: false };
 	const wasOpen = record.lastActiveAt.getTime() >= Date.now() - sessionTimeoutMs(readConfig());
-	await storage.deleteMogomogo(userId);
-	tellStopped(userId, record.muttererMogomogoSessionId);
+	// Only that record: when another one is saved there by now, the user goes on and nothing is said of an end
+	if (await storage.deleteMogomogoOfMutterer(userId, record.muttererMogomogoSessionId)) {
+		tellStopped(userId, record.muttererMogomogoSessionId);
+	}
 	if (wasOpen) closing?.();
 	try {
 		await mogomogo.stopMuttering({ mogomogoSessionId: record.muttererMogomogoSessionId });
@@ -212,7 +214,7 @@ const cleanUp = async (): Promise<void> => {
 	// One at a time, so that nothing is said twice. Should this call be cut off, the lock ends by itself
 	if (!set(CLEANING, '1', 30_000n, true)) return;
 	try {
-		await createCore(current, closingLater(callServer(current)), new CleaningStorage(storageOptions())).cleanUpOutdatedSessions();
+		await createCore(current, closingLater(callServer(current)), new CleaningStorage(storageOptions())).cleanUpOutdatedSessions({ limit: MAX_OUTDATED_TAPPERS });
 		await closeWaiting(current, began);
 	} finally {
 		remove([CLEANING]);
