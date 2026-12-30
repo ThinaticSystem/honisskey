@@ -91,7 +91,7 @@ async function run(plugin: Plugin): Promise<void> {
 
 		const { default: setup } = await import(/* @vite-ignore */ assetUrl(client, client.client.entry)) as { default: Setup; };
 		const host = await createHost(plugin, words);
-		if (!isListed(plugin)) return;
+		if (!isListed(plugin)) return end(plugin);
 
 		plugin.slots = await scope.run(() => setup(host))!;
 		plugin.state = 'running';
@@ -151,14 +151,20 @@ function watchServer(): Promise<void> {
 	});
 }
 
-/** Stops what the server does not name any more */
-export async function checkList(): Promise<void> {
+let checking: Promise<void> | null = null;
+
+/** Stops what the server does not name any more. Asked for again while it runs, it is the same */
+export function checkList(): Promise<void> {
+	return checking ??= stopUnlisted().finally(() => { checking = null; });
+}
+
+async function stopUnlisted(): Promise<void> {
 	try {
 		const clients = await fetchClients();
 		for (const id of listed.keys()) if (!clients.some(client => client.id === id)) stop(id);
 	} catch {
 		await sleep(RETRY_IN_MS);
-		return checkList();
+		return stopUnlisted();
 	}
 }
 
