@@ -1,0 +1,133 @@
+package honiplug:host@0.2.0;
+
+// Generic host interfaces of HoniPlug, the Misskey backend plugins.
+// Nothing here names a particular feature. Every call that concerns a user is bound by the host to the
+// context of the current invocation (the caller, the user ids in the validated params, and users who
+// recently used this plugin); a component cannot name an arbitrary user.
+
+/// Values with expiry, in a namespace owned by the plugin.
+interface kv {
+  get: func(key: string) -> result<option<string>, string>;
+  /// With `only-if-absent`, writes nothing and returns false when the key exists (a lock).
+  set: func(key: string, value: string, ttl-ms: option<u64>, only-if-absent: bool) -> result<bool, string>;
+  delete: func(keys: list<string>) -> result<u32, string>;
+  expire: func(key: string, ttl-ms: u64) -> result<bool, string>;
+}
+
+/// Members ordered by a numeric score, in the same namespace as `kv`.
+interface scored-index {
+  variant bound {
+    unbounded,
+    inclusive(f64),
+    exclusive(f64),
+  }
+  add: func(index: string, score: f64, member: string) -> result<_, string>;
+  remove: func(index: string, members: list<string>) -> result<u32, string>;
+  count: func(index: string, min: bound, max: bound) -> result<u32, string>;
+  range: func(index: string, min: bound, max: bound, descending: bool, offset: u32, limit: option<u32>) -> result<list<string>, string>;
+  remove-range: func(index: string, min: bound, max: bound) -> result<u32, string>;
+}
+
+/// Real-time delivery. Event types and channel names are declared in the manifest.
+interface events {
+  /// The recipient must be in the scope the manifest declares for this event type (`caller`, `reachable`).
+  /// An event for someone other than the caller is dropped (and still reported as ok) when either of the
+  /// two blocks the other, except inside a moderator endpoint.
+  send-to-user: func(user-id: string, event-type: string, body: string) -> result<_, string>;
+  /// For an event declared with `filter: subject`, the host applies block / mute / visitor visibility
+  /// for every viewer against `subject-user-id`, which must be the caller or a reachable user. A viewer
+  /// on the other side of a block from the caller does not receive it either.
+  publish: func(channel: string, event-type: string, body: string, subject-user-id: option<string>) -> result<_, string>;
+  /// Like `publish`, but for one user: only that user's signed-in connections to the channel get it, never
+  /// another user or a visitor. The event's declared `filter` applies to the recipient, with the block looked
+  /// up when the message is delivered. While a core event is handled, the recipient (and the subject) must be
+  /// users the event names; otherwise the caller or a reachable user.
+  publish-to: func(user-id: string, channel: string, event-type: string, body: string, subject-user-id: option<string>) -> result<_, string>;
+}
+
+/// Users as the current caller may see them.
+interface users {
+  exists: func(user-id: string) -> result<bool, string>;
+  /// Keeps the order. Drops suspended users, users who block the caller, what a visitor may not see,
+  /// and (on request) users the caller mutes. Ids outside the context's scope are dropped too.
+  visible-to-caller: func(user-ids: list<string>, exclude-muted: bool) -> result<list<string>, string>;
+  /// JSON (UserLite) per non-suspended user in scope, packed for the caller, in the order asked.
+  /// At most 100 ids in one call: a call with more is refused.
+  get-lite: func(user-ids: list<string>) -> result<list<string>, string>;
+}
+
+/// Role policies declared by this plugin, resolved for the current caller.
+interface policies {
+  get-of-caller: func(name: string) -> result<string, string>;
+}
+
+/// The manifest's `config` (definitions and defaults) with the server admin's values on top.
+interface config {
+  /// Effective config (JSON). A secret is only ever a reference `{"env": "NAME"}`.
+  get: func() -> result<string, string>;
+  /// Whether the field at a dotted path has a value (for a secret: the referenced variable is set).
+  is-set: func(path: string) -> result<bool, string>;
+  /// Whether the admin has approved what the plugin declares, turned it on, and its required config is set.
+  is-enabled: func() -> result<bool, string>;
+}
+
+/// Per-user settings declared in the manifest and stored by the host.
+interface user-settings {
+  get: func(user-id: string) -> result<string, string>;
+}
+
+interface moderation {
+  /// The moderator is the caller, chosen by the host; only inside a moderator endpoint.
+  log: func(log-type: string, target-user-id: option<string>, info: string) -> result<_, string>;
+}
+
+/// Outbound HTTP to the upstreams the manifest declares. The host adds the secret header.
+interface http-out {
+  record header {
+    name: string,
+    value: string,
+  }
+  record response {
+    status: u16,
+    body: string,
+  }
+  send: func(method: string, url: string, headers: list<header>, body: option<string>) -> result<response, string>;
+}
+
+/// The server's logger, tagged with the plugin id by the host.
+interface logger {
+  enum level {
+    debug,
+    info,
+    warn,
+    error,
+  }
+  /// `attributes` is a JSON object.
+  write: func(level: level, message: string, attributes: option<string>);
+}
+
+world backend-plugin {
+  import kv;
+  import scored-index;
+  import events;
+  import users;
+  import policies;
+  import config;
+  import user-settings;
+  import moderation;
+  import http-out;
+  import logger;
+
+  export handler: interface {
+    variant failure {
+      /// An error code declared for the endpoint in the manifest.
+      declared(string),
+      internal(string),
+    }
+    init: func() -> result<_, string>;
+    /// `params` were validated by the host against the manifest schema. Returns JSON ("null" = no content).
+    handle-request: func(endpoint: string, caller-id: option<string>, params: string) -> result<string, failure>;
+    on-event: func(name: string, payload: string) -> result<_, string>;
+    on-timer: func(name: string) -> result<_, string>;
+  }
+}

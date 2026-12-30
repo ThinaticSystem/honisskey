@@ -5732,6 +5732,636 @@ export interface Locale extends ILocale {
      * ピクセルアート拡大モード
      */
     "pixelatedZoom": string;
+    /**
+     * このサーバーでは{name}が有効になっていません
+     */
+    "honiplugPluginNotEnabled": ParameterizedString<"name">;
+    "_honiplug": {
+        /**
+         * サーバーのプラグイン（HoniPlug）
+         */
+        "title": string;
+        /**
+         * サーバー管理者が導入した各種HoniPlugプラグインの設定をすることができます。
+         */
+        "settingsBanner": string;
+        /**
+         * プラグインの追加や更新は、サーバーを再起動すると反映されます。
+         */
+        "restartNote": string;
+        /**
+         * 承認待ち
+         */
+        "statusPending": string;
+        /**
+         * 再承認が必要
+         */
+        "statusChanged": string;
+        /**
+         * 動作中
+         */
+        "statusRunning": string;
+        /**
+         * 無効
+         */
+        "statusOff": string;
+        /**
+         * 準備中
+         */
+        "statusPreparing": string;
+        /**
+         * 起動をやり直しています
+         */
+        "statusRetrying": string;
+        /**
+         * 設定が足りません
+         */
+        "statusMissingConfig": string;
+        /**
+         * 設定が正しくありません
+         */
+        "statusBadConfig": string;
+        /**
+         * 起動に失敗しました
+         */
+        "statusFailed": string;
+        /**
+         * manifest.json を読み込めません
+         */
+        "statusInvalid": string;
+        /**
+         * ファイルがありません
+         */
+        "statusRemoved": string;
+        /**
+         * 足りない設定: {names}
+         */
+        "missingSettings": ParameterizedString<"names">;
+        /**
+         * 承認し直すまで、このプラグインは動きません。後片付けも止まり、その間に起きたことは、あとから届きません。
+         */
+        "changedNotice": string;
+        /**
+         * 前回の承認から変わったもの
+         */
+        "changedParts": string;
+        /**
+         * 変わったファイル
+         */
+        "changedFiles": string;
+        /**
+         * できることの宣言は、前回と同じです。
+         */
+        "declarationSame": string;
+        /**
+         * このサーバーでは、プラグインの画面側のコードが許可されていません。許可するには、サーバーの環境変数 HONIPLUG_ALLOW_CLIENT_CODE を 1 にして再起動します。
+         */
+        "clientCodeNotAllowed": string;
+        /**
+         * ページ「{name}」は出ていません。経路 {path} を、{by}がすでに使っています
+         */
+        "pagePathTaken": ParameterizedString<"name" | "path" | "by">;
+        /**
+         * ページ「{name}」は出ていません。経路 {path} には、Misskey のページがあります
+         */
+        "pageOnCorePath": ParameterizedString<"name" | "path">;
+        /**
+         * ページの名前「{name}」が、{by}と同じです
+         */
+        "sameNameOfPage": ParameterizedString<"name" | "by">;
+        /**
+         * ウィジェットの名前「{name}」が、{by}と同じです
+         */
+        "sameNameOfWidget": ParameterizedString<"name" | "by">;
+        /**
+         * 経路と名前
+         */
+        "placementTitle": string;
+        /**
+         * 保存した内容は、ページを読み込み直すと反映されます。
+         */
+        "placementCaption": string;
+        /**
+         * ページ {path} の経路
+         */
+        "pathOfPage": ParameterizedString<"path">;
+        /**
+         * ページ {path} の名前
+         */
+        "nameOfPage": ParameterizedString<"path">;
+        /**
+         * ウィジェット {name} の名前
+         */
+        "nameOfWidget": ParameterizedString<"name">;
+        /**
+         * {value}（デフォルト）
+         */
+        "defaultChoice": ParameterizedString<"value">;
+        /**
+         * {value}（{by}が使用中）
+         */
+        "takenChoice": ParameterizedString<"value" | "by">;
+        /**
+         * {value}（Misskey のページと同じ）
+         */
+        "coreChoice": ParameterizedString<"value">;
+        /**
+         * {value}（{by}と同じ名前）
+         */
+        "sameChoice": ParameterizedString<"value" | "by">;
+        /**
+         * ほかの管理者が、先に経路と名前を変更しました。今の内容を表示するので、もう一度選んでください。
+         */
+        "placementChanged": string;
+        /**
+         * このプラグインでは選べない内容です。今の内容を表示するので、もう一度選んでください。
+         */
+        "placementInvalid": string;
+        /**
+         * 承認していないプラグインの経路と名前は選べません。先に承認してください。
+         */
+        "placementNotApproved": string;
+        /**
+         * {what}: {from} → {to}
+         */
+        "changeOfChoice": ParameterizedString<"what" | "from" | "to">;
+        /**
+         * このプラグインができること
+         */
+        "reviewTitle": string;
+        /**
+         * 宣言の全文
+         */
+        "fullDeclaration": string;
+        /**
+         * 承認して有効にする
+         */
+        "approveAndEnable": string;
+        /**
+         * 有効にする
+         */
+        "enable": string;
+        /**
+         * 無効にする
+         */
+        "disable": string;
+        /**
+         * 試し直す
+         */
+        "tryAgain": string;
+        /**
+         * 承認を取り消す
+         */
+        "revoke": string;
+        /**
+         * {name}の承認を取り消しますか？
+         * プラグインは止まり、すでに開いているタブにも知らせます。プラグインの作りによっては、ページを読み込み直すまで、画面側のコードが動き続けることがあります。
+         */
+        "revokeConfirm": ParameterizedString<"name">;
+        /**
+         * 表示していた内容が、サーバーに置かれているプラグインと違っていました。内容をもう一度確認してください。
+         */
+        "declarationChanged": string;
+        /**
+         * 内容のハッシュ値
+         */
+        "digest": string;
+        /**
+         * 画面側のコード
+         */
+        "screenCode": string;
+        /**
+         * {count} 個のファイル（{size}）
+         */
+        "files": ParameterizedString<"count" | "size">;
+        /**
+         * 画面側のコードは、Misskey のページの中で動きます。ページを開いた人のアカウントで、その人と同じ操作ができます。
+         */
+        "whereItRuns": string;
+        /**
+         * 追加するページ
+         */
+        "pages": string;
+        /**
+         * 置き換える Misskey のページ
+         */
+        "replacedPages": string;
+        /**
+         * タイムラインの見出しに置くボタン
+         */
+        "timelineButton": string;
+        /**
+         * 表示する場所と使う機能（プラグインの申告）
+         */
+        "uses": string;
+        /**
+         * 画面側から呼び出す Misskey の API（プラグインの申告）
+         */
+        "coreApi": string;
+        /**
+         * 外部への通信
+         */
+        "outbound": string;
+        /**
+         * 一緒に送る秘密の設定: {names}
+         */
+        "secretsSent": ParameterizedString<"names">;
+        /**
+         * 追加する API
+         */
+        "endpoints": string;
+        /**
+         * ログインが必要
+         */
+        "loginRequired": string;
+        /**
+         * ログイン不要
+         */
+        "noLogin": string;
+        /**
+         * モデレーターのみ
+         */
+        "moderatorOnly": string;
+        /**
+         * 管理者のみ
+         */
+        "adminOnly": string;
+        /**
+         * 本人の画面へ送るイベント
+         */
+        "userEvents": string;
+        /**
+         * アプリ連携に追加する権限
+         */
+        "permissions": string;
+        /**
+         * 見る
+         */
+        "accessView": string;
+        /**
+         * 操作する
+         */
+        "accessOperate": string;
+        /**
+         * 管理者として操作する
+         */
+        "accessOperateAsAdmin": string;
+        /**
+         * モデログに記録する操作
+         */
+        "moderationLogTypes": string;
+        /**
+         * 追加する実績
+         */
+        "achievements": string;
+        /**
+         * Misskey から受け取るイベント
+         */
+        "coreEvents": string;
+        /**
+         * 無効にした後も動くもの
+         */
+        "afterTurnOff": string;
+        /**
+         * {n}秒ごと
+         */
+        "everySeconds": ParameterizedString<"n">;
+        /**
+         * 必須
+         */
+        "required": string;
+        /**
+         * 既定値に戻す
+         */
+        "resetToDefault": string;
+        /**
+         * 環境変数 {name} から読み込みます
+         */
+        "secretFromEnv": ParameterizedString<"name">;
+        /**
+         * 設定済み
+         */
+        "secretSet": string;
+        /**
+         * 未設定。サーバーの環境変数に設定して、再起動してください
+         */
+        "secretNotSet": string;
+        /**
+         * 秘密の項目（{names}）には値を書かず、サーバーの環境変数の名前を {example} の形で書きます
+         */
+        "secretInList": ParameterizedString<"names" | "example">;
+        /**
+         * 秘密の値は、プラグインのコードに渡ります
+         */
+        "secretReadByPlugin": string;
+        /**
+         * JSON の形が正しくありません
+         */
+        "invalidJson": string;
+        /**
+         * ほかの管理者が、先に設定を変更しました
+         */
+        "configChanged": string;
+        /**
+         * サーバーからのメッセージ: {message}
+         */
+        "serverMessage": ParameterizedString<"message">;
+        /**
+         * {min} 以上の数を入力してください
+         */
+        "numberTooSmall": ParameterizedString<"min">;
+        /**
+         * {max} 以下の数を入力してください
+         */
+        "numberTooLarge": ParameterizedString<"max">;
+        /**
+         * 整数を入力してください
+         */
+        "notInteger": string;
+        /**
+         * 一覧を更新できませんでした。表示が古い可能性があります。
+         */
+        "listRefreshFailed": string;
+        /**
+         * プラグインのファイルがなく、保存したデータだけが残っています。データを削除すると、同じファイルを置き直した時に、もう一度承認が必要になります。
+         */
+        "removedNotice": string;
+        /**
+         * データを削除
+         */
+        "deleteData": string;
+        /**
+         * {name}のデータを削除しますか？
+         * 承認、管理者の設定、管理者が選んだ、ページの経路と名前（ウィジェットの名前も）、利用者の設定、プラグインの保存データが消えます。プラグインのファイルは消えません。この操作は取り消せません。
+         */
+        "deleteDataConfirm": ParameterizedString<"name">;
+        /**
+         * このプラグインは有効です。データを削除するには、先に無効にしてください。
+         */
+        "deleteDataWhileEnabled": string;
+        /**
+         * このプラグインは見つかりません。すでに削除されている可能性があります。
+         */
+        "noSuchPlugin": string;
+        /**
+         * {name}（{names}）
+         */
+        "pluginChange": ParameterizedString<"name" | "names">;
+        /**
+         * 画面側のコードを読み込む時
+         */
+        "loadTime": string;
+        /**
+         * ログイン中: {time}
+         */
+        "loadSignedIn": ParameterizedString<"time">;
+        /**
+         * 未ログイン: {time}
+         */
+        "loadSignedOut": ParameterizedString<"time">;
+        /**
+         * 並び順
+         */
+        "orderTitle": string;
+        /**
+         * 「もっと！」やタイムラインの見出しに出る、プラグインの項目の順です。利用者が自分で並べたナビゲーションバーは変わりません。保存した内容は、ページを読み込み直すと反映されます。
+         */
+        "orderCaption": string;
+        /**
+         * 上へ
+         */
+        "moveUp": string;
+        /**
+         * 下へ
+         */
+        "moveDown": string;
+        /**
+         * {name}を上へ
+         */
+        "moveUpOf": ParameterizedString<"name">;
+        /**
+         * {name}を下へ
+         */
+        "moveDownOf": ParameterizedString<"name">;
+        /**
+         * {name}を{position}番目に移しました
+         */
+        "orderMoved": ParameterizedString<"name" | "position">;
+        /**
+         * ほかの管理者が変えました。今の順を表示するので、もう一度並べ替えてください。
+         */
+        "orderChanged": string;
+        /**
+         * この並びは保存できません。今の順を表示するので、もう一度並べ替えてください。
+         */
+        "orderInvalid": string;
+        "_loadTimes": {
+            /**
+             * 起動の時
+             */
+            "start": string;
+            /**
+             * 画面が出た後
+             */
+            "shown": string;
+            /**
+             * ページやウィジェットを開いた時
+             */
+            "opened": string;
+            /**
+             * 読み込まない
+             */
+            "never": string;
+        };
+        "_changes": {
+            /**
+             * プラグインを承認して有効化
+             */
+            "approveAndEnable": string;
+            /**
+             * プラグインを承認
+             */
+            "approve": string;
+            /**
+             * プラグインを有効化
+             */
+            "enable": string;
+            /**
+             * プラグインを無効化
+             */
+            "disable": string;
+            /**
+             * プラグインの承認を取り消し
+             */
+            "revoke": string;
+            /**
+             * プラグインの設定を変更
+             */
+            "config": string;
+            /**
+             * プラグインの経路と名前の選び直し
+             */
+            "placement": string;
+            /**
+             * プラグインを試し直し
+             */
+            "retry": string;
+            /**
+             * プラグインのデータを削除
+             */
+            "deleteData": string;
+        };
+        "_coreEvents": {
+            /**
+             * ユーザーの凍結（凍結されたユーザーの ID）
+             */
+            "userSuspended": string;
+            /**
+             * ユーザーの削除（削除されたユーザーの ID）
+             */
+            "userDeleted": string;
+            /**
+             * ブロックの解除（解除した人と、解除された人の ID）
+             */
+            "blockingDeleted": string;
+        };
+        "_parts": {
+            /**
+             * 版
+             */
+            "version": string;
+            /**
+             * 画面側のファイル
+             */
+            "files": string;
+            /**
+             * サーバー側のコード
+             */
+            "componentSha256": string;
+            /**
+             * 画面側の宣言
+             */
+            "client": string;
+            /**
+             * 追加する API
+             */
+            "endpoints": string;
+            /**
+             * 権限
+             */
+            "permissions": string;
+            /**
+             * ロールの許可
+             */
+            "policies": string;
+            /**
+             * 外部への通信
+             */
+            "upstreams": string;
+            /**
+             * 設定
+             */
+            "config": string;
+            /**
+             * 設定
+             */
+            "requires": string;
+            /**
+             * Misskey から受け取るイベント
+             */
+            "subscribes": string;
+            /**
+             * 追加する実績
+             */
+            "achievements": string;
+        };
+        /**
+         * 、
+         */
+        "listSeparator": string;
+        "_uses": {
+            /**
+             * 専用のページ
+             */
+            "page": string;
+            /**
+             * ナビゲーションバー
+             */
+            "navigation": string;
+            /**
+             * ウィジェット
+             */
+            "widget": string;
+            /**
+             * タイムラインの見出しのボタン
+             */
+            "timelineButton": string;
+            /**
+             * ページを移動しても残る表示
+             */
+            "persistent": string;
+            /**
+             * ノートのメニュー
+             */
+            "noteMenu": string;
+            /**
+             * ユーザーのアイコン
+             */
+            "place_avatar": string;
+            /**
+             * ユーザーページの上部
+             */
+            "place_user_header": string;
+            /**
+             * ユーザーのポップアップ
+             */
+            "place_user_popup": string;
+            /**
+             * 管理画面のユーザーページ
+             */
+            "place_admin_user": string;
+            /**
+             * API の呼び出し
+             */
+            "api": string;
+            /**
+             * リアルタイムの更新
+             */
+            "stream": string;
+            /**
+             * ロールの許可の確認
+             */
+            "policies": string;
+            /**
+             * 端末への保存
+             */
+            "deviceStore": string;
+            /**
+             * ユーザーごとの設定
+             */
+            "userSettings": string;
+            /**
+             * ページを閉じる時の処理
+             */
+            "onLeave": string;
+            /**
+             * 端末への通知
+             */
+            "notifications": string;
+            /**
+             * マイク
+             */
+            "microphone": string;
+            /**
+             * 音声や映像の通信（WebRTC）
+             */
+            "webrtc": string;
+            /**
+             * 音の再生
+             */
+            "audioPlayback": string;
+        };
+    };
     "_imageEditing": {
         "_vars": {
             /**
@@ -9850,6 +10480,14 @@ export interface Locale extends ILocale {
          */
         "read:admin:ad": string;
         /**
+         * サーバーのプラグインを見る
+         */
+        "read:admin:plugins": string;
+        /**
+         * サーバーのプラグインを操作する
+         */
+        "write:admin:plugins": string;
+        /**
          * 招待コードを作成する
          */
         "write:invite-codes": string;
@@ -11096,6 +11734,14 @@ export interface Locale extends ILocale {
          */
         "flushNotification": string;
         /**
+         * プラグインを止めました
+         */
+        "pluginHaltedHeader": string;
+        /**
+         * プラグイン「{name}」は失敗が続いたので止めました。理由: {reason} 直した後、管理画面から試し直せます。
+         */
+        "pluginHaltedBody": ParameterizedString<"name" | "reason">;
+        /**
          * {x}のエクスポートが完了しました
          */
         "exportOfXCompleted": ParameterizedString<"x">;
@@ -11771,6 +12417,10 @@ export interface Locale extends ILocale {
          * プロキシアカウントの説明を更新
          */
         "updateProxyAccountDescription": string;
+        /**
+         * サーバーのプラグインの変更
+         */
+        "updatePlugin": string;
     };
     "_fileViewer": {
         /**

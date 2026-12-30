@@ -1,0 +1,12 @@
+{
+	"_manifest": {
+		"title": "双子B",
+		"description": "同じ経路のページと同じ名前のウィジェットを持つ、試験用のプラグイン",
+		"names": {
+			"page.twin": "双子",
+			"page.twinLong": "双子（B）",
+			"widget.clock": "時計",
+			"widget.clockLong": "時計（双子B）"
+		}
+	}
+}

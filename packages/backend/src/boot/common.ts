@@ -32,6 +32,10 @@ export async function server() {
 	const serverService = app.get(ServerService);
 	await serverService.launch();
 
+	const { HoniPlugService } = await import('../core/honiplug/HoniPlugService.js');
+	// Not awaited: the server and the job queue never wait for plugins
+	void app.get(HoniPlugService).warmUp();
+
 	if (process.env.NODE_ENV !== 'test' && !envOption.noDaemons) {
 		const { ChartManagementService } = await import('../core/chart/ChartManagementService.js');
 		const { QueueStatsService } = await import('../daemons/QueueStatsService.js');
@@ -40,6 +44,7 @@ export async function server() {
 		app.get(ChartManagementService).start();
 		app.get(QueueStatsService).start();
 		app.get(ServerStatsService).start();
+		app.get(HoniPlugService).startTimers();
 	}
 
 	return app;
@@ -53,6 +58,10 @@ export async function jobQueue() {
 	const jobQueue = await NestFactory.createApplicationContext(QueueProcessorModule, {
 		logger: new NestLogger(),
 	});
+
+	// This process runs no plugin: what its jobs do is told to the processes that do (honiplug/background/events.ts)
+	const { HoniPlugService } = await import('../core/honiplug/HoniPlugService.js');
+	jobQueue.get(HoniPlugService).forwardOnly();
 
 	jobQueue.get(QueueProcessorService).start();
 	if (!envOption.noDaemons) {

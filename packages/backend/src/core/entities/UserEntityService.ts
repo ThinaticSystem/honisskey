@@ -44,6 +44,8 @@ import { RoleService } from '@/core/RoleService.js';
 import { ApPersonService } from '@/core/activitypub/models/ApPersonService.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
 import { IdService } from '@/core/IdService.js';
+import { PluginUserSettingService } from '@/core/honiplug/PluginUserSettingService.js';
+import { installedPlugins } from '@/core/honiplug/registry.js';
 import type { AnnouncementService } from '@/core/AnnouncementService.js';
 import type { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
@@ -621,6 +623,9 @@ export class UserEntityService implements OnModuleInit {
 				achievements: profile!.achievements,
 				loggedInDays: profile!.loggedInDates.length,
 				policies: this.roleService.getUserPolicies(user.id),
+			} : {}),
+			...(isDetailed && isMe && installedPlugins().some(plugin => plugin.manifest?.userSettings != null) ? {
+				pluginSettings: this.moduleRef.get(PluginUserSettingService, { strict: false }).getAll(user.id),
 			} : {}),
 
 			...(opts.includeSecrets ? {

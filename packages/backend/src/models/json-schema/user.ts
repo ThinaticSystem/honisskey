@@ -655,6 +655,12 @@ export const packedMeDetailedOnlySchema = {
 			nullable: false, optional: false,
 			ref: 'RolePolicies',
 		},
+		pluginSettings: {
+			type: 'object',
+			nullable: false, optional: true,
+			description: 'By plugin id, the values of the settings it declares for a user. Left out when no usable plugin declares any',
+			additionalProperties: { type: 'object', additionalProperties: true },
+		},
 		twoFactorEnabled: {
 			type: 'boolean',
 			nullable: false, optional: false,

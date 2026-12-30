@@ -135,6 +135,7 @@ export const moderationLogTypes = [
 	'deleteGalleryPost',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
+	'updatePlugin',
 ] as const;
 
 export type ModerationLogPayloads = {
@@ -401,6 +402,19 @@ export type ModerationLogPayloads = {
 	updateProxyAccountDescription: {
 		before: string | null;
 		after: string | null;
+	};
+	updatePlugin: {
+		pluginName: string;
+		/** Null for a plugin that no longer loads */
+		version: string | null;
+		changes: ('approve' | 'enable' | 'disable' | 'revoke' | 'config' | 'placement' | 'retry' | 'deleteData')[];
+		/** The names of the settings that changed. Never their values */
+		configPaths?: string[];
+		/** What was chosen before and after, when that changed */
+		placement?: {
+			before: { pages?: Record<string, string>; titles?: Record<string, string>; order?: number };
+			after: { pages?: Record<string, string>; titles?: Record<string, string>; order?: number };
+		};
 	};
 };
 

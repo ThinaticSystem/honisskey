@@ -74,6 +74,10 @@ import type {
 	AdminInviteListRequest,
 	AdminInviteListResponse,
 	AdminMetaResponse,
+	AdminPluginsDeleteDataRequest,
+	AdminPluginsListResponse,
+	AdminPluginsReorderRequest,
+	AdminPluginsUpdateRequest,
 	AdminPromoCreateRequest,
 	AdminQueueClearRequest,
 	AdminQueueDeliverDelayedResponse,
@@ -446,6 +450,9 @@ import type {
 	IPagesResponse,
 	IPinRequest,
 	IPinResponse,
+	IPluginSettingsShowRequest,
+	IPluginSettingsShowResponse,
+	IPluginSettingsUpdateRequest,
 	IReadAnnouncementRequest,
 	IRegenerateTokenRequest,
 	IRegistryGetRequest,
@@ -567,6 +574,8 @@ import type {
 	PagesUpdateRequest,
 	PingResponse,
 	PinnedUsersResponse,
+	PluginsPermissionsRequest,
+	PluginsPermissionsResponse,
 	PromoReadRequest,
 	RenoteMuteCreateRequest,
 	RenoteMuteDeleteRequest,
@@ -721,6 +730,10 @@ export type Endpoints = {
 	'admin/invite/create': { req: AdminInviteCreateRequest; res: AdminInviteCreateResponse };
 	'admin/invite/list': { req: AdminInviteListRequest; res: AdminInviteListResponse };
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
+	'admin/plugins/delete-data': { req: AdminPluginsDeleteDataRequest; res: EmptyResponse };
+	'admin/plugins/list': { req: EmptyRequest; res: AdminPluginsListResponse };
+	'admin/plugins/reorder': { req: AdminPluginsReorderRequest; res: EmptyResponse };
+	'admin/plugins/update': { req: AdminPluginsUpdateRequest; res: EmptyResponse };
 	'admin/promo/create': { req: AdminPromoCreateRequest; res: EmptyResponse };
 	'admin/queue/clear': { req: AdminQueueClearRequest; res: EmptyResponse };
 	'admin/queue/deliver-delayed': { req: EmptyRequest; res: AdminQueueDeliverDelayedResponse };
@@ -964,6 +977,8 @@ export type Endpoints = {
 	'i/page-likes': { req: IPageLikesRequest; res: IPageLikesResponse };
 	'i/pages': { req: IPagesRequest; res: IPagesResponse };
 	'i/pin': { req: IPinRequest; res: IPinResponse };
+	'i/plugin-settings/show': { req: IPluginSettingsShowRequest; res: IPluginSettingsShowResponse };
+	'i/plugin-settings/update': { req: IPluginSettingsUpdateRequest; res: EmptyResponse };
 	'i/read-announcement': { req: IReadAnnouncementRequest; res: EmptyResponse };
 	'i/regenerate-token': { req: IRegenerateTokenRequest; res: EmptyResponse };
 	'i/registry/get': { req: IRegistryGetRequest; res: IRegistryGetResponse };
@@ -1045,6 +1060,7 @@ export type Endpoints = {
 	'pages/update': { req: PagesUpdateRequest; res: EmptyResponse };
 	'ping': { req: EmptyRequest; res: PingResponse };
 	'pinned-users': { req: EmptyRequest; res: PinnedUsersResponse };
+	'plugins/permissions': { req: PluginsPermissionsRequest; res: PluginsPermissionsResponse };
 	'promo/read': { req: PromoReadRequest; res: EmptyResponse };
 	'renote-mute/create': { req: RenoteMuteCreateRequest; res: EmptyResponse };
 	'renote-mute/delete': { req: RenoteMuteDeleteRequest; res: EmptyResponse };

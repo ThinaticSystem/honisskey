@@ -40,6 +40,12 @@ import { SystemAccountService } from './SystemAccountService.js';
 import { InternalStorageService } from './InternalStorageService.js';
 import { MetaService } from './MetaService.js';
 import { MfmService } from './MfmService.js';
+import { HoniPlugService } from './honiplug/HoniPlugService.js';
+import { PluginHostCallService } from './honiplug/calls/PluginHostCallService.js';
+import { PluginHaltService } from './honiplug/PluginHaltService.js';
+import { PluginLoggerService } from './honiplug/PluginLoggerService.js';
+import { PluginStateService } from './honiplug/PluginStateService.js';
+import { PluginUserSettingService } from './honiplug/PluginUserSettingService.js';
 import { ModerationLogService } from './ModerationLogService.js';
 import { NoteCreateService } from './NoteCreateService.js';
 import { NoteDeleteService } from './NoteDeleteService.js';
@@ -338,6 +344,12 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		InternalStorageService,
 		MetaService,
 		MfmService,
+		HoniPlugService,
+		PluginHaltService,
+		PluginHostCallService,
+		PluginLoggerService,
+		PluginStateService,
+		PluginUserSettingService,
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
@@ -640,6 +652,12 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		InternalStorageService,
 		MetaService,
 		MfmService,
+		HoniPlugService,
+		PluginHaltService,
+		PluginHostCallService,
+		PluginLoggerService,
+		PluginStateService,
+		PluginUserSettingService,
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,

@@ -22,6 +22,7 @@ import { bindThis } from '@/decorators.js';
 import { CacheService } from '@/core/CacheService.js';
 import { UserFollowingService } from '@/core/UserFollowingService.js';
 import { UserListService } from '@/core/UserListService.js';
+import { emitCoreEvent } from '@/core/honiplug/core-events.js';
 
 @Injectable()
 export class UserBlockingService implements OnModuleInit {
@@ -184,6 +185,7 @@ export class UserBlockingService implements OnModuleInit {
 			blockerId: blocker.id,
 			blockeeId: blockee.id,
 		});
+		emitCoreEvent('blockingDeleted', { blockerId: blocker.id, blockeeId: blockee.id });
 
 		// deliver if remote bloking
 		if (this.userEntityService.isLocalUser(blocker) && this.userEntityService.isRemoteUser(blockee)) {

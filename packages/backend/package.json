@@ -26,6 +26,7 @@
 		"lint": "pnpm typecheck && pnpm eslint",
 		"test": "pnpm build:unit && vitest --config vitest.config.unit.ts",
 		"test:e2e": "pnpm build:e2e && vitest --config vitest.config.e2e.ts",
+		"test:plugins": "pnpm build:e2e && node scripts/test_plugins.mjs",
 		"test:fed": "vitest --config vitest.config.fed.ts",
 		"test-and-coverage": "pnpm build:unit && vitest --coverage --config vitest.config.unit.ts",
 		"test-and-coverage:e2e": "pnpm build:e2e && vitest --coverage --config vitest.config.e2e.ts",
@@ -51,6 +52,8 @@
 	},
 	"dependencies": {
 		"@aws-sdk/client-s3": "3.1186.0",
+		"@bytecodealliance/jco-transpile": "0.25.0",
+		"@bytecodealliance/preview2-shim": "0.32.1",
 		"@fastify/cors": "11.4.3",
 		"@fastify/http-proxy": "11.7.2",
 		"@fastify/multipart": "10.1.9",

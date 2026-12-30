@@ -5,8 +5,11 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import type { AuthSessionsRepository } from '@/models/_.js';
+import type { AccessTokensRepository, AuthSessionsRepository } from '@/models/_.js';
 import { AuthSessionEntityService } from '@/core/entities/AuthSessionEntityService.js';
+import { isPluginPermission } from '@/core/honiplug/manifest/permission-names.js';
+import { withoutUngrantablePluginPermissions } from '@/core/honiplug/permissions.js';
+import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../../error.js';
 
@@ -59,7 +62,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.authSessionsRepository)
 		private authSessionsRepository: AuthSessionsRepository,
 
+		@Inject(DI.accessTokensRepository)
+		private accessTokensRepository: AccessTokensRepository,
+
 		private authSessionEntityService: AuthSessionEntityService,
+		private pluginStateService: PluginStateService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Lookup session
@@ -71,7 +78,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.noSuchSession);
 			}
 
-			return await this.authSessionEntityService.pack(session, me);
+			const packed = await this.authSessionEntityService.pack(session, me);
+			// The screen accepts an app that is already authorized without asking. One whose token would now get a
+			// permission of a plugin that it does not hold is not said to be: its user is asked again
+			if (me != null && packed.app.isAuthorized) {
+				const asked = await withoutUngrantablePluginPermissions(this.pluginStateService, packed.app.permission.filter(isPluginPermission));
+				if (asked.length > 0) {
+					const { permission } = await this.accessTokensRepository.findOneByOrFail({ appId: session.appId, userId: me.id });
+					if (asked.some(name => !permission.includes(name))) packed.app.isAuthorized = false;
+				}
+			}
+			return packed;
 		});
 	}
 }

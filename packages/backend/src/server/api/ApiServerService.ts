@@ -15,6 +15,7 @@ import { bindThis } from '@/decorators.js';
 import { endpointRegistry, type EndpointHandler, type RegisteredEndpoint } from './endpoint-registry.js';
 import type { IEndpoint } from './endpoints.js';
 import { ApiCallService } from './ApiCallService.js';
+import { PluginEndpointService } from './PluginEndpointService.js';
 import { SignupApiService } from './SignupApiService.js';
 import { SigninApiService } from './SigninApiService.js';
 import { SigninWithPasskeyApiService } from './SigninWithPasskeyApiService.js';
@@ -60,6 +61,7 @@ export class ApiServerService {
 		private accessTokensRepository: AccessTokensRepository,
 
 		private userEntityService: UserEntityService,
+		private pluginEndpointService: PluginEndpointService,
 		private apiCallService: ApiCallService,
 		private signupApiService: SignupApiService,
 		private signinApiService: SigninApiService,
@@ -180,6 +182,14 @@ export class ApiServerService {
 		const endpointsByName = new Map(endpointRegistry.map(endpoint => [
 			endpoint.name, createLazyEndpoint(this.moduleRef, endpoint),
 		]));
+
+		// Endpoints of installed plugins. A plugin cannot add to (or replace anything in) a path core already uses,
+		// so it cannot imitate a core endpoint.
+		const area = (name: string) => name.replace(/^admin\//, '').split('/')[0];
+		const coreAreas = new Set(endpointRegistry.map(endpoint => area(endpoint.name)).concat('admin'));
+		for (const endpoint of this.pluginEndpointService.all(coreAreas)) {
+			if (!coreAreas.has(area(endpoint.name))) endpointsByName.set(endpoint.name, endpoint);
+		}
 
 		const getEndpoint = (request: FastifyRequest) => {
 			// ワイルドカードは %2F もデコードするため、従来の固定ルートと同じくパス区切りとして扱わない

@@ -4,12 +4,13 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { UserProfilesRepository } from '@/models/_.js';
+import type { MiUserProfile, UserProfilesRepository } from '@/models/_.js';
 import type { MiUser } from '@/models/User.js';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { ACHIEVEMENT_TYPES } from '@/models/UserProfile.js';
+import { isActivePluginAchievement } from '@/core/honiplug/active.js';
 
 @Injectable()
 export class AchievementService {
@@ -24,9 +25,9 @@ export class AchievementService {
 	@bindThis
 	public async create(
 		userId: MiUser['id'],
-		type: typeof ACHIEVEMENT_TYPES[number],
+		type: MiUserProfile['achievements'][number]['name'],
 	): Promise<void> {
-		if (!ACHIEVEMENT_TYPES.includes(type)) return;
+		if (!(ACHIEVEMENT_TYPES as readonly string[]).includes(type) && !await isActivePluginAchievement(type)) return;
 
 		const date = Date.now();
 
