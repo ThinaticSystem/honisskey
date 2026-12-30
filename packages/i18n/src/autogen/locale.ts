@@ -5746,7 +5746,7 @@ export interface Locale extends ILocale {
          */
         "notNow": string;
         /**
-         * プラグイン {name}（{id}）: {access} {description}
+         * プラグイン {name}（{id}）で{access}: {description}
          */
         "permissionOfPlugin": ParameterizedString<"name" | "id" | "access" | "description">;
         /**

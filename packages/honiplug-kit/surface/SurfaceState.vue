@@ -11,7 +11,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<!-- The slot is for a plugin that draws the value by itself -->
 	<div v-if="state.body.type === 'failure'" class="_gaps_s">
 		<MkInfo warn>{{ state.body.message }}</MkInfo>
-		<MkButton v-if="state.reading != null" inline @click="surface.submit(state.reading.form)"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+		<div v-if="state.reading != null">
+			<MkButton inline @click="surface.submit(state.reading.form)"><i class="ti ti-reload"></i> {{ i18n.ts.retry }}</MkButton>
+		</div>
 	</div>
 	<MkLoading v-else-if="isFirstRead"/>
 	<slot v-else>

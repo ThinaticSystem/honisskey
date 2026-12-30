@@ -52,12 +52,14 @@ test('settings are kept in the registry of the account', async () => {
 });
 
 test('a request that the server was too busy for is sent again, and no other', async () => {
-	const refusal = (code: string) => Object.assign(new Error(code), { code });
+	const refusal = (code: string) => ({ code, message: `Refused: ${code}` });
 	const answer = vi.fn().mockRejectedValueOnce(refusal('PLUGIN_BUSY')).mockResolvedValueOnce('done').mockRejectedValueOnce(refusal('INTERNAL_ERROR'));
 	const { host } = await openHost({ api: { 'my-plugin/start': answer } });
 
 	await expect(host.api('my-plugin/start')).resolves.toBe('done');
-	await expect(host.api('my-plugin/start')).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
+	const err = await host.api('my-plugin/start').catch(err => err);
+	expect(err).toBeInstanceOf(Error);
+	expect(err).toMatchObject({ code: 'INTERNAL_ERROR', message: 'Refused: INTERNAL_ERROR' });
 	expect(answer).toHaveBeenCalledTimes(3);
 });
 

@@ -49,6 +49,6 @@ export function permissionText(permission: string): string {
 		name: isolate(found.pluginName),
 		id: found.pluginId,
 		access: i18n.ts._honiplug._access[parsed.access === 'write:admin' ? 'admin' : parsed.access],
-		description: isolate(found.description ?? ''),
+		description: isolate(found.description ?? permission),
 	});
 }

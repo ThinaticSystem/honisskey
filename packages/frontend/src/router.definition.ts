@@ -617,6 +617,5 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/:(*)',
-	// Not found, unless a plugin has it
-	component: page(() => import('@/pages/honiplug.vue')),
+	component: page(() => import('@/pages/not-found.vue')),
 }] as const satisfies RouteDef[];

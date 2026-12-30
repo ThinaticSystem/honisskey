@@ -3,14 +3,14 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- The page of a plugin, for every path that is not of core -->
+<!-- A page of a plugin. Not found, when the plugin has been disabled since the client was opened -->
 <template>
 <PageWithHeader v-if="found != null">
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
 		<XContent :id="found.plugin.client.id" :key="found.path" :pick="slots => slots.pages?.[found!.path]" :path="path"/>
 	</div>
 </PageWithHeader>
-<XNotFound v-else v-bind="$attrs"/>
+<XNotFound v-else/>
 </template>
 
 <script lang="ts" setup>
@@ -22,7 +22,10 @@ import { iconOf, pageTitle } from '@/honiplug/slots.js';
 import { definePage } from '@/page.js';
 import { useRouter } from '@/router.js';
 
-defineOptions({ inheritAttrs: false });
+defineProps<{
+	/** What is below the declared path. The router makes this component again when it changes */
+	rest?: string;
+}>();
 
 const path = useRouter().getCurrentFullPath().replace(/[?#].*$/, '');
 

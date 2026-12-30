@@ -1434,7 +1434,7 @@ _honiplug:
   title: "サーバーのプラグイン（HoniPlug）"
   settingsBanner: "サーバー管理者が導入した各種HoniPlugプラグインの設定をすることができます。"
   notNow: "今はできません"
-  permissionOfPlugin: "プラグイン {name}（{id}）: {access} {description}"
+  permissionOfPlugin: "プラグイン {name}（{id}）で{access}: {description}"
   restartNote: "プラグインの追加や更新は、サーバーを再起動すると反映されます。"
   changedNote: "中身が前に承認した物と違います。承認し直すまで、このプラグインは動きません。"
   missingNote: "プラグインのファイルがなく、保存したデータだけが残っています。"

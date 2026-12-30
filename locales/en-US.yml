@@ -1433,7 +1433,7 @@ _honiplug:
   title: "Server plugins (HoniPlug)"
   settingsBanner: "You can change the settings of the HoniPlug plugins that the server administrators have installed."
   notNow: "This cannot be done now"
-  permissionOfPlugin: "Plugin {name} ({id}): {access} {description}"
+  permissionOfPlugin: "{access} through the plugin {name} ({id}): {description}"
   restartNote: "Added or updated plugins take effect after the server restarts."
   changedNote: "The plugin is not the one that was approved. It does not run until you approve it again."
   missingNote: "The files of the plugin are gone. Only its stored data is left."

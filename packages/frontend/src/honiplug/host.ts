@@ -32,7 +32,8 @@ const apiUnlessBusy = async (endpoint: string, params?: Record<string, unknown>)
 			return await misskeyApi(endpoint as 'meta', params as never);
 		} catch (err) {
 			const isBusy = (err as { code?: string; } | null)?.code === 'PLUGIN_BUSY';
-			if (!isBusy || performance.now() - started + wait > BUSY_GIVE_UP_MS) throw err;
+			// What the server answers is an object, and only the message of an Error is shown by MSIE
+			if (!isBusy || performance.now() - started + wait > BUSY_GIVE_UP_MS) throw err instanceof Error ? err : Object.assign(new Error(), err);
 			// Not all of them at the same time
 			await new Promise(resolve => window.setTimeout(resolve, wait * (0.75 + Math.random() * 0.25)));
 		}
