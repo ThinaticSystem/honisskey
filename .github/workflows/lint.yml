@@ -123,7 +123,9 @@ jobs:
     - run: pnpm --filter ${{ matrix.workspace }} run typecheck
     # The screens of plugins, against what the frontend gives them
     - if: matrix.workspace == 'frontend'
-      run: pnpm --filter frontend exec vue-tsc --noEmit -p ../../plugin-sources/tsconfig.screen.json
+      run: |
+        pnpm --dir plugin-sources/plugins install --frozen-lockfile
+        pnpm --filter frontend lint:plugins
 
   check-dts:
     needs: [pnpm_install]

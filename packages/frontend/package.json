@@ -13,9 +13,12 @@
 		"test-and-coverage": "vitest --run --coverage --globals --config vitest.config.unit.ts",
 		"test:e2e": "playwright test --config playwright.config.ts",
 		"test:browser": "vitest --run --globals --config vitest.config.browser.ts",
+		"test:plugins": "vitest --run --config vitest.config.plugins.ts",
+		"test:e2e:plugins": "playwright test --config playwright.config.plugins.ts",
 		"typecheck": "vue-tsc --noEmit",
 		"eslint": "eslint --quiet \"src/**/*.{ts,vue}\"",
-		"lint": "pnpm typecheck && pnpm eslint"
+		"lint": "pnpm typecheck && pnpm eslint",
+		"lint:plugins": "cd ../../plugin-sources && vue-tsc --noEmit -p tsconfig.screen.json && eslint --quiet plugins/*/screen/ plugins/*/test/"
 	},
 	"dependencies": {
 		"@analytics/google-analytics": "1.1.0",

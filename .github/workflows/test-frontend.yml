@@ -8,6 +8,7 @@ on:
     paths:
       - packages/frontend/**
       - packages/honiplug-kit/**
+      - plugin-sources/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -20,6 +21,7 @@ on:
     paths:
       - packages/frontend/**
       - packages/honiplug-kit/**
+      - plugin-sources/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -56,6 +58,10 @@ jobs:
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ./packages/frontend/coverage/coverage-final.json
+    - name: Test (screens of plugins)
+      run: |
+        pnpm --dir plugin-sources/plugins install --frozen-lockfile
+        pnpm --filter frontend test:plugins
 
   e2e:
     name: E2E tests (frontend)
@@ -96,8 +102,18 @@ jobs:
     - name: Test
       run: pnpm start-server-and-test start:test http://localhost:61812 "pnpm --filter frontend test:e2e"
       timeout-minutes: 15
+    - name: Test (plugins)
+      run: |
+        node plugin-sources/build.mjs --out "$HONIPLUG_PLUGINS_DIR" --adapter mogomogo=plugin-sources/plugins/mogomogo/examples/call-server-rooms mogomogo
+        pnpm start-server-and-test start:test http://localhost:61812 "pnpm --filter frontend test:e2e:plugins"
+      env:
+        HONIPLUG_PLUGINS_DIR: ${{ runner.temp }}/plugins
+        HONIPLUG_PLUGIN_MOGOMOGO__API_KEY: secret-of-rooms
+      timeout-minutes: 15
     - uses: actions/upload-artifact@v7
       if: failure()
       with:
         name: playwright-e2e-artifacts
-        path: packages/frontend/test/e2e/artifacts
+        path: |
+          packages/frontend/test/e2e/artifacts
+          packages/frontend/test/e2e-plugins/artifacts
