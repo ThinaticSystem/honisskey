@@ -53,27 +53,14 @@ plugins/
 - 中身を足す・替える時は、サーバーを再起動する
 - 別の場所に置く時は `HONIPLUG_PLUGINS_DIR`
 
-`plugins/` の隣の `.plugin-cache/` は、サーバーが書く
-プラグインを置く人に、書き込めないようにする
-
 ## 環境変数
 
 | 変数 | 既定 | 役割 |
 | --- | --- | --- |
 | `HONIPLUG_PLUGINS_DIR` | リポジトリの `plugins/` | プラグインを読むディレクトリ |
-| `HONIPLUG_CACHE_DIR` | プラグインのディレクトリの隣の `.plugin-cache/` | 部品を整えた結果を置く所 |
-| `HONIPLUG_ALLOW_CLIENT_CODE` | 無し | `1` か `true` で、画面側のコードをブラウザーに配る |
-| `HONIPLUG_INIT_TIMEOUT_MS` | 10000 | 部品の `init` を待つ時間 |
-| `HONIPLUG_PREPARE_TIMEOUT_MS` | 60000 | 部品を使える形に整えるのを待つ時間 |
-| `HONIPLUG_MAX_MEMORY_MB` | 256 | 部品1つが使えるメモリー |
-| `HONIPLUG_PERMIT_MS` | 1000（これより大きくはできない） | 読んだ承認で、コードを始められる時間<br>全部のプロセスで同じ値にする |
 | `HONIPLUG_PLUGIN_<ID>__<名前>` | 無し | プラグインに渡す秘密の値 |
-| `HONIPLUG_TEST_TIMERS` | 無し | 試験専用<br>`NODE_ENV=test` の時だけ効き、本番では使わない |
 
-画面のあるプラグインは、`HONIPLUG_ALLOW_CLIENT_CODE` が無いと画面が出ない
-画面側のコードは開いた人のアカウントで動くので、中身を信じられる物だけに使う
-
-モゴモゴの設定の `keepAliveIntervalSec` は試験専用で、本番の組み立てには無い
+画面側のコードは開いた人のアカウントで動くので、中身を信じられる物だけを承認する
 
 ## 秘密の値の渡し方
 
@@ -96,7 +83,6 @@ export HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN='<通話サーバーの鍵>'
 
 ```sh
 export NODE_ENV=production
-export HONIPLUG_ALLOW_CLIENT_CODE=1
 export HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN='<通話サーバーの鍵>'
 pnpm start
 ```
@@ -121,38 +107,26 @@ pnpm start
 
 ```sh
 curl -s http://localhost:3000/api/admin/plugins/list -H 'content-type: application/json' -d '{"i":"<token>"}'
-# 返った declarationDigest をそのまま渡す
+# 返った digest をそのまま渡す
 curl -s http://localhost:3000/api/admin/plugins/update -H 'content-type: application/json' \
-  -d '{"i":"<token>","name":"hello","enabled":true,"declarationDigest":"<値>"}'
+  -d '{"i":"<token>","id":"hello","enabled":true,"approvedDigest":"<値>"}'
 ```
 
-承認は `manifest.json`（`description` を除く）、WASM、`client/`、訳語の中身に結び付く
+承認は `manifest.json`、WASM、`client/`、訳語の中身に結び付く
 中身が変わると「再承認が必要」になり、承認し直すまで何も動かない
 
 ## 更新
 
 1. 新しい版を組み立てる（`node plugin-sources/build.mjs mogomogo`）
 2. サーバーを再起動する
-3. 「再承認が必要」なら、変わった所を読んで承認し直す
+3. 「再承認が必要」なら、中身を読んで承認し直す
 
 再承認を待つ間は、後片付けも止まり、その間に起きたことはあとから届かない
 
-## 並び順と読む時
+## 並び順
 
-- **「もっと！」などの並び順は、管理の画面の「並び順」で決める**
-
-  利用者が自分で並べたナビゲーションバーは変わらない
-
-- **同じ経路や名前を複数のプラグインが使う時は、「経路と名前」で選ぶ**
-
-  選べるのは、プラグインが候補として宣言した物だけ
-
-- **画面側のコードを読む時は、プラグインの宣言で決まる**
-
-  起動の時、画面が出た後、ページやウィジェットを開いた時、のどれか
-  管理の画面の「画面側のコードを読み込む時」で確かめられる
-
-保存した並びや経路は、ページを読み込み直すと反映される
+「もっと！」などの並び順は、管理の画面の「並び順」で決める
+利用者が自分で並べたナビゲーションバーは変わらない
 
 ## 止め方と消し方
 
@@ -160,7 +134,7 @@ curl -s http://localhost:3000/api/admin/plugins/update -H 'content-type: applica
 | --- | --- | --- |
 | 一時的に止める | 「無効にする」 | 承認と設定<br>宣言で「無効にした後も動く」とした後片付けは続く |
 | 完全に止める | 「承認を取り消す」 | 設定<br>何も動かない |
-| データも消す | 無効にしてから「データを削除」 | プラグインのファイル |
+| データも消す | 「データを削除」（承認も取り消される） | プラグインのファイル |
 | ファイルも消す | サーバーを止めて `plugins/<id>/` を消す | 保存したデータ（管理の画面に「ファイルがありません」と出て、「データを削除」できる） |
 
 - 無効にするか承認を取り消すと、開いているタブの画面側も止まる  
@@ -169,11 +143,8 @@ curl -s http://localhost:3000/api/admin/plugins/update -H 'content-type: applica
 - 承認を取り消すか、データを削除した後に承認し直すと、前に渡した token からプラグインの権限が外れる  
   本体とほかのプラグインの権限は残り、利用者がもう一度許可すれば使える  
   版を上げて承認し直すだけ（取り消しを挟まない）なら、そのまま使える
-- `app/create` で登録した古い形式のアプリの token は、プラグインの権限を使うのに、次の連携の時に許可の画面をもう一度通る必要がある  
-  （この決まりより前に連携したアプリも同じ）
-- 「データを削除」の後に DB を削除より前の控えへ戻した時は、プラグインを承認し直す  
-  承認し直すまで、プラグインの新しい書き込みは保存されない
-- 緊急の時は、`HONIPLUG_ALLOW_CLIENT_CODE` を外すと画面側のコードを配らない
+- `app/create` で登録した古い形式のアプリは、承認し直した後にプラグインの権限を使うには、利用者が連携を外して、もう一度連携する  
+  （前に連携したアプリが、後からプラグインの権限を足した時も同じ）
 - 利用者は、セーフモードで開くと画面側のコードが動かない
 
 ## 通話サーバーの差し替え
@@ -195,18 +166,13 @@ allowedPrivateNetworks: ['127.0.0.1/32']
 
 ```sh
 HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN='<サーバーと同じ値>' node -e \
-  "import('./packages/backend/test/e2e/honiplug/mogomogo/fake-sfu.mjs').then(async m => console.log((await m.startFakeSfu()).baseUrl))"
+  "import('./packages/backend/test/honiplug/mogomogo/call-server.mjs').then(async m => console.log((await m.startFakeSfu()).url))"
 ```
 
 ## うまく動かない時
 
 | 表示 | 見る所 |
 | --- | --- |
-| manifest.json を読み込めません | 表示される理由と、サーバーのログの `Plugin "<id>" is disabled` |
+| manifest.json を読み込めません | 表示される理由 |
 | 設定が足りません | 要る項目と環境変数 |
-| 起動をやり直しています | サーバーが自分で試し直している。続く時はサーバーのログ |
-| 起動に失敗しました | サーバーのログ<br>直した後、「試し直す」を押す |
-| 画面側のコードが許可されていません | `HONIPLUG_ALLOW_CLIENT_CODE` を設定して再起動 |
-
-同じ失敗を繰り返したプラグインは止めたままになり、管理者に通知する
-直して「試し直す」を押すと、もう一度起動する
+| 起動に失敗しました | 表示される理由と、サーバーのログ<br>30 秒たった後の次の呼び出しか、設定を保存した時に、もう一度起動する |

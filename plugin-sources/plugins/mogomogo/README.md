@@ -6,7 +6,7 @@
 
 ## 1. 2 つのファイルを用意する
 
-好きな場所にディレクトリを作り、次の 2 つを置きます。そのまま動く例が `plugin-sources/hosttest/fixtures/call-server-rooms/` にあります（試験用の偽の通話サーバー向け）。
+好きな場所にディレクトリを作り、次の 2 つを置きます。そのまま動く例が [`examples/call-server-rooms/`](examples/call-server-rooms) にあります（試験用の偽の通話サーバー向け）。
 
 **`call-server.ts`** — `guest/call-server.ts` の代わりになります。同じ 2 つを export します。
 
@@ -41,9 +41,7 @@ node plugin-sources/build.mjs --adapter mogomogo=/path/to/my-call-server
 allowedPrivateNetworks: ['192.0.2.10/32']
 ```
 
-1. 環境変数を設定して、サーバーを（再）起動します。例では次の 2 つです
-   - `HONIPLUG_ALLOW_CLIENT_CODE=1`（画面側のコードを配る）
-   - `HONIPLUG_PLUGIN_MOGOMOGO__API_KEY`（通話サーバーの鍵）
+1. 環境変数を設定して、サーバーを（再）起動します。例では `HONIPLUG_PLUGIN_MOGOMOGO__API_KEY`（通話サーバーの鍵）です
 2. コントロールパネル → サーバーのプラグイン で、モゴモゴの「送り先」が自分の通話サーバーになっていることを確かめて、有効にします
 3. 接続先の URL を変える時は、同じ画面の設定で変えて保存します
 
@@ -58,5 +56,3 @@ allowedPrivateNetworks: ['192.0.2.10/32']
 ```
 
 値は、モゴモゴを使う人のブラウザーに送られます。変数に値が無い間は、その TURN サーバーを渡しません。
-
-前の版で値そのものを保存していた場合、更新後の起動でその値はデータベースから消え、`{ "env": "" }` になります。モゴモゴは承認し直しても「設定が正しくない」のままで、上の形に直して保存すると動きます。古い値はバックアップに残りうるので、TURN のパスワードは作り直してください。
