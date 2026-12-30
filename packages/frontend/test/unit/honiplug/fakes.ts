@@ -61,6 +61,7 @@ type Server = {
 	words?: Record<string, object>;
 	policies?: Record<string, boolean | number>;
 	isVisitor?: boolean;
+	isWithoutRealtime?: boolean;
 	api?: Record<string, (params: any) => unknown>;
 };
 
@@ -82,7 +83,8 @@ export async function openClient(server: Server) {
 	vi.doMock('@/i.js', () => ({ $i: server.isVisitor ? null : reactive({ id: 'me', policies: server.policies ?? {} }), iAmAdmin: false, iAmModerator: false }));
 	vi.doMock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
 	vi.doMock('@/instance.js', () => ({ instance: { pluginClients: server.inPage ?? server.clients, policies: server.policies ?? {} } }));
-	vi.doMock('@/store.js', () => ({ store: { s: { realtimeMode: true }, r: {} } }));
+	vi.doMock('@/store.js', () => ({ store: { s: { realtimeMode: !server.isWithoutRealtime }, r: {} } }));
+	vi.doMock('@/preferences.js', () => ({ prefer: { s: { pollingInterval: 3 }, r: {} } }));
 	vi.doMock('@/os.js', () => os);
 	vi.doMock('@/router.js', () => ({ mainRouter: { pushByPath: vi.fn() }, useRouter: () => ({ getCurrentFullPath: () => '/' }) }));
 	vi.doMock('@/navbar.js', () => ({ navbarItemDef: reactive<Record<string, object>>({ notifications: { title: 'Notifications' }, games: { title: 'Games' }, support: { title: 'Support' } }) }));

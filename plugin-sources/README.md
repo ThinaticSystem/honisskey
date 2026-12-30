@@ -18,29 +18,22 @@ AiScript のプラグインとは別の物で、利用者ではなく管理者�
 - [入れる人向け](INSTALL.md): 組み立て、置き場所、環境変数、承認、更新、止め方と消し方
 - [作る人向け](AUTHORING.md): マニフェスト、使える口、扱える相手の範囲、互換の決まり、ひな型
 - [モゴモゴの通話サーバーを差し替える](plugins/mogomogo/README.md)
-- [画面側のコードを直す](client/README.md): ディレクトリの分け方、読み込みの向き、試験
 
 ## 中身
 
 | 場所 | 中身 |
 | --- | --- |
 | `build.mjs` | 組み立ての入口 |
-| `plugins/` | 各プラグインのサーバー側（`hello` はひな型、`mogomogo` は1つめの本物、ほかは試験用） |
-| `client/` | 画面側のライブラリと、モゴモゴの画面 |
+| `plugins/` | 各プラグイン。サーバー側（`guest/`）、画面側（`screen/`）、宣言と訳語<br>`hello` はひな型、`mogomogo` は1つめの本物、`probe` は試験用 |
 | `wit/` | サーバー側の部品とホストの境目 |
-| `hosttest/` | ホストの確認に使う道具と試験用プラグイン |
-
-モゴモゴは2つに分かれている: サーバー側は `plugins/mogomogo/`、画面側は `client/app/mogomogo/`
-
-画面の部品を1つの宣言から作るライブラリ [MSIE](https://github.com/ThinaticSystem/multi-surface-interface-exposer) は別のリポジトリで、`client/package.json` がコミットを固定して読む
-
-MSIE の版を上げる時は、`client/package.json` の `msie` の URL のコミット（全桁）を替え、`pnpm install` で `pnpm-lock.yaml` を作り直す
-型の定義は `client` の `prepare`（`tools/msie-types.mjs`）が作る。URL で読む依存の側の `prepare` は動かないため
+| `tsconfig.screen.json` | 画面側の型の検査 |
 
 ホスト本体は、このディレクトリの外にある
 
 - サーバー: `packages/backend/src/core/honiplug/`（中の地図は `HoniPlugService.ts` の先頭）
-  - 直下は、Misskey のほかの所が呼ぶ物
-  - 中の仕組みは `manifest/`（宣言を読む）、`runtime/`（部品を動かす）、`calls/`（部品に貸す口）、`background/`（裏で動く仕事）、`misc/` に分ける
-- 画面: `packages/frontend/src/honiplug/`（中の地図は `launch.ts` の先頭）
-  - `host/` のファイルは、プラグインに渡す `host` の口の名前に合わせる（`host.<名前>`）
+- 画面: `packages/frontend/src/honiplug/`（読み込みと一生は `plugins.ts`、置き場所は `slots.ts`、プラグインに渡す口は `host.ts`）
+- 画面を描く部品: `packages/honiplug-kit/`  
+  `components/` は、本体と共用のボタンなど。`surface/` は、宣言から画面を作る
+
+宣言のライブラリ [MSIE](https://github.com/ThinaticSystem/multi-surface-interface-exposer) は別のリポジトリで、`packages/honiplug-kit/package.json` がコミットを固定して読む  
+版を上げる時は、`msie` の URL のコミット（全桁）を替えて `pnpm install` する

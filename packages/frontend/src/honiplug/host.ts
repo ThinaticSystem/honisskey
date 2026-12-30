@@ -8,6 +8,7 @@ import { loadSettings } from '@/honiplug/settings.js';
 import { closeNotice, notify } from '@/honiplug/notices.js';
 import { declaredName } from '@/honiplug/names.js';
 import { joinChannel } from '@/honiplug/channels.js';
+import { checkList } from '@/honiplug/plugins.js';
 import { wordsAt } from '@/honiplug/words.js';
 import type { Plugin } from '@/honiplug/plugins.js';
 import type { Words } from '@/honiplug/words.js';
@@ -32,8 +33,11 @@ const apiUnlessBusy = async (endpoint: string, params?: Record<string, unknown>)
 			return await misskeyApi(endpoint as 'meta', params as never);
 		} catch (err) {
 			const isBusy = (err as { code?: string; } | null)?.code === 'PLUGIN_BUSY';
-			// What the server answers is an object, and only the message of an Error is shown by MSIE
-			if (!isBusy || performance.now() - started + wait > BUSY_GIVE_UP_MS) throw err instanceof Error ? err : Object.assign(new Error(), err);
+			if (!isBusy || performance.now() - started + wait > BUSY_GIVE_UP_MS) {
+				if (!store.s.realtimeMode) void checkList();
+				// What the server answers is an object, and only the message of an Error is shown by MSIE
+				throw err instanceof Error ? err : Object.assign(new Error(), err);
+			}
 			// Not all of them at the same time
 			await new Promise(resolve => window.setTimeout(resolve, wait * (0.75 + Math.random() * 0.25)));
 		}

@@ -105,6 +105,22 @@ describe('a plugin that is disabled while it runs', () => {
 		expect(filled('persistent').map(({ id }) => id)).toEqual(['other']);
 	});
 
+	test('stops when the server refuses it, for a user without real time', async () => {
+		const onStop = vi.fn();
+		const server = {
+			isWithoutRealtime: true,
+			clients: [client('mine')],
+			code: { mine: (host: any) => { host.onStop(onStop); setTimeout(() => host.api('mine/list').catch(() => {})); return {}; } },
+			api: { 'mine/list': () => { server.clients = []; throw Object.assign(new Error(), { code: 'PLUGIN_UNAVAILABLE' }); } },
+		};
+		const { startPlugins, plugins, stream } = await openClient(server);
+		await startPlugins();
+
+		await vi.waitFor(() => expect(onStop).toHaveBeenCalledOnce());
+		expect(plugins.value).toEqual([]);
+		expect(stream.channels).toEqual([]);
+	});
+
 	test('ends when it comes to the end of a slow start', async () => {
 		let finish = (_: object) => {};
 		const onStop = vi.fn();

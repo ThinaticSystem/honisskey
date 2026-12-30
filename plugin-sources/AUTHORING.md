@@ -14,7 +14,9 @@
 plugins/hello/
   manifest.json
   guest/plugin.ts         サーバー側
-  client/index.js         画面側
+  screen/index.ts         画面側の入口
+  screen/hello.ts         画面が見せる物とできることの宣言
+  screen/Greeting.vue     自分で描く部品
   locale.ja-JP.json
   locale.en-US.json
 ```
@@ -30,9 +32,12 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 
 組み立てて、[入れる手順](INSTALL.md)の「承認」を行う
 
-画面側は、素の JavaScript（ES モジュール）をそのまま配る
-ほかのファイルは `./` で読み込み、バンドルが要る時は作る人がする
-サーバー側は TypeScript で、`plugins/build.mjs` が1つの部品にまとめる
+サーバー側（`guest/`）は1つの WASM に、画面側（`screen/`）は1つの `client/index.js` にまとまる
+画面側は Vue の部品をそのまま書ける。型は次で確かめる
+
+```sh
+pnpm --filter frontend exec vue-tsc --noEmit -p ../../plugin-sources/tsconfig.screen.json
+```
 
 ## マニフェストの項目
 
@@ -57,7 +62,7 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 | `achievements` | 追加する実績 |
 | `timers` | 繰り返し動かす処理の間隔（秒） |
 | `subscribes` | 本体のイベント（`userSuspended`、`userDeleted`、`blockingDeleted`） |
-| `userSettings` | 利用者ごとの設定の型<br>保存は画面側がする |
+| `userSettings` | 利用者ごとの設定の型と既定値<br>本体のレジストリに保存する |
 
 ### endpoints
 
@@ -77,21 +82,24 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 
 | 項目 | 中身 |
 | --- | --- |
-| `entry` | `client/` の下の `.js`<br>`launch(host)` を export する |
+| `entry` | `client/index.js` |
 | `pages` | `path`（`/<id>` か、その下）、`navigation`（`before`、`policies`） |
 | `widgets` | `name`、`page`、`policies` |
-| `timelineButton` | タイムラインの見出し（チャンネルの右）のボタン。ログイン中だけ<br>`policies`（持つ人にだけ出す）。絵は `icon`、名前は `title`。並びは管理画面の「並び順」 |
+| `timelineButton` | タイムラインの見出しのボタン。押すと小さな窓が開く。ログイン中だけ<br>`policies`（持つ人にだけ出す） |
 | `uses` | 使う場所と機能<br>管理者に見せる申告 |
 | `coreApi` | プラグインの API のほかに呼ぶ本体の API<br>申告 |
 
-画面側のコードは、ログイン中の人が画面を開いた後に読む
+画面側のコードは、本体の画面が出た後に読む。ログインしていない人には、プラグインのページを開いた時に読む
+宣言したページとウィジェットの名前は、コードを読む前から出る
 `uses` と `coreApi` はサーバーが強制しない
 画面側のコードは開いた人の権限で動くので、申告と違うことはしない
 
 ### 訳語
 
-`locale.<言語>.json` の `_manifest` に、`title`、`description`、`config`（設定の項目の `title` と `description`）、`permissions`、`policies`、`moderationLogTypes`、`achievements` を書く
-`_manifest` の外の鍵は、画面側のコードが自分で使える
+`locale.<言語>.json` の `_manifest` に、宣言した物の名前を書く: `title`、`description`、`config`（道筋ごとに `title` と `description`）、`permissions`、`policies`、`moderationLogTypes`、`achievements`（`title`、`description`、`flavor`）、`pages`（経路ごと）、`widgets`、`uses`
+`pages` と `widgets` を省くと、`title` が出る
+`_manifest` の外の鍵は、画面側のコードが `host.t` で使う
+使う人の言語が無ければ、`en-US`、`ja-JP` の順に選ぶ
 
 ## サーバー側の口
 
@@ -127,27 +135,41 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 
 ## 画面側の口
 
-`launch(host)` に渡る `host`
+入口は、`definePlugin` に渡した関数を default export する
+関数は1回だけ呼ばれ、置き場所ごとの Vue の部品を返す
 
-| 口 | 役割 |
+| 置き場所 | 出る所 |
 | --- | --- |
-| `page`、`navigation`、`widget`、`persistent` | ページ、ナビの項目、ウィジェット、どのページにも残る面 |
-| `timelineButton` | 宣言したタイムラインのボタンに、押すと開く小さな窓の中身を足す（`title`、`mount`） |
-| `noteMenu`、`place` | ノートのメニュー、アバターや利用者のページの決まった置き場所 |
-| `settings` | 設定 → HoniPlug の、プラグインごとのページ |
-| `api`、`stream`、`account`、`watchAccount` | このサーバーの API とイベント、自分のロールと設定 |
-| `pollingIntervalInMs` | `stream` が使えない利用者が、取り直す間隔 |
-| `dialog`、`toast`、`tooltip` | 本体の窓、知らせ、吹き出し |
-| `knowUsers`、`part` | 本体の部品（アバター、利用者の名前）を借りる |
-| `storage`、`tips` | 利用者ごとの保存、ヒントの既読 |
-| `navigate`、`pathOf`、`titleOf`、`openLink` | ページを移る |
-| `user`、`language`、`origin`、`token`、`animation` | 使っている人と画面の状態 |
-| `claimAchievement`、`watchDisabled` | 実績、無効にされた時の後片付け |
+| `pages`、`widgets` | 宣言したページ（経路ごと）とウィジェット（名前ごと）。宣言に無い物は出ない<br>ページの部品は `path` を受け取る。宣言した経路の下（`/<id>/…`）も同じ部品が受け持つ |
+| `timelineButton` | タイムラインのボタンが開く窓 |
+| `settings` | 設定 → HoniPlug → プラグインのページ |
+| `persistent` | どのページにも残る面 |
+| `avatarOverlay`、`userHeader`、`userPopup`、`adminUser` | アバターの上、利用者のページ、吹き出し、管理の利用者のページ。`user` を受け取る |
+| `navigation` | `visible()` が false の間、ナビの項目を隠す |
 
-`page` と `widget` の `mount(container)` は、外す時の関数を返す  
-`timelineButton` の `mount` は、初めて窓を開いた時に1回だけ呼び、窓を閉じても外さない  
-マニフェストに書いていないページとウィジェットは、記録して無視する
-無効にされたら、`watchDisabled` で通信や再生を止める
+渡る `host` の口は [`packages/honiplug-kit/plugin.ts`](../packages/honiplug-kit/plugin.ts) に、型と説明がある
+
+- `user`、`policy`、`settings` は変わると画面も変わる。`settings` に代入すると保存する
+- `stream` は `pollingIntervalInMs` が null の時だけ届く。null でない時は、その間隔で取り直す
+- 同じチャンネルに入れるのは、同時に1つまで
+- 無効にされたら `onStop` を呼ぶ。通信や再生はここで止める。関数の中で作った `watch` や `useSurface` は、自動で止まる
+- 文字は、どの口でも MFM として読まない
+
+### 宣言から描く
+
+`honiplug-kit` の `useSurface(宣言, host)` に MSIE の宣言を渡すと、状態の読み込み、操作の実行、確認、失敗の知らせを引き受ける
+
+| 部品 | 描く物 |
+| --- | --- |
+| `SurfaceView` | 宣言の全部。`only` で名前を選ぶ |
+| `SurfaceState` | 状態1つ。読み込み中、空、失敗も |
+| `SurfaceForm` | 操作1つの入力と実行。`immediate` なら変えるたびに実行する |
+| `SurfaceRun` | 実行のボタンだけ |
+
+自分で描く時は、`surface.value(名前)`、`surface.form(名前, 対象の id)` を使う
+ボタンやスイッチは、本体と同じ `MkButton`、`MkSwitch`、`MkRadios`、`MkInput`、`MkFolder` などを `honiplug-kit` から読む
+
+`vue`、`msie`、`msie/schema/zod.js`、`zod`、`honiplug-kit` は本体の物を使い、`client/index.js` には入らない
 
 ## 扱える相手の範囲
 

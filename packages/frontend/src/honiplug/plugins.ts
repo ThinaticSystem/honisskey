@@ -131,7 +131,7 @@ function stop(id: string): void {
 
 /** Resolved when it is connected: what happens from then on is told */
 function watchServer(): Promise<void> {
-	// Without real time, as elsewhere in the client, nothing is told: the plugin is refused when it next calls the server
+	// Without real time, as elsewhere in the client, nothing is told. `api` of the host asks when the server refuses something
 	if (!store.s.realtimeMode) return Promise.resolve();
 	const stream = useStream();
 
@@ -151,7 +151,8 @@ function watchServer(): Promise<void> {
 	});
 }
 
-async function checkList(): Promise<void> {
+/** Stops what the server does not name any more */
+export async function checkList(): Promise<void> {
 	try {
 		const clients = await fetchClients();
 		for (const id of listed.keys()) if (!clients.some(client => client.id === id)) stop(id);
