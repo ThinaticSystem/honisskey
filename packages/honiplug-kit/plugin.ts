@@ -54,6 +54,9 @@ export type Host = {
 	/** Not null when the user has turned real time off: read again at this interval instead of `stream` */
 	pollingIntervalInMs: number | null;
 
+	/** Whether the user wants the user interface to move. Reactive */
+	animation: () => boolean;
+
 	/** Joins a channel of the plugin, or `main` for its events to this user. Returns a function that leaves */
 	stream: (channel: string, handlers: StreamHandlers) => () => void;
 
@@ -63,7 +66,7 @@ export type Host = {
 	//#region Texts are shown as they are, not as MFM
 	toast: (text: string) => void;
 	alert: (dialog: Dialog) => Promise<void>;
-	confirm: (dialog: Dialog & { okText?: string; }) => Promise<boolean>;
+	confirm: (dialog: Dialog & { okText?: string; cancelText?: string; }) => Promise<boolean>;
 	//#endregion
 
 	/** A notification of the device. False when it could not be shown. Asks for no permission */

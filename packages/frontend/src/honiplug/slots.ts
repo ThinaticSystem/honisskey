@@ -87,12 +87,14 @@ export function widgetTitle(name: string): string {
 
 //#endregion
 
+export const timelineButtonTitle = (id: string) => wordsOf(id, 'timelineButton') ?? titleOf(id);
+
 /** Buttons beside the tabs of the timeline. Without a key, a tab does not change what is shown */
 export const pluginTimelineTabs = computed(() => ($i == null ? [] : plugins.value).filter(plugin => {
 	const { timelineButton } = plugin.client.client;
 	return timelineButton != null && isAllowed(plugin, timelineButton.policies) && isFilled(plugin, slots => slots.timelineButton);
 }).map(plugin => ({
-	title: titleOf(plugin.client.id),
+	title: timelineButtonTitle(plugin.client.id),
 	icon: iconOf(plugin),
 	iconOnly: true,
 	onClick: (ev: PointerEvent) => {

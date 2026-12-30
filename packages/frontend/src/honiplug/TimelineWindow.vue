@@ -5,8 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkModal ref="modal" v-slot="{ type, maxHeight }" :anchorElement="anchorElement" :returnFocusTo="anchorElement" transparentBg @click="modal?.close()" @esc="modal?.close()" @closed="emit('closed')">
-	<div ref="frame" class="_popup _shadow" :class="[$style.root, { [$style.drawer]: type === 'drawer' }]" :style="{ maxHeight: maxHeight ? `${maxHeight}px` : undefined }" role="dialog" :aria-label="titleOf(id)" tabindex="-1">
-		<h2 :class="$style.title">{{ titleOf(id) }}</h2>
+	<div ref="frame" class="_popup _shadow" :class="[$style.root, { [$style.drawer]: type === 'drawer' }]" :style="{ maxHeight: maxHeight ? `${maxHeight}px` : undefined }" role="dialog" :aria-label="timelineButtonTitle(id)" tabindex="-1">
+		<h2 :class="$style.title">{{ timelineButtonTitle(id) }}</h2>
 		<XContent :id="id" :pick="slots => slots.timelineButton"/>
 	</div>
 </MkModal>
@@ -15,8 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { nextTick, onMounted, useTemplateRef, watch } from 'vue';
 import XContent from './Content.vue';
-import { pluginOf } from './slots.js';
-import { titleOf } from './words.js';
+import { pluginOf, timelineButtonTitle } from './slots.js';
 import MkModal from '@/components/MkModal.vue';
 import { useRouter } from '@/router.js';
 

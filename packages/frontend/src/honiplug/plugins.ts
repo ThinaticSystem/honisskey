@@ -171,6 +171,8 @@ export async function startPlugins(): Promise<void> {
 	addPoliciesToCoreList();
 	if (isSafeMode || (instance.pluginClients ?? []).length === 0) return;
 
+	// The font of the client has only the icons that the client uses
+	if (!import.meta.env.DEV) void import('@tabler/icons-webfont/dist/tabler-icons.min.css');
 	adopt(instance.pluginClients);
 	startSlots();
 	if ($i == null) return;

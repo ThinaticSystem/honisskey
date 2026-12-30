@@ -69,6 +69,7 @@ export async function createHost(plugin: Plugin, words: Words): Promise<Host> {
 		api: apiUnlessBusy as Host['api'],
 		// The same as of notes, in composables/use-note-capture.ts
 		pollingIntervalInMs: store.s.realtimeMode ? null : [0, 22_500, 15_000, 10_000][prefer.s.pollingInterval],
+		animation: () => prefer.r.animation.value,
 		stream: (channel, handlers) => joinChannel(id, channel, handlers, onStop),
 
 		claimAchievement: name => void claimAchievement(declaredName(id, name) as never),
@@ -76,7 +77,7 @@ export async function createHost(plugin: Plugin, words: Words): Promise<Host> {
 
 		toast: text => os.toast(text),
 		alert: dialog => os.alert({ type: 'error', ...plainDialog(dialog) }),
-		confirm: async ({ okText, ...dialog }) => !(await os.confirm({ type: 'warning', okText, ...plainDialog(dialog) })).canceled,
+		confirm: async ({ okText, cancelText, ...dialog }) => !(await os.confirm({ type: 'warning', okText, cancelText, ...plainDialog(dialog) })).canceled,
 
 		notify: notice => notify(client, notice, onStop),
 		closeNotice: tag => void closeNotice(client, tag),
