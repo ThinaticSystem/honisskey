@@ -33,9 +33,6 @@ declare module 'honiplug:host/config@0.2.0' {
 	export function isSet(path: string): boolean;
 	export function isEnabled(): boolean;
 }
-declare module 'honiplug:host/user-settings@0.2.0' {
-	export function get(userId: string): string;
-}
 declare module 'honiplug:host/moderation@0.2.0' {
 	export function log(logType: string, targetUserId: string | undefined, info: string): void;
 }

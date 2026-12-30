@@ -11,5 +11,5 @@
 		"allowImportingTsExtensions": true,
 		"paths": { "mogomogo": ["./node_modules/mogomogo"] }
 	},
-	"include": ["host-imports.d.ts", "*/guest/*.ts", "../hosttest/fixtures/call-server-rooms/*.ts"]
+	"include": ["host-imports.d.ts", "*/guest/*.ts", "mogomogo/examples/*/*.ts"]
 }

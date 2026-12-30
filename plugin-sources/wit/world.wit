@@ -24,6 +24,7 @@ interface scored-index {
   add: func(index: string, score: f64, member: string) -> result<_, string>;
   remove: func(index: string, members: list<string>) -> result<u32, string>;
   count: func(index: string, min: bound, max: bound) -> result<u32, string>;
+  /// At most 10,000 members.
   range: func(index: string, min: bound, max: bound, descending: bool, offset: u32, limit: option<u32>) -> result<list<string>, string>;
   remove-range: func(index: string, min: bound, max: bound) -> result<u32, string>;
 }
@@ -63,17 +64,12 @@ interface policies {
 
 /// The manifest's `config` (definitions and defaults) with the server admin's values on top.
 interface config {
-  /// Effective config (JSON). A secret is only ever a reference `{"env": "NAME"}`.
+  /// Effective config (JSON). A secret is a reference `{"env": "NAME"}`, or its value where the manifest says `readable`.
   get: func() -> result<string, string>;
   /// Whether the field at a dotted path has a value (for a secret: the referenced variable is set).
   is-set: func(path: string) -> result<bool, string>;
   /// Whether the admin has approved what the plugin declares, turned it on, and its required config is set.
   is-enabled: func() -> result<bool, string>;
-}
-
-/// Per-user settings declared in the manifest and stored by the host.
-interface user-settings {
-  get: func(user-id: string) -> result<string, string>;
 }
 
 interface moderation {
@@ -113,7 +109,6 @@ world backend-plugin {
   import users;
   import policies;
   import config;
-  import user-settings;
   import moderation;
   import http-out;
   import logger;

@@ -1,72 +1,98 @@
 {
-  "apiVersion": 1,
-  "id": "probe",
-  "version": "0.1.0",
-  "description": "Asks the host for things it must refuse",
-  "component": "plugin.component.wasm",
-  "config": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-      "greeting": {
-        "type": "string",
-        "default": "hello"
-      },
-      "token": {
-        "type": "object",
-        "secret": true
-      },
-      "baseUrl": {
-        "type": "string",
-        "default": "https://example.invalid/api"
-      }
-    }
-  },
-  "upstreams": [
-    {
-      "name": "x",
-      "baseUrlConfig": "baseUrl",
-      "defaultBaseUrl": "https://example.invalid/api",
-      "timeoutMs": 1000
-    }
-  ],
-  "endpoints": {
-    "probe/run": {
-      "requireCredential": true,
-      "permission": "write",
-      "params": {
-        "type": "object",
-        "properties": {
-          "op": {
-            "type": "string"
-          },
-          "target": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "op"
-        ]
-      }
-    }
-  },
-  "userEvents": {
-    "ping": {
-      "to": [
-        "caller"
-      ]
-    }
-  },
-  "userSettings": {
-    "type": "object",
-    "properties": {
-      "color": {
-        "type": "string",
-        "default": "blue"
-      }
-    }
-  }
+	"apiVersion": 1,
+	"id": "probe",
+	"version": "0.1.0",
+	"component": "plugin.component.wasm",
+	"config": {
+		"type": "object",
+		"additionalProperties": false,
+		"properties": {
+			"greeting": { "type": "string", "default": "hello" },
+			"failInit": { "type": "boolean", "default": false },
+			"url": { "type": "string", "default": "http://127.0.0.1:18999/up" },
+			"token": { "type": "object", "secret": true, "default": { "env": "HONIPLUG_PLUGIN_PROBE__TOKEN" } },
+			"servers": {
+				"type": "array",
+				"default": [],
+				"items": { "type": "object", "properties": { "password": { "type": "object", "secret": true, "readable": true } } }
+			}
+		}
+	},
+	"requires": ["token"],
+	"upstreams": [{ "baseUrl": "{url}", "timeout": 2000, "headers": { "Authorization": "Bearer {token}" } }],
+	"endpoints": {
+		"probe/run": {
+			"requireCredential": true,
+			"permission": "write",
+			"params": {
+				"type": "object",
+				"properties": {
+					"op": { "type": "string" },
+					"target": { "type": "string" },
+					"to": { "type": "string" },
+					"type": { "type": "string" },
+					"url": { "type": "string" }
+				},
+				"required": ["op"]
+			}
+		},
+		"probe/about": {
+			"requireCredential": true,
+			"permission": "read",
+			"params": {
+				"type": "object",
+				"properties": {
+					"op": { "type": "string" },
+					"target": { "type": "string", "format": "misskey:id" }
+				},
+				"required": ["op", "target"]
+			}
+		},
+		"probe/join": {
+			"requireCredential": true,
+			"permission": "write",
+			"params": { "type": "object", "properties": {} },
+			"reachableForSec": 3600
+		},
+		"probe/clean-up": {
+			"requireCredential": true,
+			"permission": "write",
+			"params": { "type": "object", "properties": {} },
+			"whenDisabled": "run"
+		},
+		"admin/probe/log": {
+			"requireCredential": true,
+			"requireModerator": true,
+			"permission": "write:admin",
+			"params": {
+				"type": "object",
+				"properties": {
+					"op": { "type": "string" },
+					"target": { "type": "string", "format": "misskey:id" }
+				},
+				"required": ["op", "target"]
+			}
+		}
+	},
+	"channels": {
+		"news": {
+			"events": {
+				"about": { "filter": "subject", "toOne": true },
+				"plain": { "filter": "none" }
+			}
+		},
+		"private": {
+			"requireCredential": true,
+			"events": { "plain": { "filter": "none" } }
+		}
+	},
+	"userEvents": {
+		"ping": { "to": ["caller", "reachable"] },
+		"pingCaller": { "to": ["caller"] }
+	},
+	"policies": {
+		"limit": { "default": 3, "aggregate": "max" }
+	},
+	"moderationLogTypes": ["checked"],
+	"subscribes": ["userSuspended", "userDeleted", "blockingDeleted"]
 }

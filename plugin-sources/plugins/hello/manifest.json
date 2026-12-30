@@ -5,10 +5,8 @@
   "icon": "ti ti-mood-smile",
   "component": "plugin.component.wasm",
   "client": {
-    "apiVersion": 1,
     "entry": "client/index.js",
-    "load": { "signedIn": "shown", "signedOut": "never" },
-    "pages": [{ "path": "/hello", "titles": ["page.hello"], "navigation": {} }],
+    "pages": [{ "path": "/hello", "navigation": {} }],
     "uses": ["page", "navigation", "api"]
   },
   "config": {

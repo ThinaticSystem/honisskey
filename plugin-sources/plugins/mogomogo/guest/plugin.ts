@@ -254,7 +254,7 @@ const dispatch = async (endpoint: string, me: string | undefined, params: Params
  */
 const showToUnblocked = async (blockerId: string, blockeeId: string): Promise<void> => {
 	try {
-		if (!(await core().getMogomogo({ mogomogoKey: blockerId })).isOpen) return;
+		if (!config.isEnabled() || !(await core().getMogomogo({ mogomogoKey: blockerId })).isOpen) return;
 
 		const users = getLite([blockerId, blockeeId]).map(json => ({ json, user: JSON.parse(json) as { id: string; host: string | null } }));
 		const blocker = users.find(({ user }) => user.id === blockerId);
