@@ -1,13 +1,13 @@
 {
   "apiVersion": 1,
   "id": "hello",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "icon": "ti ti-mood-smile",
   "component": "plugin.component.wasm",
   "client": {
     "entry": "client/index.js",
     "pages": [{ "path": "/hello", "navigation": {} }],
-    "uses": ["page", "navigation", "api"]
+    "widgets": [{ "name": "greeting", "page": "/hello" }]
   },
   "config": {
     "type": "object",
@@ -21,6 +21,12 @@
       "requireCredential": true,
       "permission": "read",
       "params": { "type": "object", "properties": {} }
+    }
+  },
+  "userSettings": {
+    "type": "object",
+    "properties": {
+      "cheerful": { "type": "boolean", "default": false }
     }
   }
 }

@@ -1,0 +1,15 @@
+{
+	"extends": "../packages/frontend/tsconfig.json",
+	"compilerOptions": {
+		"paths": {
+			"@/*": ["../packages/frontend/src/*", "../packages/honiplug-kit/*"],
+			"@@/*": ["../packages/frontend-shared/*"],
+			"honiplug-kit": ["../packages/honiplug-kit/index.ts"],
+			"msie": ["../packages/honiplug-kit/node_modules/msie/types/core/index.d.ts"],
+			"msie/*": ["../packages/honiplug-kit/node_modules/msie/types/*"],
+			"vue": ["../packages/honiplug-kit/node_modules/vue"],
+			"zod": ["../packages/honiplug-kit/node_modules/zod"]
+		}
+	},
+	"include": ["plugins/*/screen/**/*.ts", "plugins/*/screen/**/*.vue", "../packages/frontend/@types/**/*.ts", "../packages/frontend/src/**/*.ts", "../packages/frontend/src/**/*.vue"]
+}
