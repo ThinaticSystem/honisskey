@@ -7,7 +7,7 @@ on:
       - develop
     paths:
       - packages/frontend/**
-      # bundled into the frontend, and the tests of honiplug-client
+      # bundled into the frontend, and the tests of honiplug-client (its package is built with the server side)
       - plugin-sources/**
       # for permissions
       - packages/misskey-js/**
@@ -20,7 +20,7 @@ on:
       - master
     paths:
       - packages/frontend/**
-      # bundled into the frontend, and the tests of honiplug-client
+      # bundled into the frontend, and the tests of honiplug-client (its package is built with the server side)
       - plugin-sources/**
       # for permissions
       - packages/misskey-js/**
@@ -96,6 +96,15 @@ jobs:
     - name: Test
       run: pnpm --filter honiplug-client test
       timeout-minutes: 20
+    # The package test takes the server side of the plugin as it is built, before the screen side is added to it
+    - name: Build the server side of the plugin
+      working-directory: plugin-sources/plugins
+      run: |
+        pnpm install --frozen-lockfile
+        node build.mjs "$RUNNER_TEMP/plugin-server" mogomogo
+    - name: Test the package
+      run: sh plugin-sources/client/app/mogomogo/package/test/run.sh "$RUNNER_TEMP/plugin-server/mogomogo"
+      timeout-minutes: 10
 
   e2e:
     name: E2E tests (frontend)

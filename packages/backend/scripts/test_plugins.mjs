@@ -3,18 +3,18 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// The e2e tests of HoniPlug, each with the plugins and the environment it needs: builds the
+// The e2e tests of HoniPlug and of mogomogo, each with the plugins and the environment it needs: builds the
 // plugins from plugin-sources into a temporary directory and runs the test files. No variable has to be set by hand;
 // the rest is as for the other e2e tests (`pnpm build`, `.config/test.yml`, PostgreSQL, Redis). Run as a user that is
 // not root (some tests check that a write is refused).
 //
 // usage: node scripts/test_plugins.mjs [<file>...]
-// <file> is the name of a file of test/e2e/honiplug without `.ts`, such as `admin`; with none, all of them run.
-// `pnpm test:plugins` also builds the test server.
+// <file> is the name of a file of test/e2e/honiplug without `.ts`, such as `admin` or `mogomogo/load`; with none, all of
+// them run. `pnpm test:plugins` also builds the test server.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,11 +28,24 @@ const SHARED = ['probe', 'herald', 'relay', 'crier', 'ixprobe'];
 
 const token = () => randomBytes(24).toString('hex');
 
+/** Variables of a server that runs the built mogomogo; the password is told apart from anything else in a log */
+const mogomogo = () => ({
+	HONIPLUG_ALLOW_CLIENT_CODE: '1',
+	HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token(),
+	HONIPLUG_PLUGIN_MOGOMOGO__TURN_PASSWORD: `turn-password-${token()}`,
+});
+/** Of mogomogo built with the adapter of another call server (hosttest/fixtures/call-server-rooms) */
+const rooms = () => ({ ...mogomogo(), MOGOMOGO_E2E_CALL_SERVER: 'rooms', HONIPLUG_PLUGIN_MOGOMOGO__API_KEY: token() });
+
 /** What one server needs: the files that run on it, its plugin directory (below the temporary one) and its variables */
 const servers = (root) => {
 	const probe = join(root, 'shared/probe');
 	return [
 		{ dir: 'shared', files: ['limits', 'budget', 'settings', 'scored-index', 'events', 'revoke'] },
+		{ dir: 'mogomogo', files: ['mogomogo/mogomogo'], env: mogomogo() },
+		{ dir: 'load', files: ['mogomogo/load'], env: { ...mogomogo(), HONIPLUG_TEST_TIMERS: '1' } },
+		{ dir: 'rooms', files: ['mogomogo/mogomogo'], env: rooms() },
+		{ dir: 'rooms-load', files: ['mogomogo/load'], env: { ...rooms(), HONIPLUG_TEST_TIMERS: '1' } },
 		{ dir: 'isolation', files: ['isolation'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
 		{ dir: 'halt', files: ['halt'], env: { HONIPLUG_PLUGIN_RPROBE__TOKEN: token() } },
 		{ dir: 'processes', files: ['processes'] },
@@ -42,6 +55,7 @@ const servers = (root) => {
 		{ dir: 'package', files: ['package'], env: { PROBE_PLUGIN_DIR: probe } },
 		{ dir: 'achievements', files: ['achievements'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
 		{ dir: 'twins', files: ['twins'], env: { HONIPLUG_ALLOW_CLIENT_CODE: '1' } },
+		{ dir: 'permissions', files: ['permissions'], env: { HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN: token() } },
 	];
 };
 
@@ -52,8 +66,29 @@ const node = (cwd, ...args) => execFileSync(process.execPath, args, { cwd, stdio
 async function makePlugins(root) {
 	// Also installs what the fixtures below are built with
 	const built = join(root, 'built');
-	node(sources, 'build.mjs', '--out', built, ...SHARED);
+	node(sources, 'build.mjs', '--out', built, 'mogomogo', ...SHARED);
+	cpSync(join(built, 'mogomogo'), join(root, 'mogomogo/mogomogo'), { recursive: true });
 	for (const name of SHARED) cpSync(join(built, name), join(root, 'shared', name), { recursive: true });
+
+	const otherServer = join(root, 'built-rooms');
+	node(sources, 'build.mjs', '--out', otherServer, '--adapter', `mogomogo=${join(fixtures, 'call-server-rooms')}`, 'mogomogo');
+	cpSync(join(otherServer, 'mogomogo'), join(root, 'rooms/mogomogo'), { recursive: true });
+
+	// mogomogo/load: mogomogo with a keep-alive interval that the test can set, and a clean-up every second
+	for (const [from, dir] of [[built, 'load'], [otherServer, 'rooms-load']]) {
+		cpSync(join(from, 'mogomogo'), join(root, dir, 'mogomogo'), { recursive: true });
+		const loadManifest = join(root, dir, 'mogomogo/manifest.json');
+		const manifest = JSON.parse(readFileSync(loadManifest, 'utf8'));
+		manifest.config.properties.keepAliveIntervalSec = { type: 'number' };
+		manifest.timers.cleanup.intervalSec = 1;
+		writeFileSync(loadManifest, JSON.stringify(manifest));
+	}
+
+	// permissions: mogomogo, and `probe` with words that try to pass for something else
+	for (const name of ['mogomogo', 'probe']) cpSync(join(built, name), join(root, 'permissions', name), { recursive: true });
+	for (const [language, description] of [['en-US', `Read\u202E your\naccount ${'a'.repeat(300)}`], ['ja-JP', '一行目\r\n\u2066二行目']]) {
+		writeFileSync(join(root, 'permissions/probe', `locale.${language}.json`), JSON.stringify({ _manifest: { title: 'Misskey\n<b>core</b> $[x2 big]', permissions: { 'write:plugin:probe': description } } }));
+	}
 
 	// Two plugins that the host has to refuse to run
 	for (const [name, manifest] of [

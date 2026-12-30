@@ -4,7 +4,8 @@
   "type": "module",
   "dependencies": {
     "@bytecodealliance/componentize-js": "0.25.1",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "mogomogo": "git+https://github.com/ThinaticSystem/mogomogo.git#5b48daca0f4f6246abd3b71df6ef32969d2f8af7"
   },
   "engines": {
     "node": "^24.24.0 || ^26.15.1"

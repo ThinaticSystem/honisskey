@@ -14,6 +14,9 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      mogomogo:
+        specifier: git+https://github.com/ThinaticSystem/mogomogo.git#5b48daca0f4f6246abd3b71df6ef32969d2f8af7
+        version: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/5b48daca0f4f6246abd3b71df6ef32969d2f8af7
     devDependencies:
       '@bytecodealliance/jco':
         specifier: 1.44.0
@@ -1167,6 +1170,10 @@ packages:
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
 
+  cloudflare@7.5.0:
+    resolution: {integrity: sha512-7r26p4k+FFZn766K/ItIV/XLZ40AUHcsgdMGfUeNvP81sVbIH69CNQE3q6Nwpt/+GBDomWANaYy0ctjnu+eKRg==}
+    hasBin: true
+
   commander@14.0.3:
     resolution: {integrity: sha512-H+y0Jo/T1RZ9qPP4Eh1pkcQcLRglraJaSLoyOtHxu6AapkjWVCy2Sit1QQ4x3Dng8qDlSsZEet7g5Pq06MvTgw==}
     engines: {node: '>=20'}
@@ -1211,6 +1218,10 @@ packages:
     resolution: {integrity: sha512-+NsyUUAZDmo6YVHzL/stxSu3t9YS1iljliy3BSDrXJ/dkn1KYdmtZODGGjLcc9XLgVVpH4KshHB8XmZgMhaBXg==}
     engines: {node: '>=10'}
     hasBin: true
+
+  mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/5b48daca0f4f6246abd3b71df6ef32969d2f8af7:
+    resolution: {gitHosted: true, integrity: sha512-HF/rPdWCWRbBLmLbfnH1w98NOZWKHOeGIo4DkUvTcQSjFyEzMjNns8KmTutzojt1Q8qktWTfIf5jWqURuWCJyg==, tarball: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/5b48daca0f4f6246abd3b71df6ef32969d2f8af7}
+    version: 0.1.0
 
   oxc-minify@0.151.0:
     resolution: {integrity: sha512-fYdJw3+WYswBWedCl3G0ReJPlHIR1msz3uf5cGAgpHOlQOxfrVu5nOp2gLnccA91Vs7Yw2nH00lj8pc0rjZvYg==}
@@ -2029,6 +2040,8 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
+  cloudflare@7.5.0: {}
+
   commander@14.0.3: {}
 
   componentize-qjs@0.6.2:
@@ -2089,6 +2102,10 @@ snapshots:
       brace-expansion: 5.1.6
 
   mkdirp@3.0.1: {}
+
+  mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/5b48daca0f4f6246abd3b71df6ef32969d2f8af7:
+    dependencies:
+      cloudflare: 7.5.0
 
   oxc-minify@0.151.0:
     optionalDependencies:
