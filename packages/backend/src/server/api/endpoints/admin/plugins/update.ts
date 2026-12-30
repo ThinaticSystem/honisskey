@@ -46,6 +46,8 @@ export const paramDef = {
 		order: { type: 'integer' },
 	},
 	required: ['id'],
+	// Something to change
+	minProperties: 2,
 } as const;
 
 @Injectable()
