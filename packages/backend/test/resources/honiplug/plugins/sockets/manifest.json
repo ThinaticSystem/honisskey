@@ -1,0 +1,6 @@
+{
+	"apiVersion": 1,
+	"id": "sockets",
+	"version": "0.1.0",
+	"component": "plugin.component.wasm"
+}

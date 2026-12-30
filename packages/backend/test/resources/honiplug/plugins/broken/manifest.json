@@ -1,0 +1,9 @@
+{
+	"apiVersion": 1,
+	"id": "broken",
+	"version": "0.1.0",
+	"component": "plugin.component.wasm",
+	"endpoints": {
+		"admin/broken/wipe": { "params": { "type": "object" } }
+	}
+}

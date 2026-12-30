@@ -3,18 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import * as assert from 'node:assert';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PassThrough } from 'node:stream';
-import { Redis } from 'ioredis';
 import Fastify from 'fastify';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import { ApiCallService } from '@/server/api/ApiCallService.js';
-import { RateLimiterService } from '@/server/api/RateLimiterService.js';
-import { ApiError } from '@/server/api/error.js';
-import { pluginBusy } from '@/server/api/HoniPlugEndpointService.js';
-import { loadConfig } from '@/config.js';
 import Logger from '@/logger.js';
 import { envOption } from '@/env.js';
 import { logManager } from '@/logging/logging-runtime.js';
@@ -105,53 +99,6 @@ describe('ApiCallService structured error logging', () => {
 			envOption.quiet = previousQuiet;
 			logManager.setBackend(new PrettyConsoleBackend({ output: () => undefined }));
 		}
-	});
-});
-
-describe('ApiCallService rate limit of a request that was not run', () => {
-	const key = `rate-test-${process.pid}`;
-	const user = { id: `rate-test-user-${process.pid}` };
-	let redis: Redis;
-	let service: ApiCallService;
-
-	beforeAll(() => {
-		redis = new Redis(loadConfig().redis);
-		const limiter = new RateLimiterService(redis, { getLogger: () => new Logger('limiter') } as never);
-		// It is off outside production
-		limiter['disabled'] = false;
-		const roleService = { getUserPolicies: vi.fn().mockResolvedValue({ rateLimitFactor: 1 }) };
-		service = new ApiCallService({} as never, {} as never, {} as never, {} as never, limiter, roleService as never, { logger: new Logger('api') } as never, {} as never);
-	});
-
-	afterAll(async () => {
-		await redis.del(`limit:${user.id}:${key}`);
-		service.dispose();
-		redis.disconnect();
-	});
-
-	/** The answer of one call of an endpoint that allows 3 a minute: `ran`, or the code of the error */
-	const call = async (exec: () => Promise<unknown>): Promise<string> => {
-		const endpoint = { name: key, meta: { limit: { duration: 60_000, max: 3 } }, params: {}, exec };
-		try {
-			await service['call'](endpoint as never, user as never, null, {}, null, { method: 'POST', ip: '127.0.0.1', headers: {} } as never);
-			return 'ran';
-		} catch (err) {
-			return (err as ApiError).code;
-		}
-	};
-
-	test('is not counted, however often it is asked, and what runs or fails after it is', async () => {
-		const busy = async () => { throw new ApiError(pluginBusy); };
-		const failing = async () => { throw new ApiError({ message: 'No.', code: 'SOMETHING_ELSE', id: '00000000-0000-0000-0000-000000000000' }); };
-		const ran = async () => ({});
-
-		for (let i = 0; i < 10; i++) assert.strictEqual(await call(busy), 'PLUGIN_BUSY');
-		assert.strictEqual(await call(ran), 'ran');
-		assert.strictEqual(await call(failing), 'SOMETHING_ELSE');
-		assert.strictEqual(await call(busy), 'PLUGIN_BUSY');
-		assert.strictEqual(await call(ran), 'ran');
-		assert.strictEqual(await call(ran), 'RATE_LIMIT_EXCEEDED');
-		assert.strictEqual(await call(busy), 'RATE_LIMIT_EXCEEDED');
 	});
 });
 

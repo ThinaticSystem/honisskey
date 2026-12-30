@@ -1,0 +1,6 @@
+{
+	"apiVersion": 1,
+	"id": "second",
+	"version": "0.1.0",
+	"client": { "entry": "client/index.js" }
+}

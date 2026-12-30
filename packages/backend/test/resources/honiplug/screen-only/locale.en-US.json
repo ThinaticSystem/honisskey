@@ -1,4 +1,0 @@
-{
-	"_manifest": { "title": "Screen only", "description": "A test plugin with only a screen" },
-	"greeting": "Hello"
-}

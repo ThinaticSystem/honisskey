@@ -1,0 +1,13 @@
+{
+	"apiVersion": 1,
+	"id": "initfail",
+	"version": "0.1.0",
+	"component": "plugin.component.wasm",
+	"config": {
+		"type": "object",
+		"properties": { "failInit": { "type": "boolean", "default": true } }
+	},
+	"endpoints": {
+		"initfail/run": { "params": { "type": "object", "properties": { "op": { "type": "string" } } } }
+	}
+}

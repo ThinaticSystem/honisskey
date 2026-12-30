@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// A second server process over the database and the Valkey of the test server, as a server with several machines
-// has: the built server (`pnpm build`), on a port of its own. It is not in `test` mode, so it leaves the schema.
+// A second process over the database and the Redis of the test server: the built server (`pnpm build`), on a port of its
+// own. It is not in `test` mode, so it leaves the schema
 
 import { fork } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, path as configPath } from '@/config.js';
 
-export async function startSecondServer(pluginsDir: string) {
+export async function startSecondServer() {
 	const port = loadConfig().port + 2000;
 	const dir = fs.mkdtempSync(join(tmpdir(), 'second-server-'));
 	fs.writeFileSync(join(dir, 'config.yml'), fs.readFileSync(configPath, 'utf8').replace(/^port: .*$/m, `port: ${port}`));
@@ -28,7 +28,6 @@ export async function startSecondServer(pluginsDir: string) {
 			MK_ONLY_SERVER: '1',
 			MK_NO_DAEMONS: '1',
 			MK_DISABLE_CLUSTERING: '1',
-			HONIPLUG_PLUGINS_DIR: pluginsDir,
 		},
 	});
 
@@ -53,8 +52,6 @@ export async function startSecondServer(pluginsDir: string) {
 	}
 
 	return {
-		/** What it has logged so far */
-		output: () => output,
 		stop,
 		call: async (endpoint: string, params: Record<string, unknown>, me: { token: string }) => {
 			const res = await fetch(`http://localhost:${port}/api/${endpoint}`, {
