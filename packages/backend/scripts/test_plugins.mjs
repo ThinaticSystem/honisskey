@@ -18,11 +18,12 @@ const root = mkdtempSync(join(tmpdir(), 'honiplug-e2e-'));
 
 const build = (out, ...args) => execFileSync(process.execPath, ['build.mjs', ...args.slice(0, -1), out, args.at(-1)], { cwd: sources, stdio: 'inherit' });
 
-/** mogomogo with a keep-alive interval that a test can set, and a clean-up every second */
+/** The server half of mogomogo, with a keep-alive interval that a test can set, and a clean-up every second */
 function buildMogomogo(out, ...args) {
 	build(out, ...args, 'mogomogo');
 	const file = join(out, 'mogomogo/manifest.json');
 	const manifest = JSON.parse(readFileSync(file, 'utf8'));
+	delete manifest.client;
 	manifest.config.properties.keepAliveIntervalSec = { type: 'number' };
 	manifest.timers.cleanup.intervalSec = 1;
 	writeFileSync(file, JSON.stringify(manifest));

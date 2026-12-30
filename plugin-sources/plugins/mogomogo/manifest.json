@@ -4,6 +4,59 @@
   "version": "0.15.1",
   "icon": "ti ti-microphone",
   "component": "plugin.component.wasm",
+  "client": {
+    "entry": "client/index.js",
+    "pages": [
+      {
+        "path": "/mogomogo",
+        "navigation": {
+          "before": "games",
+          "policies": [
+            "canMogomogo",
+            "canListenMogomogo"
+          ]
+        }
+      }
+    ],
+    "widgets": [
+      {
+        "name": "broadcasters",
+        "page": "/mogomogo",
+        "policies": [
+          "canListenMogomogo"
+        ]
+      }
+    ],
+    "timelineButton": {
+      "policies": [
+        "canMogomogo"
+      ]
+    },
+    "uses": [
+      "page",
+      "navigation",
+      "widget",
+      "timelineButton",
+      "persistent",
+      "avatar",
+      "userHeader",
+      "userPopup",
+      "adminUser",
+      "api",
+      "stream",
+      "policies",
+      "deviceStore",
+      "userSettings",
+      "onLeave",
+      "notifications",
+      "microphone",
+      "webrtc",
+      "audioPlayback"
+    ],
+    "coreApi": [
+      "i/registry/set"
+    ]
+  },
   "config": {
     "type": "object",
     "additionalProperties": false,
