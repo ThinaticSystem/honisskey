@@ -13,6 +13,7 @@
 		"packages/frontend",
 		"packages/frontend-builder",
 		"packages/frontend-embed",
+		"packages/honiplug-kit",
 		"packages/i18n",
 		"packages/icons-subsetter",
 		"packages/sw",
