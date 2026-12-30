@@ -7,8 +7,7 @@ on:
       - develop
     paths:
       - packages/frontend/**
-      # bundled into the frontend, and the tests of honiplug-client (its package is built with the server side)
-      - plugin-sources/**
+      - packages/honiplug-kit/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -20,8 +19,7 @@ on:
       - master
     paths:
       - packages/frontend/**
-      # bundled into the frontend, and the tests of honiplug-client (its package is built with the server side)
-      - plugin-sources/**
+      - packages/honiplug-kit/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -58,53 +56,6 @@ jobs:
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ./packages/frontend/coverage/coverage-final.json
-
-  honiplug-client:
-    name: Unit tests (honiplug-client)
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v7.0.1
-      with:
-        submodules: true
-    - name: Setup pnpm
-      uses: pnpm/action-setup@v6.1.1
-    - name: Use Node.js
-      uses: actions/setup-node@v7.1.0
-      with:
-        node-version-file: '.node-version'
-        cache: 'pnpm'
-    - run: pnpm i --frozen-lockfile
-    # The Playwright of the frontend: the one that honiplug-client pins hangs in `install` on this version of Node.
-    # The tests find the Chromium that this leaves in the cache of Playwright
-    - name: Playwright install
-      working-directory: packages/frontend
-      run: pnpm exec playwright install --with-deps chromium
-    # The layout tests measure text, so the fonts are these and no others that the machine has
-    - name: Fonts
-      run: |
-        sudo apt-get install -y fonts-wqy-zenhei fonts-dejavu-core
-        printf '%s\n' \
-          '<?xml version="1.0"?>' \
-          '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">' \
-          '<fontconfig>' \
-          '<dir>/usr/share/fonts/truetype/wqy</dir>' \
-          '<dir>/usr/share/fonts/truetype/dejavu</dir>' \
-          "<cachedir>$RUNNER_TEMP/fontconfig-cache</cachedir>" \
-          '</fontconfig>' > "$RUNNER_TEMP/fonts.conf"
-        echo "FONTCONFIG_FILE=$RUNNER_TEMP/fonts.conf" >> "$GITHUB_ENV"
-    - name: Test
-      run: pnpm --filter honiplug-client test
-      timeout-minutes: 20
-    # The package test takes the server side of the plugin as it is built, before the screen side is added to it
-    - name: Build the server side of the plugin
-      working-directory: plugin-sources/plugins
-      run: |
-        pnpm install --frozen-lockfile
-        node build.mjs "$RUNNER_TEMP/plugin-server" mogomogo
-    - name: Test the package
-      run: sh plugin-sources/client/app/mogomogo/package/test/run.sh "$RUNNER_TEMP/plugin-server/mogomogo"
-      timeout-minutes: 10
 
   e2e:
     name: E2E tests (frontend)

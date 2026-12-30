@@ -11,13 +11,14 @@ on:
       - packages/frontend-shared/**
       - packages/frontend-builder/**
       - packages/frontend-embed/**
+      - packages/honiplug-kit/**
+      - plugin-sources/**
       - packages/icons-subsetter/**
       - packages/sw/**
       - packages/misskey-js/**
       - packages/misskey-bubble-game/**
       - packages/misskey-reversi/**
       - packages/shared/eslint.config.js
-      - plugin-sources/client/**
       - scripts/check-dts*.mjs
       - .github/workflows/lint.yml
       - package.json
@@ -30,13 +31,14 @@ on:
       - packages/frontend-shared/**
       - packages/frontend-builder/**
       - packages/frontend-embed/**
+      - packages/honiplug-kit/**
+      - plugin-sources/**
       - packages/icons-subsetter/**
       - packages/sw/**
       - packages/misskey-js/**
       - packages/misskey-bubble-game/**
       - packages/misskey-reversi/**
       - packages/shared/eslint.config.js
-      - plugin-sources/client/**
       - scripts/check-dts*.mjs
       - .github/workflows/lint.yml
       - package.json
@@ -67,6 +69,7 @@ jobs:
         - frontend-shared
         - frontend-builder
         - frontend-embed
+        - honiplug-kit
         - icons-subsetter
         - sw
         - misskey-js
@@ -118,6 +121,9 @@ jobs:
     - run: pnpm i --frozen-lockfile
     - run: pnpm --filter "${{ matrix.workspace }}^..." run build
     - run: pnpm --filter ${{ matrix.workspace }} run typecheck
+    # The screens of plugins, against what the frontend gives them
+    - if: matrix.workspace == 'frontend'
+      run: pnpm --filter frontend exec vue-tsc --noEmit -p ../../plugin-sources/tsconfig.screen.json
 
   check-dts:
     needs: [pnpm_install]
@@ -136,20 +142,3 @@ jobs:
     - run: pnpm i --frozen-lockfile
     - run: node --test scripts/check-dts.test.mjs
     - run: pnpm check-dts
-
-  honiplug-client:
-    needs: [pnpm_install]
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7.0.1
-      with:
-        submodules: true
-    - name: Setup pnpm
-      uses: pnpm/action-setup@v6.1.1
-    - uses: actions/setup-node@v7.1.0
-      with:
-        node-version-file: '.node-version'
-        cache: 'pnpm'
-    - run: pnpm i --frozen-lockfile
-    # Further checks of plugin-sources/client go here
-    - run: pnpm --filter honiplug-client lint
