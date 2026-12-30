@@ -11,16 +11,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkFeatureBanner>
 
 		<MkInfo v-if="isSafeMode" warn>{{ i18n.ts.pluginsAreDisabledBecauseSafeMode }}</MkInfo>
-
-		<div v-else-if="pluginSettings.length > 0" class="_gaps_s">
-			<FormLink v-for="plugin in pluginSettings" :key="plugin.id" :to="`/settings/honiplug/${plugin.id}`">
-				<template #icon><i :class="pluginIconOf(plugin.id) ?? 'ti ti-plug'"></i></template>
-				{{ plugin.title }}
+		<div v-else-if="ids.length > 0" class="_gaps_s">
+			<FormLink v-for="id in ids" :key="id" :to="`/settings/honiplug/${id}`">
+				<template #icon><i :class="iconOf(pluginOf(id)!)"></i></template>
+				{{ titleOf(id) }}
 			</FormLink>
 		</div>
-
-		<MkLoading v-else-if="loading"/>
-
+		<MkLoading v-else-if="plugins.some(plugin => plugin.state === 'loading')"/>
 		<MkResult v-else type="empty"/>
 	</div>
 </SearchMarker>
@@ -32,13 +29,13 @@ import { isSafeMode } from '@@/js/config.js';
 import FormLink from '@/components/form/link.vue';
 import MkFeatureBanner from '@/components/MkFeatureBanner.vue';
 import MkInfo from '@/components/MkInfo.vue';
+import { plugins } from '@/honiplug/plugins.js';
+import { filled, iconOf, pluginOf } from '@/honiplug/slots.js';
+import { titleOf } from '@/honiplug/words.js';
 import { i18n } from '@/i18n.js';
 import { definePage } from '@/page.js';
-import { pluginSettings } from '@/honiplug/host/settings.js';
-import { pluginIconOf, readPluginsForSettings } from '@/honiplug/launch.js';
 
-const isReading = readPluginsForSettings(null);
-const loading = computed(isReading);
+const ids = computed(() => filled('settings').map(({ id }) => id));
 
 definePage(() => ({
 	title: 'HoniPlug',

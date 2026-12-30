@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					</template>
 					<template #right="{ event, timestamp, delta }">
 						<div style="margin: 4px 0;">
-							<XModLog :key="event.id" :log="event" :pluginWords="pluginWords"/>
+							<XModLog :key="event.id" :log="event"/>
 						</div>
 					</template>
 				</MkTl>
@@ -43,11 +43,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, ref, markRaw, onMounted, shallowRef } from 'vue';
+import { computed, ref, markRaw, onMounted } from 'vue';
 import * as Misskey from 'misskey-js';
 import XModLog from './modlog.ModLog.vue';
-import { loadPluginWords } from './honiplug-words.js';
-import type { PluginWords } from './honiplug-words.js';
 import MkSelect from '@/components/MkSelect.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkTl from '@/components/MkTl.vue';
@@ -59,25 +57,15 @@ import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkPaginationControl from '@/components/MkPaginationControl.vue';
 import { Paginator } from '@/utility/paginator.js';
-import { pluginText } from '@/honiplug/texts.js';
-
-// プラグインの記録の種類は、言葉が届いてから絞り込みに足す
-const pluginWords = shallowRef<ReadonlyMap<string, PluginWords>>(new Map());
-const pluginLogTypes = computed(() => [...pluginWords.value].flatMap(([id, words]) => words.logTypes.map(kind => ({
-	label: pluginText(words.texts, ['moderationLogTypes', kind]) ?? `${id}:${kind}`,
-	value: `${id}:${kind}`,
-}))));
-loadPluginWords().then(words => { pluginWords.value = words; });
 
 const {
 	model: type,
 	def: typeDef,
 } = useMkSelect({
-	items: computed(() => [
+	items: [
 		{ label: i18n.ts.all, value: null },
-		...Misskey.moderationLogTypes.map(t => ({ label: i18n.ts._moderationLogTypes[t] ?? t, value: t as string })),
-		...pluginLogTypes.value,
-	]),
+		...Misskey.moderationLogTypes.map(t => ({ label: i18n.ts._moderationLogTypes[t] ?? t, value: t })),
+	],
 	initialValue: null,
 });
 const moderatorId = ref('');
@@ -87,7 +75,7 @@ const paginator = markRaw(new Paginator('admin/show-moderation-logs', {
 	canFetchDetection: 'limit',
 	canSearch: true,
 	computedParams: computed(() => ({
-		type: type.value as Misskey.entities.ModerationLog['type'] | null,
+		type: type.value,
 		userId: moderatorId.value === '' ? null : moderatorId.value,
 	})),
 }));

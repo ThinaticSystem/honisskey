@@ -3,84 +3,88 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { describe, expect, test, vi } from 'vitest';
-import type { App } from 'vue';
-import { closedOnStop, createHost } from '@/honiplug/host.js';
-import { pluginWidgetNames } from '@/honiplug/host/widget.js';
-import { endPlugin } from '@/honiplug/lifetime.js';
+import { expect, test, vi } from 'vitest';
+import type { Host } from 'honiplug-kit/plugin.js';
+import { client, openClient } from './fakes.js';
 
-// 本体の経路の表は、読み込むと本体の画面の全部を引き込むので、空にする
-vi.mock('@/router.definition.js', () => ({ ROUTE_DEF: [] }));
-vi.mock('@/router.js', () => ({ mainRouter: {}, useRouter: () => ({}) }));
-
-/** 閉じたかを控える、偽の窓 */
-function fakeDialogs() {
-	const closed: string[] = [];
-	const answers = new Map<string, () => void>();
-	const opened = (label: string) => new Promise<void>(resolve => answers.set(label, resolve));
-
-	return {
-		closed,
-		answer: async (label: string) => {
-			answers.get(label)!();
-			await Promise.resolve();
-		},
-		dialog: {
-			confirm: ({ text }: { text: string; }) => ({ answered: opened(text).then(() => true), close: () => { closed.push(text); } }),
-			alert: ({ text }: { text: string; }) => ({ closed: opened(text), close: () => { closed.push(text); } }),
-			waiting: ({ label }: { label: string; }) => ({ done: () => {}, close: () => { closed.push(label); } }),
-		},
-	};
+async function openHost(server: Partial<Parameters<typeof openClient>[0]> = {}, declared: Parameters<typeof client>[1] = {}) {
+	let host!: Host;
+	const opened = await openClient({ clients: [client('my-plugin', declared)], code: { 'my-plugin': given => { host = given; return {}; } }, ...server });
+	await opened.startPlugins();
+	return { ...opened, host };
 }
 
-describe('無効にされたプラグイン', () => {
-	test('出したままの確かめ・誤り・待ちの窓は、閉じる。閉じた後の窓と、ほかのプラグインの窓には、触らない', async () => {
-		const dialogs = fakeDialogs();
-		const own = closedOnStop('window-owner', dialogs.dialog);
-		const other = closedOnStop('window-bystander', dialogs.dialog);
+test('texts of a plugin are not read as MFM', async () => {
+	const { host, os } = await openHost();
+	await host.confirm({ title: '$[tada a]', text: '**a** </plain> @admin', okText: 'Go' });
 
-		own.confirm({ text: 'confirm' });
-		own.alert({ text: 'alert' });
-		own.waiting({ label: 'waiting' });
-		own.alert({ text: 'answered' });
-		own.waiting({ label: 'finished' }).done();
-		other.alert({ text: 'bystander' });
-		await dialogs.answer('answered');
-
-		endPlugin('window-owner', 'disabled');
-
-		// 後から出した窓から閉じる
-		expect(dialogs.closed).toStrictEqual(['waiting', 'alert', 'confirm']);
+	expect(os.confirm).toHaveBeenCalledWith({
+		type: 'warning',
+		okText: 'Go',
+		title: '<plain>$[tada a]</plain>',
+		text: '<plain>**a** <</plain><plain>/plain> @admin</plain>',
 	});
 });
 
-describe('宣言に無いウィジェット', () => {
-	const app = { component: () => {} } as unknown as App;
-
-	function hostOf(id: string, declared: string[]) {
-		const client = { id, pages: [], widgets: declared.map(name => ({ name })), achievements: [] };
-		const lent = { parts: { createParts: () => ({}) }, dialogs: {} };
-		return createHost(app, client as never, { slots: new Map(), words: {}, lent: lent as never });
-	}
-
-	const addedBy = (id: string) => pluginWidgetNames.value.filter(name => name.startsWith(`honiplug:${id}:`));
-
-	test('宣言した名前は足す', () => {
-		const host = hostOf('declaring', ['box']);
-
-		host.widget({ name: 'box', title: 'Box', mount: () => () => {} });
-
-		expect(addedBy('declaring')).toStrictEqual(['honiplug:declaring:box']);
+test('its words come with their arguments, and a policy by its own name', async () => {
+	const { host } = await openHost({
+		words: { 'my-plugin': { menu: { hello: 'Hello, {name}! {other}' } } },
+		policies: { 'my-plugin:limit': 3, 'other:limit': 5 },
 	});
 
-	test('宣言に無い名前は、記録して無視し、返った口は呼んでも何も起きない', () => {
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		const host = hostOf('mine', ['box']);
+	expect(host.t('menu.hello', { name: 'Ai' })).toBe('Hello, Ai! {other}');
+	expect(host.t('menu.constructor')).toBe('menu.constructor');
+	expect(host.policy('limit')).toBe(3);
+});
 
-		host.widget({ name: 'other', title: 'Other', mount: () => () => {} }).show(false);
+test('settings are kept in the registry of the account', async () => {
+	const saved = vi.fn();
+	const { host, api } = await openHost({
+		api: { 'i/registry/get-all': () => ({ volume: 30 }), 'i/registry/set': saved },
+	}, { userSettings: { properties: { volume: { default: 50 }, loud: { default: true } } } });
 
-		expect(addedBy('mine')).toStrictEqual([]);
-		expect(warn).toHaveBeenCalledWith(expect.any(String), 'mine', 'other');
-		warn.mockRestore();
-	});
+	expect({ ...host.settings }).toEqual({ volume: 30, loud: true });
+	expect(api).toHaveBeenCalledWith('i/registry/get-all', { scope: ['client', 'honiplug', 'my_plugin'] });
+
+	host.settings.volume = 10;
+	expect(host.settings.volume).toBe(10);
+	expect(saved).toHaveBeenCalledWith({ scope: ['client', 'honiplug', 'my_plugin'], key: 'volume', value: 10 });
+});
+
+test('a request that the server was too busy for is sent again, and no other', async () => {
+	const refusal = (code: string) => Object.assign(new Error(code), { code });
+	const answer = vi.fn().mockRejectedValueOnce(refusal('PLUGIN_BUSY')).mockResolvedValueOnce('done').mockRejectedValueOnce(refusal('INTERNAL_ERROR'));
+	const { host } = await openHost({ api: { 'my-plugin/start': answer } });
+
+	await expect(host.api('my-plugin/start')).resolves.toBe('done');
+	await expect(host.api('my-plugin/start')).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
+	expect(answer).toHaveBeenCalledTimes(3);
+});
+
+test('a channel tells when it was entered, and `main` gives only the events of the plugin', async () => {
+	const { host, stream } = await openHost();
+	const onNews = vi.fn();
+	const onConnected = vi.fn();
+	const onOwn = vi.fn();
+
+	const leave = host.stream('news', { item: onNews, _connected_: onConnected });
+	const news = stream.channels.find(({ channel }) => channel === 'my-plugin:news')!;
+	expect(stream.sent).toEqual([{ type: 'connect', body: { channel: 'my-plugin:news', id: news.id, params: {}, pong: true } }]);
+	expect(onConnected).not.toHaveBeenCalled();
+
+	stream.emit('connected', { id: 'another' });
+	stream.emit('connected', { id: news.id });
+	expect(onConnected).toHaveBeenCalledOnce();
+	news.emit('item', 1);
+	expect(onNews).toHaveBeenCalledWith(1);
+
+	host.stream('main', { changed: onOwn });
+	stream.tell('changed');
+	expect(onOwn).not.toHaveBeenCalled();
+	stream.tell('my-plugin:changed');
+	expect(onOwn).toHaveBeenCalledOnce();
+
+	leave();
+	expect(news.isLeft).toBe(true);
+	expect(() => host.stream('news', {})).not.toThrow();
 });

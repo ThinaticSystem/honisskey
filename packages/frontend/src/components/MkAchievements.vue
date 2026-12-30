@@ -10,26 +10,26 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div :class="$style.icon">
 				<div
 					:class="[$style.iconFrame, {
-						[$style.iconFrame_bronze]: badgeOf(achievement.name).frame === 'bronze',
-						[$style.iconFrame_silver]: badgeOf(achievement.name).frame === 'silver',
-						[$style.iconFrame_gold]: badgeOf(achievement.name).frame === 'gold',
-						[$style.iconFrame_platinum]: badgeOf(achievement.name).frame === 'platinum',
+						[$style.iconFrame_bronze]: ACHIEVEMENT_BADGES[achievement.name].frame === 'bronze',
+						[$style.iconFrame_silver]: ACHIEVEMENT_BADGES[achievement.name].frame === 'silver',
+						[$style.iconFrame_gold]: ACHIEVEMENT_BADGES[achievement.name].frame === 'gold',
+						[$style.iconFrame_platinum]: ACHIEVEMENT_BADGES[achievement.name].frame === 'platinum',
 					}]"
 				>
-					<div :class="[$style.iconInner]" :style="{ background: badgeOf(achievement.name).bg ?? '' }">
-						<img :class="$style.iconImg" :src="badgeOf(achievement.name).img">
+					<div :class="[$style.iconInner]" :style="{ background: ACHIEVEMENT_BADGES[achievement.name].bg ?? '' }">
+						<img :class="$style.iconImg" :src="ACHIEVEMENT_BADGES[achievement.name].img">
 					</div>
 				</div>
 			</div>
 			<div :class="$style.body">
 				<div :class="$style.header">
-					<span :class="$style.title">{{ wordsOf(achievement.name).title }}</span>
+					<span :class="$style.title">{{ achievementWords(achievement.name).title }}</span>
 					<span :class="$style.time">
 						<time v-tooltip="new Date(achievement.unlockedAt).toLocaleString()">{{ new Date(achievement.unlockedAt).getFullYear() }}/{{ new Date(achievement.unlockedAt).getMonth() + 1 }}/{{ new Date(achievement.unlockedAt).getDate() }}</time>
 					</span>
 				</div>
-				<div :class="$style.description">{{ withDescription ? wordsOf(achievement.name).description : '???' }}</div>
-				<div v-if="'flavor' in wordsOf(achievement.name) && withDescription" :class="$style.flavor">{{ (wordsOf(achievement.name) as { flavor: string; }).flavor }}</div>
+				<div :class="$style.description">{{ withDescription ? achievementWords(achievement.name).description : '???' }}</div>
+				<div v-if="achievementWords(achievement.name).flavor && withDescription" :class="$style.flavor">{{ achievementWords(achievement.name).flavor }}</div>
 			</div>
 		</div>
 		<template v-if="withLocked">
@@ -56,8 +56,8 @@ import * as Misskey from 'misskey-js';
 import { onMounted, ref, computed } from 'vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { i18n } from '@/i18n.js';
+import { achievementWords } from '@/honiplug/core-lists.js';
 import { ACHIEVEMENT_TYPES, ACHIEVEMENT_BADGES, claimAchievement } from '@/utility/achievements.js';
-import { pluginAchievements, loadPluginAchievements } from '@/honiplug/achievements.js';
 
 const props = withDefaults(defineProps<{
 	user: Misskey.entities.User;
@@ -68,20 +68,16 @@ const props = withDefaults(defineProps<{
 	withDescription: true,
 });
 
-const fetched = ref<Misskey.entities.UsersAchievementsResponse | null>(null);
-// 本体の名前の後ろに、入のプラグインの実績
-const names = computed<string[]>(() => [...ACHIEVEMENT_TYPES, ...pluginAchievements.value.map(x => x.name)]);
-// 本体の分は、プラグインの訳語を待たずに出す。プラグインの分は、届いたら足される
-const achievements = computed(() => fetched.value == null ? null : names.value.flatMap(name => fetched.value?.find(x => x.name === name) ?? []));
-const lockedAchievements = computed(() => names.value.filter(x => !(achievements.value ?? []).some(a => a.name === x)));
-const pluginOf = (name: string) => pluginAchievements.value.find(x => x.name === name);
-const badgeOf = (name: string) => pluginOf(name) ?? ACHIEVEMENT_BADGES[name as typeof ACHIEVEMENT_TYPES[number]];
-const wordsOf = (name: string) => pluginOf(name) ?? i18n.ts._achievements._types[`_${name}` as `_${typeof ACHIEVEMENT_TYPES[number]}`];
+const achievements = ref<Misskey.entities.UsersAchievementsResponse | null>(null);
+const lockedAchievements = computed(() => ACHIEVEMENT_TYPES.filter(x => !(achievements.value ?? []).some(a => a.name === x)));
 
 function _fetch_() {
-	loadPluginAchievements(true);
 	misskeyApi('users/achievements', { userId: props.user.id }).then(res => {
-		fetched.value = res;
+		achievements.value = [];
+		for (const t of ACHIEVEMENT_TYPES) {
+			const a = res.find(x => x.name === t);
+			if (a) achievements.value.push(a);
+		}
 		//achievements = res.sort((a, b) => b.unlockedAt - a.unlockedAt);
 	});
 }

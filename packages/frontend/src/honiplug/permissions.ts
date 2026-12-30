@@ -3,27 +3,52 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Permissions of server plugins on the screens that give a token to an app. The server decides which can be given
+// The permissions of plugins on the screens where an app asks for them
 
-import { ref, shallowRef } from 'vue';
-import { lang } from '@@/js/config.js';
+import { shallowRef } from 'vue';
 import type * as Misskey from 'misskey-js';
+import { parsePermission } from '@/honiplug/names.js';
+import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
+import { lang } from '@@/js/config.js';
 
-export type PluginPermission = Misskey.entities.PluginsPermissionsResponse[number];
+/** What the server can give to an app now */
+const given = shallowRef<Misskey.entities.PluginsPermissionsResponse | null>(null);
+let asked: Promise<Misskey.entities.PluginsPermissionsResponse> | null = null;
 
-/** `read:plugin:<id>` and the like. No permission of core has this form */
-export const isPluginPermission = (permission: string): boolean => /^(?:read|write|write:admin):plugin:/.test(permission);
-
-/** What can be given now, read only when `needed`. Empty while it is read, and when it cannot be */
-export function usePluginPermissions(needed: boolean) {
-	const offered = shallowRef<readonly PluginPermission[]>([]);
-	const loading = ref(needed);
-	if (needed) {
-		misskeyApi('plugins/permissions', { lang })
-			.then(found => { offered.value = found; })
-			.catch(err => console.warn('failed to read the permissions of plugins:', err))
-			.finally(() => { loading.value = false; });
+export async function loadPluginPermissions(): Promise<string[]> {
+	try {
+		asked ??= misskeyApi('plugins/permissions', { lang });
+		given.value = await asked;
+	} catch (err) {
+		console.error('HoniPlug: failed to get the permissions:', err);
+		asked = null;
 	}
-	return { offered, loading };
+	return (given.value ?? []).map(({ permission }) => permission);
+}
+
+export const isPluginPermission = (permission: string) => parsePermission(permission) != null;
+
+/** Those of plugins after those of core */
+export const coreFirst = <T extends string>(permissions: T[]): T[] => permissions.toSorted((a, b) => Number(isPluginPermission(a)) - Number(isPluginPermission(b)));
+
+/**
+ * What a permission allows. For one of a plugin: which plugin, and the kind of access in words that the plugin cannot
+ * choose. Reactive: until its words are here, and when it cannot be given, it is the permission itself
+ */
+export function permissionText(permission: string): string {
+	const parsed = parsePermission(permission);
+	if (parsed == null) return i18n.ts._permissions[permission as keyof typeof i18n.ts._permissions] ?? permission;
+
+	void loadPluginPermissions();
+	const found = given.value?.find(x => x.permission === permission);
+	if (found == null) return permission;
+
+	const isolate = (text: string) => `\u2068${text}\u2069`;
+	return i18n.tsx._honiplug.permissionOfPlugin({
+		name: isolate(found.pluginName),
+		id: found.pluginId,
+		access: i18n.ts._honiplug._access[parsed.access === 'write:admin' ? 'admin' : parsed.access],
+		description: isolate(found.description ?? ''),
+	});
 }

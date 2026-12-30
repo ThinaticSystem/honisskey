@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@ok="save()"
 	@closed="emit('closed')"
 >
-	<template #header><i class="ti ti-icons"></i> {{ pluginWidgetTitle(widgetName) ?? i18n.ts._widgets[widgetName] ?? widgetName }}</template>
+	<template #header><i class="ti ti-icons"></i> {{ widgetTitle(widgetName) }}</template>
 
 	<MkPreviewWithControls>
 		<template #preview>
@@ -29,7 +29,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						:style="{ transform: widgetStyle }"
 					>
 						<component
-							:is="`widget-${widgetName}`"
+							:is="widgetComponent(widgetName)"
 							:widget="{ name: widgetName, id: '__PREVIEW__', data: settings }"
 						></component>
 					</div>
@@ -53,7 +53,7 @@ import type { Form } from '@/utility/form.js';
 import type { WidgetName } from '@/widgets/index.js';
 import { deepClone } from '@/utility/clone.js';
 import { i18n } from '@/i18n.js';
-import { pluginWidgetTitle } from '@/honiplug/host/widget.js';
+import { widgetComponent, widgetTitle } from '@/honiplug/slots.js';
 import MkModalWindow from '@/components/MkModalWindow.vue';
 import MkForm from '@/components/MkForm.vue';
 

@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</div>
 							<span v-if="$i && $i.id != user.id && user.isFollowed" class="followed">{{ i18n.ts.followsYou }}</span>
 							<div class="actions">
-								<HoniPlugPlace v-if="$i" name="user.header" :pointed="user"/>
+								<HoniPlugUserSlot v-if="$i" name="userHeader" :user="user"/>
 								<button class="menu _button" @click="menu"><i class="ti ti-dots"></i></button>
 								<MkFollowButton v-if="$i?.id != user.id" v-model:user="user" :inline="true" :transparent="false" :full="true" class="koudoku"/>
 							</div>
@@ -189,7 +189,7 @@ import { prefer } from '@/preferences.js';
 import MkPullToRefresh from '@/components/MkPullToRefresh.vue';
 import { isBirthday } from '@/utility/is-birthday.js';
 import type XTimeline_TypeReferenceOnly from './index.timeline.vue';
-import { HoniPlugPlace } from '@/honiplug/host/place.js';
+import HoniPlugUserSlot from '@/honiplug/UserSlot.vue';
 
 function calcAge(birthdate: string): number {
 	const date = new Date(birthdate);

@@ -15,7 +15,10 @@ export type MkABehavior = 'window' | 'browser' | null;
 
 <script lang="ts" setup>
 import { computed, inject, useTemplateRef } from 'vue';
-import { followLink, openLinkMenu } from '@/utility/link-handlers.js';
+import { url } from '@@/js/config.js';
+import * as os from '@/os.js';
+import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
+import { i18n } from '@/i18n.js';
 import { useRouter } from '@/router.js';
 
 const props = withDefaults(defineProps<{
@@ -48,10 +51,65 @@ const active = computed(() => {
 });
 
 function onContextmenu(ev: PointerEvent) {
-	openLinkMenu(ev, props.to, router);
+	const selection = window.getSelection();
+	if (selection && selection.toString() !== '') return;
+	os.contextMenu([{
+		type: 'label',
+		text: props.to,
+	}, {
+		icon: 'ti ti-app-window',
+		text: i18n.ts.openInWindow,
+		action: () => {
+			os.pageWindow(props.to);
+		},
+	}, {
+		icon: 'ti ti-player-eject',
+		text: i18n.ts.showInPage,
+		action: () => {
+			router.pushByPath(props.to, 'forcePage');
+		},
+	}, { type: 'divider' }, {
+		icon: 'ti ti-external-link',
+		text: i18n.ts.openInNewTab,
+		action: () => {
+			window.open(props.to, '_blank', 'noopener');
+		},
+	}, {
+		icon: 'ti ti-link',
+		text: i18n.ts.copyLink,
+		action: () => {
+			copyToClipboard(`${url}${props.to}`);
+		},
+	}], ev);
+}
+
+function openWindow() {
+	os.pageWindow(props.to);
 }
 
 function nav(ev: PointerEvent) {
-	followLink(ev, props.to, { router, behavior: behavior.value, inWindow: isWindow });
+	// 制御キーとの組み合わせは無視（shiftを除く）
+	if (ev.metaKey || ev.altKey || ev.ctrlKey) return;
+
+	ev.preventDefault();
+
+	if (behavior.value === 'browser') {
+		if (isWindow) {
+			window.open(props.to, '_blank', 'noopener');
+		} else {
+			window.location.href = props.to;
+		}
+		return;
+	}
+
+	if (behavior.value === 'window') {
+		return openWindow();
+	}
+
+	if (ev.shiftKey) {
+		return openWindow();
+	}
+
+	router.pushByPath(props.to, ev.ctrlKey ? 'forcePage' : null);
 }
 </script>

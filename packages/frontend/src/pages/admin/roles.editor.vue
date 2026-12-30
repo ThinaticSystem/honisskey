@@ -128,8 +128,7 @@ const props = defineProps<{
 const role = ref((() => {
 	const base = deepClone(props.modelValue);
 	// fill missing policy
-	// プラグインの許可の鍵（`<id>:<名前>`）は、サーバーの基本の値（meta の policies）にある
-	for (const ROLE_POLICY of [...Misskey.rolePolicies, ...Object.keys(instance.policies).filter(x => x.includes(':')) as typeof Misskey.rolePolicies[number][]]) {
+	for (const ROLE_POLICY of Misskey.rolePolicies) {
 		if (base.policies[ROLE_POLICY] == null) {
 			base.policies[ROLE_POLICY] = {
 				useDefault: true,

@@ -20,10 +20,7 @@ export const TIPS = [
 	'abuses',
 ] as const;
 
-/** 本体のヒントか、honiplug のプラグインのヒント（`honiplug:<id>:<状態の名前>`） */
-export type TipKey = typeof TIPS[number] | `honiplug:${string}`;
-
-export function closeTip(tip: TipKey) {
+export function closeTip(tip: typeof TIPS[number]) {
 	store.set('tips', {
 		...store.r.tips.value,
 		[tip]: true,
@@ -35,8 +32,7 @@ export function resetAllTips() {
 }
 
 export function hideAllTips() {
-	// プラグインのヒントは鍵を知らないので、「全部」の印も書く
-	const v = { '*': true } as Record<typeof TIPS[number] | '*', boolean>;
+	const v = {} as Record<typeof TIPS[number], boolean>;
 	for (const k of TIPS) {
 		v[k] = true;
 	}

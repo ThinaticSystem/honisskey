@@ -230,11 +230,11 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.performance,
 		to: '/admin/performance',
 		active: currentPage.value?.route.name === 'performance',
-	}, ...(iAmAdmin ? [{ // 一覧と承認の口（admin/plugins/*）が管理者だけなので、管理者にだけ出す
+	}, ...(iAmAdmin ? [{
 		icon: 'ti ti-plug',
 		text: i18n.ts._honiplug.title,
-		to: '/admin/plugins',
-		active: currentPage.value?.route.name === 'plugins',
+		to: '/admin/honiplug',
+		active: currentPage.value?.route.name === 'honiplug',
 	}] : [])],
 }, {
 	title: i18n.ts.info,

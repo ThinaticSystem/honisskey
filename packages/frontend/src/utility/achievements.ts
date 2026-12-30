@@ -487,14 +487,11 @@ export const ACHIEVEMENT_BADGES = {
  */
 } as const;
 
-/** 本体の名前か、プラグインの「<id>:<名前>」 */
-type AchievementName = typeof ACHIEVEMENT_TYPES[number] | `${string}:${string}`;
-
-export const claimedAchievements: string[] = ($i && $i.achievements) ? $i.achievements.map(x => x.name) : [];
+export const claimedAchievements: typeof ACHIEVEMENT_TYPES[number][] = ($i && $i.achievements) ? $i.achievements.map(x => x.name as typeof ACHIEVEMENT_TYPES[number]) : [];
 
 const claimingQueue = new Set<string>();
 
-export async function claimAchievement(type: AchievementName) {
+export async function claimAchievement(type: typeof ACHIEVEMENT_TYPES[number]) {
 	if ($i == null) return;
 	if ($i.movedTo) return;
 	if (claimedAchievements.includes(type)) return;
@@ -504,7 +501,7 @@ export async function claimAchievement(type: AchievementName) {
 	window.setTimeout(() => {
 		claimingQueue.delete(type);
 	}, 500);
-	misskeyApi('i/claim-achievement', { name: type as typeof ACHIEVEMENT_TYPES[number] });
+	misskeyApi('i/claim-achievement', { name: type });
 }
 
 if (_DEV_) {

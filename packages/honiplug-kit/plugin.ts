@@ -36,7 +36,8 @@ export type StreamHandlers = Record<string, (body: any) => void> & {
 
 export type Host = {
 	id: string;
-	user: Misskey.entities.MeDetailed | null;
+	/** Reactive */
+	user: Misskey.entities.MeDetailed & { token: string; } | null;
 
 	/** The value of a role policy of the plugin, by its own name. Reactive */
 	policy: (name: string) => boolean | number | undefined;

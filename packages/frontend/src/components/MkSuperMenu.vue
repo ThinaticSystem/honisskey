@@ -169,7 +169,7 @@ function execSearch(value: string) {
 
 		// label, keywords, texts の順に優先して表示
 
-		const items = Array.from(searchIndexItemById.values()).filter(item => !item.unlisted);
+		const items = Array.from(searchIndexItemById.values());
 		const matchedIds = new Set<string>();
 
 		for (const item of items) {

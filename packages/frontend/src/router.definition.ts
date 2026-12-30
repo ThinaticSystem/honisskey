@@ -503,9 +503,9 @@ export const ROUTE_DEF = [{
 		name: 'performance',
 		component: page(() => import('@/pages/admin/performance.vue')),
 	}, {
-		path: '/plugins',
-		name: 'plugins',
-		component: page(() => import('@/pages/admin/honiplug-plugins.vue')),
+		path: '/honiplug',
+		name: 'honiplug',
+		component: page(() => import('@/pages/admin/honiplug.vue')),
 	}, {
 		path: '/invites',
 		name: 'invites',
@@ -617,5 +617,6 @@ export const ROUTE_DEF = [{
 	loginRequired: true,
 }, {
 	path: '/:(*)',
-	component: page(() => import('@/pages/not-found.vue')),
+	// Not found, unless a plugin has it
+	component: page(() => import('@/pages/honiplug.vue')),
 }] as const satisfies RouteDef[];

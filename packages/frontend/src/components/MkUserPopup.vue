@@ -47,7 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<div>{{ number(user.followersCount) }}</div>
 				</MkA>
 			</div>
-			<HoniPlugPlace v-if="$i" name="user.popup" :pointed="user"/>
+			<HoniPlugUserSlot v-if="$i" name="userPopup" :user="user"/>
 			<button class="_button" :class="$style.menu" @click="showMenu"><i class="ti ti-dots"></i></button>
 			<MkFollowButton v-if="$i && user.id != $i.id" v-model:user="user" :class="$style.follow" mini/>
 		</div>
@@ -72,7 +72,7 @@ import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { isFollowingVisibleForMe, isFollowersVisibleForMe } from '@/utility/isFfVisibleForMe.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
-import { HoniPlugPlace } from '@/honiplug/host/place.js';
+import HoniPlugUserSlot from '@/honiplug/UserSlot.vue';
 
 const props = defineProps<{
 	showing: boolean;

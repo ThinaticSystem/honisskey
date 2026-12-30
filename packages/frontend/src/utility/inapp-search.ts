@@ -13,8 +13,6 @@ export type SearchIndexItem = {
 	keywords: string[];
 	texts: string[];
 	icon?: string;
-	/** 検索の結果には出さず、親の名前としてだけ使う */
-	unlisted?: boolean;
 };
 
 export function genSearchIndexes(generated: GeneratedSearchIndexItem[]): SearchIndexItem[] {

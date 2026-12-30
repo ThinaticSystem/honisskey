@@ -45,7 +45,7 @@ import { deepMerge } from '@/utility/merge.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { availableBasicTimelines, hasWithReplies, isAvailableBasicTimeline, isBasicTimeline, basicTimelineIconClass } from '@/timelines.js';
 import { prefer } from '@/preferences.js';
-import { pluginTimelineTabs } from '@/honiplug/host/timeline-button.js';
+import { pluginTimelineTabs } from '@/honiplug/slots.js';
 
 const tlComponent = useTemplateRef('tlComponent');
 

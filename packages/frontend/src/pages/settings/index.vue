@@ -51,10 +51,9 @@ import { enableAutoBackup, getPreferencesProfileMenu } from '@/preferences/utili
 import { store } from '@/store.js';
 import { signout } from '@/signout.js';
 import { genSearchIndexes } from '@/utility/inapp-search.js';
-import { withPluginSettingsIndex } from '@/honiplug/host/settings.js';
 import { enableStoragePersistence, getStoragePersistenceStatusRef, storagePersistenceSupported, skipStoragePersistence } from '@/utility/storage.js';
 
-const searchIndex = withPluginSettingsIndex(await import('search-index:settings').then(({ searchIndexes }) => genSearchIndexes(searchIndexes)));
+const searchIndex = await import('search-index:settings').then(({ searchIndexes }) => genSearchIndexes(searchIndexes));
 
 const storagePersisted = await getStoragePersistenceStatusRef();
 

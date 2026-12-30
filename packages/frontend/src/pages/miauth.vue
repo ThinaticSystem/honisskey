@@ -12,8 +12,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:name="name"
 				:icon="icon || undefined"
 				:permissions="_permissions"
-				:offeredPluginPermissions="offeredPluginPermissions"
-				:manualWaiting="loadingPluginPermissions"
 				@accept="onAccept"
 				@deny="onDeny"
 			>
@@ -36,7 +34,7 @@ import MkAuthConfirm from '@/components/MkAuthConfirm.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
-import { isPluginPermission, usePluginPermissions } from '@/honiplug/permissions.js';
+import { isPluginPermission } from '@/honiplug/permissions.js';
 
 const props = defineProps<{
 	session: string;
@@ -46,11 +44,9 @@ const props = defineProps<{
 	permission?: string; // コンマ区切り
 }>();
 
-const requested = computed(() => props.permission ? props.permission.split(',') : []);
-const { offered: offeredPluginPermissions, loading: loadingPluginPermissions } = usePluginPermissions(requested.value.some(isPluginPermission));
-
-// What is shown is what is given: unknown ones are left out, and so are those of plugins that cannot be given
-const _permissions = computed(() => requested.value.filter(p => (Misskey.permissions as readonly string[]).includes(p) || offeredPluginPermissions.value.some(x => x.permission === p)));
+const _permissions = computed(() => {
+	return (props.permission ? props.permission.split(',').filter(p => (Misskey.permissions as readonly string[]).includes(p) || isPluginPermission(p)) : []);
+});
 
 const authRoot = useTemplateRef('authRoot');
 
