@@ -870,6 +870,9 @@ importers:
       frontend-shared:
         specifier: workspace:*
         version: link:../frontend-shared
+      honiplug-client:
+        specifier: workspace:*
+        version: link:../../plugin-sources/client
       i18n:
         specifier: workspace:*
         version: link:../i18n

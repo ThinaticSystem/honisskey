@@ -57,9 +57,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<div v-if="permissions && permissions.length > 0" class="_gaps_s" :class="$style.permissionRoot">
 				<div>{{ name ? i18n.tsx._auth.permission({ name }) : i18n.ts._auth.permissionAsk }}</div>
 				<div :class="$style.permissionListWrapper">
-					<ul :class="$style.permissionList">
-						<li v-for="p in permissions" :key="p">{{ i18n.ts._permissions[p] }}</li>
+					<ul v-if="corePermissions.length > 0" :class="$style.permissionList">
+						<li v-for="p in corePermissions" :key="p">{{ i18n.ts._permissions[p] }}</li>
 					</ul>
+					<template v-if="pluginPermissions.length > 0">
+						<div :class="$style.pluginPermissionHeader">{{ i18n.ts._honiplug.title }}</div>
+						<ul :class="$style.permissionList">
+							<li v-for="p in pluginPermissions" :key="p"><HoniPlugPermission :permission="p" :offered="offeredPluginPermissions ?? []"/></li>
+						</ul>
+					</template>
 				</div>
 			</div>
 			<slot name="consentAdditionalInfo"></slot>
@@ -118,6 +124,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
+import HoniPlugPermission from '@/components/HoniPlugPermission.vue';
+import type { PluginPermission } from '@/honiplug/permissions.js';
+import { isPluginPermission } from '@/honiplug/permissions.js';
 import { $i } from '@/i.js';
 import { getAccounts, getAccountWithSigninDialog, getAccountWithSignupDialog } from '@/accounts.js';
 import { i18n } from '@/i18n.js';
@@ -128,7 +137,9 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 const props = defineProps<{
 	name?: string;
 	icon?: string;
-	permissions?: (typeof Misskey.permissions[number])[];
+	/** Those of core and of server plugins */
+	permissions?: string[];
+	offeredPluginPermissions?: readonly PluginPermission[];
 	manualWaiting?: boolean;
 	waitOnDeny?: boolean;
 }>();
@@ -137,6 +148,9 @@ const emit = defineEmits<{
 	(ev: 'accept', token: string): void;
 	(ev: 'deny', token: string): void;
 }>();
+
+const corePermissions = computed(() => (props.permissions ?? []).filter((p): p is typeof Misskey.permissions[number] => !isPluginPermission(p)));
+const pluginPermissions = computed(() => (props.permissions ?? []).filter(isPluginPermission));
 
 const waiting = ref(true);
 const _waiting = computed(() => waiting.value || props.manualWaiting);
@@ -363,6 +377,16 @@ defineExpose({
 	margin: 0 0 0 1.5em;
 	padding: 0;
 	font-size: 90%;
+}
+
+.pluginPermissionHeader {
+	margin: 8px 0 4px;
+	font-size: 90%;
+	font-weight: bold;
+
+	&:first-child {
+		margin-top: 0;
+	}
 }
 
 .accountSelectorLabel {

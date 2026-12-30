@@ -12,6 +12,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:name="name"
 				:icon="logo"
 				:permissions="permissions"
+				:offeredPluginPermissions="offeredPluginPermissions"
+				:manualWaiting="loadingPluginPermissions"
 				:waitOnDeny="true"
 				@accept="onAccept"
 				@deny="onDeny"
@@ -25,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import * as Misskey from 'misskey-js';
 import { definePage } from '@/page.js';
 import MkAuthConfirm from '@/components/MkAuthConfirm.vue';
+import { isPluginPermission, usePluginPermissions } from '@/honiplug/permissions.js';
 
 const transactionIdMeta = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:transaction-id"]');
 if (transactionIdMeta) {
@@ -33,7 +36,9 @@ if (transactionIdMeta) {
 
 const name = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:client-name"]')?.content;
 const logo = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:client-logo"]')?.content;
-const permissions = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:scope"]')?.content.split(' ').filter((p): p is typeof Misskey.permissions[number] => (Misskey.permissions as readonly string[]).includes(p)) ?? [];
+const permissions = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:scope"]')?.content.split(' ').filter(p => (Misskey.permissions as readonly string[]).includes(p) || isPluginPermission(p)) ?? [];
+// The server only lists what can be given, so all of them are shown, also those whose words cannot be read
+const { offered: offeredPluginPermissions, loading: loadingPluginPermissions } = usePluginPermissions(permissions.some(isPluginPermission));
 
 function doPost(token: string, decision: 'accept' | 'deny') {
 	const form = window.document.createElement('form');

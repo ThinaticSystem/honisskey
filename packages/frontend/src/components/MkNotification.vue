@@ -121,7 +121,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ notification.invitation.room.name }}
 			</div>
 			<MkA v-else-if="notification.type === 'achievementEarned'" :class="$style.text" to="/my/achievements">
-				{{ i18n.ts._achievements._types[`_${notification.achievement}`].title }}
+				{{ achievementTitle(notification.achievement) }}
 			</MkA>
 			<MkA v-else-if="notification.type === 'exportCompleted'" :class="$style.text" :to="`/my/drive/file/${notification.fileId}`">
 				{{ i18n.ts.showFile }}
@@ -176,7 +176,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkReactionIcon from '@/components/MkReactionIcon.vue';
 import MkButton from '@/components/MkButton.vue';
@@ -187,6 +187,7 @@ import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { ensureSignin } from '@/i.js';
 import { checkWordMute } from '@/utility/check-word-mute.js';
+import { achievementTitle, loadPluginAchievements } from '@/honiplug/achievements.js';
 
 const $i = ensureSignin();
 
@@ -199,6 +200,11 @@ const props = withDefaults(defineProps<{
 	withTime: false,
 	full: false,
 	contentVisibilityAuto: true,
+});
+
+// プラグインの実績の題は、訳語を読んでから出る。引けない名前は「実績を獲得」だけになる
+onMounted(() => {
+	if (props.notification.type === 'achievementEarned' && props.notification.achievement.includes(':')) loadPluginAchievements();
 });
 
 type ExportCompletedNotification = Misskey.entities.Notification & { type: 'exportCompleted' };

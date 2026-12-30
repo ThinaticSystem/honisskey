@@ -1,0 +1,89 @@
+/*
+ * SPDX-FileCopyrightText: syuilo and misskey-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+// 承認されて入のプラグインの実績。一覧はサーバーの meta の pluginClients[].achievements、題と説明は訳語の _manifest.achievements
+// 名前は「<プラグインの id>:<名前>」。本体の実績の名前に「:」はない。題の引けない実績は、その1つを出さないだけにする
+
+import { shallowRef } from 'vue';
+import { isSafeMode } from '@@/js/config.js';
+import { i18n } from '@/i18n.js';
+import { assetUrl, embeddedList, fetchList } from '@/honiplug/client-list.js';
+import { fetchPluginTexts, pluginText } from '@/honiplug/texts.js';
+import { claimAchievement } from '@/utility/achievements.js';
+
+/** 本体の ACHIEVEMENT_BADGES と同じ形に、題と説明を添えたもの */
+export type PluginAchievement = Readonly<{
+	name: `${string}:${string}`;
+	img: string;
+	bg: string | null;
+	frame: 'bronze' | 'silver' | 'gold' | 'platinum';
+	title: string;
+	description: string;
+	flavor?: string;
+}>;
+
+/** いま出すプラグインの実績（pluginClients の順・宣言の順） */
+export const pluginAchievements = shallowRef<readonly PluginAchievement[]>([]);
+
+let loading: Promise<void> | null = null;
+
+async function fetchAchievements(): Promise<PluginAchievement[]> {
+	const listed = await fetchList(AbortSignal.timeout(5_000));
+	if (listed == null) throw new Error('pluginClients is not readable');
+
+	const found = await Promise.all(listed.filter(x => x.state === 'on' && (x.achievements?.length ?? 0) > 0).map(async client => {
+		const texts = await fetchPluginTexts(client);
+		return (client.achievements ?? []).flatMap((declared): PluginAchievement[] => {
+			const { name, image, background, frame } = declared;
+			// `/` で始まるのは、本体の絵文字
+			const img = image.startsWith('/') ? image : assetUrl(client, image);
+			const title = pluginText(texts, ['achievements', name, 'title']);
+			if (title == null) return [];
+
+			const flavor = pluginText(texts, ['achievements', name, 'flavor']);
+			return [{
+				name: `${client.id}:${name}`,
+				img,
+				bg: background === undefined ? null : `linear-gradient(0deg, ${background[0]}, ${background[1]})`,
+				frame,
+				title,
+				description: pluginText(texts, ['achievements', name, 'description']) ?? '',
+				...(flavor == null ? {} : { flavor }),
+			}];
+		});
+	}));
+
+	return found.flat();
+}
+
+/** プラグインの実績を読む。fresh なら読み直す。プラグインのないサーバーでは、要求を増やさない。読めなくても投げない */
+export function loadPluginAchievements(fresh = false): Promise<void> {
+	if (isSafeMode || embeddedList().length === 0) return Promise.resolve();
+
+	if (fresh || loading == null) {
+		loading = fetchAchievements().then(list => {
+			pluginAchievements.value = list;
+		}).catch(err => {
+			console.warn('honiplug: failed to read the achievements of plugins:', err);
+			loading = null;
+		});
+	}
+
+	return loading;
+}
+
+/** 実績の題。引けない名前（消したプラグインの古い通知など）は null。プラグインの分は、読み込んであるものだけ */
+export function achievementTitle(name: string): string | null {
+	if (name.includes(':')) return pluginAchievements.value.find(x => x.name === name)?.title ?? null;
+
+	const types: Record<string, { title: string; } | undefined> = i18n.ts._achievements._types;
+	const key = `_${name}`;
+	return Object.hasOwn(types, key) ? types[key]?.title ?? null : null;
+}
+
+/** プラグインが宣言した実績を付ける（本体と同じ待ち行列を通る） */
+export function claimPluginAchievement(id: string, name: string): void {
+	claimAchievement(`${id}:${name}`);
+}
