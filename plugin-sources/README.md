@@ -24,9 +24,9 @@ AiScript のプラグインとは別の物で、利用者ではなく管理者�
 | 場所 | 中身 |
 | --- | --- |
 | `build.mjs` | 組み立ての入口 |
-| `plugins/` | 各プラグイン。サーバー側（`guest/`）、画面側（`screen/`）、宣言と訳語<br>`hello` はひな型、`mogomogo` は1つめの本物、`probe` は試験用 |
+| `plugins/` | 各プラグイン。サーバー側（`guest/`）、画面側（`screen/`）と試験（`test/`）、宣言と訳語<br>`hello` はひな型、`mogomogo` は1つめの本物、`probe` は試験用 |
 | `wit/` | サーバー側の部品とホストの境目 |
-| `tsconfig.screen.json` | 画面側の型の検査 |
+| `tsconfig.screen.json`、`eslint.config.mjs` | 画面側の検査。`pnpm --filter frontend lint:plugins` |
 
 ホスト本体は、このディレクトリの外にある
 

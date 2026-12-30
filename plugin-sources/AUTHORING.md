@@ -85,7 +85,7 @@ pnpm --filter frontend exec vue-tsc --noEmit -p ../../plugin-sources/tsconfig.sc
 | `entry` | `client/index.js` |
 | `pages` | `path`（`/<id>` か、その下）、`navigation`（`before`、`policies`） |
 | `widgets` | `name`、`page`、`policies` |
-| `timelineButton` | タイムラインの見出しのボタン。押すと小さな窓が開く。ログイン中だけ<br>`policies`（持つ人にだけ出す） |
+| `timelineButton` | タイムラインの見出しのボタン。押すと小さな窓が開く。ログイン中だけ<br>`policies`（持つ人にだけ出す）。名前は `_manifest.timelineButton`、無ければ `title` |
 | `uses` | 使う場所と機能<br>管理者に見せる申告 |
 | `coreApi` | プラグインの API のほかに呼ぶ本体の API<br>申告 |
 

@@ -1,6 +1,17 @@
-# モゴモゴの通話サーバーを差し替える
+# モゴモゴ
 
-ここはモゴモゴのサーバー側です。画面側は [`client/app/mogomogo/`](../../client/README.md) にあります。
+| 場所 | 中身 |
+| --- | --- |
+| `guest/` | サーバー側 |
+| `screen/index.ts` | 画面側の入口。どの部品をどこに置くか |
+| `screen/app.ts` | 状態と操作の宣言（MSIE）。画面の部品は、ここの名前で引く |
+| `screen/session/` | 通話、一覧、機器、設定。画面のことは知らない |
+| `screen/*.vue` | 置く所ごとの部品 |
+| `test/` | 画面側の試験 |
+
+画面側の試験は、リポジトリの一番上で `pnpm --dir plugin-sources/plugins install` の後に `pnpm --filter frontend test:plugins`、サーバー側は `pnpm --filter backend test:plugins mogomogo` です。
+
+# 通話サーバーを差し替える
 
 何もしなければ、モゴモゴは Cloudflare Realtime を使います。別の通話サーバー（SFU）を使う時は、アダプターを書いて部品を組み立て直します。
 
