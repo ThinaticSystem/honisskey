@@ -65,7 +65,6 @@ export * as 'admin/invite/list' from './endpoints/admin/invite/list.js';
 export * as 'admin/meta' from './endpoints/admin/meta.js';
 export * as 'admin/plugins/delete-data' from './endpoints/admin/plugins/delete-data.js';
 export * as 'admin/plugins/list' from './endpoints/admin/plugins/list.js';
-export * as 'admin/plugins/reorder' from './endpoints/admin/plugins/reorder.js';
 export * as 'admin/plugins/update' from './endpoints/admin/plugins/update.js';
 export * as 'admin/promo/create' from './endpoints/admin/promo/create.js';
 export * as 'admin/queue/clear' from './endpoints/admin/queue/clear.js';
@@ -285,8 +284,6 @@ export * as 'i/notifications-grouped' from './endpoints/i/notifications-grouped.
 export * as 'i/page-likes' from './endpoints/i/page-likes.js';
 export * as 'i/pages' from './endpoints/i/pages.js';
 export * as 'i/pin' from './endpoints/i/pin.js';
-export * as 'i/plugin-settings/show' from './endpoints/i/plugin-settings/show.js';
-export * as 'i/plugin-settings/update' from './endpoints/i/plugin-settings/update.js';
 export * as 'i/read-announcement' from './endpoints/i/read-announcement.js';
 export * as 'i/regenerate-token' from './endpoints/i/regenerate-token.js';
 export * as 'i/registry/get' from './endpoints/i/registry/get.js';

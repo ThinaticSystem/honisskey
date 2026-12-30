@@ -40,7 +40,6 @@ import { MiInstance } from '@/models/Instance.js';
 import { MiMeta } from '@/models/Meta.js';
 import { MiModerationLog } from '@/models/ModerationLog.js';
 import { MiHoniPlugState } from '@/models/HoniPlugState.js';
-import { MiHoniPlugUserSetting } from '@/models/HoniPlugUserSetting.js';
 import { MiMuting } from '@/models/Muting.js';
 import { MiRenoteMuting } from '@/models/RenoteMuting.js';
 import { MiNote } from '@/models/Note.js';
@@ -226,7 +225,6 @@ export const entities = [
 	MiSignin,
 	MiModerationLog,
 	MiHoniPlugState,
-	MiHoniPlugUserSetting,
 	MiClip,
 	MiClipNote,
 	MiClipFavorite,

@@ -316,90 +316,22 @@ export const packedMetaDetailedOnlySchema = {
 	type: 'object',
 	optional: false, nullable: false,
 	properties: {
-		plugins: {
-			type: 'array',
-			optional: true, nullable: false,
-			description: 'The ids of the plugins that can be used now. Left out when no plugin is installed',
-			items: { type: 'string', optional: false, nullable: false },
-		},
 		pluginClients: {
 			type: 'array',
-			optional: true, nullable: false,
-			description: 'The approved plugins that have a screen. Left out when there is none',
+			optional: false, nullable: false,
 			items: {
 				type: 'object',
 				optional: false, nullable: false,
 				properties: {
 					id: { type: 'string', optional: false, nullable: false },
 					version: { type: 'string', optional: false, nullable: false },
-					digest: { type: 'string', optional: false, nullable: false },
-					state: { type: 'string', optional: false, nullable: false, enum: ['on', 'off'] },
+					digest: { type: 'string', optional: false, nullable: false, description: 'Files are at `/plugin-assets/<id>/<digest>/`' },
+					order: { type: 'integer', optional: false, nullable: false },
 					icon: { type: 'string', optional: false, nullable: true },
-					apiVersion: { type: 'integer', optional: false, nullable: false },
-					entry: { type: 'string', optional: false, nullable: false },
-					load: {
-						type: 'object', optional: true, nullable: false,
-						description: 'When to load the code. Left out, and each of the two, means `start`',
-						properties: {
-							signedIn: { type: 'string', optional: true, nullable: false, enum: ['start', 'shown', 'opened'] },
-							signedOut: { type: 'string', optional: true, nullable: false, enum: ['start', 'shown', 'opened', 'never'] },
-						},
-					},
-					pages: {
-						type: 'array', optional: false, nullable: false,
-						items: {
-							type: 'object', optional: false, nullable: false,
-							properties: {
-								path: { type: 'string', optional: false, nullable: false },
-								replace: { type: 'boolean', optional: true, nullable: false },
-								as: { type: 'string', optional: true, nullable: false, description: 'The path to open the page at. Only for a page with alternatives: without it, `path`' },
-								title: { type: 'string', optional: true, nullable: false, description: 'A key of `_manifest.names`. Only for a page with titles' },
-								navigation: {
-									type: 'object', optional: true, nullable: false,
-									description: 'The page has an item in the navigation bar, to be shown before the code is loaded',
-									properties: {
-										before: { type: 'string', optional: true, nullable: false, description: 'The key of the item of the client it wants to stand before' },
-										policies: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Only for who has one of these policies of the plugin' },
-									},
-								},
-							},
-						},
-					},
-					widgets: {
-						type: 'array', optional: true, nullable: false,
-						description: 'Left out for a plugin that declares none',
-						items: {
-							type: 'object', optional: false, nullable: false,
-							properties: {
-								name: { type: 'string', optional: false, nullable: false },
-								title: { type: 'string', optional: true, nullable: false, description: 'A key of `_manifest.names`. Only for a widget with titles' },
-								page: { type: 'string', optional: true, nullable: false, description: 'The `path` of the page the widget leads to' },
-								policies: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Only for who has one of these policies of the plugin' },
-							},
-						},
-					},
-					timelineButton: {
-						type: 'object', optional: true, nullable: false,
-						description: 'A button in the header of the timeline, to be shown before the code is loaded. Left out for a plugin that declares none',
-						properties: {
-							policies: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false }, description: 'Only for who has one of these policies of the plugin' },
-						},
-					},
-					uses: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
-					coreApi: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
-					achievements: {
-						type: 'array', optional: true, nullable: false,
-						items: {
-							type: 'object', optional: false, nullable: false,
-							properties: {
-								name: { type: 'string', optional: false, nullable: false },
-								image: { type: 'string', optional: false, nullable: false },
-								background: { type: 'array', optional: true, nullable: false, items: { type: 'string', optional: false, nullable: false } },
-								frame: { type: 'string', optional: false, nullable: false, enum: ['bronze', 'silver', 'gold', 'platinum'] },
-							},
-						},
-					},
-					order: { type: 'integer', optional: true, nullable: false, description: 'Where an admin put the plugin among those with navigation items or a timeline button, from 0. Left out until they are put in order' },
+					languages: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+					client: { type: 'object', optional: false, nullable: false, ref: 'HoniPlugClient' },
+					achievements: { type: 'array', optional: false, nullable: false, items: { type: 'object', optional: false, nullable: false, ref: 'HoniPlugAchievement' } },
+					userSettings: { type: 'object', optional: false, nullable: true, additionalProperties: true },
 				},
 			},
 		},

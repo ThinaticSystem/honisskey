@@ -5,71 +5,37 @@
 
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-/** Of one installed plugin: on/off, what the admin approved, the admin's config values and choices, and a halt */
-@Entity('plugin_state')
+@Entity('honiplug_state')
 export class MiHoniPlugState {
 	@PrimaryColumn('varchar', {
 		length: 32,
 	})
-	public name: string;
+	public id: string;
 
 	@Column('boolean', {
 		default: false,
 	})
 	public enabled: boolean;
 
+	@Column('varchar', {
+		length: 64, nullable: true,
+		comment: 'The digest of the files that an admin approved.',
+	})
+	public approvedDigest: string | null;
+
 	@Column('jsonb', {
 		default: {},
 	})
 	public config: Record<string, any>;
 
-	/** Digest of the declaration the admin approved when turning the plugin on; null: never turned on */
-	@Column('varchar', {
-		length: 64,
-		nullable: true,
-	})
-	public approvedDigest: string | null;
-
-	/** That declaration, to say what has changed since */
-	@Column('jsonb', {
-		nullable: true,
-	})
-	public approvedDeclaration: Record<string, any> | null;
-
-	/** How often the approval was revoked. An approval reviewed before the last time is not written */
 	@Column('integer', {
 		default: 0,
 	})
-	public revocations: number;
+	public order: number;
 
-	/** Since when the plugin is not run because it kept failing, for every process. Null: it is run */
-	@Column('timestamp with time zone', {
-		nullable: true,
-	})
-	public haltedAt: Date | null;
-
+	/** Data in Redis is kept below this, so that nothing written late survives a deletion */
 	@Column('varchar', {
-		length: 1024,
-		nullable: true,
+		length: 16,
 	})
-	public haltedReason: string | null;
-
-	/** Of what was installed when it was halted (`haltKey`): another component or version is tried again */
-	@Column('varchar', {
-		length: 64,
-		nullable: true,
-	})
-	public haltedKey: string | null;
-
-	/** What the admin chose among what the manifest offers (`PluginPlacement`) */
-	@Column('jsonb', {
-		default: {},
-	})
-	public placement: Record<string, unknown>;
-
-	/** The stored data was deleted and nothing was written since: the row stays for its number of revocations */
-	@Column('boolean', {
-		default: false,
-	})
-	public dataDeleted: boolean;
+	public dataId: string;
 }

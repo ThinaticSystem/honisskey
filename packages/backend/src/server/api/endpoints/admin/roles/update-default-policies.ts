@@ -7,7 +7,6 @@ import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { MetaService } from '@/core/MetaService.js';
-import { keepHiddenPolicies } from '@/core/honiplug/active.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 
 export const meta = {
@@ -41,7 +40,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const before = await this.metaService.fetch(true);
 
 			await this.metaService.update({
-				policies: await keepHiddenPolicies(before.policies, ps.policies as Record<string, unknown>),
+				policies: ps.policies,
 			});
 
 			const after = await this.metaService.fetch(true);

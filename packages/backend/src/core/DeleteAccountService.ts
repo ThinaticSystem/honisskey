@@ -13,7 +13,6 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { emitCoreEvent } from '@/core/honiplug/core-events.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
 
 @Injectable()
@@ -101,6 +100,5 @@ export class DeleteAccountService {
 		});
 
 		this.globalEventService.publishInternalEvent('userChangeDeletedState', { id: user.id, isDeleted: true });
-		emitCoreEvent('userDeleted', { userId: user.id });
 	}
 }

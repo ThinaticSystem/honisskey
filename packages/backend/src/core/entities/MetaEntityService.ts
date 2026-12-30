@@ -12,9 +12,7 @@ import type { AdsRepository } from '@/models/_.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { bindThis } from '@/decorators.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
-import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
-import { pluginMeta } from '@/core/honiplug/client-meta.js';
-import { shownBasePolicies } from '@/core/honiplug/active.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import type { Config } from '@/config.js';
 import { DI } from '@/di-symbols.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
@@ -32,7 +30,7 @@ export class MetaEntityService {
 		private adsRepository: AdsRepository,
 
 		private systemAccountService: SystemAccountService,
-		private honiPlugStateService: HoniPlugStateService,
+		private honiPlugService: HoniPlugService,
 	) { }
 
 	@bindThis
@@ -131,7 +129,7 @@ export class MetaEntityService {
 
 			serverRules: instance.serverRules,
 
-			policies: await shownBasePolicies(DEFAULT_POLICIES, instance.policies),
+			policies: { ...DEFAULT_POLICIES, ...instance.policies },
 
 			sentryForFrontend: this.config.sentryForFrontend ?? null,
 			mediaProxy: this.config.mediaProxy,
@@ -162,6 +160,7 @@ export class MetaEntityService {
 			cacheRemoteSensitiveFiles: instance.cacheRemoteSensitiveFiles,
 			requireSetup: this.meta.rootUserId == null,
 			proxyAccountName: proxyAccount.username,
+			pluginClients: await this.honiPlugService.packClients(),
 			features: {
 				localTimeline: instance.policies.ltlAvailable,
 				globalTimeline: instance.policies.gtlAvailable,
@@ -174,7 +173,6 @@ export class MetaEntityService {
 				serviceWorker: instance.enableServiceWorker,
 				miauth: true,
 			},
-			...await pluginMeta(this.honiPlugStateService),
 		};
 
 		return packDetailed;

@@ -9,7 +9,6 @@ import type { RolesRepository } from '@/models/_.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '@/server/api/error.js';
 import { RoleService } from '@/core/RoleService.js';
-import { keepHiddenPolicies } from '@/core/honiplug/active.js';
 
 export const meta = {
 	tags: ['admin', 'role'],
@@ -83,7 +82,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				preserveAssignmentOnMoveAccount: ps.preserveAssignmentOnMoveAccount,
 				canEditMembersByModerator: ps.canEditMembersByModerator,
 				displayOrder: ps.displayOrder,
-				policies: ps.policies && await keepHiddenPolicies(role.policies, ps.policies as typeof role.policies),
+				policies: ps.policies,
 			}, me);
 		});
 	}

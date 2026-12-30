@@ -33,20 +33,6 @@ export function discardResponseBody(res: Response): void {
 	if (res.body instanceof stream.Readable) res.body.destroy();
 }
 
-/** Whether outbound requests must not reach this address (the config can list networks that are allowed) */
-export function isPrivateIp(config: Pick<Config, 'allowedPrivateNetworks'>, ip: string): boolean {
-	const parsedIp = ipaddr.parse(ip);
-
-	for (const net of config.allowedPrivateNetworks ?? []) {
-		const cidr = ipaddr.parseCIDR(net);
-		if (cidr[0].kind() === parsedIp.kind() && parsedIp.match(ipaddr.parseCIDR(net))) {
-			return false;
-		}
-	}
-
-	return parsedIp.range() !== 'unicast';
-}
-
 class HttpRequestServiceAgent extends http.Agent {
 	constructor(
 		private config: Config,
@@ -79,7 +65,16 @@ class HttpRequestServiceAgent extends http.Agent {
 
 	@bindThis
 	private isPrivateIp(ip: string): boolean {
-		return isPrivateIp(this.config, ip);
+		const parsedIp = ipaddr.parse(ip);
+
+		for (const net of this.config.allowedPrivateNetworks ?? []) {
+			const cidr = ipaddr.parseCIDR(net);
+			if (cidr[0].kind() === parsedIp.kind() && parsedIp.match(ipaddr.parseCIDR(net))) {
+				return false;
+			}
+		}
+
+		return parsedIp.range() !== 'unicast';
 	}
 }
 
@@ -115,7 +110,16 @@ class HttpsRequestServiceAgent extends https.Agent {
 
 	@bindThis
 	private isPrivateIp(ip: string): boolean {
-		return isPrivateIp(this.config, ip);
+		const parsedIp = ipaddr.parse(ip);
+
+		for (const net of this.config.allowedPrivateNetworks ?? []) {
+			const cidr = ipaddr.parseCIDR(net);
+			if (cidr[0].kind() === parsedIp.kind() && parsedIp.match(ipaddr.parseCIDR(net))) {
+				return false;
+			}
+		}
+
+		return parsedIp.range() !== 'unicast';
 	}
 }
 

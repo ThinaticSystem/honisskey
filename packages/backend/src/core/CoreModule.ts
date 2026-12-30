@@ -41,11 +41,8 @@ import { InternalStorageService } from './InternalStorageService.js';
 import { MetaService } from './MetaService.js';
 import { MfmService } from './MfmService.js';
 import { HoniPlugService } from './honiplug/HoniPlugService.js';
-import { HoniPlugHostCallService } from './honiplug/calls/HoniPlugHostCallService.js';
-import { HoniPlugHaltService } from './honiplug/HoniPlugHaltService.js';
-import { HoniPlugLoggerService } from './honiplug/HoniPlugLoggerService.js';
-import { HoniPlugStateService } from './honiplug/HoniPlugStateService.js';
-import { HoniPlugUserSettingService } from './honiplug/HoniPlugUserSettingService.js';
+import { HoniPlugHostCallService } from './honiplug/HoniPlugHostCallService.js';
+import { HoniPlugRunService } from './honiplug/HoniPlugRunService.js';
 import { ModerationLogService } from './ModerationLogService.js';
 import { NoteCreateService } from './NoteCreateService.js';
 import { NoteDeleteService } from './NoteDeleteService.js';
@@ -345,11 +342,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		MetaService,
 		MfmService,
 		HoniPlugService,
-		HoniPlugHaltService,
 		HoniPlugHostCallService,
-		HoniPlugLoggerService,
-		HoniPlugStateService,
-		HoniPlugUserSettingService,
+		HoniPlugRunService,
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
@@ -653,11 +647,8 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		MetaService,
 		MfmService,
 		HoniPlugService,
-		HoniPlugHaltService,
 		HoniPlugHostCallService,
-		HoniPlugLoggerService,
-		HoniPlugStateService,
-		HoniPlugUserSettingService,
+		HoniPlugRunService,
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,

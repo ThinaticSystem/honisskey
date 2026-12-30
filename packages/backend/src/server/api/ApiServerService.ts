@@ -61,8 +61,8 @@ export class ApiServerService {
 		private accessTokensRepository: AccessTokensRepository,
 
 		private userEntityService: UserEntityService,
-		private honiPlugEndpointService: HoniPlugEndpointService,
 		private apiCallService: ApiCallService,
+		private honiPlugEndpointService: HoniPlugEndpointService,
 		private signupApiService: SignupApiService,
 		private signinApiService: SigninApiService,
 		private signinWithPasskeyApiService: SigninWithPasskeyApiService,
@@ -182,13 +182,8 @@ export class ApiServerService {
 		const endpointsByName = new Map(endpointRegistry.map(endpoint => [
 			endpoint.name, createLazyEndpoint(this.moduleRef, endpoint),
 		]));
-
-		// Endpoints of installed plugins. A plugin cannot add to (or replace anything in) a path core already uses,
-		// so it cannot imitate a core endpoint.
-		const area = (name: string) => name.replace(/^admin\//, '').split('/')[0];
-		const coreAreas = new Set(endpointRegistry.map(endpoint => area(endpoint.name)).concat('admin'));
-		for (const endpoint of this.honiPlugEndpointService.all(coreAreas)) {
-			if (!coreAreas.has(area(endpoint.name))) endpointsByName.set(endpoint.name, endpoint);
+		for (const endpoint of this.honiPlugEndpointService.getEndpoints()) {
+			if (!endpointsByName.has(endpoint.name)) endpointsByName.set(endpoint.name, endpoint);
 		}
 
 		const getEndpoint = (request: FastifyRequest) => {

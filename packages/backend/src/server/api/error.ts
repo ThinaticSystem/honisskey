@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-type E = { message: string, code: string, id: string, kind?: 'client' | 'server' | 'permission', httpStatusCode?: number, notRun?: boolean };
+type E = { message: string, code: string, id: string, kind?: 'client' | 'server' | 'permission', httpStatusCode?: number };
 
 export class ApiError extends Error {
 	public message: string;
@@ -12,8 +12,6 @@ export class ApiError extends Error {
 	public kind: string;
 	public httpStatusCode?: number;
 	public info?: any;
-	/** What was asked for was not run at all: the call is not counted against the rate limit. Not sent */
-	public notRun: boolean;
 
 	constructor(err?: E | null | undefined, info?: any | null | undefined) {
 		if (err == null) err = {
@@ -31,6 +29,5 @@ export class ApiError extends Error {
 		this.kind = err.kind ?? 'client';
 		this.httpStatusCode = err.httpStatusCode;
 		this.info = info;
-		this.notRun = err.notRun ?? false;
 	}
 }

@@ -17,8 +17,6 @@ import { MiFollowing, MiUserProfile } from '@/models/_.js';
 import type { MiMeta } from '@/models/_.js';
 import { CacheService } from '@/core/CacheService.js';
 import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
-import { pluginPermission } from '@/core/honiplug/manifest/permission-names.js';
-import { PluginStreamChannel } from '@/server/api/stream/plugin-channel.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
@@ -26,6 +24,7 @@ import type { MiUser } from '@/models/User.js';
 import { MainChannel } from '@/server/api/stream/channels/main.js';
 import { HomeTimelineChannel } from '@/server/api/stream/channels/home-timeline.js';
 import { LocalTimelineChannel } from '@/server/api/stream/channels/local-timeline.js';
+import { getHoniPlugChannel } from '@/server/api/stream/channels/honiplug.js';
 import { HybridTimelineChannel } from '@/server/api/stream/channels/hybrid-timeline.js';
 import { GlobalTimelineChannel } from '@/server/api/stream/channels/global-timeline.js';
 import { UserListChannel } from '@/server/api/stream/channels/user-list.js';
@@ -80,7 +79,7 @@ export default class Connection {
 		private cacheService: CacheService,
 		private channelFollowingService: ChannelFollowingService,
 		private channelMutingService: ChannelMutingService,
-		private honiplugService: HoniPlugService,
+		private honiPlugService: HoniPlugService,
 		@Inject(DI.meta)
 		private meta: MiMeta,
 		@Inject(REQUEST)
@@ -315,12 +314,7 @@ export default class Connection {
 			return;
 		}
 
-		const pluginChannel = this.honiplugService.channel(channel);
-		const channelConstructor = pluginChannel == null ? this.getChannelConstructor(channel) : {
-			shouldShare: true,
-			requireCredential: pluginChannel.requireCredential,
-			kind: pluginChannel.requireCredential ? pluginPermission('read', pluginChannel.pluginId) : null,
-		};
+		const channelConstructor = this.getChannelConstructor(channel);
 
 		if (channelConstructor.requireCredential && this.user == null) {
 			return;
@@ -340,17 +334,12 @@ export default class Connection {
 			}
 		}
 
-		let ch: Channel;
-		if (pluginChannel == null) {
-			const contextId = ContextIdFactory.create();
-			this.moduleRef.registerRequestByContextId<ChannelRequest>({
-				id: id,
-				connection: this,
-			}, contextId);
-			ch = await this.moduleRef.create<Channel>(channelConstructor as ChannelConstructor<boolean>, contextId);
-		} else {
-			ch = new PluginStreamChannel({ id: id, connection: this }, channel, pluginChannel, this.honiplugService, this.meta, this.cacheService);
-		}
+		const contextId = ContextIdFactory.create();
+		this.moduleRef.registerRequestByContextId<ChannelRequest>({
+			id: id,
+			connection: this,
+		}, contextId);
+		const ch: Channel = await this.moduleRef.create<Channel>(channelConstructor, contextId);
 		if (this.wsConnection.readyState !== WebSocket.WebSocket.OPEN) return;
 
 		this.channels.set(ch.id, ch);
@@ -391,8 +380,11 @@ export default class Connection {
 			case 'reversi': return ReversiChannel;
 			case 'reversiGame': return ReversiGameChannel;
 
-			default:
+			default: {
+				const honiPlugChannel = getHoniPlugChannel(name, this.honiPlugService);
+				if (honiPlugChannel != null) return honiPlugChannel;
 				throw new Error(`no such channel: ${name}`);
+			}
 		}
 	}
 

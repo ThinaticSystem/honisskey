@@ -269,9 +269,6 @@ type AdminPluginsDeleteDataRequest = operations['admin___plugins___delete-data']
 type AdminPluginsListResponse = operations['admin___plugins___list']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
-type AdminPluginsReorderRequest = operations['admin___plugins___reorder']['requestBody']['content']['application/json'];
-
-// @public (undocumented)
 type AdminPluginsUpdateRequest = operations['admin___plugins___update']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -1635,7 +1632,6 @@ declare namespace entities {
         AdminMetaResponse,
         AdminPluginsDeleteDataRequest,
         AdminPluginsListResponse,
-        AdminPluginsReorderRequest,
         AdminPluginsUpdateRequest,
         AdminPromoCreateRequest,
         AdminQueueClearRequest,
@@ -2007,9 +2003,6 @@ declare namespace entities {
         IPagesResponse,
         IPinRequest,
         IPinResponse,
-        IPluginSettingsShowRequest,
-        IPluginSettingsShowResponse,
-        IPluginSettingsUpdateRequest,
         IReadAnnouncementRequest,
         IRegenerateTokenRequest,
         IRegistryGetRequest,
@@ -2300,7 +2293,11 @@ declare namespace entities {
         ChatMessageLiteForRoom,
         ChatRoom,
         ChatRoomInvitation,
-        ChatRoomMembership
+        ChatRoomMembership,
+        HoniPlugClient,
+        HoniPlugAchievement,
+        HoniPlugManifest,
+        HoniPlugForAdmin
     }
 }
 export { entities }
@@ -2575,6 +2572,18 @@ type HashtagsUsersRequest = operations['hashtags___users']['requestBody']['conte
 type HashtagsUsersResponse = operations['hashtags___users']['responses']['200']['content']['application/json'];
 
 // @public (undocumented)
+type HoniPlugAchievement = components['schemas']['HoniPlugAchievement'];
+
+// @public (undocumented)
+type HoniPlugClient = components['schemas']['HoniPlugClient'];
+
+// @public (undocumented)
+type HoniPlugForAdmin = components['schemas']['HoniPlugForAdmin'];
+
+// @public (undocumented)
+type HoniPlugManifest = components['schemas']['HoniPlugManifest'];
+
+// @public (undocumented)
 type I2faDoneRequest = operations['i___2fa___done']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
@@ -2746,15 +2755,6 @@ type IPinRequest = operations['i___pin']['requestBody']['content']['application/
 
 // @public (undocumented)
 type IPinResponse = operations['i___pin']['responses']['200']['content']['application/json'];
-
-// @public (undocumented)
-type IPluginSettingsShowRequest = operations['i___plugin-settings___show']['requestBody']['content']['application/json'];
-
-// @public (undocumented)
-type IPluginSettingsShowResponse = operations['i___plugin-settings___show']['responses']['200']['content']['application/json'];
-
-// @public (undocumented)
-type IPluginSettingsUpdateRequest = operations['i___plugin-settings___update']['requestBody']['content']['application/json'];
 
 // @public (undocumented)
 type IReadAnnouncementRequest = operations['i___read-announcement']['requestBody']['content']['application/json'];
@@ -3818,8 +3818,8 @@ type VerifyEmailRequest = operations['verify-email']['requestBody']['content']['
 // Warnings were encountered during analysis:
 //
 // src/streaming.ts:57:3 - (ae-forgotten-export) The symbol "ReconnectingWebSocket" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:238:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
-// src/streaming.types.ts:253:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:237:4 - (ae-forgotten-export) The symbol "ReversiUpdateKey" needs to be exported by the entry point index.d.ts
+// src/streaming.types.ts:252:4 - (ae-forgotten-export) The symbol "ReversiUpdateSettings" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -44,11 +44,8 @@ export interface BroadcastTypes {
 	announcementCreated: {
 		announcement: Packed<'Announcement'>;
 	};
-	/** A plugin of the server was turned off or its approval revoked: its screen stops everywhere */
-	pluginDisabled: {
-		id: string;
-	};
-	/** A role or the default policies changed: a screen of a plugin reads again what its user may do */
+	pluginDisabled: { id: string; };
+	/** What a user may do with plugins can have changed */
 	pluginPermissionsChanged: Record<string, never>;
 }
 
@@ -61,7 +58,6 @@ export interface MainEventTypes {
 	followed: Packed<'UserLite'>;
 	unfollow: Packed<'UserDetailedNotMe'>;
 	meUpdated: Packed<'MeDetailed'>;
-	/** A role was assigned to this user or taken away: see `BroadcastTypes.pluginPermissionsChanged` */
 	pluginPermissionsChanged: undefined;
 	pageEvent: {
 		pageId: MiPage['id'];
@@ -243,17 +239,7 @@ type UndefinedAsNullAll<T> = {
 };
 
 export interface InternalEventTypes {
-	/** The approval of a plugin was revoked: the other processes end what they run of it */
-	honiPlugChanged: { name: string; revocations: number; };
-	/** A plugin kept failing and is not run any more: the other processes end what they run of it */
-	honiPlugHalted: { name: string; };
-	/**
-	 * An admin changed a plugin or has it tried again: the other processes forget what they gave up of it and start
-	 * it. `from` says which one did it, as that one has done both itself
-	 */
-	honiPlugRetried: { name: string; from: string; };
-	/** A process that only works on jobs has written core events for the processes that run plugins */
-	honiPlugEventsForwarded: { name: string; };
+	honiPlugChanged: { id: string; revoked: boolean; };
 	userChangeSuspendedState: { id: MiUser['id']; isSuspended: MiUser['isSuspended']; };
 	userChangeDeletedState: { id: MiUser['id']; isDeleted: MiUser['isDeleted']; };
 	userTokenRegenerated: { id: MiUser['id']; oldToken: string; newToken: string; };
@@ -337,9 +323,10 @@ export type GlobalEvents = {
 		name: `adminStream:${MiUser['id']}`;
 		payload: EventTypesToEventPayload<AdminEventTypes>;
 	};
-	plugin: {
-		name: `pluginStream:${string}`;
-		payload: { type: string; body: { body: unknown; subject: MiUser['id'] | null; actor: MiUser['id'] | null; to: MiUser['id'] | null; }; };
+	honiPlug: {
+		/** `subject`: whom the event is about. `actor`: who caused it, where a block with them counts too */
+		name: `honiPlugStream:${string}`;
+		payload: { type: string; body: { body: unknown; subject: MiUser['id'] | null; actor: MiUser['id'] | null; }; };
 	};
 	notes: {
 		name: 'notesStream';
@@ -401,9 +388,6 @@ export class GlobalEventService {
 	@bindThis
 	public publishInternalEvent<K extends keyof InternalEventTypes>(type: K, value?: InternalEventTypes[K]): void {
 		this.publish('internal', type, typeof value === 'undefined' ? null : value);
-		// Screens of plugins are told too, once like the above, and with nothing of what changed
-		if (type === 'userRoleAssigned' || type === 'userRoleUnassigned') this.publishMainStream((value as InternalEventTypes['userRoleAssigned']).userId, 'pluginPermissionsChanged');
-		if (type === 'roleCreated' || type === 'roleUpdated' || type === 'roleDeleted' || type === 'policiesUpdated') this.publishBroadcastStream('pluginPermissionsChanged', {});
 	}
 
 	@bindThis
@@ -460,9 +444,8 @@ export class GlobalEventService {
 	}
 
 	@bindThis
-	public publishPluginStream(channel: string, type: string, value: GlobalEvents['plugin']['payload']['body']): void {
-		// A message for one user goes to a stream that only that user's connections listen to (`@` is in no channel name)
-		this.publish(value.to === null ? `pluginStream:${channel}` : `pluginStream:${channel}@${value.to}`, type, value);
+	public publishHoniPlugStream(channel: string, type: string, value: GlobalEvents['honiPlug']['payload']['body']): void {
+		this.publish(`honiPlugStream:${channel}`, type, value);
 	}
 
 	@bindThis

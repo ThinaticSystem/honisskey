@@ -73,7 +73,6 @@ export const DI = {
 	channelFavoritesRepository: Symbol('channelFavoritesRepository'),
 	channelMutingRepository: Symbol('channelMutingRepository'),
 	honiPlugStatesRepository: Symbol('honiPlugStatesRepository'),
-	honiPlugUserSettingsRepository: Symbol('honiPlugUserSettingsRepository'),
 	registryItemsRepository: Symbol('registryItemsRepository'),
 	webhooksRepository: Symbol('webhooksRepository'),
 	systemWebhooksRepository: Symbol('systemWebhooksRepository'),

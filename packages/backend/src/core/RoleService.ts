@@ -27,7 +27,7 @@ import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { activePluginIds, aggregatePluginPolicy, pluginRolePolicies, withoutHiddenPolicies } from '@/core/honiplug/active.js';
+import { calcPluginPolicies } from '@/core/honiplug/policies.js';
 import type { Packed } from '@/misc/json-schema.js';
 import { FanoutTimelineService } from '@/core/FanoutTimelineService.js';
 import { NotificationService } from '@/core/NotificationService.js';
@@ -375,15 +375,8 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 	}
 
 	@bindThis
-	public async getUserPolicies(userId: MiUser['id'] | null, includePluginId?: string): Promise<RolePolicies> {
-		// Policies of active plugins only (and of the plugin asking about its own)
-		const active = await activePluginIds();
-		const pluginPolicies = pluginRolePolicies(includePluginId == null ? active : new Set([...active, includePluginId]));
-		const basePolicies: RolePolicies = {
-			...DEFAULT_POLICIES,
-			...Object.fromEntries(pluginPolicies.map(policy => [policy.key, policy.default])),
-			...withoutHiddenPolicies(this.meta.policies, pluginPolicies),
-		};
+	public async getUserPolicies(userId: MiUser['id'] | null): Promise<RolePolicies> {
+		const basePolicies = { ...DEFAULT_POLICIES, ...this.meta.policies };
 
 		if (userId == null) return basePolicies;
 
@@ -460,10 +453,7 @@ export class RoleService implements OnApplicationShutdown, OnModuleInit {
 			noteDraftLimit: calc('noteDraftLimit', vs => Math.max(...vs)),
 			scheduledNoteLimit: calc('scheduledNoteLimit', vs => Math.max(...vs)),
 			watermarkAvailable: calc('watermarkAvailable', vs => vs.some(v => v === true)),
-			...Object.fromEntries(pluginPolicies.map(policy => [
-				policy.key,
-				calc(policy.key as keyof RolePolicies, vs => aggregatePluginPolicy(policy.aggregate, vs)),
-			])),
+			...calcPluginPolicies(calc),
 		};
 	}
 

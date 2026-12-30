@@ -12,7 +12,6 @@ import type { MiUser } from '@/models/User.js';
 import type { MiRole } from '@/models/Role.js';
 import { bindThis } from '@/decorators.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
-import { shownRolePolicies } from '@/core/honiplug/active.js';
 import { IdService } from '@/core/IdService.js';
 import { Packed } from '@/misc/json-schema.js';
 
@@ -45,7 +44,7 @@ export class RoleEntityService {
 			}))
 			.getCount();
 
-		const policies = await shownRolePolicies(role.policies, value => ({ useDefault: true, priority: 0, value }));
+		const policies = { ...role.policies };
 		for (const [k, v] of Object.entries(DEFAULT_POLICIES)) {
 			if (policies[k] == null) policies[k] = {
 				useDefault: true,

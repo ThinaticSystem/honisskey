@@ -76,7 +76,6 @@ import type {
 	AdminMetaResponse,
 	AdminPluginsDeleteDataRequest,
 	AdminPluginsListResponse,
-	AdminPluginsReorderRequest,
 	AdminPluginsUpdateRequest,
 	AdminPromoCreateRequest,
 	AdminQueueClearRequest,
@@ -450,9 +449,6 @@ import type {
 	IPagesResponse,
 	IPinRequest,
 	IPinResponse,
-	IPluginSettingsShowRequest,
-	IPluginSettingsShowResponse,
-	IPluginSettingsUpdateRequest,
 	IReadAnnouncementRequest,
 	IRegenerateTokenRequest,
 	IRegistryGetRequest,
@@ -732,7 +728,6 @@ export type Endpoints = {
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
 	'admin/plugins/delete-data': { req: AdminPluginsDeleteDataRequest; res: EmptyResponse };
 	'admin/plugins/list': { req: EmptyRequest; res: AdminPluginsListResponse };
-	'admin/plugins/reorder': { req: AdminPluginsReorderRequest; res: EmptyResponse };
 	'admin/plugins/update': { req: AdminPluginsUpdateRequest; res: EmptyResponse };
 	'admin/promo/create': { req: AdminPromoCreateRequest; res: EmptyResponse };
 	'admin/queue/clear': { req: AdminQueueClearRequest; res: EmptyResponse };
@@ -977,8 +972,6 @@ export type Endpoints = {
 	'i/page-likes': { req: IPageLikesRequest; res: IPageLikesResponse };
 	'i/pages': { req: IPagesRequest; res: IPagesResponse };
 	'i/pin': { req: IPinRequest; res: IPinResponse };
-	'i/plugin-settings/show': { req: IPluginSettingsShowRequest; res: IPluginSettingsShowResponse };
-	'i/plugin-settings/update': { req: IPluginSettingsUpdateRequest; res: EmptyResponse };
 	'i/read-announcement': { req: IReadAnnouncementRequest; res: EmptyResponse };
 	'i/regenerate-token': { req: IRegenerateTokenRequest; res: EmptyResponse };
 	'i/registry/get': { req: IRegistryGetRequest; res: IRegistryGetResponse };

@@ -280,7 +280,7 @@ export class MiUserProfile {
 		default: [],
 	})
 	public achievements: {
-		name: typeof ACHIEVEMENT_TYPES[number] | `${string}:${string}`;
+		name: typeof ACHIEVEMENT_TYPES[number];
 		unlockedAt: number;
 	}[];
 

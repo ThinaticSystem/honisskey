@@ -15,7 +15,6 @@ import { UserEntityService } from '@/core/entities/UserEntityService.js';
 import { bindThis } from '@/decorators.js';
 import { RelationshipJobData } from '@/queue/types.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { emitCoreEvent } from '@/core/honiplug/core-events.js';
 
 @Injectable()
 export class UserSuspendService {
@@ -75,7 +74,6 @@ export class UserSuspendService {
 	@bindThis
 	private async postSuspend(user: { id: MiUser['id']; host: MiUser['host'] }): Promise<void> {
 		this.globalEventService.publishInternalEvent('userChangeSuspendedState', { id: user.id, isSuspended: true });
-		emitCoreEvent('userSuspended', { userId: user.id });
 
 		this.followRequestsRepository.delete({
 			followeeId: user.id,

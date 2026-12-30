@@ -6,13 +6,10 @@
 import * as crypto from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { MiAccessToken } from '@/models/_.js';
-import type { AuthSessionsRepository, AppsRepository } from '@/models/_.js';
+import type { AuthSessionsRepository, AppsRepository, AccessTokensRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
-import { isPluginPermission } from '@/core/honiplug/manifest/permission-names.js';
-import { givingPermissions } from '@/core/honiplug/permissions.js';
-import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
@@ -49,8 +46,11 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		@Inject(DI.authSessionsRepository)
 		private authSessionsRepository: AuthSessionsRepository,
 
+		@Inject(DI.accessTokensRepository)
+		private accessTokensRepository: AccessTokensRepository,
+
 		private idService: IdService,
-		private honiPlugStateService: HoniPlugStateService,
+		private honiPlugService: HoniPlugService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Fetch token
@@ -63,42 +63,34 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 			const accessToken = secureRndstr(32);
 
-			const app = await this.appsRepository.findOneByOrFail({ id: session.appId });
-
-			// The permissions of core of such a token are the app's. Those of plugins it holds itself (AuthenticateService)
-			await givingPermissions(this.honiPlugStateService, app.permission.filter(isPluginPermission), async (pluginPermissions, manager) => {
-				// Fetch exist access token
-				const exist = await manager.exists(MiAccessToken, {
-					where: {
-						appId: session.appId,
-						userId: me.id,
-					},
-				});
-
-				if (!exist) {
-					// Generate Hash
-					const sha256 = crypto.createHash('sha256');
-					sha256.update(accessToken + app.secret);
-					const hash = sha256.digest('hex');
-
-					const now = new Date();
-
-					await manager.insert(MiAccessToken, {
-						id: this.idService.gen(now.getTime()),
-						lastUsedAt: now,
-						appId: session.appId,
-						userId: me.id,
-						token: accessToken,
-						hash: hash,
-						permission: pluginPermissions,
-					});
-				} else if (pluginPermissions.length > 0) {
-					// The token is used again: it gets what its user accepts now. Added to what it holds when written
-					await manager.query(
-						'UPDATE "access_token" SET "permission" = ARRAY(SELECT DISTINCT unnest("permission" || $3::varchar[])) WHERE "appId" = $1 AND "userId" = $2',
-						[session.appId, me.id, pluginPermissions]);
-				}
+			// Fetch exist access token
+			const exist = await this.accessTokensRepository.exists({
+				where: {
+					appId: session.appId,
+					userId: me.id,
+				},
 			});
+
+			if (!exist) {
+				const app = await this.appsRepository.findOneByOrFail({ id: session.appId });
+
+				// Generate Hash
+				const sha256 = crypto.createHash('sha256');
+				sha256.update(accessToken + app.secret);
+				const hash = sha256.digest('hex');
+
+				const now = new Date();
+
+				await this.accessTokensRepository.insert({
+					id: this.idService.gen(now.getTime()),
+					lastUsedAt: now,
+					appId: session.appId,
+					userId: me.id,
+					token: accessToken,
+					hash: hash,
+					permission: await this.honiPlugService.filterPermissions(app.permission),
+				});
+			}
 
 			// Update session
 			await this.authSessionsRepository.update(session.id, {

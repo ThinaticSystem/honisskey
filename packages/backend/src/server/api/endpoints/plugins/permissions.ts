@@ -5,15 +5,12 @@
 
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
-import { describeGrantablePluginPermissions } from '@/core/honiplug/permissions.js';
-import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 
 export const meta = {
 	tags: ['meta'],
 
 	requireCredential: false,
-
-	description: 'The permissions of server plugins that a token can be given now',
 
 	res: {
 		type: 'array',
@@ -24,8 +21,8 @@ export const meta = {
 			properties: {
 				permission: { type: 'string', optional: false, nullable: false },
 				pluginId: { type: 'string', optional: false, nullable: false },
-				pluginName: { type: 'string', optional: false, nullable: false, description: 'Text of the plugin: show it as plain text' },
-				description: { type: 'string', optional: false, nullable: true, description: 'Text of the plugin: show it as plain text' },
+				pluginName: { type: 'string', optional: false, nullable: false },
+				description: { type: 'string', optional: false, nullable: true },
 			},
 		},
 	},
@@ -34,7 +31,7 @@ export const meta = {
 export const paramDef = {
 	type: 'object',
 	properties: {
-		lang: { type: 'string', maxLength: 16, default: 'en-US' },
+		lang: { type: 'string', default: 'en-US' },
 	},
 	required: [],
 } as const;
@@ -42,8 +39,18 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		private honiPlugStateService: HoniPlugStateService,
+		private honiPlugService: HoniPlugService,
 	) {
-		super(meta, paramDef, async ps => describeGrantablePluginPermissions(this.honiPlugStateService, ps.lang));
+		super(meta, paramDef, async (ps) => {
+			return (await this.honiPlugService.getPermissions()).map(({ permission, plugin: { id, texts } }) => {
+				const words = texts[ps.lang] ?? texts['en-US'] ?? texts['ja-JP'];
+				return {
+					permission,
+					pluginId: id,
+					pluginName: words?.title ?? id,
+					description: words?.permissions?.[permission] ?? null,
+				};
+			});
+		});
 	}
 }

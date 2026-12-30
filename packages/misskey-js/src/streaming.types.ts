@@ -44,7 +44,6 @@ export type Channels = {
 			followed: (payload: UserDetailed | UserLite) => void; // 他人が自分をフォローしたとき
 			unfollow: (payload: UserDetailed) => void; // 自分が他人をフォロー解除したとき
 			meUpdated: (payload: UserDetailed) => void;
-			/** A role was assigned to this user or taken away. Carries nothing: read `i` again */
 			pluginPermissionsChanged: () => void;
 			pageEvent: (payload: PageEvent) => void;
 			urlUploadFinished: (payload: { marker: string; file: DriveFile; }) => void;
@@ -339,8 +338,7 @@ export type BroadcastEvents = {
 	emojiUpdated: (payload: EmojiUpdated) => void;
 	emojiDeleted: (payload: EmojiDeleted) => void;
 	announcementCreated: (payload: AnnouncementCreated) => void;
-	/** A plugin of the server was turned off or its approval revoked */
+	/** Turned off or revoked */
 	pluginDisabled: (payload: { id: string }) => void;
-	/** A role or the default policies changed. Carries nothing: read `i` again */
 	pluginPermissionsChanged: () => void;
 };
