@@ -1,0 +1,35 @@
+{
+	"name": "honiplug-kit",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"exports": {
+		".": "./index.ts",
+		"./plugin.js": "./plugin.ts",
+		"./shared.js": "./shared.ts",
+		"./build.mjs": "./build.mjs"
+	},
+	"scripts": {
+		"prepare": "node msie-types.mjs",
+		"eslint": "eslint --quiet \"**/*.{ts,vue}\"",
+		"lint": "pnpm eslint"
+	},
+	"dependencies": {
+		"@vitejs/plugin-vue": "6.1.1",
+		"misskey-js": "workspace:*",
+		"msie": "https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/17e13b885d9751786fb3f73a79bc8026f8e1f6b8a496a45e539a84bfd7a7af3f",
+		"throttle-debounce": "5.0.2",
+		"vite": "8.4.2",
+		"vue": "3.5.47",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@testing-library/vue": "8.1.0",
+		"@types/node": "26.6.11",
+		"@types/throttle-debounce": "5.0.2",
+		"sass-embedded": "1.108.2",
+		"tsx": "4.23.15",
+		"typescript": "6.0.3",
+		"vitest": "5.1.2"
+	}
+}
