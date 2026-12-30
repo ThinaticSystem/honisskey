@@ -5382,9 +5382,9 @@ export type components = {
             canEditMembersByModerator: boolean;
             policies: {
                 [key: string]: {
-                    value?: number | boolean;
-                    priority?: number;
-                    useDefault?: boolean;
+                    value: number | boolean;
+                    priority: number;
+                    useDefault: boolean;
                 };
             };
             usersCount: number;
