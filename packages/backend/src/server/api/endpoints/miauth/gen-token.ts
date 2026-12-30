@@ -10,7 +10,7 @@ import { IdService } from '@/core/IdService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { givingPermissions } from '@/core/honiplug/permissions.js';
-import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
 
 export const meta = {
 	tags: ['auth'],
@@ -50,7 +50,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 	constructor(
 		private idService: IdService,
 		private notificationService: NotificationService,
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Generate access token
@@ -59,7 +59,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const now = new Date();
 
 			// Insert access token doc
-			await givingPermissions(this.pluginStateService, ps.permission, async (permission, manager) => {
+			await givingPermissions(this.honiPlugStateService, ps.permission, async (permission, manager) => {
 				await manager.insert(MiAccessToken, {
 					id: this.idService.gen(now.getTime()),
 					lastUsedAt: now,

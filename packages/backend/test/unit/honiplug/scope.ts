@@ -26,8 +26,8 @@ function host(event: CoreEventName | null = null) {
 	const hostCalls = makeHostCalls({
 		redisClient: redis,
 		usersRepository: users,
-		pluginStateService: state,
-		pluginUserSettingService: settings,
+		honiPlugStateService: state,
+		honiPlugUserSettingService: settings,
 		globalEventService: events,
 	});
 

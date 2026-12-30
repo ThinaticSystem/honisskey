@@ -8,10 +8,10 @@
 import { pathsOf, type PluginManifest, type PluginPage } from './manifest/manifest.js';
 import { effectivePlacement, openedAt, orderOf } from './manifest/placement.js';
 import { bootEntryOf, type PluginBootEntry } from './manifest/screen.js';
-import type { PluginStateService, PluginStatus } from './PluginStateService.js';
+import type { HoniPlugStateService, PluginStatus } from './HoniPlugStateService.js';
 import { clientCodeAllowed, installedPlugins } from './registry.js';
 
-type States = Pick<PluginStateService, 'status'>;
+type States = Pick<HoniPlugStateService, 'status'>;
 
 /** The fields of `meta` about plugins. None at all on a server without plugins */
 export async function pluginMeta(states: States): Promise<{ plugins?: string[]; pluginClients?: PluginBootEntry[] }> {

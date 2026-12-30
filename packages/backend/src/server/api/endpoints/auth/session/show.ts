@@ -9,7 +9,7 @@ import type { AccessTokensRepository, AuthSessionsRepository } from '@/models/_.
 import { AuthSessionEntityService } from '@/core/entities/AuthSessionEntityService.js';
 import { isPluginPermission } from '@/core/honiplug/manifest/permission-names.js';
 import { withoutUngrantablePluginPermissions } from '@/core/honiplug/permissions.js';
-import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../../error.js';
 
@@ -66,7 +66,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private accessTokensRepository: AccessTokensRepository,
 
 		private authSessionEntityService: AuthSessionEntityService,
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Lookup session
@@ -82,7 +82,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			// The screen accepts an app that is already authorized without asking. One whose token would now get a
 			// permission of a plugin that it does not hold is not said to be: its user is asked again
 			if (me != null && packed.app.isAuthorized) {
-				const asked = await withoutUngrantablePluginPermissions(this.pluginStateService, packed.app.permission.filter(isPluginPermission));
+				const asked = await withoutUngrantablePluginPermissions(this.honiPlugStateService, packed.app.permission.filter(isPluginPermission));
 				if (asked.length > 0) {
 					const { permission } = await this.accessTokensRepository.findOneByOrFail({ appId: session.appId, userId: me.id });
 					if (asked.some(name => !permission.includes(name))) packed.app.isAuthorized = false;

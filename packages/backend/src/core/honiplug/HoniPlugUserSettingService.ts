@@ -7,29 +7,29 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import type { PluginUserSettingsRepository } from '@/models/_.js';
+import type { HoniPlugUserSettingsRepository } from '@/models/_.js';
 import { bindThis } from '@/decorators.js';
 import type { PluginManifest } from './manifest/manifest.js';
 import { validatorsOf } from './manifest/validators.js';
 import { pickDeclared, type ValueSchema } from './manifest/value-schema.js';
 import { inputProblem } from './misc/measure.js';
-import { PluginStateService } from './PluginStateService.js';
+import { HoniPlugStateService } from './HoniPlugStateService.js';
 import { installedPlugins } from './registry.js';
 
 @Injectable()
-export class PluginUserSettingService {
+export class HoniPlugUserSettingService {
 	constructor(
-		@Inject(DI.pluginUserSettingsRepository)
-		private pluginUserSettingsRepository: PluginUserSettingsRepository,
+		@Inject(DI.honiPlugUserSettingsRepository)
+		private honiPlugUserSettingsRepository: HoniPlugUserSettingsRepository,
 
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 	) {
 	}
 
 	/** Stored values on top of the defaults of the manifest's `userSettings` */
 	@bindThis
 	public async get(userId: string, manifest: PluginManifest): Promise<Record<string, unknown>> {
-		const stored = await this.pluginUserSettingsRepository.findOneBy({ userId, plugin: manifest.id });
+		const stored = await this.honiPlugUserSettingsRepository.findOneBy({ userId, plugin: manifest.id });
 		const properties = (manifest.userSettings?.properties ?? {}) as Record<string, ValueSchema>;
 		const built = validatorsOf(manifest);
 
@@ -46,13 +46,13 @@ export class PluginUserSettingService {
 
 	@bindThis
 	public async update(userId: string, plugin: string, value: Record<string, unknown>): Promise<void> {
-		await this.pluginUserSettingsRepository.upsert({ userId, plugin, value: value as never }, ['userId', 'plugin']);
+		await this.honiPlugUserSettingsRepository.upsert({ userId, plugin, value: value as never }, ['userId', 'plugin']);
 	}
 
 	/** The settings of the active plugins that have any; undefined when there is none */
 	@bindThis
 	public async getAll(userId: string): Promise<Record<string, Record<string, unknown>> | undefined> {
-		const active = await this.pluginStateService.activePluginIds();
+		const active = await this.honiPlugStateService.activePluginIds();
 		const declaring = installedPlugins().flatMap(plugin => active.has(plugin.id) && plugin.manifest?.userSettings != null ? [plugin.manifest] : []);
 		if (declaring.length === 0) return undefined;
 		return Object.fromEntries(await Promise.all(declaring.map(async manifest => [manifest.id, await this.get(userId, manifest)] as const)));
@@ -61,6 +61,6 @@ export class PluginUserSettingService {
 	/** Forgets what every user has set for a plugin */
 	@bindThis
 	public async deleteAll(plugin: string): Promise<void> {
-		await this.pluginUserSettingsRepository.delete({ plugin });
+		await this.honiPlugUserSettingsRepository.delete({ plugin });
 	}
 }

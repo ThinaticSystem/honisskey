@@ -141,7 +141,7 @@ export const BUDGET = {
 	},
 
 	/**
-	 * Words built for browsers and kept by each server process, all plugins together (PluginAssetServerService):
+	 * Words built for browsers and kept by each server process, all plugins together (HoniPlugAssetServerService):
 	 * anyone may ask for them, any number of times. The words of one language come from at most four locale
 	 * files, about 1 MiB with `locale.bytes`, so eight of the largest fit. More than that asked for in turn is
 	 * built again each time.

@@ -16,8 +16,8 @@ import { BUDGET } from '../misc/budget.js';
 import { HoniPlugError, messageOf } from '../misc/error.js';
 import { inputProblem } from '../misc/measure.js';
 import { pause } from '../misc/timing.js';
-import type { PluginLoggerService } from '../PluginLoggerService.js';
-import type { PluginStateService } from '../PluginStateService.js';
+import type { HoniPlugLoggerService } from '../HoniPlugLoggerService.js';
+import type { HoniPlugStateService } from '../HoniPlugStateService.js';
 import { permitFrom } from '../runtime/permit.js';
 import { PluginNotRun } from '../runtime/runner.js';
 import { EventList, eventListKey, readEvent, writeEvent, type PluginEvent } from './events.js';
@@ -31,10 +31,10 @@ export type EventDeliveryNeeds = {
 	/** Reads the number of revocations of a plugin now and passes it to `saw`. Does not reject */
 	readRevocations: (pluginId: string) => Promise<unknown>;
 
-	states: Pick<PluginStateService, 'status'>;
+	states: Pick<HoniPlugStateService, 'status'>;
 	redisClient: Pick<Redis.Redis, 'multi' | 'lpop'>;
 	globalEvents: Pick<GlobalEventService, 'publishInternalEvent'>;
-	log: PluginLoggerService;
+	log: HoniPlugLoggerService;
 };
 
 const isSubscriber = ({ runtime, manifest }: Plugin): boolean => runtime != null && (manifest.subscribes ?? []).length > 0;
@@ -163,7 +163,7 @@ export class PluginEventDelivery {
 				.exec() ?? [];
 			if (error != null) throw error;
 			if (Number(length) > most) this.needs.log.write(id, 'warn', `Plugin "${id}": more than ${most} events wait: the oldest was thrown away`);
-			this.needs.globalEvents.publishInternalEvent('pluginEventsForwarded', { name: id });
+			this.needs.globalEvents.publishInternalEvent('honiPlugEventsForwarded', { name: id });
 		} catch (err) {
 			this.needs.log.write(id, 'error',
 				`Plugin "${id}": ${event.name} may not have been written and is not written again: ${messageOf(err)}`);

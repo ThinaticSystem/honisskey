@@ -6,7 +6,7 @@
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
-import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
 import { BUDGET } from '@/core/honiplug/misc/budget.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 
@@ -46,11 +46,11 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 		private moderationLogService: ModerationLogService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
-			const reordered = await this.pluginStateService.reorder(ps.ids, ps.orderDigest);
+			const reordered = await this.honiPlugStateService.reorder(ps.ids, ps.orderDigest);
 			if (!reordered.ok) throw new ApiError(reordered.why === 'order' ? meta.errors.orderChanged : meta.errors.invalidOrder);
 
 			// A change of each plugin's placement. Nothing of how a plugin runs changes, so none is tried again

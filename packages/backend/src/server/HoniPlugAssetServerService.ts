@@ -23,7 +23,7 @@ import type { PluginManifest } from '@/core/honiplug/manifest/manifest.js';
 import { approvalSubject } from '@/core/honiplug/manifest/approval.js';
 import { isObject } from '@/core/honiplug/misc/json.js';
 import { CLIENT_FILE_TYPES, CORE_LANGUAGES, pluginFiles } from '@/core/honiplug/manifest/files.js';
-import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
 import type { IncomingHttpHeaders } from 'node:http';
 import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest, HTTPMethods } from 'fastify';
 
@@ -117,13 +117,13 @@ function wordsOf(manifest: PluginManifest, language: string, kept: ReturnType<ty
 }
 
 @Injectable()
-export class PluginAssetServerService {
+export class HoniPlugAssetServerService {
 	private logger: Logger;
 	/** Gone with the process, like the plugins that were read at its start */
 	private readonly keptWords = keptUpTo(BUDGET.words.keptBytes);
 
 	constructor(
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 		loggerService: LoggerService,
 	) {
 		this.logger = loggerService.getLogger('plugin');
@@ -173,7 +173,7 @@ export class PluginAssetServerService {
 		const language = WORDS_NAME.exec(name)?.[1];
 		if (language !== undefined) {
 			// Also while the plugin is turned off: the page that says so uses its title
-			if (!(await this.pluginStateService.status(manifest)).approved) return null;
+			if (!(await this.honiPlugStateService.status(manifest)).approved) return null;
 			const content = wordsOf(manifest, language, this.keptWords);
 			return content == null ? null : { type: CLIENT_FILE_TYPES['.json'], content };
 		}
@@ -186,6 +186,6 @@ export class PluginAssetServerService {
 		if (content == null || type === undefined) return null;
 
 		// Asked every time, so that what another process changed counts at once
-		return (await this.pluginStateService.status(manifest)).active ? { type, content } : null;
+		return (await this.honiPlugStateService.status(manifest)).active ? { type, content } : null;
 	}
 }

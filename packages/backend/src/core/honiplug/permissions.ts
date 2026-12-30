@@ -7,14 +7,14 @@
 // OAuth, MiAuth, the authorization of a registered app (`app/create`) and the screen that makes access tokens all ask here.
 // Calling an endpoint still checks the plugin each time: a token keeps what it was given, and is refused while
 // the plugin does not answer. When a plugin is approved again after a revocation, the permissions of it are
-// taken from every token (PluginStateService.update): a user has to give them again.
+// taken from every token (HoniPlugStateService.update): a user has to give them again.
 
 import { approvalSubject } from './manifest/approval.js';
 import { pluginFiles } from './manifest/files.js';
 import type { PluginManifest } from './manifest/manifest.js';
 import { isPluginPermission, permissionNamesOfPlugin } from './manifest/permission-names.js';
 import { isObject } from './misc/json.js';
-import type { PluginStateService } from './PluginStateService.js';
+import type { HoniPlugStateService } from './HoniPlugStateService.js';
 import { installedPlugins } from './registry.js';
 import type { EntityManager } from 'typeorm';
 
@@ -33,7 +33,7 @@ const consentTo = (permissions: readonly string[], given: readonly { permission:
  * Each permission of the plugins that are approved and turned on, with the plugin that declares it. Read now:
  * `activePluginIds` of active.ts can be some seconds behind what an admin did
  */
-async function grantable(states: PluginStateService): Promise<{ permission: string; manifest: PluginManifest; revocations: number }[]> {
+async function grantable(states: HoniPlugStateService): Promise<{ permission: string; manifest: PluginManifest; revocations: number }[]> {
 	const found = await Promise.all(installedPlugins().map(async ({ manifest }) => {
 		if (manifest == null) return [];
 		const { active, revocations } = await states.status(manifest);
@@ -42,12 +42,12 @@ async function grantable(states: PluginStateService): Promise<{ permission: stri
 	return found.flat();
 }
 
-export async function grantablePluginPermissions(states: PluginStateService): Promise<ReadonlySet<string>> {
+export async function grantablePluginPermissions(states: HoniPlugStateService): Promise<ReadonlySet<string>> {
 	return new Set((await grantable(states)).map(({ permission }) => permission));
 }
 
 /** `permissions` without those of plugins that cannot be given now. All others are left as they are */
-export async function withoutUngrantablePluginPermissions(states: PluginStateService, permissions: readonly string[]): Promise<string[]> {
+export async function withoutUngrantablePluginPermissions(states: HoniPlugStateService, permissions: readonly string[]): Promise<string[]> {
 	if (!permissions.some(isPluginPermission)) return [...permissions];
 	const allowed = await grantablePluginPermissions(states);
 	return permissions.filter(permission => !isPluginPermission(permission) || allowed.has(permission));
@@ -57,7 +57,7 @@ export async function withoutUngrantablePluginPermissions(states: PluginStateSer
  * For a consent that is turned into a token later: each of `permissions` that is of a plugin and can be given now,
  * with how often that plugin has been revoked
  */
-export async function pluginConsentOf(states: PluginStateService, permissions: readonly string[]): Promise<ReadonlyMap<string, number>> {
+export async function pluginConsentOf(states: HoniPlugStateService, permissions: readonly string[]): Promise<ReadonlyMap<string, number>> {
 	if (!permissions.some(isPluginPermission)) return new Map();
 	return consentTo(permissions, await grantable(states));
 }
@@ -68,7 +68,7 @@ export async function pluginConsentOf(states: PluginStateService, permissions: r
  * token is stored: the approval that follows it then takes the permissions from this token too
  */
 export async function givingPermissions<TValue>(
-	states: PluginStateService,
+	states: HoniPlugStateService,
 	permissions: readonly string[],
 	write: (permissions: string[], manager: EntityManager) => Promise<TValue>,
 	consented?: ReadonlyMap<string, number>,
@@ -94,7 +94,7 @@ function plainLine(value: unknown, maxLength: number): string | null {
  * What can be given, with the plugin's own words in `lang`, else in en-US, else in ja-JP: its name
  * (`_manifest.title`) and `_manifest.permissions.<permission>`. They are text of the plugin, not of this server
  */
-export async function describeGrantablePluginPermissions(states: PluginStateService, lang: string) {
+export async function describeGrantablePluginPermissions(states: HoniPlugStateService, lang: string) {
 	const languages = [lang, 'en-US', 'ja-JP'];
 	return (await grantable(states)).map(({ permission, manifest }) => {
 		const { texts } = pluginFiles(manifest);

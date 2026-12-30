@@ -41,11 +41,11 @@ import { InternalStorageService } from './InternalStorageService.js';
 import { MetaService } from './MetaService.js';
 import { MfmService } from './MfmService.js';
 import { HoniPlugService } from './honiplug/HoniPlugService.js';
-import { PluginHostCallService } from './honiplug/calls/PluginHostCallService.js';
-import { PluginHaltService } from './honiplug/PluginHaltService.js';
-import { PluginLoggerService } from './honiplug/PluginLoggerService.js';
-import { PluginStateService } from './honiplug/PluginStateService.js';
-import { PluginUserSettingService } from './honiplug/PluginUserSettingService.js';
+import { HoniPlugHostCallService } from './honiplug/calls/HoniPlugHostCallService.js';
+import { HoniPlugHaltService } from './honiplug/HoniPlugHaltService.js';
+import { HoniPlugLoggerService } from './honiplug/HoniPlugLoggerService.js';
+import { HoniPlugStateService } from './honiplug/HoniPlugStateService.js';
+import { HoniPlugUserSettingService } from './honiplug/HoniPlugUserSettingService.js';
 import { ModerationLogService } from './ModerationLogService.js';
 import { NoteCreateService } from './NoteCreateService.js';
 import { NoteDeleteService } from './NoteDeleteService.js';
@@ -345,11 +345,11 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		MetaService,
 		MfmService,
 		HoniPlugService,
-		PluginHaltService,
-		PluginHostCallService,
-		PluginLoggerService,
-		PluginStateService,
-		PluginUserSettingService,
+		HoniPlugHaltService,
+		HoniPlugHostCallService,
+		HoniPlugLoggerService,
+		HoniPlugStateService,
+		HoniPlugUserSettingService,
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,
@@ -653,11 +653,11 @@ const $ApQuestionService: Provider = { provide: 'ApQuestionService', useExisting
 		MetaService,
 		MfmService,
 		HoniPlugService,
-		PluginHaltService,
-		PluginHostCallService,
-		PluginLoggerService,
-		PluginStateService,
-		PluginUserSettingService,
+		HoniPlugHaltService,
+		HoniPlugHostCallService,
+		HoniPlugLoggerService,
+		HoniPlugStateService,
+		HoniPlugUserSettingService,
 		ModerationLogService,
 		NoteCreateService,
 		NoteDeleteService,

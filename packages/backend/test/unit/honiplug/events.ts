@@ -116,7 +116,7 @@ async function host(options: {
 
 	const service = makeHost({
 		redisClient: shared.redis,
-		pluginStateService: state,
+		honiPlugStateService: state,
 		globalEventService: { publishInternalEvent: shared.publish },
 		loggerService,
 		redisForSub: shared.sub,

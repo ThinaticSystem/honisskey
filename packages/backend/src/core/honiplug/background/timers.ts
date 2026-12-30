@@ -11,7 +11,7 @@ import type { Invocation, Plugin } from '../calls/invocation.js';
 import type { PluginManifest } from '../manifest/manifest.js';
 import { messageOf } from '../misc/error.js';
 import { pause, pauseMs } from '../misc/timing.js';
-import type { PluginLoggerService } from '../PluginLoggerService.js';
+import type { HoniPlugLoggerService } from '../HoniPlugLoggerService.js';
 import { permitFrom } from '../runtime/permit.js';
 import { PluginNotRun } from '../runtime/runner.js';
 
@@ -22,7 +22,7 @@ export type TimerNeeds = {
 	/** An invocation for no user, with the status as it is now */
 	systemInvocation: (manifest: PluginManifest) => Promise<Invocation>;
 	redisClient: Pick<Redis.Redis, 'set'>;
-	log: PluginLoggerService;
+	log: HoniPlugLoggerService;
 };
 
 export class PluginTimers {

@@ -78,7 +78,7 @@ async function host(behave: (fn: string) => Promise<PluginReply> = async () => (
 
 	const service = makeHost({
 		redisClient: redis,
-		pluginStateService: state,
+		honiPlugStateService: state,
 		globalEventService: { publishInternalEvent: (type: string, body: unknown) => { events.push([type, body]); } },
 		loggerService,
 		redisForSub: sub,
@@ -190,7 +190,7 @@ describe('plugin runner: the host knows only the interface', () => {
 		service.onApplicationBootstrap();
 		service.forwardOnly();
 		done.length = 0;
-		hear('pluginRetried', { name: 'p', from: 'another' });
+		hear('honiPlugRetried', { name: 'p', from: 'another' });
 		await new Promise(resolve => setTimeout(resolve, 20));
 		assert.deepStrictEqual(done, [['reset']]);
 	});
@@ -208,7 +208,7 @@ describe('plugin runner: the host knows only the interface', () => {
 		const { service, done, events } = await host();
 		const began = performance.now();
 		const revoked = service.revoke('p', 4);
-		assert.deepStrictEqual([done, events], [[['stop']], [['pluginChanged', { name: 'p', revocations: 4 }]]]);
+		assert.deepStrictEqual([done, events], [[['stop']], [['honiPlugChanged', { name: 'p', revocations: 4 }]]]);
 		await revoked;
 		assert.ok(performance.now() - began >= ANSWERED_AFTER_MS, `${performance.now() - began}`);
 	});

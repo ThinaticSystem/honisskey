@@ -11,13 +11,13 @@ import { afterAll, beforeAll, describe, test } from 'vitest';
 import { loadConfig } from '@/config.js';
 import { deletePluginKeys, followDeletedMark } from '@/core/honiplug/calls/data.js';
 import type { Invocation } from '@/core/honiplug/calls/invocation.js';
-import type { PluginHostCallService } from '@/core/honiplug/calls/PluginHostCallService.js';
+import type { HoniPlugHostCallService } from '@/core/honiplug/calls/HoniPlugHostCallService.js';
 import { makeHostCalls } from '../../resources/honiplug/host.js';
 
 describe('plugin data: nothing is written back after it is deleted', () => {
 	const id = `datatest${process.pid}`;
 	let redis: Redis.Redis;
-	let hostCalls: PluginHostCallService;
+	let hostCalls: HoniPlugHostCallService;
 
 	/** A call that runs under the approval of `revocations`, in whichever process */
 	const running = (revocations: number) => ({ manifest: { id }, status: { revocations }, caller: null, subjects: new Set(), event: null, asModerator: false }) as unknown as Invocation;

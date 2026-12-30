@@ -6,7 +6,7 @@
 import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { describeGrantablePluginPermissions } from '@/core/honiplug/permissions.js';
-import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
 
 export const meta = {
 	tags: ['meta'],
@@ -42,8 +42,8 @@ export const paramDef = {
 @Injectable()
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 	) {
-		super(meta, paramDef, async ps => describeGrantablePluginPermissions(this.pluginStateService, ps.lang));
+		super(meta, paramDef, async ps => describeGrantablePluginPermissions(this.honiPlugStateService, ps.lang));
 	}
 }

@@ -12,8 +12,8 @@ import type { DataSource } from 'typeorm';
 import { loadConfig } from '@/config.js';
 import { approvalSubject } from '@/core/honiplug/manifest/approval.js';
 import type { PluginManifest } from '@/core/honiplug/manifest/manifest.js';
-import { PluginStateService, type StateWritten } from '@/core/honiplug/PluginStateService.js';
-import { MiPluginState } from '@/models/PluginState.js';
+import { HoniPlugStateService, type StateWritten } from '@/core/honiplug/HoniPlugStateService.js';
+import { MiHoniPlugState } from '@/models/HoniPlugState.js';
 import { createPostgresDataSource } from '@/postgres.js';
 import { install } from '../../resources/honiplug/package.js';
 import { pluginDirectories } from '../../resources/honiplug/host.js';
@@ -22,7 +22,7 @@ const directories = pluginDirectories();
 
 describe('plugin revocation: a write that overlaps it', () => {
 	let db: DataSource;
-	let states: PluginStateService;
+	let states: HoniPlugStateService;
 	let manifest: PluginManifest;
 
 	beforeAll(async () => {
@@ -30,7 +30,7 @@ describe('plugin revocation: a write that overlaps it', () => {
 		install(root, 'p');
 		manifest = directories.load(root).p.manifest!;
 		db = await createPostgresDataSource(loadConfig()).initialize();
-		states = new PluginStateService(loadConfig(), db.getRepository(MiPluginState) as never);
+		states = new HoniPlugStateService(loadConfig(), db.getRepository(MiHoniPlugState) as never);
 	}, 60_000);
 
 	afterAll(async () => {

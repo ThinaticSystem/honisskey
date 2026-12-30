@@ -9,7 +9,7 @@
 // is stored is treated as not chosen.
 //
 // Beside them, under `order`, is where an admin put the plugin among the ones with navigation items or a timeline
-// button. It is written for all of them together (PluginStateService.reorder), so it is no part of the choices for
+// button. It is written for all of them together (HoniPlugStateService.reorder), so it is no part of the choices for
 // one plugin: saving those keeps it, and it is left out of their mark.
 
 import { BUDGET } from '../misc/budget.js';

@@ -12,7 +12,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll } from 'vitest';
 import { pluginClientsMeta } from '@/core/honiplug/client-meta.js';
 import { approvalSubject } from '@/core/honiplug/manifest/approval.js';
-import { PLUGIN_ASSETS_PREFIX, PluginAssetServerService } from '@/server/PluginAssetServerService.js';
+import { PLUGIN_ASSETS_PREFIX, HoniPlugAssetServerService } from '@/server/HoniPlugAssetServerService.js';
 import { statesOver, type pluginDirectories } from './host.js';
 
 type Row = { enabled: boolean; approvedDigest: string | null; approvedDeclaration: unknown; config: Record<string, unknown>; revocations: number };
@@ -39,7 +39,7 @@ export function assetServers(directories: ReturnType<typeof pluginDirectories>) 
 		const logger = { getLogger: () => ({ error: () => {} }) };
 		const app = Fastify();
 		apps.push(app);
-		app.register(new PluginAssetServerService(states, logger as never).createServer, { prefix: PLUGIN_ASSETS_PREFIX });
+		app.register(new HoniPlugAssetServerService(states, logger as never).createServer, { prefix: PLUGIN_ASSETS_PREFIX });
 
 		await app.listen({ port: 0, host: '127.0.0.1' });
 		const port = (app.server.address() as { port: number }).port;

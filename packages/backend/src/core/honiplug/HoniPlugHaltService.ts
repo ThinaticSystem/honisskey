@@ -6,7 +6,7 @@
 // A plugin that is not run because it kept failing: halts it in this process and for every other one, and tells the
 // administrators. The notification is written in the reader's language from the locale files of core.
 //
-// The words come first, then the service. What the database keeps of a halt is in PluginStateService.ts.
+// The words come first, then the service. What the database keeps of a halt is in HoniPlugStateService.ts.
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -26,8 +26,8 @@ import { pluginKey } from './calls/data.js';
 import type { PluginManifest } from './manifest/manifest.js';
 import { BUDGET } from './misc/budget.js';
 import { messageOf } from './misc/error.js';
-import { oneLine, PluginLoggerService } from './PluginLoggerService.js';
-import { PluginStateService } from './PluginStateService.js';
+import { oneLine, HoniPlugLoggerService } from './HoniPlugLoggerService.js';
+import { HoniPlugStateService } from './HoniPlugStateService.js';
 
 /** One line that the database can store, cut at a length; a plugin chooses a part of `text` */
 export const haltReason = (text: string): string => oneLine(text, BUDGET.halt.reasonChars - 1).replace(/\p{Surrogate}/gu, '\uFFFD');
@@ -66,7 +66,7 @@ export async function haltNotice(
 }
 
 @Injectable()
-export class PluginHaltService {
+export class HoniPlugHaltService {
 	/** The plugins that this process has halted and that it has not yet seen being tried again */
 	public readonly haltedHere = new Set<string>();
 
@@ -84,15 +84,15 @@ export class PluginHaltService {
 		private globalEventService: GlobalEventService,
 		private notificationService: NotificationService,
 		private roleService: RoleService,
-		private pluginLoggerService: PluginLoggerService,
-		private pluginStateService: PluginStateService,
+		private honiPlugLoggerService: HoniPlugLoggerService,
+		private honiPlugStateService: HoniPlugStateService,
 	) {
 	}
 
 	/** Halts a plugin that keeps failing: at once here, for every process as soon as it can be stored */
 	@bindThis
 	public async halt(manifest: PluginManifest, reason: string): Promise<void> {
-		this.pluginStateService.holdHalt(manifest, haltReason(reason));
+		this.honiPlugStateService.holdHalt(manifest, haltReason(reason));
 		this.haltedHere.add(manifest.id);
 		await this.store(manifest.id, haltReason(reason));
 	}
@@ -102,11 +102,11 @@ export class PluginHaltService {
 	public async isGone(manifest: PluginManifest): Promise<boolean> {
 		const { id } = manifest;
 		try {
-			const { halted } = await this.pluginStateService.status(manifest);
+			const { halted } = await this.honiPlugStateService.status(manifest);
 			if (halted == null) return true;
-			if (this.pluginStateService.haltWaits(id)) await this.store(id, halted.reason);
+			if (this.honiPlugStateService.haltWaits(id)) await this.store(id, halted.reason);
 		} catch (err) {
-			this.pluginLoggerService.write(id, 'warn', `Plugin "${id}": its halt could not be looked at: ${messageOf(err)}`);
+			this.honiPlugLoggerService.write(id, 'warn', `Plugin "${id}": its halt could not be looked at: ${messageOf(err)}`);
 		}
 
 		return false;
@@ -116,25 +116,25 @@ export class PluginHaltService {
 	@bindThis
 	public forget(pluginId: string): void {
 		this.haltedHere.delete(pluginId);
-		this.pluginStateService.dropHeldHalt(pluginId);
+		this.honiPlugStateService.dropHeldHalt(pluginId);
 	}
 
 	/** The one process that stores it tells the others, and the administrators */
 	private async store(pluginId: string, reason: string): Promise<void> {
 		try {
-			if (!await this.pluginStateService.storeHalt(pluginId)) return;
+			if (!await this.honiPlugStateService.storeHalt(pluginId)) return;
 		} catch (err) {
-			this.pluginLoggerService.write(pluginId, 'warn', `Plugin "${pluginId}": its halt could not be stored yet: ${messageOf(err)}`);
+			this.honiPlugLoggerService.write(pluginId, 'warn', `Plugin "${pluginId}": its halt could not be stored yet: ${messageOf(err)}`);
 			return;
 		}
 
-		this.pluginLoggerService.logger.error(`Plugin "${pluginId}" is halted: ${reason}`);
-		this.globalEventService.publishInternalEvent('pluginHalted', { name: pluginId });
+		this.honiPlugLoggerService.logger.error(`Plugin "${pluginId}" is halted: ${reason}`);
+		this.globalEventService.publishInternalEvent('honiPlugHalted', { name: pluginId });
 
 		try {
 			await this.tellAdministrators(pluginId, reason);
 		} catch (err) {
-			this.pluginLoggerService.logger.warn(`The administrators could not be told that plugin "${pluginId}" is halted: ${messageOf(err)}`);
+			this.honiPlugLoggerService.logger.warn(`The administrators could not be told that plugin "${pluginId}" is halted: ${messageOf(err)}`);
 		}
 	}
 

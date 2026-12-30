@@ -30,9 +30,9 @@ import { rangesFor, usersInRanges, type RangeContext } from '../manifest/user-ra
 import { BUDGET } from '../misc/budget.js';
 import { HoniPlugError } from '../misc/error.js';
 import { admitOutput, inputProblem } from '../misc/measure.js';
-import { PluginLoggerService } from '../PluginLoggerService.js';
-import { PluginStateService } from '../PluginStateService.js';
-import { PluginUserSettingService } from '../PluginUserSettingService.js';
+import { HoniPlugLoggerService } from '../HoniPlugLoggerService.js';
+import { HoniPlugStateService } from '../HoniPlugStateService.js';
+import { HoniPlugUserSettingService } from '../HoniPlugUserSettingService.js';
 import { pluginKey, writePluginData } from './data.js';
 import { sendPluginHttp, type PluginHttpRequest } from './http.js';
 import type { Invocation } from './invocation.js';
@@ -70,7 +70,7 @@ function declaredChannelEvent(manifest: PluginManifest, channel: string, type: s
 }
 
 @Injectable()
-export class PluginHostCallService {
+export class HoniPlugHostCallService {
 	constructor(
 		@Inject(DI.config)
 		private config: Config,
@@ -90,9 +90,9 @@ export class PluginHostCallService {
 		private roleService: RoleService,
 		private moderationLogService: ModerationLogService,
 		private httpRequestService: HttpRequestService,
-		private pluginStateService: PluginStateService,
-		private pluginUserSettingService: PluginUserSettingService,
-		private pluginLoggerService: PluginLoggerService,
+		private honiPlugStateService: HoniPlugStateService,
+		private honiPlugUserSettingService: HoniPlugUserSettingService,
+		private honiPlugLoggerService: HoniPlugLoggerService,
 	) {
 	}
 
@@ -300,7 +300,7 @@ export class PluginHostCallService {
 	private async settingsOf(invocation: Invocation, userId: string): Promise<string> {
 		// Stricter than the other `users` calls: an id the caller merely put in a param is not enough
 		if (!await this.inRanges(invocation, userId, rangesFor('address'))) throw new HoniPlugError('user is outside the scope of the request');
-		return JSON.stringify(await this.pluginUserSettingService.get(userId, invocation.manifest));
+		return JSON.stringify(await this.honiPlugUserSettingService.get(userId, invocation.manifest));
 	}
 
 	private async writeModerationLog(invocation: Invocation, type: string, targetUserId: string | undefined, info: string): Promise<void> {
@@ -342,7 +342,7 @@ export class PluginHostCallService {
 
 	/** An instance may still be running when the approval is revoked: nothing of it leaves the server then */
 	private async requireStillApproved({ manifest, status }: Invocation): Promise<void> {
-		const now = await this.pluginStateService.status(manifest);
+		const now = await this.honiPlugStateService.status(manifest);
 		if (!now.approved || now.revocations !== status.revocations) throw new HoniPlugError('the plugin is not approved any more');
 	}
 
@@ -361,7 +361,7 @@ export class PluginHostCallService {
 		const found = await usersInRanges(this.rangeContext(invocation), userIds, rangesFor('name'));
 		const allowed = userIds.filter(id => found.has(id));
 		const dropped = userIds.length - allowed.length;
-		if (dropped > 0) this.pluginLoggerService.write(invocation.manifest.id, 'warn', `Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
+		if (dropped > 0) this.honiPlugLoggerService.write(invocation.manifest.id, 'warn', `Plugin "${invocation.manifest.id}" named ${dropped} user(s) outside the scope of the request`);
 		return allowed;
 	}
 

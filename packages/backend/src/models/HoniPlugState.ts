@@ -7,7 +7,7 @@ import { Column, Entity, PrimaryColumn } from 'typeorm';
 
 /** Of one installed plugin: on/off, what the admin approved, the admin's config values and choices, and a halt */
 @Entity('plugin_state')
-export class MiPluginState {
+export class MiHoniPlugState {
 	@PrimaryColumn('varchar', {
 		length: 32,
 	})

@@ -9,7 +9,7 @@ import * as assert from 'node:assert';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'vitest';
 import { FailureTally, isServerSide, ServerHealth } from '@/core/honiplug/runtime/failures.js';
-import { haltNotice, haltReason } from '@/core/honiplug/PluginHaltService.js';
+import { haltNotice, haltReason } from '@/core/honiplug/HoniPlugHaltService.js';
 
 const root = fileURLToPath(new URL('../../../../../', import.meta.url));
 const limits = { failures: 3, failureWindowMs: 60_000, failuresWithoutSuccess: 5, failuresPerDay: 20, dayMs: 86_400_000 };

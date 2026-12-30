@@ -13,7 +13,7 @@ import multipart from '@fastify/multipart';
 import { ApiCallService } from '@/server/api/ApiCallService.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
 import { ApiError } from '@/server/api/error.js';
-import { pluginBusy } from '@/server/api/PluginEndpointService.js';
+import { pluginBusy } from '@/server/api/HoniPlugEndpointService.js';
 import { loadConfig } from '@/config.js';
 import Logger from '@/logger.js';
 import { envOption } from '@/env.js';

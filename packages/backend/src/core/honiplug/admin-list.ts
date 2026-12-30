@@ -14,7 +14,7 @@ import { pluginFiles } from './manifest/files.js';
 import { afterTurnOffOf, hasCleanUp, secretPathsIn, upstreamBase, type PluginManifest } from './manifest/manifest.js';
 import { effectivePlacement, isOrdered, orderDigestOf, orderOf, placementDigestOf } from './manifest/placement.js';
 import { clientSummaryOf } from './manifest/screen.js';
-import { reviewDigest, type PluginStateService, type PluginStatus } from './PluginStateService.js';
+import { reviewDigest, type HoniPlugStateService, type PluginStatus } from './HoniPlugStateService.js';
 import { clientCodeAllowed, installedPlugins } from './registry.js';
 
 /** Something about this server that keeps a part of a plugin from working. More kinds may be added */
@@ -174,16 +174,16 @@ function loaded(manifest: PluginManifest, status: PluginStatus, taken: readonly 
 	};
 }
 
-export async function listPlugins(pluginStateService: PluginStateService) {
+export async function listPlugins(honiPlugStateService: HoniPlugStateService) {
 	const installed = installedPlugins();
 
 	// Each state is read once: what `problems` says of the pages and the other fields are of the same read
 	const statuses = new Map<PluginManifest, PluginStatus>();
 	await Promise.all(installed.map(async ({ manifest }) => {
-		if (manifest != null) statuses.set(manifest, await pluginStateService.status(manifest));
+		if (manifest != null) statuses.set(manifest, await honiPlugStateService.status(manifest));
 	}));
 
-	const screens = await listedScreens(pluginStateService, manifest => statuses.get(manifest)!);
+	const screens = await listedScreens(honiPlugStateService, manifest => statuses.get(manifest)!);
 	const taken = new Map(screens.map(screen => [screen.manifest.id, screen.taken]));
 
 	/** Of the plugins that can be put in order; every entry of the list carries it */
@@ -193,7 +193,7 @@ export async function listPlugins(pluginStateService: PluginStateService) {
 
 	// Stored data whose files are gone is listed, so that an admin can delete it
 	const present = new Set(installed.map(plugin => plugin.id));
-	const gone = (await pluginStateService.namesWithData()).filter(name => !present.has(name));
+	const gone = (await honiPlugStateService.namesWithData()).filter(name => !present.has(name));
 
 	return [
 		...installed.map(({ id, manifest, error }) => manifest === null

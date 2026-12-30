@@ -57,7 +57,7 @@ export class PluginStreamChannel extends Channel {
 	/** A revocation ends the subscription: what was subscribed under an approval does not go on under the next */
 	@bindThis
 	private onInternal(data: GlobalEvents['internal']['payload']) {
-		if (data.type !== 'pluginChanged' || data.body.name !== this.spec.pluginId) return;
+		if (data.type !== 'honiPlugChanged' || data.body.name !== this.spec.pluginId) return;
 		this.revoked = true;
 		// While `init` still waits, it refuses the channel itself
 		if (this.joined) this.connection.disconnectChannel(this.id);

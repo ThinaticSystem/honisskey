@@ -53,8 +53,8 @@ import {
 	MiPromoRead,
 	MiRegistrationTicket,
 	MiRegistryItem,
-	MiPluginState,
-	MiPluginUserSetting,
+	MiHoniPlugState,
+	MiHoniPlugUserSetting,
 	MiRelay,
 	MiRenoteMuting,
 	MiRepository,
@@ -438,15 +438,15 @@ const $channelMutingRepository: Provider = {
 	inject: [DI.db],
 };
 
-const $pluginStatesRepository: Provider = {
-	provide: DI.pluginStatesRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiPluginState).extend(miRepository as MiRepository<MiPluginState>),
+const $honiPlugStatesRepository: Provider = {
+	provide: DI.honiPlugStatesRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiHoniPlugState).extend(miRepository as MiRepository<MiHoniPlugState>),
 	inject: [DI.db],
 };
 
-const $pluginUserSettingsRepository: Provider = {
-	provide: DI.pluginUserSettingsRepository,
-	useFactory: (db: DataSource) => db.getRepository(MiPluginUserSetting).extend(miRepository as MiRepository<MiPluginUserSetting>),
+const $honiPlugUserSettingsRepository: Provider = {
+	provide: DI.honiPlugUserSettingsRepository,
+	useFactory: (db: DataSource) => db.getRepository(MiHoniPlugUserSetting).extend(miRepository as MiRepository<MiHoniPlugUserSetting>),
 	inject: [DI.db],
 };
 
@@ -619,8 +619,8 @@ const $reversiGamesRepository: Provider = {
 		$channelFollowingsRepository,
 		$channelFavoritesRepository,
 		$channelMutingRepository,
-		$pluginStatesRepository,
-		$pluginUserSettingsRepository,
+		$honiPlugStatesRepository,
+		$honiPlugUserSettingsRepository,
 		$registryItemsRepository,
 		$webhooksRepository,
 		$systemWebhooksRepository,
@@ -699,8 +699,8 @@ const $reversiGamesRepository: Provider = {
 		$channelFollowingsRepository,
 		$channelFavoritesRepository,
 		$channelMutingRepository,
-		$pluginStatesRepository,
-		$pluginUserSettingsRepository,
+		$honiPlugStatesRepository,
+		$honiPlugUserSettingsRepository,
 		$registryItemsRepository,
 		$webhooksRepository,
 		$systemWebhooksRepository,

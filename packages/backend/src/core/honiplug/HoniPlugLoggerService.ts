@@ -52,7 +52,7 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 /** Everything a plugin can make the server log goes through here: capped per plugin, one line each */
 @Injectable()
-export class PluginLoggerService {
+export class HoniPlugLoggerService {
 	/** For what the host itself has to say: not capped */
 	public readonly logger: Logger;
 	private readonly budget = new LogBudget();

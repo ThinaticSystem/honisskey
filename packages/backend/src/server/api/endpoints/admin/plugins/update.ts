@@ -7,7 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
-import { PluginStateService, reviewDigest } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugStateService, reviewDigest } from '@/core/honiplug/HoniPlugStateService.js';
 import { changedConfigPaths, configProblem } from '@/core/honiplug/manifest/config.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import type { ModerationLogPayloads } from '@/types.js';
@@ -128,7 +128,7 @@ type Changes = ModerationLogPayloads['updatePlugin']['changes'];
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
 		private honiplugService: HoniPlugService,
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 		private moderationLogService: ModerationLogService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
@@ -146,13 +146,13 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (ps.revoke === true && (ps.enabled === true || ps.declarationDigest !== undefined)) throw new ApiError(meta.errors.revokeAndEnable);
 
 				// A revocation is also for a plugin that no longer loads: identical files put back would otherwise run again
-				if (manifest == null && !(ps.revoke === true && await this.pluginStateService.hasState(ps.name))) throw new ApiError(meta.errors.noSuchPlugin);
+				if (manifest == null && !(ps.revoke === true && await this.honiPlugStateService.hasState(ps.name))) throw new ApiError(meta.errors.noSuchPlugin);
 
 				// Before anything is written; the write below compares again, in its own statement
-				if (ps.configDigest !== undefined && ps.configDigest !== await this.pluginStateService.configDigest(ps.name)) throw new ApiError(meta.errors.configChanged);
+				if (ps.configDigest !== undefined && ps.configDigest !== await this.honiPlugStateService.configDigest(ps.name)) throw new ApiError(meta.errors.configChanged);
 
 				// Only with a `placement`: a stale mark never stands in the way of turning a plugin off or revoking it
-				if (placement !== undefined && ps.placementDigest !== undefined && ps.placementDigest !== await this.pluginStateService.placementDigest(ps.name)) throw new ApiError(meta.errors.placementChanged);
+				if (placement !== undefined && ps.placementDigest !== undefined && ps.placementDigest !== await this.honiPlugStateService.placementDigest(ps.name)) throw new ApiError(meta.errors.placementChanged);
 
 				if (ps.revoke === true) {
 					await this.honiplugService.withdrawApproval(ps.name, before => {
@@ -177,7 +177,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				const chosen = placement === undefined ? undefined : effectivePlacement(manifest, placement);
 
 				const subject = approvalSubject(manifest);
-				const revocations = await this.pluginStateService.revocations(ps.name);
+				const revocations = await this.honiPlugStateService.revocations(ps.name);
 				if (ps.declarationDigest !== undefined && ps.declarationDigest !== reviewDigest(subject.digest, revocations)) throw new ApiError(meta.errors.declarationChanged);
 
 				// Turning a plugin on approves what it is now, so the admin has to say which one was reviewed
@@ -190,7 +190,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				}
 
 				const approve = ps.enabled === true ? { ...subject, revocations } : undefined;
-				const written = await this.pluginStateService.update(ps.name, {
+				const written = await this.honiPlugStateService.update(ps.name, {
 					enabled: ps.enabled,
 					config,
 					approve,

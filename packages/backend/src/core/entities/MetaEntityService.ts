@@ -12,7 +12,7 @@ import type { AdsRepository } from '@/models/_.js';
 import { MAX_NOTE_TEXT_LENGTH } from '@/const.js';
 import { bindThis } from '@/decorators.js';
 import { SystemAccountService } from '@/core/SystemAccountService.js';
-import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
 import { pluginMeta } from '@/core/honiplug/client-meta.js';
 import { shownBasePolicies } from '@/core/honiplug/active.js';
 import type { Config } from '@/config.js';
@@ -32,7 +32,7 @@ export class MetaEntityService {
 		private adsRepository: AdsRepository,
 
 		private systemAccountService: SystemAccountService,
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 	) { }
 
 	@bindThis
@@ -174,7 +174,7 @@ export class MetaEntityService {
 				serviceWorker: instance.enableServiceWorker,
 				miauth: true,
 			},
-			...await pluginMeta(this.pluginStateService),
+			...await pluginMeta(this.honiPlugStateService),
 		};
 
 		return packDetailed;

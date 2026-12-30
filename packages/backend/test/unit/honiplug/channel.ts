@@ -34,7 +34,7 @@ function channel({ token = null, requireCredential = true, tokenHas = async () =
 	const spec = { pluginId: 'p', requireCredential, events: { news: { filter: 'none' as const } } };
 	const made: PluginStreamChannel = new PluginStreamChannel({ id: 'a', connection: connection as any }, 'p:c', spec, host as any, {} as any, {} as any);
 
-	const revoke = (name: string) => subscriber.emit('internal', { type: 'pluginChanged', body: { name, revocations: 1 } });
+	const revoke = (name: string) => subscriber.emit('internal', { type: 'honiPlugChanged', body: { name, revocations: 1 } });
 	const publish = () => subscriber.emit('pluginStream:p:c', { type: 'news', body: { subject: null, actor: null, to: null, body: {} } });
 	return { made, subscriber, sent, ended, asked, revoke, publish };
 }

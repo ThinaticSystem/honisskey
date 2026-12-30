@@ -244,16 +244,16 @@ type UndefinedAsNullAll<T> = {
 
 export interface InternalEventTypes {
 	/** The approval of a plugin was revoked: the other processes end what they run of it */
-	pluginChanged: { name: string; revocations: number; };
+	honiPlugChanged: { name: string; revocations: number; };
 	/** A plugin kept failing and is not run any more: the other processes end what they run of it */
-	pluginHalted: { name: string; };
+	honiPlugHalted: { name: string; };
 	/**
 	 * An admin changed a plugin or has it tried again: the other processes forget what they gave up of it and start
 	 * it. `from` says which one did it, as that one has done both itself
 	 */
-	pluginRetried: { name: string; from: string; };
+	honiPlugRetried: { name: string; from: string; };
 	/** A process that only works on jobs has written core events for the processes that run plugins */
-	pluginEventsForwarded: { name: string; };
+	honiPlugEventsForwarded: { name: string; };
 	userChangeSuspendedState: { id: MiUser['id']; isSuspended: MiUser['isSuspended']; };
 	userChangeDeletedState: { id: MiUser['id']; isDeleted: MiUser['isDeleted']; };
 	userTokenRegenerated: { id: MiUser['id']; oldToken: string; newToken: string; };

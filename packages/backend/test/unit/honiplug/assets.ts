@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, test, vi } from 'vitest';
 import { pluginFiles } from '@/core/honiplug/manifest/files.js';
 import { BUDGET } from '@/core/honiplug/misc/budget.js';
-import { keptUpTo, languageChain } from '@/server/PluginAssetServerService.js';
+import { keptUpTo, languageChain } from '@/server/HoniPlugAssetServerService.js';
 import { assetServers } from '../../resources/honiplug/asset-server.js';
 import { pluginDirectories } from '../../resources/honiplug/host.js';
 import { put, write, type Files } from '../../resources/honiplug/package.js';

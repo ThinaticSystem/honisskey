@@ -12,7 +12,7 @@ import { IdService } from '@/core/IdService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { isPluginPermission } from '@/core/honiplug/manifest/permission-names.js';
 import { givingPermissions } from '@/core/honiplug/permissions.js';
-import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
 
@@ -50,7 +50,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private authSessionsRepository: AuthSessionsRepository,
 
 		private idService: IdService,
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Fetch token
@@ -66,7 +66,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 			const app = await this.appsRepository.findOneByOrFail({ id: session.appId });
 
 			// The permissions of core of such a token are the app's. Those of plugins it holds itself (AuthenticateService)
-			await givingPermissions(this.pluginStateService, app.permission.filter(isPluginPermission), async (pluginPermissions, manager) => {
+			await givingPermissions(this.honiPlugStateService, app.permission.filter(isPluginPermission), async (pluginPermissions, manager) => {
 				// Fetch exist access token
 				const exist = await manager.exists(MiAccessToken, {
 					where: {

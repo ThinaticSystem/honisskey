@@ -9,7 +9,7 @@ import { ApiCallService } from './api/ApiCallService.js';
 import { FileServerService } from './FileServerService.js';
 import { HealthServerService } from './HealthServerService.js';
 import { NodeinfoServerService } from './NodeinfoServerService.js';
-import { PluginAssetServerService } from './PluginAssetServerService.js';
+import { HoniPlugAssetServerService } from './HoniPlugAssetServerService.js';
 import { ServerService } from './ServerService.js';
 import { WellKnownServerService } from './WellKnownServerService.js';
 import { GetterService } from './api/GetterService.js';
@@ -17,7 +17,7 @@ import { ActivityPubServerService } from './ActivityPubServerService.js';
 import { ApiLoggerService } from './api/ApiLoggerService.js';
 import { ApiServerService } from './api/ApiServerService.js';
 import { AuthenticateService } from './api/AuthenticateService.js';
-import { PluginEndpointService } from './api/PluginEndpointService.js';
+import { HoniPlugEndpointService } from './api/HoniPlugEndpointService.js';
 import { RateLimiterService } from './api/RateLimiterService.js';
 import { SigninApiService } from './api/SigninApiService.js';
 import { SigninService } from './api/SigninService.js';
@@ -64,7 +64,7 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		HtmlTemplateService,
 		FeedService,
 		HealthServerService,
-		PluginAssetServerService,
+		HoniPlugAssetServerService,
 		UrlPreviewService,
 		ActivityPubServerService,
 		FileServerService,
@@ -74,7 +74,7 @@ import { SigninWithPasskeyApiService } from './api/SigninWithPasskeyApiService.j
 		GetterService,
 		MainStreamConnection,
 		ApiCallService,
-		PluginEndpointService,
+		HoniPlugEndpointService,
 		ApiLoggerService,
 		ApiServerService,
 		AuthenticateService,

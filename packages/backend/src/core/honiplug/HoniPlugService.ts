@@ -13,9 +13,9 @@
 //   background/   what runs it when nobody asks: core events and timers
 //   misc/         the budget, and small functions about nothing of a plugin
 //
-//   src/server/api/PluginEndpointService.ts    its endpoints
+//   src/server/api/HoniPlugEndpointService.ts    its endpoints
 //   src/server/api/stream/plugin-channel.ts    its stream channels
-//   src/server/PluginAssetServerService.ts     the files of its screen
+//   src/server/HoniPlugAssetServerService.ts     the files of its screen
 //
 // Each folder uses those before it in `misc`, `manifest`, `runtime`, `calls`, `background`, never one after it. Of this
 // level they use only the log, the stored state, the settings of users and the table of core events: never this service.
@@ -24,7 +24,7 @@
 // its schemas, and errors of the host's own parts are not passed on.
 //
 // A plugin that keeps failing is halted: stored, so that no process runs it until an admin has it tried again or
-// another component or version is installed, and administrators are told (runtime/failures.ts, PluginHaltService.ts).
+// another component or version is installed, and administrators are told (runtime/failures.ts, HoniPlugHaltService.ts).
 //
 // No code of a plugin runs before an admin has approved what it is (by turning it on). Once approved, turning
 // it off leaves only what the manifest declares for that state (`whenDisabled`, timers, core events).
@@ -43,7 +43,7 @@ import { PluginEventDelivery } from './background/event-delivery.js';
 import { PluginTimers } from './background/timers.js';
 import { deletePluginKeys, followDeletedMark } from './calls/data.js';
 import type { Invocation, Plugin } from './calls/invocation.js';
-import { PluginHostCallService } from './calls/PluginHostCallService.js';
+import { HoniPlugHostCallService } from './calls/HoniPlugHostCallService.js';
 import { configDigestOf, withoutSecretValues } from './manifest/config.js';
 import { componentHash } from './manifest/files.js';
 import { afterTurnOffOf, hasCleanUp, isPluginId, type PluginManifest } from './manifest/manifest.js';
@@ -52,10 +52,10 @@ import { secretFields, type ValueSchema } from './manifest/value-schema.js';
 import { BUDGET } from './misc/budget.js';
 import { messageOf } from './misc/error.js';
 import { canonicalJson } from './misc/json.js';
-import { PluginHaltService } from './PluginHaltService.js';
-import { PluginLoggerService } from './PluginLoggerService.js';
-import { PluginStateService, type PluginStatus, type Revoked } from './PluginStateService.js';
-import { PluginUserSettingService } from './PluginUserSettingService.js';
+import { HoniPlugHaltService } from './HoniPlugHaltService.js';
+import { HoniPlugLoggerService } from './HoniPlugLoggerService.js';
+import { HoniPlugStateService, type PluginStatus, type Revoked } from './HoniPlugStateService.js';
+import { HoniPlugUserSettingService } from './HoniPlugUserSettingService.js';
 import { installedPlugins, pluginCacheRoot, pluginsDir, reloadInstalledPlugins, reserveIds } from './registry.js';
 import { isServerSide, ServerHealth } from './runtime/failures.js';
 import { permitFrom, revocationWaitMs, type PermitRead } from './runtime/permit.js';
@@ -100,30 +100,30 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		private blockingsRepository: BlockingsRepository,
 
 		private globalEventService: GlobalEventService,
-		private pluginStateService: PluginStateService,
-		private pluginUserSettingService: PluginUserSettingService,
-		private pluginHaltService: PluginHaltService,
-		private pluginLoggerService: PluginLoggerService,
-		private pluginHostCallService: PluginHostCallService,
+		private honiPlugStateService: HoniPlugStateService,
+		private honiPlugUserSettingService: HoniPlugUserSettingService,
+		private honiPlugHaltService: HoniPlugHaltService,
+		private honiPlugLoggerService: HoniPlugLoggerService,
+		private honiPlugHostCallService: HoniPlugHostCallService,
 	) {
-		this.logger = this.pluginLoggerService.logger;
-		this.health = new ServerHealth([() => this.pluginStateService.probe(), async () => this.redisClient.ping()]);
+		this.logger = this.honiPlugLoggerService.logger;
+		this.health = new ServerHealth([() => this.honiPlugStateService.probe(), async () => this.redisClient.ping()]);
 
 		this.eventDelivery = new PluginEventDelivery({
 			plugins: this.plugins,
 			systemInvocation: this.systemInvocation,
 			readRevocations: this.readRevocations,
-			states: pluginStateService,
+			states: honiPlugStateService,
 			redisClient,
 			globalEvents: globalEventService,
-			log: this.pluginLoggerService,
+			log: this.honiPlugLoggerService,
 		});
 
 		this.timers = new PluginTimers({
 			plugins: this.plugins,
 			systemInvocation: this.systemInvocation,
 			redisClient,
-			log: this.pluginLoggerService,
+			log: this.honiPlugLoggerService,
 		});
 	}
 
@@ -204,7 +204,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				await this.start(plugin, status.revocations);
 			} catch (err) {
 				// The message can quote the plugin
-				this.pluginLoggerService.write(id, 'error', `Plugin "${id}" cannot be started: ${messageOf(err)}`);
+				this.honiPlugLoggerService.write(id, 'error', `Plugin "${id}" cannot be started: ${messageOf(err)}`);
 			}
 		}
 	}
@@ -246,7 +246,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 
 	@bindThis
 	public async readStatus(manifest: PluginManifest): Promise<PluginStatus> {
-		return await this.notingFailure(() => this.pluginStateService.status(manifest));
+		return await this.notingFailure(() => this.honiPlugStateService.status(manifest));
 	}
 
 	/** The server is shutting down */
@@ -274,12 +274,12 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	@bindThis
 	public async isUsable(pluginId: string): Promise<boolean> {
 		const plugin = this.plugins.get(pluginId);
-		return plugin != null && (await this.pluginStateService.status(plugin.manifest)).usable;
+		return plugin != null && (await this.honiPlugStateService.status(plugin.manifest)).usable;
 	}
 
 	@bindThis
 	public async tokenHas(tokenId: string, permission: string): Promise<boolean> {
-		return this.pluginStateService.tokenHas(tokenId, permission);
+		return this.honiPlugStateService.tokenHas(tokenId, permission);
 	}
 
 	/** Whether `blockerId` blocks `blockeeId` at this moment, asked of the database: caches can be a minute old */
@@ -294,7 +294,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 
 	@bindThis
 	public async list() {
-		return listPlugins(this.pluginStateService);
+		return listPlugins(this.honiPlugStateService);
 	}
 
 	@bindThis
@@ -318,9 +318,9 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		const plugin = this.plugins.get(pluginId);
 		if (plugin == null) return;
 
-		await this.pluginStateService.clearHalt(pluginId);
+		await this.honiPlugStateService.clearHalt(pluginId);
 		this.tryAgain(pluginId);
-		this.globalEventService.publishInternalEvent('pluginRetried', { name: pluginId, from: this.processMark });
+		this.globalEventService.publishInternalEvent('honiPlugRetried', { name: pluginId, from: this.processMark });
 
 		await this.startIfActive(plugin);
 	}
@@ -332,7 +332,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	 */
 	@bindThis
 	public async withdrawApproval(pluginId: string, revoked: (before: Revoked) => void, onlyIfOff = false): Promise<Revoked | undefined> {
-		const before = await this.pluginStateService.revoke(pluginId, onlyIfOff);
+		const before = await this.honiPlugStateService.revoke(pluginId, onlyIfOff);
 		if (before === undefined) return undefined;
 
 		revoked(before);
@@ -352,7 +352,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	public async revoke(pluginId: string, revocations: number): Promise<void> {
 		// Before anything that waits for another server
 		this.plugins.get(pluginId)?.runtime?.stop(revocations);
-		this.globalEventService.publishInternalEvent('pluginChanged', { name: pluginId, revocations });
+		this.globalEventService.publishInternalEvent('honiPlugChanged', { name: pluginId, revocations });
 		// Every permit that was read before the database had the revocation ends within this. Nothing of Valkey is
 		// waited for, which may be down: who used the plugin is stored with the number of revocations of then, so
 		// the plugin does not reach them after a new approval
@@ -369,14 +369,14 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		if (!isPluginId(name)) return 'unknown';
 
 		const installed = installedPlugins().some(plugin => plugin.id === name);
-		if (!installed && !(await this.pluginStateService.namesWithData()).includes(name)) return 'unknown';
+		if (!installed && !(await this.honiPlugStateService.namesWithData()).includes(name)) return 'unknown';
 
 		const before = await this.withdrawApproval(name, revoked, installed);
 		if (before === undefined) return 'enabled';
 
 		await deletePluginKeys(this.redisClient, name, before.revocations);
-		await this.pluginUserSettingService.deleteAll(name);
-		await this.pluginStateService.deleteData(name, before.revocations);
+		await this.honiPlugUserSettingService.deleteAll(name);
+		await this.honiPlugStateService.deleteData(name, before.revocations);
 		this.tryAgain(name);
 
 		return 'deleted';
@@ -407,24 +407,24 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 
 		return new PluginRuntime<Invocation>(places, limits, {
 			systemContext: async () => this.notingFailure(() => this.systemInvocation(manifest)),
-			hostCall: this.pluginHostCallService.call,
-			log: (_, level, message, attributes) => this.pluginLoggerService.writeOwn(id, level, message, attributes),
+			hostCall: this.honiPlugHostCallService.call,
+			log: (_, level, message, attributes) => this.honiPlugLoggerService.writeOwn(id, level, message, attributes),
 			onFailure: (reason, halted) => {
-				this.pluginStateService.runStates.setFailure(id, reason);
+				this.honiPlugStateService.runStates.setFailure(id, reason);
 				if (reason == null) return;
-				this.pluginLoggerService.write(id, 'error', `Plugin "${id}" is unavailable: ${reason}`);
-				if (halted !== undefined) void this.pluginHaltService.halt(manifest, `${halted}: ${reason}`);
+				this.honiPlugLoggerService.write(id, 'error', `Plugin "${id}" is unavailable: ${reason}`);
+				if (halted !== undefined) void this.honiPlugHaltService.halt(manifest, `${halted}: ${reason}`);
 			},
-			onPreparing: preparing => this.pluginStateService.runStates.setPreparing(id, preparing),
+			onPreparing: preparing => this.honiPlugStateService.runStates.setPreparing(id, preparing),
 			onHostFailure: (method, error) => {
 				if (isServerSide(error)) this.health.note();
-				this.pluginLoggerService.write(id, 'warn', `Plugin "${id}": ${method} failed: ${messageOf(error)}`);
+				this.honiPlugLoggerService.write(id, 'warn', `Plugin "${id}": ${method} failed: ${messageOf(error)}`);
 			},
 			readPermit: this.permitReader(manifest),
 			serverTrouble: () => this.health.troubled(),
 			onTrouble: reason => {
-				this.pluginStateService.runStates.setTrouble(id, reason);
-				if (reason != null) this.pluginLoggerService.write(id, 'warn', `Plugin "${id}" did not start and is tried again: ${reason}`);
+				this.honiPlugStateService.runStates.setTrouble(id, reason);
+				if (reason != null) this.honiPlugLoggerService.write(id, 'warn', `Plugin "${id}" did not start and is tried again: ${reason}`);
 			},
 		});
 	}
@@ -440,7 +440,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	/** For what no user asked for: a timer, a core event, the start of an instance */
 	@bindThis
 	private async systemInvocation(manifest: PluginManifest): Promise<Invocation> {
-		const status = await this.pluginStateService.status(manifest);
+		const status = await this.honiPlugStateService.status(manifest);
 		this.eventDelivery.saw(manifest.id, status.revocations);
 		return { manifest, status, caller: null, subjects: new Set(), event: null, asModerator: false };
 	}
@@ -463,14 +463,14 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	}
 
 	private async startIfActive(plugin: Plugin): Promise<void> {
-		const status = await this.pluginStateService.status(plugin.manifest);
+		const status = await this.honiPlugStateService.status(plugin.manifest);
 		// Not awaited: the reason of a failure is shown in the list
 		if (status.active) void this.start(plugin, status.revocations).catch(() => {});
 	}
 
 	/** Forgets what this process gave up of a plugin, so that the next call tries it */
 	private tryAgain(pluginId: string): void {
-		this.pluginHaltService.forget(pluginId);
+		this.honiPlugHaltService.forget(pluginId);
 		this.plugins.get(pluginId)?.runtime?.reset();
 	}
 
@@ -495,7 +495,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 				reading.add(plugin);
 				void this.stopIfRevoked(plugin).finally(() => reading.delete(plugin));
 			}
-			for (const id of this.pluginHaltService.haltedHere) void this.lookAtHalt(id);
+			for (const id of this.honiPlugHaltService.haltedHere) void this.lookAtHalt(id);
 		}, BUDGET.revocationCheckMs);
 		this.revocationChecks.unref();
 	}
@@ -509,7 +509,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	@bindThis
 	private async readRevocations(pluginId: string): Promise<number | null> {
 		try {
-			const revocations = await this.pluginStateService.revocations(pluginId);
+			const revocations = await this.honiPlugStateService.revocations(pluginId);
 			this.eventDelivery.saw(pluginId, revocations);
 			return revocations;
 		} catch (err) {
@@ -521,7 +521,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	/** Goes on with a plugin that this process halted and whose halt is no longer there, although no word of it came */
 	private async lookAtHalt(pluginId: string): Promise<void> {
 		const plugin = this.plugins.get(pluginId);
-		if (plugin !== undefined && await this.pluginHaltService.isGone(plugin.manifest)) this.tryAgain(pluginId);
+		if (plugin !== undefined && await this.honiPlugHaltService.isGone(plugin.manifest)) this.tryAgain(pluginId);
 	}
 
 	/** A word of any process of the server, this one too */
@@ -531,17 +531,17 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 
 		const { name, revocations, from } = message.body;
 		switch (message.type) {
-			case 'pluginChanged':
+			case 'honiPlugChanged':
 				this.eventDelivery.saw(name, revocations);
 				this.plugins.get(name)?.runtime?.stop(revocations);
 				break;
-			case 'pluginHalted':
+			case 'honiPlugHalted':
 				this.plugins.get(name)?.runtime?.stop();
 				break;
-			case 'pluginRetried':
+			case 'honiPlugRetried':
 				if (from !== this.processMark) void this.followChange(name);
 				break;
-			case 'pluginEventsForwarded':
+			case 'honiPlugEventsForwarded':
 				this.eventDelivery.look(name);
 				break;
 		}
@@ -560,7 +560,7 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 		try {
 			await this.startIfActive(plugin);
 		} catch (err) {
-			this.pluginLoggerService.write(pluginId, 'warn', `Plugin "${pluginId}": it could not be started after a change: ${messageOf(err)}`);
+			this.honiPlugLoggerService.write(pluginId, 'warn', `Plugin "${pluginId}": it could not be started after a change: ${messageOf(err)}`);
 		}
 	}
 
@@ -578,11 +578,11 @@ export class HoniPlugService implements OnModuleInit, OnApplicationBootstrap, On
 	/** Takes out of the database what was typed where the manifest has a secret field (an earlier version of it may not have) */
 	private async forgetSecretValues(manifest: PluginManifest): Promise<void> {
 		try {
-			const { adminConfig } = await this.pluginStateService.status(manifest);
+			const { adminConfig } = await this.honiPlugStateService.status(manifest);
 			const kept = withoutSecretValues(manifest, adminConfig);
 			if (canonicalJson(kept) === canonicalJson(adminConfig)) return;
 
-			const written = await this.pluginStateService.update(manifest.id, { config: kept, configDigest: configDigestOf(adminConfig) });
+			const written = await this.honiPlugStateService.update(manifest.id, { config: kept, configDigest: configDigestOf(adminConfig) });
 			if (!written.ok) return;
 
 			this.logger.warn(`Plugin "${manifest.id}": a value stored where a secret is read from the environment was removed. ` +

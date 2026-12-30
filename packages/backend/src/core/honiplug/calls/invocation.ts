@@ -6,7 +6,7 @@
 import type { MiLocalUser } from '@/models/User.js';
 import type { CoreEventName } from '../core-events.js';
 import type { PluginManifest } from '../manifest/manifest.js';
-import type { PluginStatus } from '../PluginStateService.js';
+import type { PluginStatus } from '../HoniPlugStateService.js';
 import type { LoadedPlugin } from '../runtime/runner.js';
 
 /** One run of a component: for whom, and about whom */

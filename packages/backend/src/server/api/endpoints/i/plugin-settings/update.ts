@@ -8,8 +8,8 @@ import ms from 'ms';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import { ApiError } from '@/server/api/error.js';
 import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
-import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
-import { PluginUserSettingService } from '@/core/honiplug/PluginUserSettingService.js';
+import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
+import { HoniPlugUserSettingService } from '@/core/honiplug/HoniPlugUserSettingService.js';
 import { BUDGET } from '@/core/honiplug/misc/budget.js';
 import { inputProblem, unstorableProblem } from '@/core/honiplug/misc/measure.js';
 import { RateLimiterService } from '@/server/api/RateLimiterService.js';
@@ -63,8 +63,8 @@ export const paramDef = {
 export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-disable-line import/no-default-export
 	constructor(
 		private honiplugService: HoniPlugService,
-		private pluginStateService: PluginStateService,
-		private pluginUserSettingService: PluginUserSettingService,
+		private honiPlugStateService: HoniPlugStateService,
+		private honiPlugUserSettingService: HoniPlugUserSettingService,
 		private rateLimiterService: RateLimiterService,
 		private roleService: RoleService,
 		private userEntityService: UserEntityService,
@@ -82,7 +82,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				if (reached != null) throw new ApiError(meta.errors.rateLimitExceeded, reached.info);
 			}
 
-			if (!(await this.pluginStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
+			if (!(await this.honiPlugStateService.status(manifest)).active) throw new ApiError(meta.errors.noSuchPlugin);
 
 			const value = ps.value as Record<string, unknown>;
 			const problem = inputProblem(value) ?? unstorableProblem(value);
@@ -94,7 +94,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				throw new ApiError(meta.errors.invalidSettings);
 			}
 
-			await this.pluginUserSettingService.update(me.id, manifest.id, value);
+			await this.honiPlugUserSettingService.update(me.id, manifest.id, value);
 
 			// As `i/update` does, so that the person's other screens take the new value
 			const iObj = await this.userEntityService.pack(me.id, me, { schema: 'MeDetailed', includeSecrets: token == null });

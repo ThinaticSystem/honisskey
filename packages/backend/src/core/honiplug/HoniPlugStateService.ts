@@ -9,7 +9,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { DI } from '@/di-symbols.js';
-import type { PluginStatesRepository } from '@/models/_.js';
+import type { HoniPlugStatesRepository } from '@/models/_.js';
 import type { Config } from '@/config.js';
 import { bindThis } from '@/decorators.js';
 import { setActivePluginProvider } from './active.js';
@@ -23,7 +23,7 @@ import { validatorsOf } from './manifest/validators.js';
 import { sha256Of } from './misc/digest.js';
 import { installedPlugins } from './registry.js';
 import { RunStates } from './runtime/run-state.js';
-import { MiPluginState } from '@/models/PluginState.js';
+import { MiHoniPlugState } from '@/models/HoniPlugState.js';
 import type { EntityManager } from 'typeorm';
 
 /**
@@ -121,10 +121,10 @@ export type PluginStatus = {
 	usable: boolean;
 };
 
-const isApprovedAs = (state: MiPluginState, manifest: PluginManifest): boolean => state.approvedDigest === approvalSubject(manifest).digest;
+const isApprovedAs = (state: MiHoniPlugState, manifest: PluginManifest): boolean => state.approvedDigest === approvalSubject(manifest).digest;
 
 @Injectable()
-export class PluginStateService {
+export class HoniPlugStateService {
 	/** What this process has seen of running each plugin: a part of its status */
 	public readonly runStates = new RunStates();
 	/** Halts of this process that are not stored yet */
@@ -135,8 +135,8 @@ export class PluginStateService {
 		@Inject(DI.config)
 		private config: Config,
 
-		@Inject(DI.pluginStatesRepository)
-		private pluginStatesRepository: PluginStatesRepository,
+		@Inject(DI.honiPlugStatesRepository)
+		private honiPlugStatesRepository: HoniPlugStatesRepository,
 	) {
 		setActivePluginProvider(this.activePluginIds);
 	}
@@ -197,13 +197,13 @@ export class PluginStateService {
 	/** Whether the admin's switch or approval of any process is stored for this name */
 	@bindThis
 	public async hasState(name: string): Promise<boolean> {
-		return await this.pluginStatesRepository.existsBy({ name });
+		return await this.honiPlugStatesRepository.existsBy({ name });
 	}
 
 	/** The names that anything is stored for, installed or not */
 	@bindThis
 	public async namesWithData(): Promise<string[]> {
-		const rows: { name: string }[] = await this.pluginStatesRepository.query(
+		const rows: { name: string }[] = await this.honiPlugStatesRepository.query(
 			'SELECT "name" FROM "plugin_state" WHERE NOT "dataDeleted" UNION SELECT "plugin" FROM "plugin_user_setting" ORDER BY "name"',
 		);
 		return rows.map(row => row.name);
@@ -233,7 +233,7 @@ export class PluginStateService {
 	/** Whether a token has this permission now */
 	@bindThis
 	public async tokenHas(tokenId: string, permission: string): Promise<boolean> {
-		const found: unknown[] = await this.pluginStatesRepository.query(
+		const found: unknown[] = await this.honiPlugStatesRepository.query(
 			'SELECT 1 FROM "access_token" WHERE "id" = $1 AND $2 = ANY("permission")',
 			[tokenId, permission],
 		);
@@ -243,13 +243,13 @@ export class PluginStateService {
 	/** Of the stored admin values, also before anything was stored */
 	@bindThis
 	public async configDigest(name: string): Promise<string> {
-		return configDigestOf((await this.pluginStatesRepository.findOneBy({ name }))?.config);
+		return configDigestOf((await this.honiPlugStatesRepository.findOneBy({ name }))?.config);
 	}
 
 	/** Of what is stored as chosen, also before anything was */
 	@bindThis
 	public async placementDigest(name: string): Promise<string> {
-		return placementDigestOf((await this.pluginStatesRepository.findOneBy({ name }))?.placement);
+		return placementDigestOf((await this.honiPlugStatesRepository.findOneBy({ name }))?.placement);
 	}
 
 	/**
@@ -272,7 +272,7 @@ export class PluginStateService {
 		let expectedConfig: Record<string, unknown> | null = null;
 		let expectedPlacement: Record<string, unknown> | null = null;
 		if (configDigest !== undefined || placement?.placementDigest !== undefined) {
-			const stored = await this.pluginStatesRepository.findOneByOrFail({ name });
+			const stored = await this.honiPlugStatesRepository.findOneByOrFail({ name });
 			if (configDigest !== undefined) {
 				if (configDigestOf(stored.config) !== configDigest) return { ok: false, why: 'config' };
 				expectedConfig = stored.config;
@@ -287,7 +287,7 @@ export class PluginStateService {
 		const json = (value: unknown) => value === undefined || value === null ? null : JSON.stringify(value);
 
 		// NOTE: raw SQL, as the values replaced have to come from the statement that replaces them
-		const [before]: ReplacedState[] = await this.pluginStatesRepository.query(`
+		const [before]: ReplacedState[] = await this.honiPlugStatesRepository.query(`
 			WITH "before" AS (SELECT * FROM "plugin_state" WHERE "name" = $1 FOR UPDATE),
 			"written" AS (
 				UPDATE "plugin_state" AS "state" SET
@@ -347,8 +347,8 @@ export class PluginStateService {
 	public async reorder(ids: readonly string[], orderDigest: string): Promise<Reordered> {
 		const declared = installedPlugins().flatMap(({ manifest }) => manifest != null && isOrdered(manifest) ? [manifest] : []);
 
-		return await this.pluginStatesRepository.manager.transaction(async (manager): Promise<Reordered> => {
-			const rows: MiPluginState[] = await manager.query(
+		return await this.honiPlugStatesRepository.manager.transaction(async (manager): Promise<Reordered> => {
+			const rows: MiHoniPlugState[] = await manager.query(
 				'SELECT * FROM "plugin_state" WHERE "name" = ANY($1) ORDER BY "name" FOR UPDATE',
 				[declared.map(manifest => manifest.id)],
 			);
@@ -386,7 +386,7 @@ export class PluginStateService {
 		// Also without a stored state, so that an approval on its way is refused
 		await this.ensureRow(name);
 
-		const [before]: Revoked[] = await this.pluginStatesRepository.query(`
+		const [before]: Revoked[] = await this.honiPlugStatesRepository.query(`
 			WITH "before" AS (SELECT * FROM "plugin_state" WHERE "name" = $1 FOR UPDATE),
 			"written" AS (
 				UPDATE "plugin_state" AS "state" SET "enabled" = false, "approvedDigest" = NULL, "approvedDeclaration" = NULL, "revocations" = "state"."revocations" + 1,
@@ -409,7 +409,7 @@ export class PluginStateService {
 	 */
 	@bindThis
 	public async deleteData(name: string, revocations: number): Promise<void> {
-		await this.pluginStatesRepository.query(
+		await this.honiPlugStatesRepository.query(
 			'UPDATE "plugin_state" SET "config" = \'{}\', "placement" = \'{}\', "dataDeleted" = true WHERE "name" = $1 AND "revocations" = $2 AND "approvedDigest" IS NULL',
 			[name, revocations]);
 		this.activeCache = null;
@@ -425,10 +425,10 @@ export class PluginStateService {
 		manifests: readonly PluginManifest[],
 		write: (active: { manifest: PluginManifest; revocations: number }[], manager: EntityManager) => Promise<TValue>,
 	): Promise<TValue> {
-		if (manifests.length === 0) return await write([], this.pluginStatesRepository.manager);
+		if (manifests.length === 0) return await write([], this.honiPlugStatesRepository.manager);
 
-		return await this.pluginStatesRepository.manager.transaction(async manager => {
-			const states: MiPluginState[] = await manager.query(
+		return await this.honiPlugStatesRepository.manager.transaction(async manager => {
+			const states: MiHoniPlugState[] = await manager.query(
 				'SELECT * FROM "plugin_state" WHERE "name" = ANY($1) ORDER BY "name" FOR SHARE',
 				[manifests.map(manifest => manifest.id)],
 			);
@@ -464,7 +464,7 @@ export class PluginStateService {
 		if (halt === undefined) return false;
 
 		await this.ensureRow(name);
-		const written: unknown[] = await this.pluginStatesRepository.query(`
+		const written: unknown[] = await this.honiPlugStatesRepository.query(`
 			WITH "written" AS (
 				UPDATE "plugin_state" SET "haltedAt" = $2, "haltedReason" = $3, "haltedKey" = $4
 				WHERE "name" = $1 AND "approvedDigest" IS NOT NULL AND ("haltedAt" IS NULL OR "haltedKey" IS DISTINCT FROM $4)
@@ -483,7 +483,7 @@ export class PluginStateService {
 	@bindThis
 	public async clearHalt(name: string): Promise<void> {
 		this.unstored.delete(name);
-		await this.pluginStatesRepository.update({ name }, { haltedAt: null, haltedReason: null, haltedKey: null });
+		await this.honiPlugStatesRepository.update({ name }, { haltedAt: null, haltedReason: null, haltedKey: null });
 	}
 
 	/** Drops a halt that was only held, when the database has its own answer */
@@ -497,7 +497,7 @@ export class PluginStateService {
 	/** Asks the database for one short answer */
 	@bindThis
 	public async probe(): Promise<void> {
-		const runner = this.pluginStatesRepository.manager.connection.createQueryRunner('master');
+		const runner = this.honiPlugStatesRepository.manager.connection.createQueryRunner('master');
 		try {
 			await runner.query('SELECT 1');
 		} finally {
@@ -509,10 +509,10 @@ export class PluginStateService {
 	 * From the database that is written to: a copy of it can still say what was revoked.
 	 * A caller that finds no row has an empty state
 	 */
-	private async readState(name: string): Promise<MiPluginState | null> {
-		const runner = this.pluginStatesRepository.manager.connection.createQueryRunner('master');
+	private async readState(name: string): Promise<MiHoniPlugState | null> {
+		const runner = this.honiPlugStatesRepository.manager.connection.createQueryRunner('master');
 		try {
-			return await runner.manager.findOneBy(MiPluginState, { name });
+			return await runner.manager.findOneBy(MiHoniPlugState, { name });
 		} finally {
 			await runner.release();
 		}
@@ -520,7 +520,7 @@ export class PluginStateService {
 
 	/** A row is only ever added here, never removed, so that the writes below can be single `UPDATE`s */
 	private async ensureRow(name: string): Promise<void> {
-		await this.pluginStatesRepository.createQueryBuilder().insert().values({ name }).orIgnore().execute();
+		await this.honiPlugStatesRepository.createQueryBuilder().insert().values({ name }).orIgnore().execute();
 	}
 
 	/** What a halt is of: the component, the version of the plugin and the version of the server */

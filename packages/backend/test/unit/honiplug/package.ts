@@ -222,7 +222,7 @@ describe('plugin package: what runs', () => {
 		const start = vi.spyOn(PluginRuntime.prototype, 'start').mockImplementation(async function(this: PluginRuntime<unknown>) { started.push(this); });
 		const approved = { approved: true, active: true, enabled: true, config: { ok: true, missing: [] } };
 		const state = { status: async () => approved, runStates: new RunStates(), clearHalt: async () => {}, dropHeldHalt: () => {} };
-		const service = makeHost({ pluginStateService: state, globalEventService: { publishInternalEvent: () => {} } });
+		const service = makeHost({ honiPlugStateService: state, globalEventService: { publishInternalEvent: () => {} } });
 
 		try {
 			await service.onModuleInit();

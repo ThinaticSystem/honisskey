@@ -10,7 +10,7 @@ import { Injectable } from '@nestjs/common';
 import type { MiLocalUser } from '@/models/User.js';
 import { bindThis } from '@/decorators.js';
 import type { Invocation, Plugin } from '@/core/honiplug/calls/invocation.js';
-import { PluginHostCallService } from '@/core/honiplug/calls/PluginHostCallService.js';
+import { HoniPlugHostCallService } from '@/core/honiplug/calls/HoniPlugHostCallService.js';
 import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import type { PluginEndpointDeclaration, PluginManifest } from '@/core/honiplug/manifest/manifest.js';
 import { pluginPermission } from '@/core/honiplug/manifest/permission-names.js';
@@ -19,8 +19,8 @@ import { pickDeclared, type ValueSchema } from '@/core/honiplug/manifest/value-s
 import { messageOf } from '@/core/honiplug/misc/error.js';
 import { isObject } from '@/core/honiplug/misc/json.js';
 import { admitOutput, inputProblem } from '@/core/honiplug/misc/measure.js';
-import { PluginLoggerService } from '@/core/honiplug/PluginLoggerService.js';
-import type { PluginStatus } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugLoggerService } from '@/core/honiplug/HoniPlugLoggerService.js';
+import type { PluginStatus } from '@/core/honiplug/HoniPlugStateService.js';
 import { permitFrom } from '@/core/honiplug/runtime/permit.js';
 import { PluginNotRun, type PluginReply } from '@/core/honiplug/runtime/runner.js';
 import { Endpoint } from './endpoint-base.js';
@@ -100,11 +100,11 @@ function subjectsOf(schema: Record<string, unknown>, params: Record<string, unkn
 }
 
 @Injectable()
-export class PluginEndpointService {
+export class HoniPlugEndpointService {
 	constructor(
 		private honiplugService: HoniPlugService,
-		private pluginHostCallService: PluginHostCallService,
-		private pluginLoggerService: PluginLoggerService,
+		private honiPlugHostCallService: HoniPlugHostCallService,
+		private honiPlugLoggerService: HoniPlugLoggerService,
 	) {
 	}
 
@@ -154,7 +154,7 @@ export class PluginEndpointService {
 			return await this.honiplugService.readStatus(manifest);
 		} catch (err) {
 			// Not known to be turned off: a screen that took it for that would end what goes on
-			this.pluginLoggerService.write(manifest.id, 'error', `Plugin "${manifest.id}": the approval could not be read: ${messageOf(err)}`);
+			this.honiPlugLoggerService.write(manifest.id, 'error', `Plugin "${manifest.id}": the approval could not be read: ${messageOf(err)}`);
 			throw new ApiError(pluginBusy);
 		}
 	}
@@ -166,7 +166,7 @@ export class PluginEndpointService {
 		if (!mayRun(declared, status)) throw unavailable(endpoint);
 
 		if (me != null && declared.reachableForSec != null) {
-			await this.pluginHostCallService.markReachable(manifest.id, me.id, status.revocations, declared.reachableForSec);
+			await this.honiPlugHostCallService.markReachable(manifest.id, me.id, status.revocations, declared.reachableForSec);
 		}
 
 		const reply = await this.run(endpoint, params, {
@@ -182,7 +182,7 @@ export class PluginEndpointService {
 		const admitted = admitOutput('result', reply.value);
 		if (admitted.ok) return admitted.value ?? undefined;
 
-		this.pluginLoggerService.write(manifest.id, 'error', `Plugin "${manifest.id}" answered ${name} with what is refused: ${admitted.problem}`);
+		this.honiPlugLoggerService.write(manifest.id, 'error', `Plugin "${manifest.id}" answered ${name} with what is refused: ${admitted.problem}`);
 		throw new Error(`Plugin "${manifest.id}" failed`);
 	}
 
@@ -196,7 +196,7 @@ export class PluginEndpointService {
 			// not known. A screen takes the unavailable answer for the end of what goes on, so that is only given for a
 			// plugin that is revoked or cannot run. What may work a moment later can be sent again when no code ran
 			const what = err instanceof PluginNotRun ? 'cannot run' : 'was not answered by its runner';
-			this.pluginLoggerService.write(id, 'error', `Plugin "${id}" ${what}: ${messageOf(err)}`);
+			this.honiPlugLoggerService.write(id, 'error', `Plugin "${id}" ${what}: ${messageOf(err)}`);
 
 			if (this.honiplugService.isClosed()) throw new ApiError(pluginBusy);
 			if (!(err instanceof PluginNotRun)) throw new Error(`Plugin "${id}" failed`);
@@ -212,7 +212,7 @@ export class PluginEndpointService {
 		if (declared !== null) return declared;
 
 		// The detail stays in the log: it can hold what the plugin knows about others, and paths of the server
-		this.pluginLoggerService.writeFailure(id, name, reply);
+		this.honiPlugLoggerService.writeFailure(id, name, reply);
 		return new Error(`Plugin "${id}" failed`);
 	}
 }

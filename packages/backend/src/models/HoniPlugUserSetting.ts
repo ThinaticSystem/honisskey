@@ -9,7 +9,7 @@ import { MiUser } from './User.js';
 
 /** One user's settings of one plugin */
 @Entity('plugin_user_setting')
-export class MiPluginUserSetting {
+export class MiHoniPlugUserSetting {
 	@PrimaryColumn(id())
 	public userId: MiUser['id'];
 

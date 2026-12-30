@@ -37,7 +37,7 @@ import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
 import { givingPermissions, grantablePluginPermissions, pluginConsentOf } from '@/core/honiplug/permissions.js';
-import { PluginStateService } from '@/core/honiplug/PluginStateService.js';
+import { HoniPlugStateService } from '@/core/honiplug/HoniPlugStateService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Document } from 'domhandler';
@@ -420,7 +420,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		private httpRequestService: HttpRequestService,
 		private cacheService: CacheService,
 		private htmlTemplateService: HtmlTemplateService,
-		private pluginStateService: PluginStateService,
+		private honiPlugStateService: HoniPlugStateService,
 		loggerService: LoggerService,
 	) {
 		this.#authorizationTransactionCache = new MemoryKVCache<AuthorizationTransaction>(1000 * 60 * 5);
@@ -532,7 +532,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 			issuer: this.config.url,
 			authorization_endpoint: new URL('/oauth/authorize', this.config.url),
 			token_endpoint: new URL('/oauth/token', this.config.url),
-			scopes_supported: [...kinds, ...await grantablePluginPermissions(this.pluginStateService)],
+			scopes_supported: [...kinds, ...await grantablePluginPermissions(this.honiPlugStateService)],
 			response_types_supported: ['code'],
 			grant_types_supported: ['authorization_code'],
 			service_documentation: 'https://misskey-hub.net',
@@ -561,7 +561,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				const { clientInfo } = seed;
 				validatedRedirectUri = seed.redirectUri;
 				state = seed.state;
-				const authorizationRequest = this.#finalizeAuthorizationRequest(seed, await grantablePluginPermissions(this.pluginStateService));
+				const authorizationRequest = this.#finalizeAuthorizationRequest(seed, await grantablePluginPermissions(this.honiPlugStateService));
 
 				const transactionId = secureRndstr(128);
 				this.#authorizationTransactionCache.set(transactionId, {
@@ -627,7 +627,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 
 				this.#logger.info(`Sending authorization code on behalf of user ${user.id} to ${transaction.client.id} through ${transaction.request.redirectUri}, with scope: [${transaction.request.scopes}]`);
 
-				const pluginConsent = await pluginConsentOf(this.pluginStateService, transaction.request.scopes);
+				const pluginConsent = await pluginConsentOf(this.honiPlugStateService, transaction.request.scopes);
 
 				const code = secureRndstr(128);
 				this.#grantCodeCache.set(code, {
@@ -723,7 +723,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				const now = new Date();
 
 				// A plugin can have been turned off, or revoked and approved again, since the consent
-				const scopes = await givingPermissions(this.pluginStateService, granted.scopes, async (permission, manager) => {
+				const scopes = await givingPermissions(this.honiPlugStateService, granted.scopes, async (permission, manager) => {
 					if (permission.length === 0) {
 						throw new InvalidGrantError('grant request is invalid');
 					}
