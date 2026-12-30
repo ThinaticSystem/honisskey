@@ -23,8 +23,9 @@
 		"useDefineForClassFields": true,
 		"verbatimModuleSyntax": true,
 		"skipLibCheck": true,
+		"rootDirs": ["./src", "../honiplug-kit"],
 		"paths": {
-			"@/*": ["./src/*"],
+			"@/*": ["./src/*", "../honiplug-kit/*"],
 			"@@/*": ["../frontend-shared/*"]
 		},
 		"typeRoots": [
@@ -49,6 +50,8 @@
 	"include": [
 		"./src/**/*.ts",
 		"./src/**/*.vue",
+		"../honiplug-kit/**/*.ts",
+		"../honiplug-kit/**/*.vue",
 		"./test/**/*.ts",
 		"./test/**/*.vue",
 		"./@types/**/*.ts"
