@@ -28,6 +28,7 @@ export class MiHoniPlugState {
 	})
 	public config: Record<string, any>;
 
+	/** Where it comes among the plugins, in "More!", the settings and the control panel. An admin sorts them there. Equal ones go by their id */
 	@Column('integer', {
 		default: 0,
 	})

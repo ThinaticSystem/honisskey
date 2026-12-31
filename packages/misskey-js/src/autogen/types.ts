@@ -5900,7 +5900,7 @@ export type components = {
                     requireModerator?: boolean;
                     requireAdmin?: boolean;
                     /**
-                     * @description `read` is `read:honiplug:<id>` for a token
+                     * @description What the access token of an app needs, as `kind` of the other endpoints: `read` is `read:honiplug:<id>`
                      * @enum {string}
                      */
                     permission?: 'read' | 'write' | 'write:admin';

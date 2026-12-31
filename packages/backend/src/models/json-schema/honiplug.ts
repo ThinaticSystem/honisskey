@@ -168,7 +168,7 @@ export const packedHoniPlugManifestSchema = {
 					requireCredential: { type: 'boolean', optional: true },
 					requireModerator: { type: 'boolean', optional: true },
 					requireAdmin: { type: 'boolean', optional: true },
-					permission: { type: 'string', optional: true, enum: ['read', 'write', 'write:admin'], description: '`read` is `read:honiplug:<id>` for a token' },
+					permission: { type: 'string', optional: true, enum: ['read', 'write', 'write:admin'], description: 'What the access token of an app needs, as `kind` of the other endpoints: `read` is `read:honiplug:<id>`' },
 					limit: {
 						type: 'object',
 						optional: true,
