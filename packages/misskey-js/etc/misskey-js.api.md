@@ -2294,6 +2294,7 @@ declare namespace entities {
         ChatRoom,
         ChatRoomInvitation,
         ChatRoomMembership,
+        HoniPlugIcon,
         HoniPlugClient,
         HoniPlugAchievement,
         HoniPlugManifest,
@@ -2579,6 +2580,9 @@ type HoniPlugClient = components['schemas']['HoniPlugClient'];
 
 // @public (undocumented)
 type HoniPlugForAdmin = components['schemas']['HoniPlugForAdmin'];
+
+// @public (undocumented)
+type HoniPlugIcon = components['schemas']['HoniPlugIcon'];
 
 // @public (undocumented)
 type HoniPlugManifest = components['schemas']['HoniPlugManifest'];
