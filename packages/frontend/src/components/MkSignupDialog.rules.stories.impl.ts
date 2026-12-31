@@ -36,12 +36,12 @@ export const Empty = {
 		const groups = await canvas.findAllByRole('group');
 		const buttons = await canvas.findAllByRole('button');
 		for (const group of groups) {
-			if (group.ariaExpanded === 'true') {
+			const [button] = await within(group).findAllByRole('button');
+			if (button.ariaExpanded === 'true') {
 				continue;
 			}
-			const button = await within(group).findByRole('button');
 			userEvent.click(button);
-			await waitFor(() => expect(group).toHaveAttribute('aria-expanded', 'true'));
+			await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'true'));
 		}
 		const labels = await canvas.findAllByText(i18n.ts.agree);
 		for (const label of labels) {
