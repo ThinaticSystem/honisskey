@@ -37,16 +37,6 @@ const sharedWithClient = (): Plugin => ({
 	},
 });
 
-/** The kit draws what a plugin declares with MSIE. A plugin that draws by itself would look and be read in its own way */
-const noDrawing = (): Plugin => ({
-	name: 'honiplug:no-drawing',
-	enforce: 'pre',
-	resolveId(id, importer) {
-		if (/^(vue|@vue\/.*)$|\.(vue|css|scss)$/.test(id)) this.error(`A plugin cannot import "${id}" (${importer}): say what there is with MSIE, and the kit draws it`);
-		return null;
-	},
-});
-
 /**
  * @param dir The directory of the plugin, with `screen/index.ts`
  * @param outDir Where to write `index.js`
@@ -57,7 +47,7 @@ export async function buildScreen(dir: string, outDir: string): Promise<void> {
 		configFile: false,
 		logLevel: 'warn',
 		publicDir: false,
-		plugins: [noDrawing(), sharedWithClient()],
+		plugins: [sharedWithClient()],
 		define: { 'process.env.NODE_ENV': '"production"' },
 		build: {
 			outDir,
