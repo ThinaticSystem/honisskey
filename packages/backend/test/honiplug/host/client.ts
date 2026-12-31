@@ -20,8 +20,8 @@ describe('HoniPlug: what clients get', () => {
 		digest = (await listedPlugin(root, 'panel')).digest;
 	}, 1000 * 60 * 2);
 
-	const get = (path: string, headers: Record<string, string> = {}) => fetch(`http://127.0.0.1:${port}/plugin-assets/${path}`, { headers });
-	const clients = async () => (await call('meta', {})).body.pluginClients;
+	const get = (path: string, headers: Record<string, string> = {}) => fetch(`http://127.0.0.1:${port}/honiplug-assets/${path}`, { headers });
+	const clients = async () => (await call('meta', {})).body.honiPlugClients;
 
 	test('承認した中身だけを、有効な間だけ配る', async () => {
 		const path = `panel/${digest}/client/index.js`;

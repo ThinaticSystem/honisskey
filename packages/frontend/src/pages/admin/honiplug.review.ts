@@ -27,7 +27,7 @@ export function reviewOf(plugin: Plugin): { label: string; lines: string[]; }[] 
 	const { client, endpoints = {}, upstreams = [], channels = {}, userEvents = {}, policies = {}, timers = {}, subscribes = [], achievements = [], moderationLogTypes = [] } = plugin.manifest!;
 	const say = (...path: string[]) => wordOf(plugin, ...path);
 
-	const permissions = new Set(Object.values(endpoints).flatMap(({ permission }) => permission == null ? [] : [`${permission}:plugin:${plugin.id}`]));
+	const permissions = new Set(Object.values(endpoints).flatMap(({ permission }) => permission == null ? [] : [`${permission}:honiplug:${plugin.id}`]));
 	const readable = fieldsOf(plugin).filter(({ schema }) => schema.secret && schema.readable);
 
 	return [

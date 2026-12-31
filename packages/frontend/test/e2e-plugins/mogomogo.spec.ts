@@ -18,14 +18,14 @@ const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:61812';
 let admin: RegisteredUser;
 let callServer: Awaited<ReturnType<typeof startCallServer>>;
 
-const update = (changes: object) => api(BASE_URL, 'admin/plugins/update', { i: admin.token, id: 'mogomogo', ...changes });
+const update = (changes: object) => api(BASE_URL, 'admin/honiplug/update', { i: admin.token, id: 'mogomogo', ...changes });
 
 test.beforeAll(async ({ browser }) => {
 	callServer = await startCallServer(await browser.newPage());
 
 	await resetState(BASE_URL);
 	admin = await register('admin', true);
-	const { digest } = (await api(BASE_URL, 'admin/plugins/list', { i: admin.token }) as { id: string; digest: string; }[]).find(plugin => plugin.id === 'mogomogo')!;
+	const { digest } = (await api(BASE_URL, 'admin/honiplug/list', { i: admin.token }) as { id: string; digest: string; }[]).find(plugin => plugin.id === 'mogomogo')!;
 	await update({ enabled: true, approvedDigest: digest, config: { callServer: { url: callServer.url } } });
 });
 

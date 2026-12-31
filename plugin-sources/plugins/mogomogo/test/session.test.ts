@@ -170,8 +170,8 @@ describe('モゴモゴする', () => {
 			expect(await keepAlive()).toEqual(answer);
 		}
 
-		routes['mogomogo/speak/keep-alive'] = refuseWith('PLUGIN_BUSY');
-		await expect(keepAlive()).rejects.toEqual(apiError('PLUGIN_BUSY'));
+		routes['mogomogo/speak/keep-alive'] = refuseWith('HONIPLUG_BUSY');
+		await expect(keepAlive()).rejects.toEqual(apiError('HONIPLUG_BUSY'));
 	});
 
 	test.each([

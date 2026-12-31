@@ -3,7 +3,7 @@
     "title": "ハロー",
     "description": "設定した挨拶を出す、ひな型のプラグイン",
     "config": { "greeting": { "title": "挨拶" } },
-    "permissions": { "read:plugin:hello": "挨拶を読む" }
+    "permissions": { "read:honiplug:hello": "挨拶を読む" }
   },
   "greeting": "挨拶",
   "again": "もう一度",

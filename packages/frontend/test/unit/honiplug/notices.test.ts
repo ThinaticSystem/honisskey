@@ -29,7 +29,7 @@ beforeEach(() => {
 async function openHost() {
 	let host!: Host;
 	const opened = await openClient({ clients: [client('mine', { client: { pages: [{ path: '/mine' }] } })], code: { mine: given => { host = given; return {}; } } });
-	await opened.startPlugins();
+	await opened.startHoniPlugs();
 	return { ...opened, host };
 }
 
@@ -57,7 +57,7 @@ test('a press comes to the tab that showed it, and another does not answer', asy
 test('they are closed when the plugin stops', async () => {
 	const { host, stream } = await openHost();
 	await host.notify({ title: 'Live', body: '', tag: 'live' });
-	stream.emit('pluginDisabled', { id: 'mine' });
+	stream.emit('honiPlugDisabled', { id: 'mine' });
 	await vi.waitFor(() => expect(shown).toEqual([]));
 });
 

@@ -10,7 +10,7 @@ import { client, openClient } from './fakes.js';
 async function openHost(server: Partial<Parameters<typeof openClient>[0]> = {}, declared: Parameters<typeof client>[1] = {}) {
 	let host!: Host;
 	const opened = await openClient({ clients: [client('my-plugin', declared)], code: { 'my-plugin': given => { host = given; return {}; } }, ...server });
-	await opened.startPlugins();
+	await opened.startHoniPlugs();
 	return { ...opened, host };
 }
 
@@ -53,7 +53,7 @@ test('settings are kept in the registry of the account', async () => {
 
 test('a request that the server was too busy for is sent again, and no other', async () => {
 	const refusal = (code: string) => ({ code, message: `Refused: ${code}` });
-	const answer = vi.fn().mockRejectedValueOnce(refusal('PLUGIN_BUSY')).mockResolvedValueOnce('done').mockRejectedValueOnce(refusal('INTERNAL_ERROR'));
+	const answer = vi.fn().mockRejectedValueOnce(refusal('HONIPLUG_BUSY')).mockResolvedValueOnce('done').mockRejectedValueOnce(refusal('INTERNAL_ERROR'));
 	const { host } = await openHost({ api: { 'my-plugin/start': answer } });
 
 	await expect(host.api('my-plugin/start')).resolves.toBe('done');

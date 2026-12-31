@@ -7,7 +7,7 @@ import { expect, test, vi } from 'vitest';
 import { client } from './fakes.js';
 
 vi.mock('@/instance.js', () => ({
-	instance: { pluginClients: [client('mine', { client: { pages: [{ path: '/mine' }, { path: '/mine/list' }, { path: '/about' }] } })] },
+	instance: { honiPlugClients: [client('mine', { client: { pages: [{ path: '/mine' }, { path: '/mine/list' }, { path: '/about' }] } })] },
 }));
 
 test('a page of a plugin and what is below it are shown without loading the client again, and none is in the place of one of core', async () => {

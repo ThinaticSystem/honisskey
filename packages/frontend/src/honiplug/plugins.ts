@@ -25,7 +25,7 @@ import { useStream } from '@/stream.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { suggestReload } from '@/utility/reload-suggest.js';
 
-export type PluginClient = Misskey.entities.MetaDetailed['pluginClients'][number];
+export type PluginClient = Misskey.entities.MetaDetailed['honiPlugClients'][number];
 
 export type Plugin = {
 	client: PluginClient;
@@ -45,7 +45,7 @@ const listed = shallowReactive(new Map<string, Plugin>());
 /** In the order that an admin chose */
 export const plugins = computed(() => [...listed.values()].sort((a, b) => a.client.order - b.client.order || (a.client.id < b.client.id ? -1 : 1)));
 
-export const assetUrl = ({ id, digest }: PluginClient, name: string) => `/plugin-assets/${id}/${digest}/${name}`;
+export const assetUrl = ({ id, digest }: PluginClient, name: string) => `/honiplug-assets/${id}/${digest}/${name}`;
 
 function adopt(clients: PluginClient[]): void {
 	for (const [id, { client }] of listed) {
@@ -58,7 +58,7 @@ function adopt(clients: PluginClient[]): void {
 	addAchievementsToCoreList(clients);
 }
 
-const fetchClients = async () => (await misskeyApi('meta', { detail: true }) as Misskey.entities.MetaDetailed).pluginClients;
+const fetchClients = async () => (await misskeyApi('meta', { detail: true }) as Misskey.entities.MetaDetailed).honiPlugClients;
 
 const sleep = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, ms));
 
@@ -135,9 +135,9 @@ function watchServer(): Promise<void> {
 	if (!store.s.realtimeMode) return Promise.resolve();
 	const stream = useStream();
 
-	stream.on('pluginDisabled', ({ id }) => stop(id));
-	stream.on('pluginPermissionsChanged', () => window.setTimeout(readPolicies, Math.random() * SPREAD_IN_MS));
-	stream.useChannel('main').on('pluginPermissionsChanged', readPolicies);
+	stream.on('honiPlugDisabled', ({ id }) => stop(id));
+	stream.on('honiPlugPermissionsChanged', () => window.setTimeout(readPolicies, Math.random() * SPREAD_IN_MS));
+	stream.useChannel('main').on('honiPlugPermissionsChanged', readPolicies);
 
 	return new Promise(resolve => {
 		if (stream.state === 'connected') resolve();
@@ -173,13 +173,13 @@ function readPolicies(): void {
 }
 
 /** Called once the client is shown. A page of a plugin loads it for visitors */
-export async function startPlugins(): Promise<void> {
+export async function startHoniPlugs(): Promise<void> {
 	addPoliciesToCoreList();
-	if (isSafeMode || (instance.pluginClients ?? []).length === 0) return;
+	if (isSafeMode || (instance.honiPlugClients ?? []).length === 0) return;
 
 	// The font of the client has only the icons that the client uses
 	if (!import.meta.env.DEV) void import('@tabler/icons-webfont/dist/tabler-icons.min.css');
-	adopt(instance.pluginClients);
+	adopt(instance.honiPlugClients);
 	startSlots();
 	if ($i == null) return;
 

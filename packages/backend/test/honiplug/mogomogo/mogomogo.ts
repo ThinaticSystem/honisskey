@@ -75,7 +75,7 @@ describe('Mogomogo', () => {
 
 	/** meta に、使えるプラグインの権限として出るか */
 	async function isInUse(): Promise<boolean> {
-		const { body } = await api('plugins/permissions', {});
+		const { body } = await api('honiplug/permissions', {});
 		return body.some(({ pluginId }) => pluginId === 'mogomogo');
 	}
 

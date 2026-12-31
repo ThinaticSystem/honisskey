@@ -54,7 +54,7 @@ import MkSwitch from './MkSwitch.vue';
 import MkButton from './MkButton.vue';
 import MkInfo from './MkInfo.vue';
 import MkModalWindow from '@/components/MkModalWindow.vue';
-import { loadPluginPermissions, permissionText } from '@/honiplug/permissions.js';
+import { loadHoniPlugPermissions, permissionText } from '@/honiplug/permissions.js';
 import { i18n } from '@/i18n.js';
 import { iAmAdmin } from '@/i.js';
 
@@ -98,7 +98,7 @@ if (props.initialPermissions) {
 		}
 	}
 
-	loadPluginPermissions().then(offered => {
+	loadHoniPlugPermissions().then(offered => {
 		for (const kind of offered as typeof Misskey.permissions[number][]) {
 			if (!kind.startsWith('write:admin')) permissionSwitches.value[kind] = false;
 			else if (iAmAdmin) permissionSwitchesForAdmin.value[kind] = false;

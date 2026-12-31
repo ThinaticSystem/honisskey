@@ -13,12 +13,12 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { lang } from '@@/js/config.js';
 
 /** What the server can give to an app now */
-const given = shallowRef<Misskey.entities.PluginsPermissionsResponse | null>(null);
-let asked: Promise<Misskey.entities.PluginsPermissionsResponse> | null = null;
+const given = shallowRef<Misskey.entities.HoniplugPermissionsResponse | null>(null);
+let asked: Promise<Misskey.entities.HoniplugPermissionsResponse> | null = null;
 
-export async function loadPluginPermissions(): Promise<string[]> {
+export async function loadHoniPlugPermissions(): Promise<string[]> {
 	try {
-		asked ??= misskeyApi('plugins/permissions', { lang });
+		asked ??= misskeyApi('honiplug/permissions', { lang });
 		given.value = await asked;
 	} catch (err) {
 		console.error('HoniPlug: failed to get the permissions:', err);
@@ -27,10 +27,10 @@ export async function loadPluginPermissions(): Promise<string[]> {
 	return (given.value ?? []).map(({ permission }) => permission);
 }
 
-export const isPluginPermission = (permission: string) => parsePermission(permission) != null;
+export const isHoniPlugPermission = (permission: string) => parsePermission(permission) != null;
 
 /** Those of plugins after those of core */
-export const coreFirst = <T extends string>(permissions: T[]): T[] => permissions.toSorted((a, b) => Number(isPluginPermission(a)) - Number(isPluginPermission(b)));
+export const coreFirst = <T extends string>(permissions: T[]): T[] => permissions.toSorted((a, b) => Number(isHoniPlugPermission(a)) - Number(isHoniPlugPermission(b)));
 
 /**
  * What a permission allows. For one of a plugin: which plugin, and the kind of access in words that the plugin cannot
@@ -40,7 +40,7 @@ export function permissionText(permission: string): string {
 	const parsed = parsePermission(permission);
 	if (parsed == null) return i18n.ts._permissions[permission as keyof typeof i18n.ts._permissions] ?? permission;
 
-	void loadPluginPermissions();
+	void loadHoniPlugPermissions();
 	const found = given.value?.find(x => x.permission === permission);
 	if (found == null) return permission;
 

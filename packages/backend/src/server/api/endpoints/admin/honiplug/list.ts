@@ -13,7 +13,7 @@ export const meta = {
 
 	requireCredential: true,
 	requireAdmin: true,
-	kind: 'read:admin:plugins',
+	kind: 'read:admin:honiplug',
 
 	res: {
 		type: 'array',

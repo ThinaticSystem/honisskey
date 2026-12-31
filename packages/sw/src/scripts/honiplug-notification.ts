@@ -11,7 +11,7 @@ import { swLang } from '@/scripts/lang.js';
 
 const ANSWER_WAIT_IN_MS = 500;
 
-export type PluginNotificationData = {
+export type HoniPlugNotificationData = {
 	type: 'honiplug';
 	userId: string;
 	url: string;
@@ -32,8 +32,8 @@ async function tellOwner(tag: string, action: string | null): Promise<WindowClie
 }
 
 /** The tab to show. A button belongs to what the tab was doing, so without the tab it does nothing */
-export async function pressPluginNotification({ tag, data }: Notification, action: string): Promise<WindowClient | null> {
-	const { userId, url } = data as PluginNotificationData;
+export async function pressHoniPlugNotification({ tag, data }: Notification, action: string): Promise<WindowClient | null> {
+	const { userId, url } = data as HoniPlugNotificationData;
 	const owner = await tellOwner(tag, action || null);
 
 	if (action) return null;
@@ -42,15 +42,15 @@ export async function pressPluginNotification({ tag, data }: Notification, actio
 }
 
 /** The title of an achievement of a plugin, whose words are in its own files */
-export async function pluginAchievementTitle(achievement: string): Promise<string> {
+export async function honiPlugAchievementTitle(achievement: string): Promise<string> {
 	const [id, name] = achievement.split(':');
 
 	try {
-		const { pluginClients } = await cli.request('meta', { detail: true }) as Misskey.entities.MetaDetailed;
-		const { digest, languages } = pluginClients.find(client => client.id === id)!;
+		const { honiPlugClients } = await cli.request('meta', { detail: true }) as Misskey.entities.MetaDetailed;
+		const { digest, languages } = honiPlugClients.find(client => client.id === id)!;
 		const language = [await swLang.lang, 'en-US', 'ja-JP'].find(x => languages.includes(x)) ?? languages[0];
 
-		const words = await fetch(`/plugin-assets/${id}/${digest}/locale.${language}.json`).then(response => response.json());
+		const words = await fetch(`/honiplug-assets/${id}/${digest}/locale.${language}.json`).then(response => response.json());
 		return words._manifest.achievements[name].title;
 	} catch {
 		return achievement;

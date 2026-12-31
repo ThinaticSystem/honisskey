@@ -3,6 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-export const pluginPermission = (kind: 'read' | 'write' | 'write:admin', pluginId: string) => `${kind}:plugin:${pluginId}`;
+export const honiPlugPermission = (kind: 'read' | 'write' | 'write:admin', pluginId: string) => `${kind}:honiplug:${pluginId}`;
 
-export const isPluginPermission = (permission: string) => permission.includes(':plugin:');
+export const isHoniPlugPermission = (permission: string) => permission.includes(':honiplug:');

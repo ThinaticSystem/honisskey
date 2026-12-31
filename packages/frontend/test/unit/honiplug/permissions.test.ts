@@ -15,15 +15,15 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 vi.mock('@/i.js', () => ({ $i: null, iAmAdmin: true, iAmModerator: true }));
 vi.mock('@/utility/misskey-api.js', () => ({
 	misskeyApi: vi.fn(async () => [
-		{ permission: 'read:plugin:mine', pluginId: 'mine', pluginName: 'Mine', description: 'See **everything**' },
-		{ permission: 'write:admin:plugin:mine', pluginId: 'mine', pluginName: 'Mine', description: null },
+		{ permission: 'read:honiplug:mine', pluginId: 'mine', pluginName: 'Mine', description: 'See **everything**' },
+		{ permission: 'write:admin:honiplug:mine', pluginId: 'mine', pluginName: 'Mine', description: null },
 	]),
 }));
 
 afterEach(cleanup);
 
 test('a consent screen says which plugin a permission is of, after those of core', async () => {
-	const permission = ['read:plugin:mine', 'read:account', 'read:plugin:gone'];
+	const permission = ['read:honiplug:mine', 'read:account', 'read:honiplug:gone'];
 	const { findByText, getAllByRole } = render(AuthForm, {
 		props: { session: { app: { id: 'app', name: 'App', callbackUrl: null, permission }, token: 'token' } as never },
 		global: { components, directives },
@@ -35,7 +35,7 @@ test('a consent screen says which plugin a permission is of, after those of core
 		_permissions['read:account'],
 		i18n.tsx._honiplug.permissionOfPlugin({ name: '\u2068Mine\u2069', id: 'mine', access: _access.read, description: '\u2068See **everything**\u2069' }),
 		// It is not given to the app, so nobody says what it is
-		'read:plugin:gone',
+		'read:honiplug:gone',
 	]);
 	expect(misskeyApi).toHaveBeenCalledOnce();
 });
@@ -49,5 +49,5 @@ test('a token can be made with the permissions of plugins', async () => {
 	expect(getAllByRole('checkbox', { name: /Mine/ })).toHaveLength(2);
 	await fireEvent.click(getAllByRole('button').find(button => button.textContent === 'OK')!);
 
-	expect(emitted<[{ permissions: string[]; }]>('done')[0][0].permissions).toEqual(['read:plugin:mine']);
+	expect(emitted<[{ permissions: string[]; }]>('done')[0][0].permissions).toEqual(['read:honiplug:mine']);
 });

@@ -34,9 +34,9 @@
       "canListenMogomogo": "Allow eavesdropping"
     },
     "permissions": {
-      "read:plugin:mogomogo": "View mogomogo",
-      "write:plugin:mogomogo": "Mogomogo and eavesdrop",
-      "write:admin:plugin:mogomogo": "Stop other people's mogomogos"
+      "read:honiplug:mogomogo": "View mogomogo",
+      "write:honiplug:mogomogo": "Mogomogo and eavesdrop",
+      "write:admin:honiplug:mogomogo": "Stop other people's mogomogos"
     },
     "moderationLogTypes": {
       "stopMogomogo": "Stop mogomogo"

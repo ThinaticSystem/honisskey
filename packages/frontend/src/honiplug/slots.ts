@@ -73,7 +73,7 @@ export const pageTitle = ({ client: { id } }: Plugin, path: string) => wordsOf(i
 
 const XWidget = defineAsyncComponent(() => import('./Widget.vue'));
 
-export const pluginWidgetNames = computed(() => plugins.value.flatMap(plugin => (plugin.client.client.widgets ?? [])
+export const honiPlugWidgetNames = computed(() => plugins.value.flatMap(plugin => (plugin.client.client.widgets ?? [])
 	.filter(({ name, policies }) => isAllowed(plugin, policies) && isFilled(plugin, slots => slots.widgets?.[name]))
 	.map(({ name }) => itemName(plugin.client.id, name) as WidgetName)));
 
@@ -90,7 +90,7 @@ export function widgetTitle(name: string): string {
 export const timelineButtonTitle = (id: string) => wordsOf(id, 'timelineButton') ?? titleOf(id);
 
 /** Buttons beside the tabs of the timeline. Without a key, a tab does not change what is shown */
-export const pluginTimelineTabs = computed(() => ($i == null ? [] : plugins.value).filter(plugin => {
+export const honiPlugTimelineTabs = computed(() => ($i == null ? [] : plugins.value).filter(plugin => {
 	const { timelineButton } = plugin.client.client;
 	return timelineButton != null && isAllowed(plugin, timelineButton.policies) && isFilled(plugin, slots => slots.timelineButton);
 }).map(plugin => ({

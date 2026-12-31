@@ -135,7 +135,7 @@ export const moderationLogTypes = [
 	'deleteGalleryPost',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
-	'updatePlugin',
+	'updateHoniPlug',
 ] as const;
 
 export type ModerationLogPayloads = {
@@ -403,7 +403,7 @@ export type ModerationLogPayloads = {
 		before: string | null;
 		after: string | null;
 	};
-	updatePlugin: {
+	updateHoniPlug: {
 		pluginName: string;
 		before: any | null;
 		after: any | null;

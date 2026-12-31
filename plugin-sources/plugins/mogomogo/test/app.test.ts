@@ -62,7 +62,7 @@ test('失敗は、何ができなかったかと、わけ。混んでいる時�
 	const { run, routes } = await open({ answers: { 'mogomogo/speak/start': refuseWith('MOGOMOGO_UNAVAILABLE') } });
 	expect(await run('start')).toMatchObject({ code: 'failed', message: `${t('failedToStart')}\n${t('_errors.callServerUnavailable')}` });
 
-	routes['mogomogo/speak/start'] = refuseWith('PLUGIN_BUSY');
+	routes['mogomogo/speak/start'] = refuseWith('HONIPLUG_BUSY');
 	expect(await run('start')).toMatchObject({ code: 'rate_limited', message: `${t('failedToStart')}\n${t('busy')}`, retryAfter: 2 });
 });
 

@@ -44,9 +44,9 @@ export interface BroadcastTypes {
 	announcementCreated: {
 		announcement: Packed<'Announcement'>;
 	};
-	pluginDisabled: { id: string; };
+	honiPlugDisabled: { id: string; };
 	/** What a user may do with plugins can have changed */
-	pluginPermissionsChanged: Record<string, never>;
+	honiPlugPermissionsChanged: Record<string, never>;
 }
 
 export interface MainEventTypes {
@@ -58,7 +58,7 @@ export interface MainEventTypes {
 	followed: Packed<'UserLite'>;
 	unfollow: Packed<'UserDetailedNotMe'>;
 	meUpdated: Packed<'MeDetailed'>;
-	pluginPermissionsChanged: undefined;
+	honiPlugPermissionsChanged: undefined;
 	pageEvent: {
 		pageId: MiPage['id'];
 		event: string;

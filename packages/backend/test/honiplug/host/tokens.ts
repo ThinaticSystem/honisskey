@@ -20,8 +20,8 @@ const clientPort = port + 1;
 const clientId = `http://127.0.0.1:${clientPort}/`;
 const redirectUri = `${clientId}redirect`;
 
-const READ = 'read:plugin:probe';
-const WRITE = 'write:plugin:probe';
+const READ = 'read:honiplug:probe';
+const WRITE = 'write:honiplug:probe';
 
 describe('HoniPlug: tokens of other apps', () => {
 	let root: misskey.entities.SignupResponse;
@@ -81,7 +81,7 @@ describe('HoniPlug: tokens of other apps', () => {
 	const ways = [['MiAuth', miauth], ['OAuth', oauth], ['app/create', app]] as const;
 
 	test.each(ways)('%s: 使えないプラグインの権限は、付かない', async (_, getToken) => {
-		assert.deepStrictEqual((await call('plugins/permissions', {})).body, []);
+		assert.deepStrictEqual((await call('honiplug/permissions', {})).body, []);
 		const token = await getToken(['read:account', WRITE]);
 
 		await approvePlugin(root, 'probe');
@@ -109,7 +109,7 @@ describe('HoniPlug: tokens of other apps', () => {
 		assert.strictEqual((await call('i', {}, { token, bearer: true })).status, 200);
 
 		const again = await getToken([WRITE]);
-		await call('admin/plugins/delete-data', { id: 'probe' }, root);
+		await call('admin/honiplug/delete-data', { id: 'probe' }, root);
 		await approvePlugin(root, 'probe');
 		assert.strictEqual(await use(again), 'PERMISSION_DENIED');
 	});
@@ -123,8 +123,8 @@ describe('HoniPlug: tokens of other apps', () => {
 
 	test('使えるプラグインの権限は、プラグインの言葉で説明される', async () => {
 		await approvePlugin(root, 'probe');
-		const { body } = await call('plugins/permissions', { lang: 'ja-JP' });
+		const { body } = await call('honiplug/permissions', { lang: 'ja-JP' });
 		assert.deepStrictEqual(body.find(({ permission }: { permission: string }) => permission === READ), { permission: READ, pluginId: 'probe', pluginName: '探り', description: '読む' });
-		assert.deepStrictEqual(body.map(({ permission }: { permission: string }) => permission).sort(), [READ, 'write:admin:plugin:probe', WRITE]);
+		assert.deepStrictEqual(body.map(({ permission }: { permission: string }) => permission).sort(), [READ, 'write:admin:honiplug:probe', WRITE]);
 	});
 });

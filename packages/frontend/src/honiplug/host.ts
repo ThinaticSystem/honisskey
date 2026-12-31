@@ -32,7 +32,7 @@ const apiUnlessBusy = async (endpoint: string, params?: Record<string, unknown>)
 		try {
 			return await misskeyApi(endpoint as 'meta', params as never);
 		} catch (err) {
-			const isBusy = (err as { code?: string; } | null)?.code === 'PLUGIN_BUSY';
+			const isBusy = (err as { code?: string; } | null)?.code === 'HONIPLUG_BUSY';
 			if (!isBusy || performance.now() - started + wait > BUSY_GIVE_UP_MS) {
 				if (!store.s.realtimeMode) void checkList();
 				// What the server answers is an object, and only the message of an Error is shown by MSIE

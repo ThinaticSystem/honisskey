@@ -7,7 +7,7 @@
 
 const PLUGIN_ITEM = /^honiplug:([a-z0-9-]+):(.+)$/;
 const DECLARED = /^([a-z][a-z0-9-]*):(\w+)$/;
-const PERMISSION = /^(read|write|write:admin):plugin:([a-z0-9-]+)$/;
+const PERMISSION = /^(read|write|write:admin):honiplug:([a-z0-9-]+)$/;
 
 const parse = (pattern: RegExp, name: string) => {
 	const found = pattern.exec(name);

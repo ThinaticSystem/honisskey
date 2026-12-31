@@ -98,7 +98,7 @@ describe('HoniPlug: what the code of a plugin is kept from', () => {
 		const spinning = Array.from({ length: 4 }, () => call('probe/run', { op: 'spin' }, alice));
 		await new Promise(resolve => setTimeout(resolve, 3000));
 		const refused = await call('probe/run', { op: 'hello' }, bob);
-		assert.deepStrictEqual([refused.status, refused.body.error.code], [503, 'PLUGIN_BUSY']);
+		assert.deepStrictEqual([refused.status, refused.body.error.code], [503, 'HONIPLUG_BUSY']);
 
 		for (const { status } of await Promise.all(spinning)) assert.strictEqual(status, 500);
 		assert.strictEqual((await run({ op: 'hello' }, bob)).value, 'hello');

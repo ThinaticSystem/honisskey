@@ -13,7 +13,7 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { HoniPlugHostCallService, parseOutput } from '@/core/honiplug/HoniPlugHostCallService.js';
 import { HoniPlugRunService } from '@/core/honiplug/HoniPlugRunService.js';
 import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
-import { pluginPermission } from '@/core/honiplug/permissions.js';
+import { honiPlugPermission } from '@/core/honiplug/permissions.js';
 import { HoniPlugNotRun } from '@/core/honiplug/runner.js';
 import type { HoniPlug } from '@/core/honiplug/plugin.js';
 import { RateLimiterService } from './RateLimiterService.js';
@@ -26,13 +26,13 @@ type DeclaredEndpoint = NonNullable<Packed<'HoniPlugManifest'>['endpoints']>[str
 
 const unavailable = {
 	message: 'This plugin is not available now.',
-	code: 'PLUGIN_UNAVAILABLE',
+	code: 'HONIPLUG_UNAVAILABLE',
 	id: '0f6c5f0e-4a53-4b64-9d0e-6c1a9a3f2b71',
 };
 
 const busy = {
 	message: 'This plugin is busy. Please try again.',
-	code: 'PLUGIN_BUSY',
+	code: 'HONIPLUG_BUSY',
 	id: '6a1f0b3c-2d8e-4c97-b5a4-9e0f7c13d8a2',
 	kind: 'server',
 	httpStatusCode: 503,
@@ -69,7 +69,7 @@ export class HoniPlugEndpointService implements OnApplicationBootstrap {
 					requireCredential: endpoint.requireCredential ?? false,
 					requireModerator: endpoint.requireModerator,
 					requireAdmin: endpoint.requireAdmin,
-					kind: endpoint.permission && pluginPermission(endpoint.permission, plugin.id),
+					kind: endpoint.permission && honiPlugPermission(endpoint.permission, plugin.id),
 					limit: endpoint.limit,
 				} as IEndpointMeta;
 

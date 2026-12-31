@@ -12,10 +12,10 @@ export const call = (path: string, params: any, me?: UserToken) =>
 	api(path as never, params as never, me) as Promise<{ status: number; body: any }>;
 
 export const listedPlugin = async (admin: UserToken, id: string): Promise<any> =>
-	(await call('admin/plugins/list', {}, admin)).body.find((plugin: any) => plugin.id === id);
+	(await call('admin/honiplug/list', {}, admin)).body.find((plugin: any) => plugin.id === id);
 
 export const updatePlugin = (admin: UserToken, id: string, changes: Record<string, unknown>) =>
-	call('admin/plugins/update', { id, ...changes }, admin);
+	call('admin/honiplug/update', { id, ...changes }, admin);
 
 /** Approves the plugin as it is listed, and turns it on */
 export const approvePlugin = async (admin: UserToken, id: string, changes: Record<string, unknown> = {}) =>

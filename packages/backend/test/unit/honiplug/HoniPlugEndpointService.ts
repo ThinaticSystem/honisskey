@@ -49,7 +49,7 @@ describe('HoniPlugEndpointService', () => {
 		};
 
 		handleRequest.mockRejectedValue(new HoniPlugNotRun('busy', ''));
-		for (let i = 0; i < 5; i++) assert.strictEqual(await call(), 'PLUGIN_BUSY');
+		for (let i = 0; i < 5; i++) assert.strictEqual(await call(), 'HONIPLUG_BUSY');
 
 		handleRequest.mockResolvedValue({ ok: true, value: 'null' });
 		assert.deepStrictEqual([await call(), await call(), await call()], ['ran', 'ran', 'limited']);

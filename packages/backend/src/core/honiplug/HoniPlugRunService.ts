@@ -171,13 +171,13 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 			// The screens of plugins then read again what their user may do
 			case 'userRoleAssigned':
 			case 'userRoleUnassigned':
-				if (await takeOnce()) this.globalEventService.publishMainStream(body.userId, 'pluginPermissionsChanged');
+				if (await takeOnce()) this.globalEventService.publishMainStream(body.userId, 'honiPlugPermissionsChanged');
 				break;
 			case 'roleCreated':
 			case 'roleUpdated':
 			case 'roleDeleted':
 			case 'policiesUpdated':
-				if (await takeOnce()) this.globalEventService.publishBroadcastStream('pluginPermissionsChanged', {});
+				if (await takeOnce()) this.globalEventService.publishBroadcastStream('honiPlugPermissionsChanged', {});
 				break;
 		}
 	}

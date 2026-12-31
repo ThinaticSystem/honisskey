@@ -34,14 +34,14 @@ describe('HoniPlug: approval, settings and data', () => {
 		assert.strictEqual(listed.state, 'unapproved');
 		assert.deepStrictEqual(listed.manifest.upstreams[0].baseUrl, '{url}');
 
-		assert.strictEqual(await errorOf(run('hello')), 'PLUGIN_UNAVAILABLE');
-		assert.strictEqual(await errorOf(call('probe/clean-up', {}, alice)), 'PLUGIN_UNAVAILABLE');
-		assert.deepStrictEqual((await call('meta', {})).body.pluginClients, []);
+		assert.strictEqual(await errorOf(run('hello')), 'HONIPLUG_UNAVAILABLE');
+		assert.strictEqual(await errorOf(call('probe/clean-up', {}, alice)), 'HONIPLUG_UNAVAILABLE');
+		assert.deepStrictEqual((await call('meta', {})).body.honiPlugClients, []);
 
 		// 有効にするだけでは、承認したことにならない
 		await updatePlugin(root, 'probe', { enabled: true });
 		assert.strictEqual((await listedPlugin(root, 'probe')).state, 'unapproved');
-		assert.strictEqual(await errorOf(run('hello')), 'PLUGIN_UNAVAILABLE');
+		assert.strictEqual(await errorOf(run('hello')), 'HONIPLUG_UNAVAILABLE');
 	});
 
 	test('読めないプラグインは、理由と一緒に一覧に出る', async () => {
@@ -55,10 +55,10 @@ describe('HoniPlug: approval, settings and data', () => {
 		assert.strictEqual(await errorOf(updatePlugin(root, 'probe', { approvedDigest: '0'.repeat(64) })), 'DIGEST_MISMATCH');
 
 		const { digest } = await listedPlugin(root, 'probe');
-		assert.strictEqual((await call('admin/plugins/update', { id: 'probe', approvedDigest: digest }, alice)).status, 403);
+		assert.strictEqual((await call('admin/honiplug/update', { id: 'probe', approvedDigest: digest }, alice)).status, 403);
 
 		const { token } = (await call('miauth/gen-token', { session: null, permission: ['write:admin:meta'] }, root)).body;
-		assert.strictEqual((await call('admin/plugins/update', { id: 'probe', approvedDigest: digest }, { token, bearer: true })).status, 403);
+		assert.strictEqual((await call('admin/honiplug/update', { id: 'probe', approvedDigest: digest }, { token, bearer: true })).status, 403);
 		assert.strictEqual((await listedPlugin(root, 'probe')).state, 'unapproved');
 	});
 
@@ -69,7 +69,7 @@ describe('HoniPlug: approval, settings and data', () => {
 
 		await updatePlugin(root, 'probe', { enabled: false });
 		assert.strictEqual((await listedPlugin(root, 'probe')).state, 'disabled');
-		assert.strictEqual(await errorOf(run('hello')), 'PLUGIN_UNAVAILABLE');
+		assert.strictEqual(await errorOf(run('hello')), 'HONIPLUG_UNAVAILABLE');
 		assert.strictEqual((await call('probe/clean-up', {}, alice)).status, 200);
 
 		await updatePlugin(root, 'probe', { enabled: true });
@@ -79,7 +79,7 @@ describe('HoniPlug: approval, settings and data', () => {
 	test('中身が変わると、もう一度承認するまで動かない', async () => {
 		await db.query('UPDATE "honiplug_state" SET "approvedDigest" = repeat(\'0\', 64) WHERE "id" = \'probe\'');
 		assert.strictEqual((await listedPlugin(root, 'probe')).state, 'changed');
-		assert.strictEqual(await errorOf(call('probe/clean-up', {}, alice)), 'PLUGIN_UNAVAILABLE');
+		assert.strictEqual(await errorOf(call('probe/clean-up', {}, alice)), 'HONIPLUG_UNAVAILABLE');
 
 		await approvePlugin(root, 'probe');
 		assert.strictEqual((await run('hello')).status, 200);
@@ -87,7 +87,7 @@ describe('HoniPlug: approval, settings and data', () => {
 
 	test('承認を取り消すと、すぐ止まり、承認しただけでは動き出さない', async () => {
 		await updatePlugin(root, 'probe', { approvedDigest: null });
-		assert.strictEqual(await errorOf(call('probe/clean-up', {}, alice)), 'PLUGIN_UNAVAILABLE');
+		assert.strictEqual(await errorOf(call('probe/clean-up', {}, alice)), 'HONIPLUG_UNAVAILABLE');
 
 		await updatePlugin(root, 'probe', { approvedDigest: (await listedPlugin(root, 'probe')).digest });
 		assert.strictEqual((await listedPlugin(root, 'probe')).state, 'disabled');
@@ -100,7 +100,7 @@ describe('HoniPlug: approval, settings and data', () => {
 			await vi.waitFor(async () => assert.strictEqual((await listedPlugin(root, id)).state, 'failed'), { timeout: 10000 });
 			assert.match((await listedPlugin(root, id)).reason, reason);
 		}
-		assert.strictEqual(await errorOf(call('initfail/run', {}, alice)), 'PLUGIN_UNAVAILABLE');
+		assert.strictEqual(await errorOf(call('initfail/run', {}, alice)), 'HONIPLUG_UNAVAILABLE');
 	});
 
 	describe('設定', () => {
@@ -122,7 +122,7 @@ describe('HoniPlug: approval, settings and data', () => {
 
 			const stored = await db.query('SELECT * FROM "honiplug_state"');
 			const logs = (await call('admin/show-moderation-logs', { limit: 100 }, root)).body;
-			assert.ok(logs.some((log: misskey.entities.ModerationLog) => log.type === 'updatePlugin'));
+			assert.ok(logs.some((log: misskey.entities.ModerationLog) => log.type === 'updateHoniPlug'));
 			assert.ok(!JSON.stringify([stored, logs, await listedPlugin(root, 'probe')]).includes(SECRET));
 		});
 
@@ -141,7 +141,7 @@ describe('HoniPlug: approval, settings and data', () => {
 			await updatePlugin(root, 'probe', { config: { token: { env: 'HONIPLUG_PLUGIN_PROBE__UNSET' } } });
 			const listed = await listedPlugin(root, 'probe');
 			assert.deepStrictEqual([listed.state, listed.reason], ['unconfigured', 'Not set: token']);
-			assert.strictEqual(await errorOf(run('hello')), 'PLUGIN_UNAVAILABLE');
+			assert.strictEqual(await errorOf(run('hello')), 'HONIPLUG_UNAVAILABLE');
 
 			await updatePlugin(root, 'probe', { config: {} });
 			assert.strictEqual((await run('hello')).status, 200);
@@ -167,7 +167,7 @@ describe('HoniPlug: approval, settings and data', () => {
 			await run('set', 'kept');
 			assert.strictEqual((await run('get')).body.value, 'kept');
 
-			assert.strictEqual((await call('admin/plugins/delete-data', { id: 'probe' }, root)).status, 204);
+			assert.strictEqual((await call('admin/honiplug/delete-data', { id: 'probe' }, root)).status, 204);
 			const listed = await listedPlugin(root, 'probe');
 			assert.deepStrictEqual([listed.state, listed.enabled, listed.config], ['unapproved', false, {}]);
 
@@ -179,9 +179,9 @@ describe('HoniPlug: approval, settings and data', () => {
 			await db.query('INSERT INTO "honiplug_state" ("id", "dataId") VALUES (\'gone\', \'x\')');
 			assert.strictEqual((await listedPlugin(root, 'gone')).state, 'missing');
 
-			assert.strictEqual((await call('admin/plugins/delete-data', { id: 'gone' }, root)).status, 204);
+			assert.strictEqual((await call('admin/honiplug/delete-data', { id: 'gone' }, root)).status, 204);
 			assert.strictEqual(await listedPlugin(root, 'gone'), undefined);
-			assert.strictEqual(await errorOf(call('admin/plugins/delete-data', { id: 'gone' }, root)), 'NO_SUCH_PLUGIN');
+			assert.strictEqual(await errorOf(call('admin/honiplug/delete-data', { id: 'gone' }, root)), 'NO_SUCH_PLUGIN');
 		});
 	});
 });

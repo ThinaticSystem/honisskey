@@ -10064,11 +10064,11 @@ export interface Locale extends ILocale {
         /**
          * サーバーのプラグインを見る
          */
-        "read:admin:plugins": string;
+        "read:admin:honiplug": string;
         /**
          * サーバーのプラグインを操作する
          */
-        "write:admin:plugins": string;
+        "write:admin:honiplug": string;
         /**
          * 招待コードを作成する
          */
@@ -11994,7 +11994,7 @@ export interface Locale extends ILocale {
         /**
          * サーバーのプラグインを変更
          */
-        "updatePlugin": string;
+        "updateHoniPlug": string;
     };
     "_fileViewer": {
         /**

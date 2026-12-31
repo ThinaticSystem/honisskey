@@ -69,14 +69,14 @@ import type {
 	AdminGetTableStatsResponse,
 	AdminGetUserIpsRequest,
 	AdminGetUserIpsResponse,
+	AdminHoniplugDeleteDataRequest,
+	AdminHoniplugListResponse,
+	AdminHoniplugUpdateRequest,
 	AdminInviteCreateRequest,
 	AdminInviteCreateResponse,
 	AdminInviteListRequest,
 	AdminInviteListResponse,
 	AdminMetaResponse,
-	AdminPluginsDeleteDataRequest,
-	AdminPluginsListResponse,
-	AdminPluginsUpdateRequest,
 	AdminPromoCreateRequest,
 	AdminQueueClearRequest,
 	AdminQueueDeliverDelayedResponse,
@@ -405,6 +405,8 @@ import type {
 	HashtagsTrendResponse,
 	HashtagsUsersRequest,
 	HashtagsUsersResponse,
+	HoniplugPermissionsRequest,
+	HoniplugPermissionsResponse,
 	IResponse,
 	I2faDoneRequest,
 	I2faDoneResponse,
@@ -570,8 +572,6 @@ import type {
 	PagesUpdateRequest,
 	PingResponse,
 	PinnedUsersResponse,
-	PluginsPermissionsRequest,
-	PluginsPermissionsResponse,
 	PromoReadRequest,
 	RenoteMuteCreateRequest,
 	RenoteMuteDeleteRequest,
@@ -723,12 +723,12 @@ export type Endpoints = {
 	'admin/get-index-stats': { req: EmptyRequest; res: AdminGetIndexStatsResponse };
 	'admin/get-table-stats': { req: EmptyRequest; res: AdminGetTableStatsResponse };
 	'admin/get-user-ips': { req: AdminGetUserIpsRequest; res: AdminGetUserIpsResponse };
+	'admin/honiplug/delete-data': { req: AdminHoniplugDeleteDataRequest; res: EmptyResponse };
+	'admin/honiplug/list': { req: EmptyRequest; res: AdminHoniplugListResponse };
+	'admin/honiplug/update': { req: AdminHoniplugUpdateRequest; res: EmptyResponse };
 	'admin/invite/create': { req: AdminInviteCreateRequest; res: AdminInviteCreateResponse };
 	'admin/invite/list': { req: AdminInviteListRequest; res: AdminInviteListResponse };
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
-	'admin/plugins/delete-data': { req: AdminPluginsDeleteDataRequest; res: EmptyResponse };
-	'admin/plugins/list': { req: EmptyRequest; res: AdminPluginsListResponse };
-	'admin/plugins/update': { req: AdminPluginsUpdateRequest; res: EmptyResponse };
 	'admin/promo/create': { req: AdminPromoCreateRequest; res: EmptyResponse };
 	'admin/queue/clear': { req: AdminQueueClearRequest; res: EmptyResponse };
 	'admin/queue/deliver-delayed': { req: EmptyRequest; res: AdminQueueDeliverDelayedResponse };
@@ -936,6 +936,7 @@ export type Endpoints = {
 	'hashtags/show': { req: HashtagsShowRequest; res: HashtagsShowResponse };
 	'hashtags/trend': { req: EmptyRequest; res: HashtagsTrendResponse };
 	'hashtags/users': { req: HashtagsUsersRequest; res: HashtagsUsersResponse };
+	'honiplug/permissions': { req: HoniplugPermissionsRequest; res: HoniplugPermissionsResponse };
 	'i': { req: EmptyRequest; res: IResponse };
 	'i/2fa/done': { req: I2faDoneRequest; res: I2faDoneResponse };
 	'i/2fa/key-done': { req: I2faKeyDoneRequest; res: I2faKeyDoneResponse };
@@ -1053,7 +1054,6 @@ export type Endpoints = {
 	'pages/update': { req: PagesUpdateRequest; res: EmptyResponse };
 	'ping': { req: EmptyRequest; res: PingResponse };
 	'pinned-users': { req: EmptyRequest; res: PinnedUsersResponse };
-	'plugins/permissions': { req: PluginsPermissionsRequest; res: PluginsPermissionsResponse };
 	'promo/read': { req: PromoReadRequest; res: EmptyResponse };
 	'renote-mute/create': { req: RenoteMuteCreateRequest; res: EmptyResponse };
 	'renote-mute/delete': { req: RenoteMuteDeleteRequest; res: EmptyResponse };

@@ -3,7 +3,7 @@
     "title": "Hello",
     "description": "Shows the greeting that you set. A plugin to start from",
     "config": { "greeting": { "title": "Greeting" } },
-    "permissions": { "read:plugin:hello": "Read the greeting" }
+    "permissions": { "read:honiplug:hello": "Read the greeting" }
   },
   "greeting": "Greeting",
   "again": "Once more",

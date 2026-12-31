@@ -316,7 +316,7 @@ export const packedMetaDetailedOnlySchema = {
 	type: 'object',
 	optional: false, nullable: false,
 	properties: {
-		pluginClients: {
+		honiPlugClients: {
 			type: 'array',
 			optional: false, nullable: false,
 			items: {
@@ -325,7 +325,7 @@ export const packedMetaDetailedOnlySchema = {
 				properties: {
 					id: { type: 'string', optional: false, nullable: false },
 					version: { type: 'string', optional: false, nullable: false },
-					digest: { type: 'string', optional: false, nullable: false, description: 'Files are at `/plugin-assets/<id>/<digest>/`' },
+					digest: { type: 'string', optional: false, nullable: false, description: 'Files are at `/honiplug-assets/<id>/<digest>/`' },
 					order: { type: 'integer', optional: false, nullable: false },
 					icon: { type: 'string', optional: false, nullable: true },
 					languages: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },

@@ -50,7 +50,7 @@ async function askAsAdmin(): Promise<void> {
 	if (isAskedAsAdmin || !iAmAdmin) return;
 	isAskedAsAdmin = true;
 
-	for (const { id, texts } of await misskeyApi('admin/plugins/list')) {
+	for (const { id, texts } of await misskeyApi('admin/honiplug/list')) {
 		const language = pickLanguage(Object.keys(texts));
 		if (language != null && !said.has(id)) said.set(id, texts[language] as Words);
 	}

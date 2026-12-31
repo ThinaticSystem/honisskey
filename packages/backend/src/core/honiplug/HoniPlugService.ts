@@ -21,9 +21,9 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { LoggerService } from '@/core/LoggerService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { DEFAULT_POLICIES } from '@/core/RoleService.js';
-import { isPluginPermission, pluginPermission } from './permissions.js';
+import { isHoniPlugPermission, honiPlugPermission } from './permissions.js';
 import { readPlugin, type HoniPlug } from './plugin.js';
-import { addPluginPolicies } from './policies.js';
+import { addHoniPlugPolicies } from './policies.js';
 import type { HoniPlugConfig } from './config.js';
 import type { OnModuleInit } from '@nestjs/common';
 
@@ -86,7 +86,7 @@ export class HoniPlugService implements OnModuleInit {
 
 		// What plugins add is put into the lists of core, so that core needs no other place to look at
 		for (const { id, manifest } of this.plugins.values()) {
-			addPluginPolicies(DEFAULT_POLICIES, manifest);
+			addHoniPlugPolicies(DEFAULT_POLICIES, manifest);
 			addMissing(ACHIEVEMENT_TYPES, (manifest.achievements ?? []).map(({ name }) => `${id}:${name}`));
 			addMissing(kinds, this.permissionsOf(manifest));
 		}
@@ -117,7 +117,7 @@ export class HoniPlugService implements OnModuleInit {
 	}
 
 	@bindThis
-	public async packClients(): Promise<Packed<'MetaDetailedOnly'>['pluginClients']> {
+	public async packClients(): Promise<Packed<'MetaDetailedOnly'>['honiPlugClients']> {
 		return (await this.getUsablePlugins()).flatMap(({ plugin: { id, manifest, digest, texts }, order }) => manifest.client == null ? [] : [{
 			id,
 			version: manifest.version,
@@ -173,7 +173,7 @@ export class HoniPlugService implements OnModuleInit {
 			// What users allowed before a revocation, or for another plugin of this name, does not count for this one
 			await this.accessTokensRepository.query(
 				'UPDATE "access_token" SET "permission" = ARRAY(SELECT unnest("permission") EXCEPT SELECT unnest($1::varchar[])) WHERE "permission" && $1::varchar[]',
-				[(['read', 'write', 'write:admin'] as const).map(kind => pluginPermission(kind, id))]);
+				[(['read', 'write', 'write:admin'] as const).map(kind => honiPlugPermission(kind, id))]);
 		}
 
 		if (before == null) await this.honiPlugStatesRepository.insert({ id, dataId: secureRndstr(16), ...changes });
@@ -201,15 +201,15 @@ export class HoniPlugService implements OnModuleInit {
 
 	private async afterChange(id: string, before: MiHoniPlugState | null, after: MiHoniPlugState | null, moderator: MiUser): Promise<void> {
 		this.globalEventService.publishInternalEvent('honiPlugChanged', { id, revoked: after?.approvedDigest == null });
-		if (before?.enabled && !after?.enabled) this.globalEventService.publishBroadcastStream('pluginDisabled', { id });
-		await this.moderationLogService.log(moderator, 'updatePlugin', { pluginName: id, before, after });
+		if (before?.enabled && !after?.enabled) this.globalEventService.publishBroadcastStream('honiPlugDisabled', { id });
+		await this.moderationLogService.log(moderator, 'updateHoniPlug', { pluginName: id, before, after });
 	}
 
 	//#region permissions
 
 	private permissionsOf(manifest: Packed<'HoniPlugManifest'>): string[] {
-		const permissions = Object.values(manifest.endpoints ?? {}).flatMap(({ permission }) => permission == null ? [] : [pluginPermission(permission, manifest.id)]);
-		if (Object.values(manifest.channels ?? {}).some(channel => channel.requireCredential)) permissions.push(pluginPermission('read', manifest.id));
+		const permissions = Object.values(manifest.endpoints ?? {}).flatMap(({ permission }) => permission == null ? [] : [honiPlugPermission(permission, manifest.id)]);
+		if (Object.values(manifest.channels ?? {}).some(channel => channel.requireCredential)) permissions.push(honiPlugPermission('read', manifest.id));
 		return [...new Set(permissions)];
 	}
 
@@ -222,10 +222,10 @@ export class HoniPlugService implements OnModuleInit {
 	/** Leaves out permissions of plugins that are not in use now */
 	@bindThis
 	public async filterPermissions(permissions: string[]): Promise<string[]> {
-		if (!permissions.some(isPluginPermission)) return permissions;
+		if (!permissions.some(isHoniPlugPermission)) return permissions;
 
 		const allowed = new Set((await this.getPermissions()).map(({ permission }) => permission));
-		return permissions.filter(permission => !isPluginPermission(permission) || allowed.has(permission));
+		return permissions.filter(permission => !isHoniPlugPermission(permission) || allowed.has(permission));
 	}
 
 	//#endregion

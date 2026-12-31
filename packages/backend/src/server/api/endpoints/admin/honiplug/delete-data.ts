@@ -13,7 +13,7 @@ export const meta = {
 
 	requireCredential: true,
 	requireAdmin: true,
-	kind: 'write:admin:plugins',
+	kind: 'write:admin:honiplug',
 
 	errors: {
 		noSuchPlugin: {

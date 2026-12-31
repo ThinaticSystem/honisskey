@@ -14,27 +14,27 @@ afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('loading of plugins', () => {
 	test('a server without plugins is asked for nothing', async () => {
-		const { startPlugins, api, os } = await openClient({ clients: [] });
-		await startPlugins();
+		const { startHoniPlugs, api, os } = await openClient({ clients: [] });
+		await startHoniPlugs();
 
 		expect(api).not.toHaveBeenCalled();
 		expect(os.popup).not.toHaveBeenCalled();
 	});
 
 	test('runs only what the server names now, not what is still in an old page', async () => {
-		const { startPlugins, plugins, loaded } = await openClient({
+		const { startHoniPlugs, plugins, loaded } = await openClient({
 			inPage: [client('revoked'), client('mine')],
 			clients: [client('mine')],
 		});
-		await startPlugins();
+		await startHoniPlugs();
 
 		expect(loaded).toEqual(['mine']);
 		expect(plugins.value.map(plugin => plugin.client.id)).toEqual(['mine']);
 	});
 
 	test('a visitor loads a plugin where it is opened', async () => {
-		const { startPlugins, loadPlugins, api, loaded } = await openClient({ isVisitor: true, clients: [client('mine'), client('other')] });
-		await startPlugins();
+		const { startHoniPlugs, loadPlugins, api, loaded } = await openClient({ isVisitor: true, clients: [client('mine'), client('other')] });
+		await startHoniPlugs();
 		expect(api).not.toHaveBeenCalled();
 		expect(loaded).toEqual([]);
 
@@ -44,7 +44,7 @@ describe('loading of plugins', () => {
 
 	test('one that fails does not keep the others from showing, in the order of the admin', async () => {
 		const onStop = vi.fn();
-		const { startPlugins, plugins, filled } = await openClient({
+		const { startHoniPlugs, plugins, filled } = await openClient({
 			clients: [client('first', { order: 2 }), client('broken', { order: 1 }), client('second', { order: 0 })],
 			code: {
 				first: () => ({ settings: Part }),
@@ -52,7 +52,7 @@ describe('loading of plugins', () => {
 				second: async () => ({ settings: Part }),
 			},
 		});
-		await startPlugins();
+		await startHoniPlugs();
 
 		expect(filled('settings').map(({ id }) => id)).toEqual(['second', 'first']);
 		expect(plugins.value.map(plugin => plugin.state)).toEqual(['running', 'failed', 'running']);
@@ -78,7 +78,7 @@ describe('a plugin that is disabled while it runs', () => {
 			},
 		};
 		const opened = await openClient(server);
-		await opened.startPlugins();
+		await opened.startHoniPlugs();
 		return { ...opened, server, onStop, onDispose };
 	}
 
@@ -86,7 +86,7 @@ describe('a plugin that is disabled while it runs', () => {
 		const { stream, filled, onStop, onDispose, suggestReload } = await openOne();
 		expect(filled('persistent')).toHaveLength(2);
 
-		stream.emit('pluginDisabled', { id: 'mine' });
+		stream.emit('honiPlugDisabled', { id: 'mine' });
 
 		expect(filled('persistent').map(({ id }) => id)).toEqual(['other']);
 		expect(onStop).toHaveBeenCalledOnce();
@@ -111,10 +111,10 @@ describe('a plugin that is disabled while it runs', () => {
 			isWithoutRealtime: true,
 			clients: [client('mine')],
 			code: { mine: (host: any) => { host.onStop(onStop); setTimeout(() => host.api('mine/list').catch(() => {})); return {}; } },
-			api: { 'mine/list': () => { server.clients = []; throw Object.assign(new Error(), { code: 'PLUGIN_UNAVAILABLE' }); } },
+			api: { 'mine/list': () => { server.clients = []; throw Object.assign(new Error(), { code: 'HONIPLUG_UNAVAILABLE' }); } },
 		};
-		const { startPlugins, plugins, stream } = await openClient(server);
-		await startPlugins();
+		const { startHoniPlugs, plugins, stream } = await openClient(server);
+		await startHoniPlugs();
 
 		await vi.waitFor(() => expect(onStop).toHaveBeenCalledOnce());
 		expect(plugins.value).toEqual([]);
@@ -124,15 +124,15 @@ describe('a plugin that is disabled while it runs', () => {
 	test('ends when it comes to the end of a slow start', async () => {
 		let finish = (_: object) => {};
 		const onStop = vi.fn();
-		const { startPlugins, plugins, stream } = await openClient({
+		const { startHoniPlugs, plugins, stream } = await openClient({
 			clients: [client('slow')],
 			code: { slow: host => { host.onStop(onStop); return new Promise(resolve => { finish = resolve; }); } },
 		});
-		const started = startPlugins();
+		const started = startHoniPlugs();
 		await vi.waitFor(() => expect(plugins.value[0].state).toBe('loading'));
 		await vi.waitFor(() => expect(finish).toHaveLength(1));
 
-		stream.emit('pluginDisabled', { id: 'slow' });
+		stream.emit('honiPlugDisabled', { id: 'slow' });
 		finish({ persistent: Part });
 		await started;
 
@@ -143,17 +143,17 @@ describe('a plugin that is disabled while it runs', () => {
 
 test('what a plugin watches ends with it', async () => {
 	const seen: unknown[] = [];
-	const { startPlugins, stream } = await openClient({
+	const { startHoniPlugs, stream } = await openClient({
 		clients: [client('mine', { userSettings: { properties: { size: { default: 1 } } } })],
 		code: { mine: host => { watch(() => host.settings.size, size => seen.push(size)); return {}; } },
 	});
-	await startPlugins();
+	await startHoniPlugs();
 
 	stream.tell('registryUpdated', { scope: ['client', 'honiplug', 'mine'], key: 'size', value: 2 });
 	await nextTick();
 	expect(seen).toEqual([2]);
 
-	stream.emit('pluginDisabled', { id: 'mine' });
+	stream.emit('honiPlugDisabled', { id: 'mine' });
 	stream.tell('registryUpdated', { scope: ['client', 'honiplug', 'mine'], key: 'size', value: 3 });
 	await nextTick();
 	expect(seen).toEqual([2]);

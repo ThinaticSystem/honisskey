@@ -145,7 +145,7 @@ describe('HoniPlug: events and streams', () => {
 		const messages = await listen(bob);
 
 		await updatePlugin(root, 'probe', { approvedDigest: null });
-		await vi.waitFor(() => assert.ok(main.includes('pluginDisabled')));
+		await vi.waitFor(() => assert.ok(main.includes('honiPlugDisabled')));
 		await approvePlugin(root, 'probe');
 		await run('publish', { target: alice.id });
 		await settle();
@@ -156,6 +156,6 @@ describe('HoniPlug: events and streams', () => {
 		const messages = await listen(bob, 'main');
 		const { id } = await role(root, {}, {});
 		await call('admin/roles/assign', { roleId: id, userId: bob.id }, root);
-		await vi.waitFor(() => assert.ok(messages.some(({ type }) => type === 'pluginPermissionsChanged')));
+		await vi.waitFor(() => assert.ok(messages.some(({ type }) => type === 'honiPlugPermissionsChanged')));
 	});
 });

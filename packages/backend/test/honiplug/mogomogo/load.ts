@@ -92,11 +92,11 @@ describe('mogomogo: a slow call server, and browsers that go away', () => {
 		const answers = await Promise.all([timed('mogomogo/users', {}), timed('mogomogo/speak/keep-alive', { sessionId })]);
 		for (const { res, ms } of answers) {
 			assert.ok(ms < 3_500, `${ms}`);
-			assert.ok(res.status === 200 || res.body.error.code === 'PLUGIN_BUSY', JSON.stringify(res.body));
+			assert.ok(res.status === 200 || res.body.error.code === 'HONIPLUG_BUSY', JSON.stringify(res.body));
 		}
 
 		const started = await Promise.all(starts);
-		for (const res of started) assert.ok(res.status === 200 || (res.status === 503 && res.body.error.code === 'PLUGIN_BUSY'), JSON.stringify(res.body));
+		for (const res of started) assert.ok(res.status === 200 || (res.status === 503 && res.body.error.code === 'HONIPLUG_BUSY'), JSON.stringify(res.body));
 		assert.ok(started.some(res => res.status === 200));
 
 		sfu.control.delayMs = () => 0;

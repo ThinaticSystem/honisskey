@@ -55,7 +55,7 @@ const isFailed = ref(false);
 async function load(): Promise<void> {
 	isFailed.value = false;
 	try {
-		const list = await misskeyApi('admin/plugins/list');
+		const list = await misskeyApi('admin/honiplug/list');
 		plugins.value = list;
 		ordered.value = list.filter(({ manifest }) => manifest != null);
 	} catch {
@@ -65,7 +65,7 @@ async function load(): Promise<void> {
 
 async function saveOrder(): Promise<void> {
 	const changed = ordered.value.flatMap(({ id, order }, i) => order === i ? [] : [{ id, order: i }]);
-	await os.promiseDialog(Promise.all(changed.map(change => misskeyApi('admin/plugins/update', change))));
+	await os.promiseDialog(Promise.all(changed.map(change => misskeyApi('admin/honiplug/update', change))));
 	await load();
 }
 

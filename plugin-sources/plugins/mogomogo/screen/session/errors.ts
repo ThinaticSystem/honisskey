@@ -20,7 +20,7 @@ const API_ERRORS: Record<string, string> = {
 	MOGOMOGO_NOT_ALLOWED: '_errors.notAllowed',
 	MOGOMOGO_LISTEN_NOT_ALLOWED: '_errors.listenNotAllowed',
 	RATE_LIMIT_EXCEEDED: 'cannotPerformTemporaryDescription',
-	PLUGIN_BUSY: 'busy',
+	HONIPLUG_BUSY: 'busy',
 };
 
 const MEDIA_INPUT_ERRORS: Record<MediaInputErrorReason, string> = {
@@ -77,7 +77,7 @@ export function errorText(t: Translate, error: unknown): string {
 export function toRefusal(t: Translate, error: unknown, title?: string): Error {
 	const text = errorText(t, error);
 	const message = title == null ? text : `${title}\n${text}`;
-	return apiErrorCode(error) === 'PLUGIN_BUSY'
+	return apiErrorCode(error) === 'HONIPLUG_BUSY'
 		? refuse(refusalKind.rateLimited, { message, retryAfter: BUSY_RETRY_AFTER_SEC })
 		: new Error(message);
 }

@@ -75,14 +75,14 @@ export async function openClient(server: Server) {
 
 	const api = vi.fn(async (endpoint: string, params: any) => {
 		if (server.api?.[endpoint] != null) return server.api[endpoint](params);
-		return { 'meta': { pluginClients: server.clients }, 'i/registry/get-all': {}, 'i': { policies: server.policies } }[endpoint];
+		return { 'meta': { honiPlugClients: server.clients }, 'i/registry/get-all': {}, 'i': { policies: server.policies } }[endpoint];
 	});
 
 	vi.doMock('@/utility/misskey-api.js', () => ({ misskeyApi: api }));
 	vi.doMock('@/stream.js', () => ({ useStream: () => stream }));
 	vi.doMock('@/i.js', () => ({ $i: server.isVisitor ? null : reactive({ id: 'me', policies: server.policies ?? {} }), iAmAdmin: false, iAmModerator: false }));
 	vi.doMock('@/accounts.js', () => ({ updateCurrentAccount: vi.fn() }));
-	vi.doMock('@/instance.js', () => ({ instance: { pluginClients: server.inPage ?? server.clients, policies: server.policies ?? {} } }));
+	vi.doMock('@/instance.js', () => ({ instance: { honiPlugClients: server.inPage ?? server.clients, policies: server.policies ?? {} } }));
 	vi.doMock('@/store.js', () => ({ store: { s: { realtimeMode: !server.isWithoutRealtime }, r: {} } }));
 	vi.doMock('@/preferences.js', () => ({ prefer: { s: { pollingInterval: 3 }, r: {} } }));
 	vi.doMock('@/os.js', () => os);
@@ -92,7 +92,7 @@ export async function openClient(server: Server) {
 	vi.doMock('honiplug-kit/shared.js', () => ({ shared: {} }));
 
 	for (const { id, digest, client: { entry } } of [...server.clients, ...server.inPage ?? []]) {
-		vi.doMock(`/plugin-assets/${id}/${digest}/${entry}`, () => {
+		vi.doMock(`/honiplug-assets/${id}/${digest}/${entry}`, () => {
 			loaded.push(id);
 			return { default: server.code?.[id] ?? (() => ({})) };
 		});

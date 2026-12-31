@@ -34,9 +34,9 @@
       "canListenMogomogo": "聞き耳を許可"
     },
     "permissions": {
-      "read:plugin:mogomogo": "モゴモゴを見る",
-      "write:plugin:mogomogo": "モゴモゴしたり、聞き耳を立てたりする",
-      "write:admin:plugin:mogomogo": "ほかの人のモゴモゴを止める"
+      "read:honiplug:mogomogo": "モゴモゴを見る",
+      "write:honiplug:mogomogo": "モゴモゴしたり、聞き耳を立てたりする",
+      "write:admin:honiplug:mogomogo": "ほかの人のモゴモゴを止める"
     },
     "moderationLogTypes": {
       "stopMogomogo": "モゴモゴを止める"

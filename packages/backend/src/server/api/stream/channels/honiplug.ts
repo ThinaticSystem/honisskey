@@ -12,7 +12,7 @@ import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import type { JsonValue } from '@/misc/json-value.js';
 import { CacheService } from '@/core/CacheService.js';
 import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
-import { pluginPermission } from '@/core/honiplug/permissions.js';
+import { honiPlugPermission } from '@/core/honiplug/permissions.js';
 import Channel, { type ChannelConstructor, type ChannelRequest } from '../channel.js';
 
 @Injectable({ scope: Scope.TRANSIENT })
@@ -94,6 +94,6 @@ export function getHoniPlugChannel(name: string, { plugins }: HoniPlugService): 
 		public readonly chName = name;
 		protected readonly pluginId = pluginId;
 		public static requireCredential = requireCredential;
-		public static kind = requireCredential ? pluginPermission('read', pluginId) : null;
+		public static kind = requireCredential ? honiPlugPermission('read', pluginId) : null;
 	} as ChannelConstructor<boolean>;
 }

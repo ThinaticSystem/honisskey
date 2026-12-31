@@ -94,9 +94,9 @@ const values = ref<Record<string, any>>({});
 const configError = ref<string | null>(null);
 watch(() => JSON.stringify(props.plugin.config), () => { values.value = valuesOf(props.plugin); }, { immediate: true });
 
-async function update(changes: Omit<Misskey.entities.AdminPluginsUpdateRequest, 'id'>): Promise<void> {
+async function update(changes: Omit<Misskey.entities.AdminHoniplugUpdateRequest, 'id'>): Promise<void> {
 	try {
-		await os.apiWithDialog('admin/plugins/update', { id: props.plugin.id, ...changes }, undefined, {
+		await os.apiWithDialog('admin/honiplug/update', { id: props.plugin.id, ...changes }, undefined, {
 			[DIGEST_MISMATCH]: { text: i18n.ts._honiplug.digestMismatch },
 		});
 	} finally {
@@ -121,7 +121,7 @@ async function revoke(): Promise<void> {
 async function deleteData(): Promise<void> {
 	const { canceled } = await os.confirm({ type: 'warning', text: i18n.tsx._honiplug.deleteDataConfirm({ name: title.value }) });
 	if (canceled) return;
-	await os.apiWithDialog('admin/plugins/delete-data', { id: props.plugin.id });
+	await os.apiWithDialog('admin/honiplug/delete-data', { id: props.plugin.id });
 	emit('changed');
 }
 </script>

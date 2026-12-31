@@ -77,7 +77,7 @@ test('the review lists what the manifest asks for', () => {
 	expect(review).toMatchObject({
 		[_review.secrets]: ['server.key'],
 		[_review.endpoints]: [`list: ${_callers.anyone}`, `stop: ${_callers.moderator}`],
-		[_review.permissions]: ['read:plugin:mine', 'write:plugin:mine'],
+		[_review.permissions]: ['read:honiplug:mine', 'write:honiplug:mine'],
 		[_review.runsWhenDisabled]: ['stop'],
 		[_review.policies]: ['Can listen (canListen)'],
 		[_review.receives]: ['noteCreated'],
@@ -96,7 +96,7 @@ describe('an admin', () => {
 		getByText(_honiplug.screenCodeNote);
 		await fireEvent.click(getByRole('button', { name: _honiplug.approve }));
 
-		expect(os.apiWithDialog).toHaveBeenCalledWith('admin/plugins/update', { id: 'mine', approvedDigest: 'shown-digest', enabled: true }, undefined, expect.anything());
+		expect(os.apiWithDialog).toHaveBeenCalledWith('admin/honiplug/update', { id: 'mine', approvedDigest: 'shown-digest', enabled: true }, undefined, expect.anything());
 		await waitFor(() => expect(emitted('changed')).toHaveLength(1));
 	});
 
@@ -107,6 +107,6 @@ describe('an admin', () => {
 
 		expect(queryByRole('button', { name: _honiplug.approve })).toBeNull();
 		expect(os.confirm).toHaveBeenCalledOnce();
-		await waitFor(() => expect(os.apiWithDialog).toHaveBeenCalledWith('admin/plugins/delete-data', { id: 'mine' }));
+		await waitFor(() => expect(os.apiWithDialog).toHaveBeenCalledWith('admin/honiplug/delete-data', { id: 'mine' }));
 	});
 });

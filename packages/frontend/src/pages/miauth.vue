@@ -34,7 +34,7 @@ import MkAuthConfirm from '@/components/MkAuthConfirm.vue';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { definePage } from '@/page.js';
-import { isPluginPermission } from '@/honiplug/permissions.js';
+import { isHoniPlugPermission } from '@/honiplug/permissions.js';
 
 const props = defineProps<{
 	session: string;
@@ -45,7 +45,7 @@ const props = defineProps<{
 }>();
 
 const _permissions = computed(() => {
-	return (props.permission ? props.permission.split(',').filter(p => (Misskey.permissions as readonly string[]).includes(p) || isPluginPermission(p)) : []);
+	return (props.permission ? props.permission.split(',').filter(p => (Misskey.permissions as readonly string[]).includes(p) || isHoniPlugPermission(p)) : []);
 });
 
 const authRoot = useTemplateRef('authRoot');

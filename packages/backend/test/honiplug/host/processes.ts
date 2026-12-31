@@ -28,7 +28,7 @@ describe('HoniPlug: a server of two processes', () => {
 	const runInSecond = async (op: string) => await second.call('probe/run', { op }, root);
 
 	test('片方で承認や取り消しをすると、もう片方にもすぐ効く', async () => {
-		assert.strictEqual((await runInSecond('hello')).body.error.code, 'PLUGIN_UNAVAILABLE');
+		assert.strictEqual((await runInSecond('hello')).body.error.code, 'HONIPLUG_UNAVAILABLE');
 		await approvePlugin(root, 'probe');
 		assert.strictEqual((await runInSecond('hello')).body.value, 'hello');
 
@@ -37,14 +37,14 @@ describe('HoniPlug: a server of two processes', () => {
 		await new Promise(resolve => setTimeout(resolve, 500));
 		await updatePlugin(root, 'probe', { approvedDigest: null });
 		assert.strictEqual((await spinning).status, 500);
-		assert.strictEqual((await runInSecond('hello')).body.error.code, 'PLUGIN_UNAVAILABLE');
+		assert.strictEqual((await runInSecond('hello')).body.error.code, 'HONIPLUG_UNAVAILABLE');
 	});
 
 	test('起動に失敗したプラグインの設定を片方で直すと、もう片方でも動く', async () => {
 		await approvePlugin(root, 'initfail');
 		await vi.waitFor(async () => {
 			assert.strictEqual((await listedPlugin(root, 'initfail')).state, 'failed');
-			assert.strictEqual((await second.call('initfail/run', {}, root)).body.error.code, 'PLUGIN_UNAVAILABLE');
+			assert.strictEqual((await second.call('initfail/run', {}, root)).body.error.code, 'HONIPLUG_UNAVAILABLE');
 		}, { timeout: 10000 });
 
 		await updatePlugin(root, 'initfail', { config: { failInit: false } });

@@ -398,7 +398,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			</template>
 		</XFolder>
 
-		<XPluginPolicies v-model:values="valuesModel" v-model:meta="policyMetaModel" :matches="matchQuery" :isBaseRole="isBaseRole" :readonly="readonly"/>
+		<XHoniPlugPolicies v-model:values="valuesModel" v-model:meta="policyMetaModel" :matches="matchQuery" :isBaseRole="isBaseRole" :readonly="readonly"/>
 	</div>
 </template>
 
@@ -420,7 +420,7 @@ type PolicyMetaRecord = {
 import { computed, ref, watch } from 'vue';
 import { i18n } from '@/i18n.js';
 import XFolder from './roles.policy-editor.folder.vue';
-import XPluginPolicies from './roles.policy-editor.honiplug.vue';
+import XHoniPlugPolicies from './roles.policy-editor.honiplug.vue';
 
 import MkInput from '@/components/MkInput.vue';
 import MkTextarea from '@/components/MkTextarea.vue';

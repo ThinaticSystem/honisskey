@@ -1,1 +1,1 @@
-{ "_manifest": { "title": "探り", "permissions": { "read:plugin:probe": "読む" } } }
+{ "_manifest": { "title": "探り", "permissions": { "read:honiplug:probe": "読む" } } }

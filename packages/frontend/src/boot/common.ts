@@ -30,7 +30,7 @@ import { fetchCustomEmojis } from '@/custom-emojis.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
 import { launchPlugins } from '@/plugin.js';
-import { startPlugins } from '@/honiplug/plugins.js';
+import { startHoniPlugs } from '@/honiplug/plugins.js';
 import { initTelemetry } from '@/telemetry.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
@@ -308,7 +308,7 @@ export async function common(createVue: () => Promise<App<Element>>) {
 
 	removeSplash();
 
-	void startPlugins();
+	void startHoniPlugs();
 
 	//#region Self-XSS 対策メッセージ
 	if (!_DEV_) {

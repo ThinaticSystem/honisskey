@@ -106,9 +106,9 @@ pnpm start
 画面を使わずに承認する時は、管理者の token で API を呼ぶ
 
 ```sh
-curl -s http://localhost:3000/api/admin/plugins/list -H 'content-type: application/json' -d '{"i":"<token>"}'
+curl -s http://localhost:3000/api/admin/honiplug/list -H 'content-type: application/json' -d '{"i":"<token>"}'
 # 返った digest をそのまま渡す
-curl -s http://localhost:3000/api/admin/plugins/update -H 'content-type: application/json' \
+curl -s http://localhost:3000/api/admin/honiplug/update -H 'content-type: application/json' \
   -d '{"i":"<token>","id":"hello","enabled":true,"approvedDigest":"<値>"}'
 ```
 
