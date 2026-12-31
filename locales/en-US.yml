@@ -1430,7 +1430,7 @@ urlPreviewSensitiveList: "URL to restrict thumbnail display"
 urlPreviewSensitiveListDescription: "Use spaces to specify AND conditions, and line breaks to specify OR conditions. Enclose text in slashes to use regular expressions. If a match is found, the thumbnail will be hidden."
 pixelatedZoom: "Pixelated Zoom"
 _honiplug:
-  title: "HoniPlug"
+  title: "HoniPlug (Server plugins)"
   settingsBanner: "You can change the settings of the HoniPlug plugins that the server administrators have installed."
   notNow: "This cannot be done now"
   permissionOfPlugin: "{access} through the HoniPlug plugin {name} ({id}): {description}"

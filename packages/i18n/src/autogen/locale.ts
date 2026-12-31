@@ -5734,7 +5734,7 @@ export interface Locale extends ILocale {
     "pixelatedZoom": string;
     "_honiplug": {
         /**
-         * HoniPlug
+         * HoniPlug（サーバーのプラグイン）
          */
         "title": string;
         /**

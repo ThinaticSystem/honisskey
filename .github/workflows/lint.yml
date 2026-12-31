@@ -12,7 +12,7 @@ on:
       - packages/frontend-builder/**
       - packages/frontend-embed/**
       - packages/honiplug-kit/**
-      - honiplug/**
+      - plugin-sources/honiplug/**
       - packages/icons-subsetter/**
       - packages/sw/**
       - packages/misskey-js/**
@@ -32,7 +32,7 @@ on:
       - packages/frontend-builder/**
       - packages/frontend-embed/**
       - packages/honiplug-kit/**
-      - honiplug/**
+      - plugin-sources/honiplug/**
       - packages/icons-subsetter/**
       - packages/sw/**
       - packages/misskey-js/**
@@ -121,11 +121,9 @@ jobs:
     - run: pnpm i --frozen-lockfile
     - run: pnpm --filter "${{ matrix.workspace }}^..." run build
     - run: pnpm --filter ${{ matrix.workspace }} run typecheck
-    # The screens of HoniPlug plugins, against what the frontend gives them
+    # HoniPlug plugins: their screens against what the frontend gives them, the server halves, and the scripts
     - if: matrix.workspace == 'frontend'
-      run: |
-        pnpm --dir honiplug/plugins install --frozen-lockfile
-        pnpm --filter frontend lint:honiplug
+      run: pnpm --filter frontend lint:honiplug
 
   check-dts:
     needs: [pnpm_install]

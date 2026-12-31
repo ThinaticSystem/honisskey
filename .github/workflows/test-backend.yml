@@ -10,7 +10,7 @@ on:
       # for permissions
       - packages/misskey-js/**
       # for the tests of HoniPlug
-      - honiplug/**
+      - plugin-sources/honiplug/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml
   pull_request:
@@ -21,7 +21,7 @@ on:
       # for permissions
       - packages/misskey-js/**
       # for the tests of HoniPlug
-      - honiplug/**
+      - plugin-sources/honiplug/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml
   workflow_dispatch:
@@ -180,12 +180,9 @@ jobs:
         run: cp .github/misskey/test.yml .config
       - name: Build
         run: pnpm build
-      # Builds the HoniPlug plugins and sets what each test needs
-      - name: Test
+      # The host, and each plugin with the setups that it has in its own directory
+      - name: Test (HoniPlug plugins)
         run: pnpm --filter backend test:honiplug
-      # What they are built with was installed by the step before
-      - name: Type check of the HoniPlug plugins
-        run: pnpm exec tsc -p honiplug/plugins
 
   migration:
     name: Migration tests (backend)

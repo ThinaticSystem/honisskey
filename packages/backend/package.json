@@ -26,7 +26,7 @@
 		"lint": "pnpm typecheck && pnpm eslint",
 		"test": "pnpm build:unit && vitest --config vitest.config.unit.ts",
 		"test:e2e": "pnpm build:e2e && vitest --config vitest.config.e2e.ts",
-		"test:honiplug": "pnpm build:e2e && node scripts/test_honiplug.mjs",
+		"test:honiplug": "pnpm build:e2e && node scripts/test_honiplug.ts && node ../../plugin-sources/honiplug/test.ts server",
 		"test:fed": "vitest --config vitest.config.fed.ts",
 		"test-and-coverage": "pnpm build:unit && vitest --coverage --config vitest.config.unit.ts",
 		"test-and-coverage:e2e": "pnpm build:e2e && vitest --coverage --config vitest.config.e2e.ts",

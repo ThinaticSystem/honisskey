@@ -2,25 +2,26 @@ import path from 'node:path';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import { getConfig } from './vite.config.js';
 
-const plugins = path.resolve(import.meta.dirname, '../../honiplug/plugins');
+const plugins = path.resolve(import.meta.dirname, '../../plugin-sources/honiplug/plugins');
 const kit = path.resolve(import.meta.dirname, '../honiplug-kit');
 
-// The screens of plugins, drawn by the real kit. Needs `pnpm --dir honiplug/plugins install`
+// The screens of plugins, drawn by the real kit
 export default mergeConfig(getConfig(), defineConfig({
 	plugins: [{
-		// What build.mjs replaces with the copies of the client is not installed beside the plugins
+		// What the kit's build.ts replaces with the copies of the client is not installed beside the plugins
 		name: 'shared-with-honiplug',
 		enforce: 'pre',
 		async resolveId(source, importer) {
 			if (source === 'honiplug-kit') return path.join(kit, 'index.ts');
-			if (!importer?.startsWith(plugins) || importer.includes('/node_modules/') || /^[./\0]|^mogomogo\b/.test(source)) return null;
-			return this.resolve(source, path.join(kit, 'index.ts'), { skipSelf: true });
+			if (!importer?.startsWith(plugins) || importer.includes('/node_modules/') || /^[./\0]/.test(source)) return null;
+			return await this.resolve(source, path.join(kit, 'index.ts'), { skipSelf: true });
 		},
 	}],
 	test: {
-		include: [`${plugins}/*/test/*.test.ts`],
+		include: [`${plugins}/*/test/screen/*.test.ts`],
 		environment: 'happy-dom',
 		setupFiles: ['./test/setup.unit.ts'],
-		server: { deps: { inline: [/node_modules\/mogomogo/] } },
+		// The libraries of a plugin itself, so that its tests can replace them
+		server: { deps: { inline: [/\/plugin-sources\/honiplug\/plugins\/[^/]+\/node_modules\//] } },
 	},
 }));

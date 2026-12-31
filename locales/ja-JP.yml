@@ -1431,7 +1431,7 @@ urlPreviewSensitiveListDescription: "スペースで区切るとAND指定にな�
 pixelatedZoom: "ピクセルアート拡大モード"
 
 _honiplug:
-  title: "HoniPlug"
+  title: "HoniPlug（サーバーのプラグイン）"
   settingsBanner: "サーバー管理者が導入した各種HoniPlugプラグインの設定をすることができます。"
   notNow: "今はできません"
   permissionOfPlugin: "HoniPlugのプラグイン {name}（{id}）で{access}: {description}"

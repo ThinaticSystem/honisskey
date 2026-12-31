@@ -57,6 +57,8 @@
 		"./@types/**/*.ts"
 	],
 	"exclude": [
-		"./src/**/*.stories.ts"
+		"./src/**/*.stories.ts",
+		"../honiplug-kit/build.ts",
+		"../honiplug-kit/msie-types.ts"
 	]
 }

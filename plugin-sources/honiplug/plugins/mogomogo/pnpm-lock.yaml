@@ -1,0 +1,31 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      mogomogo:
+        specifier: git+https://github.com/ThinaticSystem/mogomogo.git#5b48daca0f4f6246abd3b71df6ef32969d2f8af7
+        version: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/5b48daca0f4f6246abd3b71df6ef32969d2f8af7
+
+packages:
+
+  cloudflare@7.5.0:
+    resolution: {integrity: sha512-7r26p4k+FFZn766K/ItIV/XLZ40AUHcsgdMGfUeNvP81sVbIH69CNQE3q6Nwpt/+GBDomWANaYy0ctjnu+eKRg==}
+    hasBin: true
+
+  mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/5b48daca0f4f6246abd3b71df6ef32969d2f8af7:
+    resolution: {gitHosted: true, integrity: sha512-HF/rPdWCWRbBLmLbfnH1w98NOZWKHOeGIo4DkUvTcQSjFyEzMjNns8KmTutzojt1Q8qktWTfIf5jWqURuWCJyg==, tarball: https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/5b48daca0f4f6246abd3b71df6ef32969d2f8af7}
+    version: 0.1.0
+
+snapshots:
+
+  cloudflare@7.5.0: {}
+
+  mogomogo@https://codeload.github.com/ThinaticSystem/mogomogo/tar.gz/5b48daca0f4f6246abd3b71df6ef32969d2f8af7:
+    dependencies:
+      cloudflare: 7.5.0

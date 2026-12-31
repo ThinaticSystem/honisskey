@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// Everything that the screen of a plugin can import from 'honiplug-kit'. build.mjs reads the names from here
+// Everything that the screen of a plugin can import from 'honiplug-kit'. build.ts reads the names from here
 
 export { definePlugin } from './plugin.js';
 export type { Host, Notice, Slots } from './plugin.js';

@@ -6,11 +6,10 @@
 	"exports": {
 		".": "./index.ts",
 		"./plugin.js": "./plugin.ts",
-		"./shared.js": "./shared.ts",
-		"./build.mjs": "./build.mjs"
+		"./shared.js": "./shared.ts"
 	},
 	"scripts": {
-		"prepare": "node msie-types.mjs",
+		"prepare": "node msie-types.ts",
 		"eslint": "eslint --quiet \"**/*.{ts,vue}\"",
 		"lint": "pnpm eslint"
 	},

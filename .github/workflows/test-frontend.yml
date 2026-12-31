@@ -8,7 +8,7 @@ on:
     paths:
       - packages/frontend/**
       - packages/honiplug-kit/**
-      - honiplug/**
+      - plugin-sources/honiplug/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -21,7 +21,7 @@ on:
     paths:
       - packages/frontend/**
       - packages/honiplug-kit/**
-      - honiplug/**
+      - plugin-sources/honiplug/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -59,9 +59,7 @@ jobs:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ./packages/frontend/coverage/coverage-final.json
     - name: Test (screens of HoniPlug plugins)
-      run: |
-        pnpm --dir honiplug/plugins install --frozen-lockfile
-        pnpm --filter frontend test:honiplug
+      run: pnpm --filter frontend test:honiplug
 
   e2e:
     name: E2E tests (frontend)
@@ -102,13 +100,9 @@ jobs:
     - name: Test
       run: pnpm start-server-and-test start:test http://localhost:61812 "pnpm --filter frontend test:e2e"
       timeout-minutes: 15
-    - name: Test (HoniPlug)
-      run: |
-        node honiplug/build.mjs --out "$HONIPLUG_PLUGINS_DIR" --adapter mogomogo=honiplug/plugins/mogomogo/examples/call-server-rooms mogomogo
-        pnpm start-server-and-test start:test http://localhost:61812 "pnpm --filter frontend test:e2e:honiplug"
-      env:
-        HONIPLUG_PLUGINS_DIR: ${{ runner.temp }}/honiplug-plugins
-        HONIPLUG_PLUGIN_MOGOMOGO__API_KEY: secret-of-rooms
+    # Each plugin that has tests in a browser, with the setups that it has in its own directory
+    - name: Test (HoniPlug plugins)
+      run: pnpm --filter frontend test:e2e:honiplug
       timeout-minutes: 15
     - uses: actions/upload-artifact@v7
       if: failure()
