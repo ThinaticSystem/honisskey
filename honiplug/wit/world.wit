@@ -122,7 +122,7 @@ world backend-plugin {
     init: func() -> result<_, string>;
     /// `params` were validated by the host against the manifest schema. Returns JSON ("null" = no content).
     handle-request: func(endpoint: string, caller-id: option<string>, params: string) -> result<string, failure>;
+    /// A core event of the manifest's `subscribes`, or "timer" with the name of one of its `timers`. `payload` is a JSON object.
     on-event: func(name: string, payload: string) -> result<_, string>;
-    on-timer: func(name: string) -> result<_, string>;
   }
 }

@@ -284,6 +284,12 @@ export const handler = {
 
 	/** A suspended or deleted user stops mogomogo-ing at once. Their listening ends at the next clean-up. */
 	async onEvent(name: string, payload: string): Promise<void> {
+		if (name === 'timer') {
+			// The only timer of the manifest
+			await cleanUp();
+			return;
+		}
+
 		if (name === 'blockingDeleted') {
 			const { blockerId, blockeeId } = JSON.parse(payload) as { blockerId: string; blockeeId: string };
 			await showToUnblocked(blockerId, blockeeId);
@@ -298,9 +304,5 @@ export const handler = {
 		} catch (error) {
 			warn('Failed to stop the mogomogo of a suspended or deleted user', error);
 		}
-	},
-
-	async onTimer(name: string): Promise<void> {
-		if (name === 'cleanup') await cleanUp();
 	},
 };

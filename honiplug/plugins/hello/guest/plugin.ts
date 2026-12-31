@@ -13,5 +13,4 @@ export const handler = {
 		return JSON.stringify({ greeting });
 	},
 	onEvent(): void {},
-	onTimer(): void {},
 };

@@ -19,7 +19,7 @@ export type HoniPlugInvocation = {
 	asModerator: boolean;
 };
 
-export type HoniPlugFunction = 'init' | 'handleRequest' | 'onEvent' | 'onTimer';
+export type HoniPlugFunction = 'init' | 'handleRequest' | 'onEvent';
 
 /** `trap`: the code broke down, instead of returning an error */
 export type HoniPlugReply = { ok: true; value: any } | { ok: false; error: any; trap: boolean };

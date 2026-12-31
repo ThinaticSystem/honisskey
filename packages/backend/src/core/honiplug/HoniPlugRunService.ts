@@ -100,7 +100,7 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 			// One of the processes does it
 			const lock = pluginDataKey(plugin.id, invocation.status.dataId, `timer:${name}`);
 			if (await this.redisClient.set(lock, '1', 'PX', interval - 500, 'NX') == null) return;
-			return await runner.call('onTimer', [name], invocation, MAX_WAIT);
+			return await runner.call('onEvent', ['timer', JSON.stringify({ name })], invocation, MAX_WAIT);
 		});
 	}
 

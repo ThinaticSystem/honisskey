@@ -81,7 +81,7 @@ pnpm --filter frontend lint:honiplug
 | `policies` | ロールの許可<br>`default` と、ロールが複数ある時のまとめ方 `aggregate`（`any`・`all`・`max`・`min`）<br>名前は `<id>:<name>` になる |
 | `moderationLogTypes` | モデログに記録する操作の名前 |
 | `achievements` | 追加する実績 |
-| `timers` | 繰り返し動かす処理の間隔（秒） |
+| `timers` | 繰り返し `onEvent` を呼ぶ間隔（秒） |
 | `subscribes` | 本体のイベント（`userSuspended`、`userDeleted`、`blockingDeleted`） |
 
 ### endpoints
@@ -131,7 +131,8 @@ pnpm --filter frontend lint:honiplug
 - `init()`
 - `handleRequest(endpoint, callerId, params)`  
   返り値は JSON の文字列
-- `onEvent(name, payload)`、`onTimer(name)`
+- `onEvent(name, payload)`  
+  `subscribes` に書いた本体のイベントと、`timers` の時刻。時刻の時は、`name` が `timer`、`payload` が `{"name":"<timers の名前>"}`
 
 ホストから import できるもの
 
@@ -150,8 +151,9 @@ pnpm --filter frontend lint:honiplug
 
 データを削除した時に走っていた呼び出しが書いた物は、後から読めない
 
-`onEvent` と `onTimer` は、承認されて設定が足りていれば、無効の間も呼ばれる（後片付けのため）
+`onEvent` は、承認されて設定が足りていれば、無効の間も呼ばれる（後片付けのため）
 無効の間にしないことは、`config` の `isEnabled` で分ける  
+`setInterval` は使えない。部品のコードは、呼ばれている間だけ動く。繰り返しは `timers` に書くと、ホストが1つのプロセスだけで呼ぶ
 本体のイベントを届けるのは 1 回だけで、混雑や失敗で動かなかった分はやり直さない
 
 ## 画面側の口

@@ -69,5 +69,4 @@ export const handler = {
 		const { blockerId, blockeeId } = JSON.parse(payload) as { blockerId: string; blockeeId: string };
 		events.publishTo(blockeeId, 'news', 'about', JSON.stringify({ target: blockerId }), blockerId);
 	},
-	onTimer(): void {},
 };
