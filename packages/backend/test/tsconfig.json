@@ -43,10 +43,10 @@
 		"./**/*.ts",
 		"../src/**/*.test.ts",
 		"../src/@types/**/*.ts",
-		"../../../plugin-sources/honiplug/plugins/*/test/server/**/*.ts"
+		"../../../honiplug/plugins/*/test/server/**/*.ts"
 	],
 	"exclude": [
-		// WebAssembly components, which have the types of plugin-sources/honiplug
+		// WebAssembly components, which have the types of honiplug
 		"./resources/honiplug/plugins/*/guest"
 	]
 }

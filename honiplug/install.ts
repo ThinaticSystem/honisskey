@@ -4,7 +4,7 @@
  */
 
 // Installs what plugins are built and tested with: what this directory pins, and what each plugin pins in its own.
-// usage: node plugin-sources/honiplug/install.ts
+// usage: node honiplug/install.ts
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';

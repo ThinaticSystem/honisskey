@@ -1,0 +1,18 @@
+{
+	"extends": "../packages/frontend/tsconfig.json",
+	"compilerOptions": {
+		"paths": {
+			"@/*": ["../packages/frontend/src/*", "../packages/honiplug-kit/*"],
+			"@@/*": ["../packages/frontend-shared/*"],
+			"honiplug-kit": ["../packages/honiplug-kit/index.ts"],
+			"msie": ["../packages/honiplug-kit/node_modules/msie/types/core/index.d.ts"],
+			"msie/*": ["../packages/honiplug-kit/node_modules/msie/types/*"],
+			"vue": ["../packages/honiplug-kit/node_modules/vue"],
+			"zod": ["../packages/honiplug-kit/node_modules/zod"],
+			"vitest": ["../packages/honiplug-kit/node_modules/vitest"],
+			"honiplug-test/browser": ["../packages/frontend/test/e2e-honiplug/harness.ts"],
+			"@testing-library/vue": ["../packages/honiplug-kit/node_modules/@testing-library/vue"]
+		}
+	},
+	"include": ["plugins/*/screen/**/*.ts", "plugins/*/screen/**/*.vue", "plugins/*/test/screen/**/*.ts", "plugins/*/test/browser/**/*.ts", "../packages/frontend/@types/**/*.ts", "../packages/frontend/src/**/*.ts", "../packages/frontend/src/**/*.vue"]
+}

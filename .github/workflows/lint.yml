@@ -12,7 +12,7 @@ on:
       - packages/frontend-builder/**
       - packages/frontend-embed/**
       - packages/honiplug-kit/**
-      - plugin-sources/honiplug/**
+      - honiplug/**
       - packages/icons-subsetter/**
       - packages/sw/**
       - packages/misskey-js/**
@@ -32,7 +32,7 @@ on:
       - packages/frontend-builder/**
       - packages/frontend-embed/**
       - packages/honiplug-kit/**
-      - plugin-sources/honiplug/**
+      - honiplug/**
       - packages/icons-subsetter/**
       - packages/sw/**
       - packages/misskey-js/**

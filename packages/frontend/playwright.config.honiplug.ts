@@ -6,11 +6,11 @@
 import { defineConfig } from '@playwright/test';
 import base from './playwright.config.js';
 
-// The tests in a browser that each plugin has. `plugin-sources/honiplug/test.ts` builds the plugins, and names the files
+// The tests in a browser that each plugin has. `honiplug/test.ts` builds the plugins, and names the files
 export default defineConfig(base, {
-	testDir: '../../plugin-sources/honiplug/plugins',
+	testDir: '../../honiplug/plugins',
 	testMatch: '*/test/browser/*.spec.ts',
-	tsconfig: '../../plugin-sources/honiplug/tsconfig.screen.json',
+	tsconfig: '../../honiplug/tsconfig.screen.json',
 	outputDir: './test/e2e-honiplug/artifacts',
 	use: {
 		launchOptions: {

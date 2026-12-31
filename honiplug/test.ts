@@ -4,7 +4,7 @@
  */
 
 // Runs the tests of plugins that need a server, in each way that a plugin wants to be set up (`test/setups.ts`).
-// usage: node plugin-sources/honiplug/test.ts <server|browser> [<plugin>...]
+// usage: node honiplug/test.ts <server|browser> [<plugin>...]
 // Without names: every plugin here that has such tests.
 //
 // `server`: `test/server/*.test.ts`, with the API of the test server (after `pnpm --filter backend build:e2e`).
@@ -29,7 +29,7 @@ export type Setup = Pick<BuildOptions, 'manifestPatch'> & {
 /** What `test/setups.ts` exports. A plugin without it is tested once, as it is */
 export type Setups = { server?: Setup[]; browser?: Setup[]; };
 
-const packages = join(import.meta.dirname, '../../packages');
+const packages = join(import.meta.dirname, '../packages');
 /** As it was given: Vite sets NODE_ENV when it builds a screen */
 const givenEnv = { ...process.env };
 

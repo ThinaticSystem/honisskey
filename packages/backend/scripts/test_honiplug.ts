@@ -10,7 +10,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from '@bytecodealliance/jco-transpile/wasm-tools';
-import { buildPlugin } from '../../../plugin-sources/honiplug/build.ts';
+import { buildPlugin } from '../../../honiplug/build.ts';
 
 const backend = join(import.meta.dirname, '..');
 const sources = join(backend, 'test/resources/honiplug/plugins');

@@ -10,7 +10,7 @@ on:
       # for permissions
       - packages/misskey-js/**
       # for the tests of HoniPlug
-      - plugin-sources/honiplug/**
+      - honiplug/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml
   pull_request:
@@ -21,7 +21,7 @@ on:
       # for permissions
       - packages/misskey-js/**
       # for the tests of HoniPlug
-      - plugin-sources/honiplug/**
+      - honiplug/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml
   workflow_dispatch:

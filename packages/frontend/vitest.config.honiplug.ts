@@ -2,7 +2,7 @@ import path from 'node:path';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import { getConfig } from './vite.config.js';
 
-const plugins = path.resolve(import.meta.dirname, '../../plugin-sources/honiplug/plugins');
+const plugins = path.resolve(import.meta.dirname, '../../honiplug/plugins');
 const kit = path.resolve(import.meta.dirname, '../honiplug-kit');
 
 // The screens of plugins, drawn by the real kit
@@ -22,6 +22,6 @@ export default mergeConfig(getConfig(), defineConfig({
 		environment: 'happy-dom',
 		setupFiles: ['./test/setup.unit.ts'],
 		// The libraries of a plugin itself, so that its tests can replace them
-		server: { deps: { inline: [/\/plugin-sources\/honiplug\/plugins\/[^/]+\/node_modules\//] } },
+		server: { deps: { inline: [/\/honiplug\/plugins\/[^/]+\/node_modules\//] } },
 	},
 }));

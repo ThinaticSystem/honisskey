@@ -1,4 +1,4 @@
-import frontend from '../../packages/frontend/eslint.config.js';
+import frontend from '../packages/frontend/eslint.config.js';
 
 // The screens of plugins are written as the client is
 export default frontend.map(config => ({

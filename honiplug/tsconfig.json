@@ -5,7 +5,7 @@
 		"module": "nodenext",
 		"lib": ["esnext"],
 		"types": ["node"],
-		"typeRoots": ["../../packages/backend/node_modules/@types"],
+		"typeRoots": ["../packages/backend/node_modules/@types"],
 		"strict": true,
 		"noEmit": true,
 		"skipLibCheck": true,
@@ -13,6 +13,6 @@
 		"erasableSyntaxOnly": true,
 		"verbatimModuleSyntax": true
 	},
-	"include": ["*.ts", "plugins/*/test/setups.ts", "../../packages/backend/scripts/*.ts", "../../packages/honiplug-kit/build.ts", "../../packages/honiplug-kit/msie-types.ts"],
+	"include": ["*.ts", "plugins/*/test/setups.ts", "../packages/backend/scripts/*.ts", "../packages/honiplug-kit/build.ts", "../packages/honiplug-kit/msie-types.ts"],
 	"exclude": ["host-imports.d.ts"]
 }

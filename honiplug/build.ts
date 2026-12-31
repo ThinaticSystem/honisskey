@@ -6,7 +6,7 @@
 // Builds plugins, whole: the manifest, the server half (`guest/`), the screen (`screen/`) and the words.
 // Needs what `pnpm install` at the top of the repository installs. The rest is installed here.
 //
-// usage: node plugin-sources/honiplug/build.ts [--out <dir>] [--adapter <plugin>=<dir>]... [<plugin>...]
+// usage: node honiplug/build.ts [--out <dir>] [--adapter <plugin>=<dir>]... [<plugin>...]
 // Without names: every plugin here. Without --out: `honiplug-plugins/` of the repository, where a server looks for them.
 // `--adapter`: a module in <dir> takes the place of the module of the same name in the plugin's `guest/`, and
 // <dir>/manifest.patch.json (a JSON Merge Patch, RFC 7386) says what differs in the manifest.
@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { buildScreen } from '../../packages/honiplug-kit/build.ts';
+import { buildScreen } from '../packages/honiplug-kit/build.ts';
 import { allPlugins, install, pluginDir } from './install.ts';
 
 type JsonObject = { [key: string]: unknown };
@@ -67,7 +67,7 @@ export async function buildPlugin(source: string, target: string, { adapter, man
 if (import.meta.main) {
 	const { values, positionals } = parseArgs({
 		options: {
-			out: { type: 'string', default: join(import.meta.dirname, '../../honiplug-plugins') },
+			out: { type: 'string', default: join(import.meta.dirname, '../honiplug-plugins') },
 			adapter: { type: 'string', multiple: true, default: [] },
 		},
 		allowPositionals: true,

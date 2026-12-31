@@ -29,10 +29,10 @@ cp .config/example.yml .config/default.yml
 # .config/default.yml の url、db、redis を書き換え、setupPassword の行は先頭の # を外して値を入れる
 pnpm build
 pnpm migrate
-node plugin-sources/honiplug/build.ts
+node honiplug/build.ts
 ```
 
-全部のプラグインができる。選ぶ時は、後ろに名前を並べる（`node plugin-sources/honiplug/build.ts <id>`）
+全部のプラグインができる。選ぶ時は、後ろに名前を並べる（`node honiplug/build.ts <id>`）
 `--out <ディレクトリ>` で、書く所を変えられる
 
 ## 置き場所
@@ -118,7 +118,7 @@ curl -s http://localhost:3000/api/admin/honiplug/update -H 'content-type: applic
 
 ## 更新
 
-1. 新しい版を組み立てる（`node plugin-sources/honiplug/build.ts <id>`）
+1. 新しい版を組み立てる（`node honiplug/build.ts <id>`）
 2. サーバーを再起動する
 3. 「再承認が必要」なら、中身を読んで承認し直す
 

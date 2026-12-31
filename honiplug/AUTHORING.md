@@ -23,7 +23,7 @@ plugins/hello/
 ```
 
 ```sh
-node plugin-sources/honiplug/build.ts hello      # honiplug-plugins/hello/ にできる
+node honiplug/build.ts hello      # honiplug-plugins/hello/ にできる
 ```
 
 自分の物にする時は、ディレクトリを複製して、名前を置き換える
@@ -54,9 +54,9 @@ pnpm --filter frontend lint:honiplug
 | `test/server/*.test.ts` | `pnpm --filter backend test:honiplug` | `honiplug-test/server`（試験用のサーバー、API、ストリーム） |
 | `test/browser/*.spec.ts` | `pnpm build` の後に `pnpm --filter frontend test:e2e:honiplug` | `honiplug-test/browser`（Playwright、利用者の登録、承認） |
 
-- `server` と `browser` は、サーバーを動かす。1つだけ動かす時は `node plugin-sources/honiplug/test.ts <server|browser> <id>`
+- `server` と `browser` は、サーバーを動かす。1つだけ動かす時は `node honiplug/test.ts <server|browser> <id>`
 - 環境変数、アダプター、宣言の変更が要る時は、`test/setups.ts` に書く。1つの種類に2つ以上書くと、その数だけ動く（型は [`test.ts`](test.ts) の `Setups`）
-- 使える物の一覧は、[`packages/backend/test/resources/honiplug/harness.ts`](../../packages/backend/test/resources/honiplug/harness.ts) と [`packages/frontend/test/e2e-honiplug/harness.ts`](../../packages/frontend/test/e2e-honiplug/harness.ts)
+- 使える物の一覧は、[`packages/backend/test/resources/honiplug/harness.ts`](../packages/backend/test/resources/honiplug/harness.ts) と [`packages/frontend/test/e2e-honiplug/harness.ts`](../packages/frontend/test/e2e-honiplug/harness.ts)
 
 試験は CI の中で動くコードなので、よその人のプラグインを `plugins/` に入れる時は、試験と `package.json` も読む
 
@@ -64,7 +64,7 @@ pnpm --filter frontend lint:honiplug
 
 `apiVersion`（1）、`id`、`version` は必須
 知らない項目を書くと、読み込まない
-正確な形は、サーバーがそのまま検査に使う [`packages/backend/src/models/json-schema/honiplug.ts`](../../packages/backend/src/models/json-schema/honiplug.ts) にある
+正確な形は、サーバーがそのまま検査に使う [`packages/backend/src/models/json-schema/honiplug.ts`](../packages/backend/src/models/json-schema/honiplug.ts) にある
 
 | 項目 | 中身 |
 | --- | --- |
@@ -168,7 +168,7 @@ pnpm --filter frontend lint:honiplug
 | `avatarOverlay`、`userHeader`、`userPopup`、`adminUser` | アバターの上、利用者のページ、吹き出し、管理の利用者のページ。`user` を受け取る |
 | `navigation` | `visible()` が false の間、ナビの項目を隠す |
 
-渡る `host` の口は [`packages/honiplug-kit/plugin.ts`](../../packages/honiplug-kit/plugin.ts) に、型と説明がある
+渡る `host` の口は [`packages/honiplug-kit/plugin.ts`](../packages/honiplug-kit/plugin.ts) に、型と説明がある
 
 - `user`、`policy`、`settings` は変わると画面も変わる。`settings` に代入すると保存する
 - `stream` は `pollingIntervalInMs` が null の時だけ届く。null でない時は、その間隔で取り直す

@@ -24,7 +24,7 @@
 
 ```sh
 HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN='<サーバーと同じ値>' node -e \
-  "import('./plugin-sources/honiplug/plugins/mogomogo/test/server/call-server.ts').then(async m => console.log((await m.startFakeSfu()).url))"
+  "import('./honiplug/plugins/mogomogo/test/server/call-server.ts').then(async m => console.log((await m.startFakeSfu()).url))"
 ```
 
 # 通話サーバーを差し替える
@@ -55,7 +55,7 @@ Node の機能や、ほかのパッケージは使えません（`mogomogo` は�
 リポジトリの一番上で（Node と pnpm が要ります）:
 
 ```sh
-node plugin-sources/honiplug/build.ts --adapter mogomogo=/path/to/my-call-server mogomogo
+node honiplug/build.ts --adapter mogomogo=/path/to/my-call-server mogomogo
 ```
 
 `honiplug-plugins/mogomogo/` ができます。ほかの所に書く時は `--out <ディレクトリ>` を足します。
