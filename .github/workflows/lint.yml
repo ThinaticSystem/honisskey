@@ -42,6 +42,11 @@ on:
       - scripts/check-dts*.mjs
       - .github/workflows/lint.yml
       - package.json
+
+# These run the code of HoniPlug plugins
+permissions:
+  contents: read
+
 jobs:
   pnpm_install:
     runs-on: ubuntu-latest

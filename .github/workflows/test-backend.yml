@@ -9,7 +9,6 @@ on:
       - packages/backend/**
       # for permissions
       - packages/misskey-js/**
-      # for the tests of HoniPlug
       - honiplug/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml
@@ -20,11 +19,14 @@ on:
       - packages/backend/**
       # for permissions
       - packages/misskey-js/**
-      # for the tests of HoniPlug
       - honiplug/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml
   workflow_dispatch:
+
+# These run the code of HoniPlug plugins
+permissions:
+  contents: read
 
 jobs:
   unit:

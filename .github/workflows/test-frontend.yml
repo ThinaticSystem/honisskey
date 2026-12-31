@@ -28,6 +28,11 @@ on:
       - packages/backend/**
       - .github/workflows/test-frontend.yml
       - .github/misskey/test.yml
+
+# These run the code of HoniPlug plugins
+permissions:
+  contents: read
+
 jobs:
   vitest:
     name: Unit tests (frontend)
