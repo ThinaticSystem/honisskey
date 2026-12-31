@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- An operation, by what it takes and how it is declared: a button, a form, or a form in a folder -->
 <template>
 <MkFolder v-if="opening != null" @opened="open">
-	<template #icon><i :class="iconOf(form.run) ?? undefined" aria-hidden="true"></i></template>
+	<template #icon><SurfaceIcon v-if="icon != null" :surface="surface" :icon="icon"/></template>
 	<template #label>{{ form.name }}</template>
 	<!-- A long one is cut. It is whole in the folder -->
 	<template #caption><div v-tooltip="chosen" :class="$style.chosen">{{ chosen }}</div></template>
@@ -19,6 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed } from 'vue';
 import SurfaceForm from './SurfaceForm.vue';
+import SurfaceIcon from './SurfaceIcon.vue';
 import SurfaceRun from './SurfaceRun.vue';
 import { folderOf, iconOf } from './vocabulary.js';
 import type { FormRequirement } from 'msie/adapter/dom.contract.js';
@@ -29,6 +30,8 @@ const props = defineProps<{
 	surface: Surface;
 	form: FormRequirement;
 }>();
+
+const icon = computed(() => iconOf(props.form.run));
 
 const opening = computed(() => folderOf(props.form.run));
 

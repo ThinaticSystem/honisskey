@@ -73,7 +73,7 @@ const kitchen = app('kitchen', () => {
 	present(current, { name: 'Now' });
 	present(set, { name: 'Set', weight: weight.primary, done: 'The timer is set' });
 	present(lamps, { name: 'Lamps' });
-	present(turnOn, { name: 'Turn on', ...icon('ti ti-bulb') });
+	present(turnOn, { name: 'Turn on', ...icon({ type: 'ti', name: 'bulb' }) });
 	present(turnOff, { name: 'Turn off' });
 	present(paint, { name: 'Paint' });
 	present(clean, { name: 'Clean', weight: weight.danger });
@@ -81,10 +81,10 @@ const kitchen = app('kitchen', () => {
 	present(whisper, { name: 'Whisper', ...immediate(true) });
 });
 
-function open(component: any = PartsView, props: (surface: ReturnType<typeof useSurface>) => object = () => ({ parts: ['current', 'set', 'lamps', 'clean', 'order'] })) {
-	const host = { id: 'kitchen', user: null, onChange: () => {}, confirm: vi.fn(async () => true), alert: vi.fn(async () => {}) };
+function open(component: any = PartsView, props: (surface: ReturnType<typeof useSurface>) => object = () => ({ parts: ['current', 'set', 'lamps', 'clean', 'order'] }), declared: typeof kitchen = kitchen) {
+	const host = { id: 'kitchen', user: null, onChange: () => {}, assetUrl: (name: string) => `/of-plugin/${name}`, confirm: vi.fn(async () => true), alert: vi.fn(async () => {}) };
 	const scope = effectScope();
-	const surface = scope.run(() => useSurface(kitchen(undefined), host as unknown as Host))!;
+	const surface = scope.run(() => useSurface(declared(undefined), host as unknown as Host))!;
 	const view = render(component, { props: { surface, ...props(surface) }, global: { components, directives } as any });
 
 	const now = () => within(view.getByRole('region', { name: 'Now' })).getByText(/^\d/).textContent;
@@ -92,6 +92,23 @@ function open(component: any = PartsView, props: (surface: ReturnType<typeof use
 }
 
 afterEach(cleanup);
+
+test('an icon is of the font, an emoji, or a picture of the plugin, and none of them is read', () => {
+	const many = app('icons', () => {
+		const ring = operation('ring', { changes: [], run: () => {} });
+		const sing = operation('sing', { changes: [], run: () => {} });
+		const wave = operation('wave', { changes: [], run: () => {} });
+		present(ring, { name: 'Ring', ...icon({ type: 'ti', name: 'bell' }) });
+		present(sing, { name: 'Sing', ...icon({ type: 'emoji', emoji: '🎵' }) });
+		present(wave, { name: 'Wave', ...icon({ type: 'image', src: 'client/assets/hand.svg' }) });
+	});
+	const { view } = open(PartsView, () => ({ parts: ['ring', 'sing', 'wave'] }), many);
+
+	expect(view.getByRole('button', { name: 'Ring' }).querySelector('i')?.className).toBe('ti ti-bell');
+	expect(view.getByRole('button', { name: 'Sing' }).innerHTML).toContain('🎵');
+	expect(view.getByRole('button', { name: 'Wave' }).querySelector('img')?.getAttribute('src')).toBe('/of-plugin/client/assets/hand.svg');
+	expect(() => icon({ type: 'image', src: 'https://example.com/hand.svg' })).toThrow();
+});
 
 describe('for screen readers', () => {
 	test('each input has its name and its state', () => {

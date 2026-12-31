@@ -7,7 +7,8 @@
 		".": "./index.ts",
 		"./plugin.js": "./plugin.ts",
 		"./places/screen.js": "./places/screen.ts",
-		"./shared.js": "./shared.ts"
+		"./shared.js": "./shared.ts",
+		"./use-host.js": "./use-host.ts"
 	},
 	"scripts": {
 		"prepare": "node msie-types.ts",

@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { withHost } from 'honiplug-test/screen';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { DEFAULT_DEVICE, mogomogo } from '../../screen/app.js';
-import { createNotifications } from '../../screen/notifications.js';
-import { createSession } from '../../screen/session/session.js';
+import { useNotifications } from '../../screen/notifications.js';
+import { useSession } from '../../screen/session/session.js';
 import { library } from './fake-call-library.js';
 import { createFakeHost, refuseWith, t, userOf } from './fake-host.js';
 import type { Element, OperationView } from 'msie/core/app.js';
@@ -18,13 +19,14 @@ const OWN = { broadcast: 'me' };
 
 async function open(options?: Parameters<typeof createFakeHost>[0]) {
 	const fake = createFakeHost(options);
-	const session = createSession(fake.host, () => {});
-	const notifications = { ...createNotifications(fake.host, session), askPermission: vi.fn(async () => {}), canShowStatus: true };
-	const surface = mogomogo({ host: fake.host, session, notifications }).connect({ kind: 'person', client: null, identity: 'me' });
+	const { session, askPermission, surface } = withHost(fake.host, () => {
+		const { askPermission } = Object.assign(useNotifications(), { askPermission: vi.fn(async () => {}), canShowStatus: true });
+		return { session: useSession(), askPermission, surface: mogomogo(undefined).connect({ kind: 'person', client: null, identity: 'me' }) };
+	});
 	await vi.waitFor(() => expect(session.broadcasters.state.fetched).toBe(true));
 
 	return {
-		...fake, session, surface, askPermission: notifications.askPermission,
+		...fake, session, surface, askPermission,
 		run: async (name: string, input: object = {}, confirmed = false) => {
 			let last: Partial<Element & { error: { code: string; message: string; retryAfter?: number } }> = {};
 			for await (const element of surface.invoke(name, input, { confirmed })) last = element;

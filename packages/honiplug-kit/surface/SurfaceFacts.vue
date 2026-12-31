@@ -7,21 +7,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <template v-for="fact in facts" :key="fact.text">
 	<div v-if="compact" :class="[$style.compact, { [$style.warn]: fact.warn }]" :role="fact.warn ? 'status' : undefined">
-		<span aria-hidden="true"><i v-if="fact.icon != null" :class="fact.icon"></i> {{ fact.shortText }}</span>
+		<span aria-hidden="true"><SurfaceIcon v-if="fact.icon != null" :surface="surface" :icon="fact.icon"/> {{ fact.shortText }}</span>
 		<span :class="$style.spoken">{{ fact.text }}</span>
 	</div>
 	<MkInfo v-else-if="fact.warn" warn>{{ fact.text }}</MkInfo>
-	<div v-else :class="$style.fact"><i v-if="fact.icon != null" :class="fact.icon" aria-hidden="true"></i> {{ fact.text }}</div>
+	<div v-else :class="$style.fact"><SurfaceIcon v-if="fact.icon != null" :surface="surface" :icon="fact.icon"/> {{ fact.text }}</div>
 </template>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue';
+import SurfaceIcon from './SurfaceIcon.vue';
 import { iconOf } from './vocabulary.js';
 import type { Content } from 'msie/adapter/dom.contract.js';
+import type { Surface } from './use-surface.js';
 import MkInfo from '@/components/MkInfo.vue';
 
 const props = defineProps<{
+	surface: Surface;
 	content: Content;
 	compact?: boolean;
 }>();

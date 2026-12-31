@@ -9,5 +9,8 @@
 export { definePlugin } from './plugin.js';
 export type { Host, Notice, Part, Screen, UserPart } from './plugin.js';
 
+export { perHost, useHost } from './use-host.js';
+export type { Icon } from './surface/vocabulary.js';
+
 export { announce } from './surface/announce.js';
 export { avatarMark, folder, icon, immediate } from './surface/vocabulary.js';

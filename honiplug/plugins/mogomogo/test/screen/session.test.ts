@@ -19,7 +19,8 @@ const spoken = () => window.document.querySelector('[role=status]')?.textContent
 async function open(options?: Options) {
 	const fake = createFakeHost(options);
 	const onReminder = vi.fn();
-	const session = createSession(fake.host, onReminder);
+	const session = createSession(fake.host);
+	session.broadcasting.onReminder(onReminder);
 	fake.channels.mogomogoingUsers._connected_();
 	await settle();
 	stops.push(fake.stop);

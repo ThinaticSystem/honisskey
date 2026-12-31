@@ -9,7 +9,7 @@ import { loadSettings } from '@/honiplug/settings.js';
 import { closeNotice, notify } from '@/honiplug/notices.js';
 import { declaredName } from '@/honiplug/names.js';
 import { joinChannel } from '@/honiplug/channels.js';
-import { checkList } from '@/honiplug/plugins.js';
+import { assetUrl, checkList } from '@/honiplug/plugins.js';
 import { titleOf, wordsAt } from '@/honiplug/words.js';
 import type { Plugin } from '@/honiplug/plugins.js';
 import type { Words } from '@/honiplug/words.js';
@@ -75,6 +75,7 @@ export async function createHost(plugin: Plugin, words: Words): Promise<Host> {
 		pollingIntervalInMs: store.s.realtimeMode ? null : [0, 22_500, 15_000, 10_000][prefer.s.pollingInterval],
 		stream: (channel, handlers) => joinChannel(id, channel, handlers, onStop),
 
+		assetUrl: name => assetUrl(client, name),
 		claimAchievement: name => void claimAchievement(declaredName(id, name) as never),
 		navigate: path => mainRouter.pushByPath(path),
 

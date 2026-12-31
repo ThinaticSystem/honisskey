@@ -24,17 +24,13 @@ const MANY_LISTENERS = 5;
 
 const ignoreUnheardStop = (error: unknown): void => logWarning('Could not tell the server that mogomogo has ended', error);
 
-/**
- * モゴモゴする（自分の音声を配る）。1つの画面で1つだけ
- * @param options.onReminder 始めてから、設定した間隔ごとに呼ぶ
- */
-export function createBroadcasting({ host, changes, loadConfig, devices, settings, onReminder }: {
+/** モゴモゴする（自分の音声を配る）。1つの画面で1つだけ */
+export function createBroadcasting({ host, changes, loadConfig, devices, settings }: {
 	host: Host;
 	changes: Changes;
 	loadConfig: ConfigLoader;
 	devices: InputDevices;
 	settings: NotificationSettings;
-	onReminder: (elapsedMs: number) => void;
 }) {
 	const { t } = host;
 	const state: Connection & { status: Status; inputChannelCount: number | null } = changes.watched({
@@ -49,6 +45,7 @@ export function createBroadcasting({ host, changes, loadConfig, devices, setting
 
 	let session: MutteringSession | null = null;
 	let asking = false;
+	let remind: (elapsedMs: number) => void = () => {};
 
 	// 始めている途中にプラグインが止められても、始まった分を残さない
 	const stopping = new AbortController();
@@ -80,7 +77,7 @@ export function createBroadcasting({ host, changes, loadConfig, devices, setting
 	function follow(started: MutteringSession): void {
 		followConnection(started, state, 'mogomogo');
 
-		started.on('reminder', onReminder);
+		started.on('reminder', elapsedMs => remind(elapsedMs));
 		started.on('inputEnded', () => {
 			loadDevices().catch(() => {});
 			askToSwitchDevice(started);
@@ -207,6 +204,11 @@ export function createBroadcasting({ host, changes, loadConfig, devices, setting
 		start,
 		stop,
 		loadDevices,
+
+		/** 始めてから、設定した間隔ごとに呼ぶ */
+		onReminder(callback: typeof remind): void {
+			remind = callback;
+		},
 
 		/** タブを閉じる時に、サーバーへ止めると伝えるための id */
 		sessionId: (): string | null => session?.mogomogoSessionId ?? null,

@@ -35,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<div v-else :class="$style.single">
 			<MkAvatar v-if="user != null" :class="$style.avatar" :user="user"/>
 			<div class="_gaps_s" :class="$style.body">
-				<SurfaceFacts v-if="user != null" :content="thing!.content"/>
+				<SurfaceFacts v-if="user != null" :surface="surface" :content="thing!.content"/>
 				<div v-else-if="state.body.content.form === 'empty'" :class="$style.empty">{{ state.body.empty ?? i18n.ts.nothing }}</div>
 				<SurfaceContent v-else :surface="surface" :content="thing?.content ?? state.body.content"/>
 				<SurfaceOperation v-for="{ key, form } in operationsOf(surface, operations, thing)" :key="key" :surface="surface" :form="form"/>

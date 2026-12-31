@@ -10,7 +10,15 @@ import { z } from 'zod';
 import type { Extensions } from 'msie/core/app.js';
 
 const EMOJI = /^\p{Extended_Pictographic}\uFE0F?$/u;
-const ICON = /^(ti ti-[a-z0-9-]+|\p{Extended_Pictographic}\uFE0F?)$/u;
+
+/** As `icon` of the manifest, and an emoji too */
+export type Icon =
+	| { type: 'ti'; name: string; }
+	| { type: 'emoji'; emoji: string; }
+	| { type: 'image'; src: string; };
+
+// The value of a keyword of MSIE is a word, not an object. So an icon is `<type>:<value>` there
+const ICON = /^(ti:[a-z0-9-]+|emoji:\p{Extended_Pictographic}\uFE0F?|image:client\/[\w.\/-]+\.(svg|png|webp))$/u;
 
 const words = vocabulary('misskey', {
 	id: 'https://honiplug.invalid/vocabulary/misskey/1',
@@ -29,9 +37,24 @@ const read = (marked: Marked, word: keyof typeof words): string | null => {
 	return typeof found === 'string' ? found : null;
 };
 
-/** The icon of an operation or of a field: the class names of an icon, or an emoji. `present(stop, { name, ...icon('ti ti-x') })` */
-export const icon = words.icon;
-export const iconOf = (marked: Marked) => read(marked, 'icon');
+/** The icon of an operation or of a field. `present(stop, { name, ...icon({ type: 'ti', name: 'x' }) })` */
+export function icon(given: Icon) {
+	switch (given.type) {
+		case 'ti': return words.icon(`ti:${given.name}`);
+		case 'emoji': return words.icon(`emoji:${given.emoji}`);
+		case 'image': return words.icon(`image:${given.src}`);
+	}
+}
+
+export function iconOf(marked: Marked): Icon | null {
+	const [, type, value] = /^(\w+):(.+)$/.exec(read(marked, 'icon') ?? '') ?? [];
+	switch (type) {
+		case 'ti': return { type, name: value };
+		case 'emoji': return { type, emoji: value };
+		case 'image': return { type, src: value };
+		default: return null;
+	}
+}
 
 /** An operation that runs at each change of its input, without a button: for settings. `...immediate(true)` */
 export const immediate = words.immediate;

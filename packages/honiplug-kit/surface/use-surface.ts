@@ -42,6 +42,9 @@ export type Surface = {
 	/** The user of Misskey that a thing is */
 	userOf: (thing: ThingRequirement) => Misskey.entities.UserLite | null;
 
+	/** The URL of a file of the plugin */
+	assetUrl: Host['assetUrl'];
+
 	/** Runs an operation: asks first when it is declared so, and tells how it ended. True when it is done */
 	submit: (form: FormRequirement, drafts?: Drafts) => Promise<boolean>;
 };
@@ -221,6 +224,7 @@ export function useSurface(definition: Definition, host: Host, findUser: Screen[
 			return found.value.things.get(`${entity}:${id}`) ?? null;
 		},
 		userOf: ({ entity, key }) => findUser(entity, key) ?? null,
+		assetUrl: host.assetUrl,
 		submit,
 	};
 }

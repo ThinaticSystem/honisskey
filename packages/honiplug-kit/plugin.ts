@@ -5,6 +5,7 @@
 
 // What the client and the screen of a plugin agree on
 
+import { withHost } from './use-host.js';
 import type * as Misskey from 'misskey-js';
 import type { Definition } from 'msie/core/app.js';
 import type { misskeyApi } from '@/utility/misskey-api.js';
@@ -61,6 +62,9 @@ export type Host = {
 	/** Joins a channel of the plugin, or `main` for its events to this user. Returns a function that leaves */
 	stream: (channel: string, handlers: StreamHandlers) => () => void;
 
+	/** The URL of a file of the plugin, such as `client/assets/icon.svg` */
+	assetUrl: (name: string) => string;
+
 	claimAchievement: (name: string) => void;
 	navigate: (path: string) => void;
 
@@ -96,8 +100,8 @@ export type UserPart = {
 
 /** The places are those that the manifest can declare. How something looks in each of them is up to the kit */
 export type Screen = {
-	/** All that the plugin shows and can do, declared with MSIE */
-	app: Definition;
+	/** All that the plugin shows and can do, declared with MSIE. It takes nothing: `useHost()` is there for its implementation */
+	app: (nothing: undefined) => Definition;
 
 	/** By the path in the manifest */
 	pages?: Record<string, Part[]>;
@@ -121,10 +125,10 @@ export type Screen = {
 	userShown?: (user: Misskey.entities.UserLite) => void;
 };
 
-/** Null, when there is nothing for this user */
+/** What an entry exports, for the client */
 export type Setup = (host: Host) => Screen | null | Promise<Screen | null>;
 
-/** The default export of an entry. `setup` runs once, before anything of the plugin is drawn */
-export function definePlugin(setup: Setup): Setup {
-	return setup;
+/** The default export of an entry. `setup` runs once, before anything of the plugin is drawn. Null, when there is nothing for this user */
+export function definePlugin(setup: () => ReturnType<Setup>): Setup {
+	return host => withHost(host, setup);
 }

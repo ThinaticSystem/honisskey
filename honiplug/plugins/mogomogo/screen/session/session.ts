@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { announce } from 'honiplug-kit';
+import { announce, perHost } from 'honiplug-kit';
 import { createBroadcasters } from './broadcasters.js';
 import { createBroadcasting } from './broadcasting.js';
 import { createChanges } from './changes.js';
@@ -20,9 +20,8 @@ const RECOVERY_INTERVAL_MS = 15_000;
 /**
  * 画面の向こうにある物（通信、マイク、再生、保存）をつなぎ、いまの状態を持つ。1つのタブに1つ
  * @param host.user ログインしていること（していない人のページは、ここを使わない）
- * @param onReminder モゴモゴを始めてから、設定した間隔ごとに呼ぶ
  */
-export function createSession(host: Host, onReminder: (elapsedMs: number) => void) {
+export function createSession(host: Host) {
 	const { t } = host;
 	const me = host.user!;
 
@@ -34,7 +33,7 @@ export function createSession(host: Host, onReminder: (elapsedMs: number) => voi
 	const broadcasters = createBroadcasters(host.api, changes);
 	const devices = createInputDevices(changes, () => announce(t('deviceUnavailable')));
 	const listening = createListening({ host, changes, loadConfig, gone: broadcasters.stopped });
-	const broadcasting = createBroadcasting({ host, changes, loadConfig, devices, settings, onReminder });
+	const broadcasting = createBroadcasting({ host, changes, loadConfig, devices, settings });
 
 	const canSpeak = () => host.policy('canMogomogo') === true;
 	const canListen = () => host.policy('canListenMogomogo') === true;
@@ -122,3 +121,6 @@ export function createSession(host: Host, onReminder: (elapsedMs: number) => voi
 }
 
 export type Session = ReturnType<typeof createSession>;
+
+/** 宣言と置き場所と通知が、同じ1つを使う */
+export const useSession = perHost(createSession);

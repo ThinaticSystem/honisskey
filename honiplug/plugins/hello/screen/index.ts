@@ -8,11 +8,11 @@
 import { definePlugin } from 'honiplug-kit';
 import { hello } from './hello.js';
 
-export default definePlugin(host => {
+export default definePlugin(() => {
 	const greeting = { state: 'greeting', operations: ['again'] };
 
 	return {
-		app: hello(host),
+		app: hello,
 		pages: { '/hello': [greeting] },
 		widgets: { greeting: [greeting] },
 		settings: ['setCheerful'],

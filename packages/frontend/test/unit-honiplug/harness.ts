@@ -18,6 +18,7 @@ import { themeManager } from '@/theme.js';
 export { cleanup, fireEvent, waitFor, within } from '@testing-library/vue';
 export { hideAllTips, resetAllTips } from '@/tips.js';
 export { i18n } from '@/i18n.js';
+export { withHost } from 'honiplug-kit/use-host.js';
 export type { Host, Notice } from 'honiplug-kit/plugin.js';
 
 type Params = Record<string, unknown>;
@@ -55,6 +56,7 @@ export function createFakeHost({ id, title, user, policies = {}, settings = {}, 
 			channels[channel] = handlers as typeof channels[string];
 			return () => { delete channels[channel]; };
 		},
+		assetUrl: (name: string) => `/${name}`,
 		claimAchievement: vi.fn(),
 		navigate: vi.fn(),
 		toast: vi.fn(),

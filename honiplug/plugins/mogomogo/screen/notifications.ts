@@ -7,8 +7,10 @@
  * 止め忘れに気づくための、端末の通知: 続いている間ずっと出しておく物（やめるボタン付き）と、決まった間隔のお知らせ
  */
 
+import { perHost } from 'honiplug-kit';
 import { showNotice } from './notice.js';
 import { nameOf } from './session/broadcasters.js';
+import { useSession } from './session/session.js';
 import type { Host, Notice } from 'honiplug-kit';
 import type { Session } from './session/session.js';
 
@@ -79,24 +81,28 @@ export function createNotifications(host: Host, { changes, settings, broadcastin
 		});
 	}
 
+	/** まだモゴモゴしていることを知らせる。画面を見ていればトースト、裏にあれば端末の通知 */
+	async function remind(elapsedMs: number): Promise<void> {
+		const title = t('reminderTitle');
+		const body = t('reminderBody', { n: Math.round(elapsedMs / 60_000) });
+		const isLooking = window.document.visibilityState === 'visible' && window.document.hasFocus();
+
+		// 続いていることの通知が出ていれば、それを鳴らして、通知を2件にしない
+		const current = status();
+		const notice: Notice = isShown && current != null
+			? { ...current, title: `${title} ${body}`, sticky: false }
+			: { tag: 'reminder', title, body };
+
+		if (isLooking || !await host.notify(notice)) showNotice(host, `${title} ${body}`);
+	}
+
+	broadcasting.onReminder(remind);
+
 	return {
 		canShowStatus: canShowStatusNotification(),
 		isPermitted: isNotificationPermitted,
 
-		/** まだモゴモゴしていることを知らせる。画面を見ていればトースト、裏にあれば端末の通知 */
-		async remind(elapsedMs: number): Promise<void> {
-			const title = t('reminderTitle');
-			const body = t('reminderBody', { n: Math.round(elapsedMs / 60_000) });
-			const isLooking = window.document.visibilityState === 'visible' && window.document.hasFocus();
-
-			// 続いていることの通知が出ていれば、それを鳴らして、通知を2件にしない
-			const current = status();
-			const notice: Notice = isShown && current != null
-				? { ...current, title: `${title} ${body}`, sticky: false }
-				: { tag: 'reminder', title, body };
-
-			if (isLooking || !await host.notify(notice)) showNotice(host, `${title} ${body}`);
-		},
+		remind,
 
 		/** 使う設定なら、通知の許可を、わけを添えて求める。利用者の操作の中で呼ぶ */
 		async askPermission(): Promise<void> {
@@ -111,4 +117,4 @@ export function createNotifications(host: Host, { changes, settings, broadcastin
 	};
 }
 
-export type Notifications = ReturnType<typeof createNotifications>;
+export const useNotifications = perHost(host => createNotifications(host, useSession()));

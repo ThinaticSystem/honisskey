@@ -9,6 +9,7 @@ import { computed, h } from 'vue';
 import { avatarMarkOf } from '../surface/vocabulary.js';
 import { thingsOf } from '../surface/offered.js';
 import { useSurface } from '../surface/use-surface.js';
+import { withHost } from '../use-host.js';
 import AvatarMark from './AvatarMark.vue';
 import PartsView from './PartsView.vue';
 import PersistentView from './PersistentView.vue';
@@ -37,7 +38,7 @@ const mapValues = <T, U>(record: Record<string, T>, change: (value: T) => U) => 
 
 /** Call it in the scope that ends with the plugin */
 export function openScreen(screen: Screen, host: Host): Slots {
-	const surface = useSurface(screen.app, host, screen.findUser);
+	const surface = useSurface(withHost(host, () => screen.app(undefined)), host, screen.findUser);
 	const { avatar } = screen;
 
 	const parts = (look: { framed?: boolean; padded?: boolean; }) => (given: Part[]) => () => h(PartsView, { surface, parts: given, ...look });

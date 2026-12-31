@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<component :is="page == null ? 'div' : MkA" :class="$style.body" :to="page">
 		<div :class="$style.name"><template v-if="title != null">{{ title }}</template><MkUserName v-else :user="user" nowrap/></div>
 		<div v-if="!compact" :class="$style.acct"><MkAcct :user="user"/></div>
-		<SurfaceFacts :content="thing.content" compact/>
+		<SurfaceFacts :surface="surface" :content="thing.content" compact/>
 	</component>
 
 	<template v-for="{ key, form } in operations" :key="key">

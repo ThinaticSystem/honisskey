@@ -11,16 +11,15 @@ import { app, caller, current, derived, operation, present, shortValueText, stat
 import { choice, entity, fields, id, ref } from 'msie/schema/zod.js';
 import { isVolumeAdjustable } from 'mogomogo/client';
 import { z } from 'zod';
-import { avatarMark, folder, icon, immediate } from 'honiplug-kit';
+import { avatarMark, folder, icon, immediate, useHost } from 'honiplug-kit';
+import { useNotifications } from './notifications.js';
 import { nameOf } from './session/broadcasters.js';
 import { toRefusal } from './session/errors.js';
 import { REMINDER_INTERVAL_MINUTES } from './session/notification-settings.js';
+import { useSession } from './session/session.js';
 import type { ChannelMode } from 'mogomogo/client';
-import type { Host } from 'honiplug-kit';
 import type { UserLite } from './session/broadcasters.js';
 import type { Connection } from './session/connection.js';
-import type { Session } from './session/session.js';
-import type { Notifications } from './notifications.js';
 
 export const PAGE = '/mogomogo';
 
@@ -32,11 +31,11 @@ type OnUser = { user: { id: string } };
 
 type Allowed = { speak: boolean; listen: boolean };
 
-export const mogomogo = app('mogomogo', ({ host: { t, title, navigate }, session, notifications }: {
-	host: Host;
-	session: Session;
-	notifications: Notifications;
-}) => {
+export const mogomogo = app('mogomogo', () => {
+	const { t, title, navigate } = useHost();
+	const session = useSession();
+	const notifications = useNotifications();
+
 	const { me, broadcasters, broadcasting, devices, listening, settings } = session;
 	const isModerator = me.isAdmin === true || me.isModerator === true;
 
@@ -79,13 +78,13 @@ export const mogomogo = app('mogomogo', ({ host: { t, title, navigate }, session
 		listeners: reconnecting || unreachable ? null : listeners,
 	});
 	const connection = (reconnecting: string) => ({
-		reconnecting: z.boolean().meta({ title: reconnecting, ...tone.warning, ...icon('ti ti-refresh') }),
-		unreachable: z.boolean().meta({ title: t('reconnecting'), ...tone.warning, ...icon('ti ti-wifi-off') }),
+		reconnecting: z.boolean().meta({ title: reconnecting, ...tone.warning, ...icon({ type: 'ti', name: 'refresh' }) }),
+		unreachable: z.boolean().meta({ title: t('reconnecting'), ...tone.warning, ...icon({ type: 'ti', name: 'wifi-off' }) }),
 		listeners: z.int().meta({
 			title: t('_fields.listeners'),
 			...valueText(t('listenersCount')),
 			...shortValueText(t('listenersCountShort')),
-			...icon('ti ti-ear'),
+			...icon({ type: 'ti', name: 'ear' }),
 		}).nullable(),
 	});
 
@@ -209,7 +208,7 @@ export const mogomogo = app('mogomogo', ({ host: { t, title, navigate }, session
 
 	const heard = entity(person, person.extend({
 		...connection(t('reconnectingConnection')),
-		connecting: z.boolean().meta({ title: t('connecting'), ...icon('ti ti-plug-connected') }),
+		connecting: z.boolean().meta({ title: t('connecting'), ...icon({ type: 'ti', name: 'plug-connected' }) }),
 	}));
 	const listeningTo = state('listening', z.array(heard), {
 		read: () => [...listening.ears.values()].map(ear => ({
@@ -326,17 +325,17 @@ export const mogomogo = app('mogomogo', ({ host: { t, title, navigate }, session
 	present(statusNotification, { name: t('statusNotification') });
 
 	present(loadDevices, { name: t('inputDevice') });
-	present(selectDevice, { name: t('inputDevice'), ...icon('ti ti-microphone'), ...folder('loadDevices'), ...immediate(true) });
+	present(selectDevice, { name: t('inputDevice'), ...icon({ type: 'ti', name: 'microphone' }), ...folder('loadDevices'), ...immediate(true) });
 	present(setChannelMode, { name: t('channelMode'), ...immediate(true) });
-	present(start, { name: t('start'), weight: weight.primary, ...icon('ti ti-microphone') });
-	present(stop, { name: t('stop'), weight: weight.danger, ...icon('🤐') });
-	present(openPage, { name: title, ...icon('ti ti-microphone') });
+	present(start, { name: t('start'), weight: weight.primary, ...icon({ type: 'ti', name: 'microphone' }) });
+	present(stop, { name: t('stop'), weight: weight.danger, ...icon({ type: 'emoji', emoji: '🤐' }) });
+	present(openPage, { name: title, ...icon({ type: 'ti', name: 'microphone' }) });
 
-	present(prickEars, { name: t('prickEars'), shortName: t('prickEarsShort'), weight: weight.primary, ...icon('🐰') });
-	present(foldEars, { name: t('foldEars'), shortName: t('foldEarsShort'), ...icon('🐶') });
-	present(resumePlayback, { name: t('tapToPlay'), ...icon('ti ti-player-play') });
+	present(prickEars, { name: t('prickEars'), shortName: t('prickEarsShort'), weight: weight.primary, ...icon({ type: 'emoji', emoji: '🐰' }) });
+	present(foldEars, { name: t('foldEars'), shortName: t('foldEarsShort'), ...icon({ type: 'emoji', emoji: '🐶' }) });
+	present(resumePlayback, { name: t('tapToPlay'), ...icon({ type: 'ti', name: 'player-play' }) });
 	present(setVolume, { name: t('_fields.setVolume') });
-	present(stopAsModerator, { name: t('stopAsModerator'), weight: weight.danger, ...icon('ti ti-microphone-off') });
+	present(stopAsModerator, { name: t('stopAsModerator'), weight: weight.danger, ...icon({ type: 'ti', name: 'microphone-off' }) });
 
 	present(setReminder, { name: t('_fields.setReminder'), ...immediate(true) });
 	present(setReminderInterval, { name: t('_fields.setReminderInterval'), ...immediate(true) });

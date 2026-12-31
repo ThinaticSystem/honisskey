@@ -34,7 +34,7 @@ node honiplug/build.ts hello      # honiplug-plugins/hello/ にできる
 組み立てて、[入れる手順](INSTALL.md)の「承認」を行う
 
 サーバー側（`guest/`）は1つの WASM に、画面側（`screen/`）は1つの `client/index.js` にまとまる
-画面は MSIE の宣言だけで書く。`vue`、`.vue`、CSS を読み込むと、組み立てが止まる。型は次で確かめる
+画面は MSIE の宣言だけで書く。描くのはキットなので、Vue や CSS は書かない。型は次で確かめる
 
 ```sh
 pnpm --filter frontend lint:honiplug
@@ -90,7 +90,7 @@ pnpm --filter frontend lint:honiplug
 | --- | --- |
 | `params` | 必須<br>引数の型<br>`format: "misskey:id"` は利用者の id |
 | `requireCredential`、`requireModerator`、`requireAdmin` | 呼べる人 |
-| `permission` | `read`・`write`・`write:admin`<br>`<permission>:honiplug:<id>` の権限になる |
+| `permission` | アプリや API キーのアクセストークンに要る権限（本体の API の `kind`）。本人の画面からは要らない<br>`read`・`write`・`write:admin` を書くと、`read:honiplug:<id>` のような権限になる。役割ごとの許可は `policies` |
 | `limit` | `duration`（ミリ秒）の間に `max` 回まで<br>混雑（`HONIPLUG_BUSY`）で動かなかった呼び出しは数えない |
 | `errors`、`unavailableError` | 断る時の code、id、message |
 | `whenDisabled` | 無効の時: `reject`（既定）・`run-if-configured`・`run` |
@@ -162,8 +162,8 @@ pnpm --filter frontend lint:honiplug
 関数は1回だけ呼ばれ、宣言と、宣言の物をどこに出すかを返す。出す物が無い人には `null` を返す
 
 ```ts
-export default definePlugin(host => ({
-	app: hello(host),                                                       // MSIE の宣言
+export default definePlugin(() => ({
+	app: hello,                                                             // MSIE の宣言
 	pages: { '/hello': [{ state: 'greeting', operations: ['again'] }] },    // 出す所と、出す物の名前
 	settings: ['setCheerful'],
 }));
@@ -192,7 +192,7 @@ export default definePlugin(host => ({
 
 | 語 | 書く所 | 意味 |
 | --- | --- | --- |
-| `icon('ti ti-x')`、`icon('🎵')` | 操作、項目 | 絵 |
+| `icon({ type: 'ti', name: 'x' })` | 操作、項目 | 絵。`{ type: 'emoji', emoji: '🎵' }`、`{ type: 'image', src: 'client/assets/x.svg' }` も |
 | `immediate(true)` | 操作 | 実行のボタンを出さず、変えるたびに実行する |
 | `folder('名前')` | 操作 | 入力を折りたたみに入れる。開くと、その名前の操作を実行する |
 | `avatarMark('🎶')` | `user` の真偽の項目 | 真の間、アバターの上に舞わせる |
@@ -201,7 +201,19 @@ export default definePlugin(host => ({
 
 ### host
 
-渡る `host` の口は [`packages/honiplug-kit/plugin.ts`](../packages/honiplug-kit/plugin.ts) の `Host` に、型と説明がある
+`app` は引数を取らない。本体の口は、宣言や `definePlugin` の中で `useHost()` から取る
+
+```ts
+export const hello = app('hello', () => {
+	const { api, settings, t } = useHost();
+	// ...
+});
+```
+
+`useHost()` は、始まる時に同期で動く所でだけ使える（`await` の後では使えない）
+宣言と `definePlugin` で同じ物を使う時は、`const useSession = perHost(host => ...)` で、1回の起動に1つだけ作る
+
+口は [`packages/honiplug-kit/plugin.ts`](../packages/honiplug-kit/plugin.ts) の `Host` に、型と説明がある
 
 - `policy` と `settings` が変わると、画面は読み直される。画面のほかで使う時は `onChange` で知る。`settings` に代入すると保存する
 - 操作のほかで状態が変わった時は、その状態を `changes` に書いた操作を `invoke()` して、画面へ伝える

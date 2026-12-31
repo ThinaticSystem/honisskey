@@ -22,14 +22,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 >
 	<!-- Read as a part of the name, if they were not hidden -->
 	<MkLoading v-if="form.busy" :em="true" aria-hidden="true"/>
-	<i v-else-if="icon?.startsWith('ti ')" :class="icon" aria-hidden="true"></i>
-	<MkEmoji v-else-if="icon != null" :emoji="icon" ignoreMuted aria-hidden="true"/>
+	<SurfaceIcon v-else-if="icon != null" :surface="surface" :icon="icon"/>
 	{{ name }}
 </MkButton>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue';
+import SurfaceIcon from './SurfaceIcon.vue';
 import { isOffered } from './offered.js';
 import { placeOutline } from './outline.js';
 import { refusalText } from './texts.js';

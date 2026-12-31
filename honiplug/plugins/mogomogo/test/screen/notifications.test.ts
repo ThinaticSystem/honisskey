@@ -16,7 +16,7 @@ const permission = { permission: 'granted', maxActions: 2, requestPermission: vi
 
 function open() {
 	const fake = createFakeHost();
-	const session = createSession(fake.host, () => {});
+	const session = createSession(fake.host);
 	return { ...fake, ...session, ...createNotifications(fake.host, session) };
 }
 
