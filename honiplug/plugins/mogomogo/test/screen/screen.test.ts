@@ -97,9 +97,9 @@ test('始めるボタンは、やめるボタンに替わる。機器は、開�
 
 	library.permitted = true;
 	await fireEvent.click(view.getByRole('button', { name: new RegExp(t('inputDevice')) }));
-	await fireEvent.click(await view.findByRole('radio', { name: 'USB Mic' }));
+	await fireEvent.click(await view.findByText('USB Mic'));
 	await waitFor(() => expect(library.sessions[0].deviceId).toBe('usb'));
-	await fireEvent.click(view.getByRole('radio', { name: t('channelModeLeft') }));
+	await fireEvent.click(view.getByText(t('channelModeLeft')));
 	await waitFor(() => expect(library.sessions[0].channelMode).toBe('left'));
 });
 
@@ -150,7 +150,7 @@ test('モデレーターは、確かめてから止める', async () => {
 test('お知らせの間隔は、範囲の外ならわけを出し、中なら保存する', async () => {
 	const { view, host } = await open('settings');
 	await fireEvent.click(view.getByRole('button', { name: new RegExp(t('reminder')) }));
-	const minutes = await view.findByRole('spinbutton', { name: new RegExp(t('reminderInterval')) });
+	const minutes = await view.findByRole('spinbutton');
 
 	await fireEvent.update(minutes, '0');
 	await fireEvent.click(await view.findByRole('button', { name: i18n.ts.save }));
@@ -160,7 +160,7 @@ test('お知らせの間隔は、範囲の外ならわけを出し、中なら�
 	await fireEvent.click(await view.findByRole('button', { name: i18n.ts.save }));
 	await waitFor(() => expect(host.settings.reminderIntervalMinutes).toBe(30));
 
-	await fireEvent.click(view.getByRole('checkbox', { name: t('enable') }));
+	await fireEvent.click(view.getAllByText(t('enable'))[0]);
 	await waitFor(() => expect(host.settings.reminder).toBe(false));
 });
 

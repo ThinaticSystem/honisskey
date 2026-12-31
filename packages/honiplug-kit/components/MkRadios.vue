@@ -4,31 +4,31 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div :class="{ [$style.vertical]: vertical }" role="radiogroup" :aria-labelledby="`${groupId}-label`">
-	<div :id="`${groupId}-label`" :class="$style.label">
+<div :class="{ [$style.vertical]: vertical }">
+	<div :class="$style.label">
 		<slot name="label"></slot>
 	</div>
 
 	<div :class="$style.body">
 		<div
-			v-for="(option, index) in options"
+			v-for="option in options"
 			:key="getKey(option.value)"
 			v-adaptive-border
 			:class="[$style.optionRoot, { [$style.disabled]: option.disabled, [$style.checked]: model === option.value }]"
+			:aria-checked="model === option.value"
+			:aria-disabled="option.disabled"
+			role="checkbox"
 			@click="toggle(option)"
 		>
 			<input
 				type="radio"
-				:name="groupId"
-				:checked="model === option.value"
-				:aria-labelledby="`${groupId}-${index}`"
 				:disabled="option.disabled"
 				:class="$style.optionInput"
 			>
 			<span :class="$style.optionButton">
 				<span></span>
 			</span>
-			<div :id="`${groupId}-${index}`" :class="$style.optionContent">
+			<div :class="$style.optionContent">
 				<i v-if="option.icon" :class="[$style.optionIcon, option.icon]" :style="option.iconStyle"></i>
 				<div>
 					<slot v-if="option.slotId != null" :name="`option-${option.slotId as SlotNames}`"></slot>
@@ -64,8 +64,6 @@ export type MkRadiosOption<T = OptionValue, S = string> = {
 </script>
 
 <script setup lang="ts" generic="const T extends MkRadiosOption">
-import { useId } from 'vue';
-
 defineProps<{
 	options: T[];
 	vertical?: boolean;
@@ -80,7 +78,6 @@ defineSlots<{
 	[K in `option-${SlotNames}`]: () => void;
 }>();
 
-const groupId = useId();
 const model = defineModel<T['value']>({ required: true });
 
 function getKey(value: OptionValue): PropertyKey {

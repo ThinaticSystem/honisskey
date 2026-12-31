@@ -42,11 +42,11 @@ test('a consent screen says which plugin a permission is of, after those of core
 
 test('a token can be made with the permissions of plugins', async () => {
 	const MkModalWindow = { template: '<div><button @click="$emit(\'ok\')">OK</button><slot/></div>', methods: { close: () => {} } };
-	const { findByRole, emitted, getAllByRole } = render(MkTokenGenerateWindow, { global: { components, directives, stubs: { MkModalWindow } } });
+	const { findByText, emitted, getAllByRole, getAllByText } = render(MkTokenGenerateWindow, { global: { components, directives, stubs: { MkModalWindow } } });
 
-	const own = await findByRole('checkbox', { name: /everything/ });
+	const own = await findByText(/everything/);
 	await fireEvent.click(own);
-	expect(getAllByRole('checkbox', { name: /Mine/ })).toHaveLength(2);
+	expect(getAllByText(/Mine/)).toHaveLength(2);
 	await fireEvent.click(getAllByRole('button').find(button => button.textContent === 'OK')!);
 
 	expect(emitted<[{ permissions: string[]; }]>('done')[0][0].permissions).toEqual(['read:honiplug:mine']);

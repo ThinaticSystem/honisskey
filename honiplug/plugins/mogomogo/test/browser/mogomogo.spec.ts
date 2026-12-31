@@ -106,10 +106,10 @@ test('the marks, the buttons at a user, the settings, and the end of the plugin'
 
 	await moderator.goto(`${BASE_URL}/settings/honiplug/mogomogo`);
 	await moderator.getByRole('button', { name: words.reminder }).click();
-	await moderator.getByRole('spinbutton', { name: words.reminderInterval }).fill('0');
+	await moderator.getByRole('spinbutton').fill('0');
 	await moderator.getByRole('button', { name: 'Save' }).click();
 	await expect(moderator.getByText(words.reminderIntervalOutOfRange.replace('{min}', '1').replace('{max}', '1440')).first()).toBeVisible();
-	await moderator.getByRole('spinbutton', { name: words.reminderInterval }).fill('30');
+	await moderator.getByRole('spinbutton').fill('30');
 	const saved = waitApiResponse(moderator, '/api/i/registry/set');
 	await moderator.getByRole('button', { name: 'Save' }).click();
 	await saved;

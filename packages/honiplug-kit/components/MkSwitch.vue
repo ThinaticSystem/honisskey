@@ -8,8 +8,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<input
 		ref="input"
 		type="checkbox"
-		:checked="toValue(checked)"
-		:aria-labelledby="labelId"
 		:disabled="disabled"
 		:class="$style.input"
 		@click="toggle"
@@ -18,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<span v-if="!noBody" :class="$style.body">
 		<!-- TODO: 無名slotの方は廃止 -->
 		<span :class="$style.label">
-			<span :id="labelId" @click="toggle">
+			<span @click="toggle">
 				<slot name="label"></slot><slot></slot>
 			</span>
 			<span v-if="helpText" v-tooltip:dialog="helpText" class="_button _help" :class="$style.help"><i class="ti ti-help-circle"></i></span>
@@ -29,7 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { toRefs, toValue, useId } from 'vue';
+import { toRefs } from 'vue';
 import type { Ref } from 'vue';
 import XButton from '@/components/MkSwitch.button.vue';
 import { haptic } from '@/utility/haptic.js';
@@ -40,8 +38,6 @@ const props = defineProps<{
 	helpText?: string;
 	noBody?: boolean;
 }>();
-
-const labelId = useId();
 
 const emit = defineEmits<{
 	(ev: 'update:modelValue', v: boolean): void;
