@@ -10,7 +10,7 @@ on:
       # for permissions
       - packages/misskey-js/**
       # for the tests of HoniPlug
-      - plugin-sources/**
+      - honiplug/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml
   pull_request:
@@ -21,7 +21,7 @@ on:
       # for permissions
       - packages/misskey-js/**
       # for the tests of HoniPlug
-      - plugin-sources/**
+      - honiplug/**
       - .github/workflows/test-backend.yml
       - .github/misskey/test.yml
   workflow_dispatch:
@@ -145,8 +145,8 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./packages/backend/coverage/coverage-final.json
 
-  plugins:
-    name: E2E tests (plugins)
+  honiplug:
+    name: E2E tests (HoniPlug)
     runs-on: ubuntu-latest
 
     services:
@@ -180,12 +180,12 @@ jobs:
         run: cp .github/misskey/test.yml .config
       - name: Build
         run: pnpm build
-      # Builds the plugins from plugin-sources and sets what each test needs
+      # Builds the HoniPlug plugins and sets what each test needs
       - name: Test
-        run: pnpm --filter backend test:plugins
-      # What the plugins are built with was installed by the step before
-      - name: Type check of the plugins
-        run: pnpm exec tsc -p plugin-sources/plugins
+        run: pnpm --filter backend test:honiplug
+      # What they are built with was installed by the step before
+      - name: Type check of the HoniPlug plugins
+        run: pnpm exec tsc -p honiplug/plugins
 
   migration:
     name: Migration tests (backend)

@@ -84,7 +84,7 @@ export class AuthenticateService implements OnApplicationShutdown {
 
 				return [user, {
 					id: accessToken.id,
-					// The user allowed those of plugins to the token, which loses them when a plugin is revoked
+					// The user allowed those of HoniPlug to the token, which loses them when a plugin is revoked
 					permission: app.permission.filter(permission => !isHoniPlugPermission(permission) || accessToken.permission.includes(permission)),
 				} as MiAccessToken];
 			} else {

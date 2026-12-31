@@ -6,8 +6,8 @@
 // Builds plugins, whole: the server side (`guest/`, a WebAssembly component), the screen (`screen/`), and the words.
 // Needs what `pnpm install` at the top of the repository installs. What plugins/pnpm-lock.yaml pins is installed here.
 //
-// usage: node plugin-sources/build.mjs [--out <dir>] [--adapter <plugin name>=<dir>]... [<plugin name>...]
-// Without names: mogomogo. Without --out: `plugins/` of the repository, where a server looks for plugins.
+// usage: node honiplug/build.mjs [--out <dir>] [--adapter <plugin name>=<dir>]... [<plugin name>...]
+// Without names: mogomogo. Without --out: `honiplug-plugins/` of the repository, where a server looks for plugins.
 // `--adapter`: with modules and manifest changes of your own (plugins/build.mjs, plugins/mogomogo/README.md).
 // What is under <out>/<name> is made again.
 
@@ -22,7 +22,7 @@ const plugins = join(import.meta.dirname, 'plugins');
 
 const { values, positionals } = parseArgs({
 	options: {
-		out: { type: 'string', default: join(import.meta.dirname, '../plugins') },
+		out: { type: 'string', default: join(import.meta.dirname, '../honiplug-plugins') },
 		adapter: { type: 'string', multiple: true, default: [] },
 	},
 	allowPositionals: true,

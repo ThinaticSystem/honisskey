@@ -70,7 +70,7 @@ export class HoniPlugService implements OnModuleInit {
 
 	@bindThis
 	public onModuleInit() {
-		const dir = process.env.HONIPLUG_PLUGINS_DIR ?? resolve(this.config.rootDir, 'plugins');
+		const dir = process.env.HONIPLUG_PLUGINS_DIR ?? resolve(this.config.rootDir, 'honiplug-plugins');
 		if (!fs.existsSync(dir)) return;
 
 		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

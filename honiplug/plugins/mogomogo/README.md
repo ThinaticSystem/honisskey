@@ -9,7 +9,7 @@
 | `screen/*.vue` | 置く所ごとの部品 |
 | `test/` | 画面側の試験 |
 
-画面側の試験は、リポジトリの一番上で `pnpm --dir plugin-sources/plugins install` の後に `pnpm --filter frontend test:plugins`、サーバー側は `pnpm --filter backend test:plugins mogomogo` です。
+画面側の試験は、リポジトリの一番上で `pnpm --dir honiplug/plugins install` の後に `pnpm --filter frontend test:honiplug`、サーバー側は `pnpm --filter backend test:honiplug mogomogo` です。
 
 # 通話サーバーを差し替える
 
@@ -39,10 +39,10 @@ Node の機能や、ほかのパッケージは使えません（`mogomogo` は�
 リポジトリの一番上で（Node と pnpm が要ります）:
 
 ```sh
-node plugin-sources/build.mjs --adapter mogomogo=/path/to/my-call-server
+node honiplug/build.mjs --adapter mogomogo=/path/to/my-call-server
 ```
 
-`plugins/mogomogo/` ができます。ほかの所に書く時は `--out <ディレクトリ>` を足します。
+`honiplug-plugins/mogomogo/` ができます。ほかの所に書く時は `--out <ディレクトリ>` を足します。
 
 ## 3. サーバーで承認する
 
@@ -53,7 +53,7 @@ allowedPrivateNetworks: ['192.0.2.10/32']
 ```
 
 1. 環境変数を設定して、サーバーを（再）起動します。例では `HONIPLUG_PLUGIN_MOGOMOGO__API_KEY`（通話サーバーの鍵）です
-2. コントロールパネル → サーバーのプラグイン で、モゴモゴの「送り先」が自分の通話サーバーになっていることを確かめて、有効にします
+2. コントロールパネル → HoniPlug で、モゴモゴの「送り先」が自分の通話サーバーになっていることを確かめて、有効にします
 3. 接続先の URL を変える時は、同じ画面の設定で変えて保存します
 
 部品を組み立て直すと内容が変わるので、もう一度承認するまで動きません。

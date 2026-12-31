@@ -8,7 +8,7 @@
 
 import { test, expect } from '../e2e/fixtures.js';
 import { api, registerUser, resetState, signIn, waitApiResponse } from '../e2e/shared.js';
-import words from '../../../../plugin-sources/plugins/mogomogo/locale.en-US.json' with { type: 'json' };
+import words from '../../../../honiplug/plugins/mogomogo/locale.en-US.json' with { type: 'json' };
 import { startCallServer } from './call-server.js';
 import type { Browser, Page } from 'playwright';
 import type { RegisteredUser } from '../e2e/shared.js';

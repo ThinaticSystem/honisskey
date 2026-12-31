@@ -22,7 +22,7 @@ plugins/hello/
 ```
 
 ```sh
-node plugin-sources/build.mjs hello      # plugins/hello/ にできる
+node honiplug/build.mjs hello      # honiplug-plugins/hello/ にできる
 ```
 
 自分の物にする時は、ディレクトリを複製して、名前を置き換える
@@ -36,7 +36,7 @@ node plugin-sources/build.mjs hello      # plugins/hello/ にできる
 画面側は Vue の部品をそのまま書ける。型は次で確かめる
 
 ```sh
-pnpm --filter frontend exec vue-tsc --noEmit -p ../../plugin-sources/tsconfig.screen.json
+pnpm --filter frontend exec vue-tsc --noEmit -p ../../honiplug/tsconfig.screen.json
 ```
 
 ## マニフェストの項目

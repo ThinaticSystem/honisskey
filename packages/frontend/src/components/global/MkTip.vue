@@ -29,7 +29,7 @@ const props = withDefaults(defineProps<{
 	warn: false,
 });
 
-// Those of plugins are kept beside those of core, and are hidden with them
+// Those of HoniPlug are kept beside those of core, and are hidden with them
 const key = props.k as typeof TIPS[number];
 const isClosed = computed(() => store.r.tips.value[key] || TIPS.every(tip => store.r.tips.value[tip]));
 

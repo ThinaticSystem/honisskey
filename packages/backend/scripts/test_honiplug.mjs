@@ -4,7 +4,7 @@
  */
 
 // Builds the plugins that the e2e tests of HoniPlug need, and runs those tests on a server with them.
-// usage: node scripts/test_plugins.mjs [host] [mogomogo] [rooms]
+// usage: node scripts/test_honiplug.mjs [host] [mogomogo] [rooms]
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { parse } from '@bytecodealliance/jco-transpile/wasm-tools';
 
 const backend = join(import.meta.dirname, '..');
-const sources = join(backend, '../../plugin-sources/plugins');
+const sources = join(backend, '../../honiplug/plugins');
 const root = mkdtempSync(join(tmpdir(), 'honiplug-e2e-'));
 
 const build = (out, ...args) => execFileSync(process.execPath, ['build.mjs', ...args.slice(0, -1), out, args.at(-1)], { cwd: sources, stdio: 'inherit' });
@@ -62,7 +62,7 @@ try {
 		const plugins = join(root, name);
 		await prepare(plugins);
 
-		const { status } = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', '--run', '--config', 'vitest.config.plugin.ts', ...files], {
+		const { status } = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', '--run', '--config', 'vitest.config.honiplug.ts', ...files], {
 			cwd: backend,
 			stdio: 'inherit',
 			env: {

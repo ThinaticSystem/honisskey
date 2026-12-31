@@ -45,7 +45,7 @@ export interface BroadcastTypes {
 		announcement: Packed<'Announcement'>;
 	};
 	honiPlugDisabled: { id: string; };
-	/** What a user may do with plugins can have changed */
+	/** What a user may do with HoniPlug plugins can have changed */
 	honiPlugPermissionsChanged: Record<string, never>;
 }
 

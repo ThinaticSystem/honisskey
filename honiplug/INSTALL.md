@@ -29,18 +29,18 @@ cp .config/example.yml .config/default.yml
 # .config/default.yml の url、db、redis を書き換え、setupPassword の行は先頭の # を外して値を入れる
 pnpm build
 pnpm migrate
-node plugin-sources/build.mjs mogomogo hello
+node honiplug/build.mjs mogomogo hello
 ```
 
-`node plugin-sources/build.mjs` は、名前を省くとモゴモゴだけを組み立てる
+`node honiplug/build.mjs` は、名前を省くとモゴモゴだけを組み立てる
 `--out <ディレクトリ>` で、書く所を変えられる
 
 ## 置き場所
 
-サーバーは、起動の時に `plugins/` の下を読む（`plugin-sources/build.mjs` の既定の書き先と同じ）
+サーバーは、起動の時に `honiplug-plugins/` の下を読む（`honiplug/build.mjs` の既定の書き先と同じ）
 
 ```text
-plugins/
+honiplug-plugins/
   mogomogo/
     manifest.json
     plugin.component.wasm   サーバー側があるもの
@@ -57,7 +57,7 @@ plugins/
 
 | 変数 | 既定 | 役割 |
 | --- | --- | --- |
-| `HONIPLUG_PLUGINS_DIR` | リポジトリの `plugins/` | プラグインを読むディレクトリ |
+| `HONIPLUG_PLUGINS_DIR` | リポジトリの `honiplug-plugins/` | プラグインを読むディレクトリ |
 | `HONIPLUG_PLUGIN_<ID>__<名前>` | 無し | プラグインに渡す秘密の値 |
 
 画面側のコードは開いた人のアカウントで動くので、中身を信じられる物だけを承認する
@@ -91,7 +91,7 @@ pnpm start
 
 初めての起動なら、ブラウザーで開いて、管理者のアカウントを作る（`setupPassword` を使う）
 
-1. コントロールパネル → サーバーのプラグイン（HoniPlug）（`/admin/honiplug`）を開く
+1. コントロールパネル → HoniPlug（`/admin/honiplug`）を開く
 2. プラグインの項目を開き、「このプラグインができること」を読む
    - 外部への通信、秘密の値、追加する API、受け取るイベント、画面側のコードの有無
 3. 要る設定を書いて保存する（モゴモゴで書くのは App ID だけで、App Token は起動の時の環境変数）
@@ -117,7 +117,7 @@ curl -s http://localhost:3000/api/admin/honiplug/update -H 'content-type: applic
 
 ## 更新
 
-1. 新しい版を組み立てる（`node plugin-sources/build.mjs mogomogo`）
+1. 新しい版を組み立てる（`node honiplug/build.mjs mogomogo`）
 2. サーバーを再起動する
 3. 「再承認が必要」なら、中身を読んで承認し直す
 
@@ -135,7 +135,7 @@ curl -s http://localhost:3000/api/admin/honiplug/update -H 'content-type: applic
 | 一時的に止める | 「無効にする」 | 承認と設定<br>宣言で「無効にした後も動く」とした後片付けは続く |
 | 完全に止める | 「承認を取り消す」 | 設定<br>何も動かない |
 | データも消す | 「データを削除」（承認も取り消される） | プラグインのファイル |
-| ファイルも消す | サーバーを止めて `plugins/<id>/` を消す | 保存したデータ（管理の画面に「ファイルがありません」と出て、「データを削除」できる） |
+| ファイルも消す | サーバーを止めて `honiplug-plugins/<id>/` を消す | 保存したデータ（管理の画面に「ファイルがありません」と出て、「データを削除」できる） |
 
 - 無効にするか承認を取り消すと、開いているタブの画面側も止まる  
   リアルタイムモードを切っている利用者のタブは、すぐには止まらず、次にプラグインの API を呼んだ時に止まる  

@@ -40,7 +40,7 @@ export function parseOutput(json: string): any {
 	return JSON.parse(json);
 }
 
-/** The functions of `honiplug:host`, which plugins call (`plugin-sources/wit`) */
+/** The functions of `honiplug:host`, which plugins call (`honiplug/wit`) */
 @Injectable()
 export class HoniPlugHostCallService {
 	private logger: Logger;

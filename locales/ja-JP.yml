@@ -1431,10 +1431,10 @@ urlPreviewSensitiveListDescription: "スペースで区切るとAND指定にな�
 pixelatedZoom: "ピクセルアート拡大モード"
 
 _honiplug:
-  title: "サーバーのプラグイン（HoniPlug）"
+  title: "HoniPlug"
   settingsBanner: "サーバー管理者が導入した各種HoniPlugプラグインの設定をすることができます。"
   notNow: "今はできません"
-  permissionOfPlugin: "プラグイン {name}（{id}）で{access}: {description}"
+  permissionOfPlugin: "HoniPlugのプラグイン {name}（{id}）で{access}: {description}"
   restartNote: "プラグインの追加や更新は、サーバーを再起動すると反映されます。"
   changedNote: "中身が前に承認した物と違います。承認し直すまで、このプラグインは動きません。"
   missingNote: "プラグインのファイルがなく、保存したデータだけが残っています。"
@@ -2642,8 +2642,8 @@ _permissions:
   "read:admin:stream": "管理者用のWebsocket APIを使う"
   "write:admin:ad": "広告を操作する"
   "read:admin:ad": "広告を見る"
-  "read:admin:honiplug": "サーバーのプラグインを見る"
-  "write:admin:honiplug": "サーバーのプラグインを操作する"
+  "read:admin:honiplug": "HoniPlugのプラグインを見る"
+  "write:admin:honiplug": "HoniPlugのプラグインを操作する"
   "write:invite-codes": "招待コードを作成する"
   "read:invite-codes": "招待コードを取得する"
   "write:clip-favorite": "クリップのいいねを操作する"
@@ -3177,7 +3177,7 @@ _moderationLogTypes:
   deleteGalleryPost: "ギャラリーの投稿を削除"
   deleteChatRoom: "ダイレクトメッセージのグループを削除"
   updateProxyAccountDescription: "プロキシアカウントの説明を更新"
-  updateHoniPlug: "サーバーのプラグインを変更"
+  updateHoniPlug: "HoniPlugのプラグインを変更"
 
 _fileViewer:
   title: "ファイルの詳細"

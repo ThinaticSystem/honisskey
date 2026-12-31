@@ -8,7 +8,7 @@ on:
     paths:
       - packages/frontend/**
       - packages/honiplug-kit/**
-      - plugin-sources/**
+      - honiplug/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -21,7 +21,7 @@ on:
     paths:
       - packages/frontend/**
       - packages/honiplug-kit/**
-      - plugin-sources/**
+      - honiplug/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -58,10 +58,10 @@ jobs:
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ./packages/frontend/coverage/coverage-final.json
-    - name: Test (screens of plugins)
+    - name: Test (screens of HoniPlug plugins)
       run: |
-        pnpm --dir plugin-sources/plugins install --frozen-lockfile
-        pnpm --filter frontend test:plugins
+        pnpm --dir honiplug/plugins install --frozen-lockfile
+        pnpm --filter frontend test:honiplug
 
   e2e:
     name: E2E tests (frontend)
@@ -102,12 +102,12 @@ jobs:
     - name: Test
       run: pnpm start-server-and-test start:test http://localhost:61812 "pnpm --filter frontend test:e2e"
       timeout-minutes: 15
-    - name: Test (plugins)
+    - name: Test (HoniPlug)
       run: |
-        node plugin-sources/build.mjs --out "$HONIPLUG_PLUGINS_DIR" --adapter mogomogo=plugin-sources/plugins/mogomogo/examples/call-server-rooms mogomogo
-        pnpm start-server-and-test start:test http://localhost:61812 "pnpm --filter frontend test:e2e:plugins"
+        node honiplug/build.mjs --out "$HONIPLUG_PLUGINS_DIR" --adapter mogomogo=honiplug/plugins/mogomogo/examples/call-server-rooms mogomogo
+        pnpm start-server-and-test start:test http://localhost:61812 "pnpm --filter frontend test:e2e:honiplug"
       env:
-        HONIPLUG_PLUGINS_DIR: ${{ runner.temp }}/plugins
+        HONIPLUG_PLUGINS_DIR: ${{ runner.temp }}/honiplug-plugins
         HONIPLUG_PLUGIN_MOGOMOGO__API_KEY: secret-of-rooms
       timeout-minutes: 15
     - uses: actions/upload-artifact@v7
@@ -116,4 +116,4 @@ jobs:
         name: playwright-e2e-artifacts
         path: |
           packages/frontend/test/e2e/artifacts
-          packages/frontend/test/e2e-plugins/artifacts
+          packages/frontend/test/e2e-honiplug/artifacts

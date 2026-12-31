@@ -11,9 +11,9 @@ const core = path.resolve(import.meta.dirname, '../src');
 const kit = path.resolve(import.meta.dirname, '../../honiplug-kit');
 
 /** Components that are in the kit instead of the client are read from there, by the names they had: nothing that uses them changes */
-export default function pluginKitComponents(): Plugin {
+export default function pluginHoniplugKit(): Plugin {
 	return {
-		name: 'kit-components',
+		name: 'honiplug-kit',
 		enforce: 'pre',
 		resolveId(source, importer) {
 			if (!source.endsWith('.vue')) return null;

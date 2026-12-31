@@ -14,7 +14,7 @@ import { DI } from '@/di.js';
 
 export type Router = Nirax<typeof ROUTE_DEF>;
 
-/** Those of plugins are after all of core, and before the one for what is not found */
+/** Those of HoniPlug are after all of core, and before the one for what is not found */
 const routes = ROUTE_DEF.toSpliced(-1, 0, ...(instance.honiPlugClients ?? []).flatMap(({ client }) => client.pages ?? []).map(({ path }) => ({
 	path: `${path}/:rest(*)?`,
 	component: page(() => import('@/pages/honiplug.vue')),

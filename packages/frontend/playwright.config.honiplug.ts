@@ -7,8 +7,8 @@ import { defineConfig } from '@playwright/test';
 import base from './playwright.config.js';
 
 export default defineConfig(base, {
-	testDir: './test/e2e-plugins',
-	outputDir: './test/e2e-plugins/artifacts',
+	testDir: './test/e2e-honiplug',
+	outputDir: './test/e2e-honiplug/artifacts',
 	use: {
 		launchOptions: {
 			args: [

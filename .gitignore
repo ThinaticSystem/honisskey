@@ -84,5 +84,5 @@ vite.config.local-dev.ts.timestamp-*
 # Affinity
 *.af~lock~
 
-# installed plugins of HoniPlug
-/plugins/
+# Installed HoniPlug plugins
+/honiplug-plugins/

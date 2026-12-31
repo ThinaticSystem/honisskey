@@ -5734,7 +5734,7 @@ export interface Locale extends ILocale {
     "pixelatedZoom": string;
     "_honiplug": {
         /**
-         * サーバーのプラグイン（HoniPlug）
+         * HoniPlug
          */
         "title": string;
         /**
@@ -5746,7 +5746,7 @@ export interface Locale extends ILocale {
          */
         "notNow": string;
         /**
-         * プラグイン {name}（{id}）で{access}: {description}
+         * HoniPlugのプラグイン {name}（{id}）で{access}: {description}
          */
         "permissionOfPlugin": ParameterizedString<"name" | "id" | "access" | "description">;
         /**
@@ -10062,11 +10062,11 @@ export interface Locale extends ILocale {
          */
         "read:admin:ad": string;
         /**
-         * サーバーのプラグインを見る
+         * HoniPlugのプラグインを見る
          */
         "read:admin:honiplug": string;
         /**
-         * サーバーのプラグインを操作する
+         * HoniPlugのプラグインを操作する
          */
         "write:admin:honiplug": string;
         /**
@@ -11992,7 +11992,7 @@ export interface Locale extends ILocale {
          */
         "updateProxyAccountDescription": string;
         /**
-         * サーバーのプラグインを変更
+         * HoniPlugのプラグインを変更
          */
         "updateHoniPlug": string;
     };

@@ -2,14 +2,14 @@ import path from 'node:path';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import { getConfig } from './vite.config.js';
 
-const plugins = path.resolve(import.meta.dirname, '../../plugin-sources/plugins');
+const plugins = path.resolve(import.meta.dirname, '../../honiplug/plugins');
 const kit = path.resolve(import.meta.dirname, '../honiplug-kit');
 
-// The screens of plugins, drawn by the real kit. Needs `pnpm --dir plugin-sources/plugins install`
+// The screens of plugins, drawn by the real kit. Needs `pnpm --dir honiplug/plugins install`
 export default mergeConfig(getConfig(), defineConfig({
 	plugins: [{
 		// What build.mjs replaces with the copies of the client is not installed beside the plugins
-		name: 'shared-with-plugins',
+		name: 'shared-with-honiplug',
 		enforce: 'pre',
 		async resolveId(source, importer) {
 			if (source === 'honiplug-kit') return path.join(kit, 'index.ts');
