@@ -77,7 +77,7 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 	private runnerOf(plugin: HoniPlug): HoniPlugRunner {
 		let runner = this.runners.get(plugin.id);
 		if (runner == null) {
-			runner = new HoniPlugWorkerRunner(plugin.files.get(plugin.manifest.component!)!, async (invocation, name, args) => {
+			runner = new HoniPlugWorkerRunner(plugin.files.get(plugin.manifest.server!.component)!, async (invocation, name, args) => {
 				try {
 					return await this.honiPlugHostCallService.call(invocation, name, args);
 				} catch (err) {
@@ -119,7 +119,7 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 		subjects: string[],
 		run: (runner: HoniPlugRunner, invocation: HoniPlugInvocation) => Promise<HoniPlugReply | void>,
 	): Promise<void> {
-		if (plugin.manifest.component == null) return;
+		if (plugin.manifest.server == null) return;
 
 		try {
 			const status = await this.honiPlugService.getStatus(plugin);

@@ -7,7 +7,6 @@
  * 止め忘れに気づくための、端末の通知: 続いている間ずっと出しておく物（やめるボタン付き）と、決まった間隔のお知らせ
  */
 
-import { computed, watch } from 'vue';
 import { showNotice } from './notice.js';
 import { nameOf } from './session/broadcasters.js';
 import type { Host, Notice } from 'honiplug-kit';
@@ -17,21 +16,21 @@ import type { Session } from './session/session.js';
 const SETTLE_MS = 800;
 
 /** ボタンの付いた通知を出せるか。ボタンで止められない通知は、かえって誤解を招くので出さない */
-export function canShowStatusNotification(): boolean {
+function canShowStatusNotification(): boolean {
 	if (!('Notification' in window) || !('actions' in window.Notification.prototype)) return false;
 	return ((window.Notification as { maxActions?: number }).maxActions ?? 0) > 0;
 }
 
-export const isNotificationPermitted = (): boolean => 'Notification' in window && window.Notification.permission === 'granted';
+const isNotificationPermitted = (): boolean => 'Notification' in window && window.Notification.permission === 'granted';
 
-export function createNotifications(host: Host, { settings, broadcasting, listening }: Session) {
+export function createNotifications(host: Host, { changes, settings, broadcasting, listening }: Session) {
 	const { t } = host;
 
 	/** 続いていること。何も続いていないか、設定で切ってあれば null */
-	const status = computed<Notice | null>(() => {
+	function status(): Notice | null {
 		const live = broadcasting.state.status === 'live';
 		const names = [...listening.ears.values()].map(ear => nameOf(ear.user));
-		if (!settings.statusNotification.value || (!live && names.length === 0)) return null;
+		if (!settings.statusNotification() || (!live && names.length === 0)) return null;
 
 		const lines = [];
 		const actions = [];
@@ -55,25 +54,35 @@ export function createNotifications(host: Host, { settings, broadcasting, listen
 				else if (action === 'foldAllEars') listening.foldAll();
 			},
 		};
-	});
+	}
 
 	let isShown = false;
 	let timer: number | undefined;
+	/** 見えている所。変わった時だけ、出し直す */
+	let written = 'null';
 
 	async function showStatus(): Promise<void> {
-		if (status.value != null) isShown = await host.notify(status.value);
+		const notice = status();
+		if (notice != null) isShown = await host.notify(notice);
 		else if (isShown) host.closeNotice('status');
-		if (status.value == null) isShown = false;
+		if (notice == null) isShown = false;
 	}
 
 	if (canShowStatusNotification()) {
-		watch(status, () => {
+		changes.subscribe(() => {
+			const current = JSON.stringify(status());
+			if (current === written) return;
+			written = current;
+
 			window.clearTimeout(timer);
 			timer = window.setTimeout(showStatus, SETTLE_MS);
 		});
 	}
 
 	return {
+		canShowStatus: canShowStatusNotification(),
+		isPermitted: isNotificationPermitted,
+
 		/** まだモゴモゴしていることを知らせる。画面を見ていればトースト、裏にあれば端末の通知 */
 		async remind(elapsedMs: number): Promise<void> {
 			const title = t('reminderTitle');
@@ -81,8 +90,9 @@ export function createNotifications(host: Host, { settings, broadcasting, listen
 			const isLooking = window.document.visibilityState === 'visible' && window.document.hasFocus();
 
 			// 続いていることの通知が出ていれば、それを鳴らして、通知を2件にしない
-			const notice: Notice = isShown && status.value != null
-				? { ...status.value, title: `${title} ${body}`, sticky: false }
+			const current = status();
+			const notice: Notice = isShown && current != null
+				? { ...current, title: `${title} ${body}`, sticky: false }
 				: { tag: 'reminder', title, body };
 
 			if (isLooking || !await host.notify(notice)) showNotice(host, `${title} ${body}`);
@@ -91,7 +101,7 @@ export function createNotifications(host: Host, { settings, broadcasting, listen
 		/** 使う設定なら、通知の許可を、わけを添えて求める。利用者の操作の中で呼ぶ */
 		async askPermission(): Promise<void> {
 			if (!('Notification' in window) || window.Notification.permission !== 'default') return;
-			if (!settings.reminder.value && !canShowStatusNotification()) return;
+			if (!settings.reminder() && !canShowStatusNotification()) return;
 
 			const asking = window.Notification.requestPermission();
 			showNotice(host, t('pleaseAllowNotification'));
@@ -100,3 +110,5 @@ export function createNotifications(host: Host, { settings, broadcasting, listen
 		},
 	};
 }
+
+export type Notifications = ReturnType<typeof createNotifications>;

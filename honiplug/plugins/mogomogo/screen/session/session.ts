@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, watch } from 'vue';
 import { announce } from 'honiplug-kit';
 import { createBroadcasters } from './broadcasters.js';
 import { createBroadcasting } from './broadcasting.js';
+import { createChanges } from './changes.js';
 import { createInputDevices } from './devices.js';
 import { createListening } from './listening.js';
 import { createNotificationSettings } from './notification-settings.js';
@@ -26,15 +26,18 @@ export function createSession(host: Host, onReminder: (elapsedMs: number) => voi
 	const { t } = host;
 	const me = host.user!;
 
+	const changes = createChanges();
+	host.onChange(changes.tell);
+
 	const loadConfig = createConfigLoader(host.api);
 	const settings = createNotificationSettings(host.settings);
-	const broadcasters = createBroadcasters(host.api);
-	const devices = createInputDevices(() => announce(t('deviceUnavailable')));
-	const listening = createListening({ host, loadConfig, gone: broadcasters.stopped });
-	const broadcasting = createBroadcasting({ host, loadConfig, devices, settings, onReminder });
+	const broadcasters = createBroadcasters(host.api, changes);
+	const devices = createInputDevices(changes, () => announce(t('deviceUnavailable')));
+	const listening = createListening({ host, changes, loadConfig, gone: broadcasters.stopped });
+	const broadcasting = createBroadcasting({ host, changes, loadConfig, devices, settings, onReminder });
 
-	const canSpeak = computed(() => host.policy('canMogomogo') === true);
-	const canListen = computed(() => host.policy('canListenMogomogo') === true);
+	const canSpeak = () => host.policy('canMogomogo') === true;
+	const canListen = () => host.policy('canListenMogomogo') === true;
 
 	host.stream('mogomogoingUsers', {
 		started(user: UserLite) {
@@ -59,7 +62,7 @@ export function createSession(host: Host, onReminder: (elapsedMs: number) => voi
 
 	/** 許可を求めずに取り直す。取れなくても、困らない */
 	const refreshDevices = (): void => {
-		if (canSpeak.value) broadcasting.loadDevices().catch(() => {});
+		if (canSpeak()) broadcasting.loadDevices().catch(() => {});
 	};
 
 	/** タブを閉じる時の後片付け。届かなくても、サーバーの時間切れで閉じる */
@@ -86,9 +89,16 @@ export function createSession(host: Host, onReminder: (elapsedMs: number) => voi
 	});
 
 	broadcasters.load();
-	watch(canSpeak, refreshDevices, { immediate: true });
+	refreshDevices();
+
+	let couldSpeak = canSpeak();
+	changes.subscribe(() => {
+		if (canSpeak() && !couldSpeak) refreshDevices();
+		couldSpeak = canSpeak();
+	});
 
 	return {
+		changes,
 		me,
 		canSpeak,
 		canListen,
@@ -100,8 +110,8 @@ export function createSession(host: Host, onReminder: (elapsedMs: number) => voi
 
 		/** その人のアバターに印を付けるか。聞けない人には、だれがモゴモゴしているかを見せない */
 		isMarked: (userId: string): boolean => userId === me.id
-			? broadcasting.live.value || broadcasters.has(userId)
-			: canListen.value && broadcasters.has(userId),
+			? broadcasting.isLive() || broadcasters.has(userId)
+			: canListen() && broadcasters.has(userId),
 
 		async stopAsModerator(userId: string): Promise<void> {
 			await host.api('admin/mogomogo/stop', { userId });

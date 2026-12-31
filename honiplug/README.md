@@ -33,7 +33,7 @@ AiScript のプラグインとは別の物で、利用者ではなく管理者�
 - サーバー: `packages/backend/src/core/honiplug/`（中の地図は `HoniPlugService.ts` の先頭）
 - 画面: `packages/frontend/src/honiplug/`（読み込みと一生は `plugins.ts`、置き場所は `slots.ts`、プラグインに渡す口は `host.ts`）
 - 画面を描く部品: `packages/honiplug-kit/`  
-  `components/` は、本体と共用のボタンなど。`surface/` は、宣言から画面を作る
+  Vue で書くのはここだけ。`components/` は、本体と共用のボタンなど。`surface/` は、宣言の状態と操作を描く。`places/` は、置き場所ごとの並べ方
 
 宣言のライブラリ [MSIE](https://github.com/ThinaticSystem/multi-surface-interface-exposer) は別のリポジトリで、`packages/honiplug-kit/package.json` がコミットを固定して読む  
 版を上げる時は、`msie` の URL のコミット（全桁）を替えて `pnpm install` する

@@ -14,7 +14,7 @@ import XPart from './part.js';
 import { filled } from './slots.js';
 
 defineProps<{
-	name: 'avatarOverlay' | 'userHeader' | 'userPopup' | 'adminUser';
+	name: 'avatar' | 'userHeader' | 'userPopup' | 'adminUser';
 	user: Misskey.entities.UserLite;
 }>();
 </script>

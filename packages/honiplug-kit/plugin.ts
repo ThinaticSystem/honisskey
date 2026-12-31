@@ -5,8 +5,8 @@
 
 // What the client and the screen of a plugin agree on
 
-import type { Component } from 'vue';
 import type * as Misskey from 'misskey-js';
+import type { Definition } from 'msie/core/app.js';
 import type { misskeyApi } from '@/utility/misskey-api.js';
 
 export type Dialog = {
@@ -36,26 +36,27 @@ export type StreamHandlers = Record<string, (body: any) => void> & {
 
 export type Host = {
 	id: string;
-	/** Reactive */
+	/** The name of the plugin, in the language of the user */
+	title: string;
 	user: Misskey.entities.MeDetailed & { token: string; } | null;
 
-	/** The value of a role policy of the plugin, by its own name. Reactive */
+	/** The value of a role policy of the plugin, by its own name */
 	policy: (name: string) => boolean | number | undefined;
 
 	/** A text of `locale.<language>.json`. The key can have dots; `{name}` is replaced with `args.name` */
 	t: (key: string, args?: Record<string, string | number>) => string;
 
-	/** The settings of the user for this plugin, with the defaults of `userSettings`. Assign to save. Reactive */
+	/** The settings of the user for this plugin, with the defaults of `userSettings`. Assign to save */
 	settings: Record<string, any>;
+
+	/** Called after `policy` or `settings` have changed. What is shown is read again without it */
+	onChange: (callback: () => void) => void;
 
 	/** Sends a request again when the server was too busy to start it */
 	api: typeof misskeyApi & ((endpoint: string, params?: Record<string, unknown>) => Promise<any>);
 
 	/** Not null when the user has turned real time off: read again at this interval instead of `stream` */
 	pollingIntervalInMs: number | null;
-
-	/** Whether the user wants the user interface to move. Reactive */
-	animation: () => boolean;
 
 	/** Joins a channel of the plugin, or `main` for its events to this user. Returns a function that leaves */
 	stream: (channel: string, handlers: StreamHandlers) => () => void;
@@ -77,28 +78,51 @@ export type Host = {
 	onStop: (callback: () => void) => void;
 };
 
-export type UserSlot = Component<{ user: Misskey.entities.UserLite; }>;
-
-export type Slots = {
-	/** By the path in the manifest. The component gets `path`, which can be below it */
-	pages?: Record<string, Component>;
-	/** By the name in the manifest */
-	widgets?: Record<string, Component>;
-	/** The content of the window that the button in the header of the timeline opens */
-	timelineButton?: Component;
-	settings?: Component;
-	/** Stays while the user goes from page to page */
-	persistent?: Component;
-
-	avatarOverlay?: UserSlot;
-	userHeader?: UserSlot;
-	userPopup?: UserSlot;
-	adminUser?: UserSlot;
-
-	navigation?: { visible: () => boolean; };
+/** What a place shows: a state or an operation of the declaration, by its name */
+export type Part = string | {
+	state: string;
+	/** Which operations go with it, in this order. Otherwise those on the things in it (`ref`) */
+	operations?: string[];
+	/** The page that a press on its text opens. In `persistent` only */
+	page?: string;
 };
 
-export type Setup = (host: Host) => Slots | Promise<Slots>;
+export type UserPart = {
+	/** On the thing `user` that has the id of the user who is shown */
+	operations: string[];
+	/** For the user themself, instead of `operations` */
+	own?: string[];
+};
+
+/** The places are those that the manifest can declare. How something looks in each of them is up to the kit */
+export type Screen = {
+	/** All that the plugin shows and can do, declared with MSIE */
+	app: Definition;
+
+	/** By the path in the manifest */
+	pages?: Record<string, Part[]>;
+	/** By the name in the manifest */
+	widgets?: Record<string, Part[]>;
+	/** In the window that the button in the header of the timeline opens */
+	timelineButton?: Part[];
+	settings?: Part[];
+	/** States whose things stay while the user goes from page to page */
+	persistent?: Part[];
+
+	/** A state that has things `user` with a field marked with `avatarMark` */
+	avatar?: string;
+	userHeader?: UserPart;
+	userPopup?: UserPart;
+	adminUser?: UserPart;
+
+	/** The user of Misskey that a thing is, by the names of MSIE. Those are drawn with their avatar and their name */
+	findUser?: (entity: string, id: string) => Misskey.entities.UserLite | null | undefined;
+	/** Someone is shown at `userHeader`, `userPopup` or `adminUser` */
+	userShown?: (user: Misskey.entities.UserLite) => void;
+};
+
+/** Null, when there is nothing for this user */
+export type Setup = (host: Host) => Screen | null | Promise<Screen | null>;
 
 /** The default export of an entry. `setup` runs once, before anything of the plugin is drawn */
 export function definePlugin(setup: Setup): Setup {

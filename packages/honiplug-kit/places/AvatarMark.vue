@@ -3,58 +3,61 @@ SPDX-FileCopyrightText: syuilo and misskey-project
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-<!-- モゴモゴしている人のアバターから、🎶が揺れながら飛ぶ。動きを止める設定では、右上に1つ置く -->
+<!-- An emoji that flies from an avatar, swaying. When the user wants nothing to move, one is at the top right -->
 <template>
 <div :class="$style.root" aria-hidden="true">
-	<template v-if="animated">
+	<template v-if="prefer.s.animation">
 		<span
-			v-for="(note, i) in notes"
+			v-for="(motion, i) in motions"
 			:key="i"
-			:class="$style.note"
+			:class="$style.flying"
 			:style="{
-				'--start': `${note.start * 42}cqw`,
-				'--lift': `${(1 - note.start ** 2) * 18}cqh`,
-				'--x': `${note.x}em`,
-				'--sway': `${note.sway}em`,
-				'--rotate': `${note.rotate}deg`,
-				'--size': note.size,
-				animationDelay: `${DURATION_SEC / NOTES * i}s`,
+				'--start': `${motion.start * 42}cqw`,
+				'--lift': `${(1 - motion.start ** 2) * 18}cqh`,
+				'--x': `${motion.x}em`,
+				'--sway': `${motion.sway}em`,
+				'--rotate': `${motion.rotate}deg`,
+				'--size': motion.size,
+				animationDelay: `${DURATION_SEC / COUNT * i}s`,
 				animationDuration: `${DURATION_SEC}s`,
 			}"
 			@animationiteration="respawn(i)"
-		><img :class="$style.emoji" :src="NOTE_URL" alt="" decoding="async" draggable="false"></span>
+		><img :class="$style.emoji" :src="url" alt="" decoding="async" draggable="false"></span>
 	</template>
-	<span v-else :class="$style.badge"><img :class="$style.emoji" :src="NOTE_URL" alt="" decoding="async" draggable="false"></span>
+	<span v-else :class="$style.badge"><img :class="$style.emoji" :src="url" alt="" decoding="async" draggable="false"></span>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
-import { pickMotion } from './note-motion.js';
-import type { NoteMotion } from './note-motion.js';
+import { computed, ref } from 'vue';
+import { char2twemojiFilePath } from '@@/js/emoji-base.js';
+import { pickMotion } from './mark-motion.js';
+import type { MarkMotion } from './mark-motion.js';
+import { prefer } from '@/preferences.js';
 
-defineProps<{
-	animated: boolean;
+const props = defineProps<{
+	emoji: string;
 }>();
 
-const NOTE_URL = '/twemoji/1f3b6.svg';
-/** 1周の間に湧く数。見えるのは1周の8割ほどなので、いつも1〜2個が見える */
-const NOTES = 2;
-/** 湧いてから消えるまで。全部同じにして、湧く順を保つ */
+const url = computed(() => char2twemojiFilePath(props.emoji));
+
+/** Each is seen for most of its round, so that there are always one or two */
+const COUNT = 2;
+/** The same for all, so that they keep their order */
 const DURATION_SEC = 3.6;
 
 let last: number | null = null;
 
-function spawn(): NoteMotion {
+function spawn(): MarkMotion {
 	const motion = pickMotion(last);
 	last = motion.start;
 	return motion;
 }
 
-const notes = ref(Array.from({ length: NOTES }, spawn));
+const motions = ref(Array.from({ length: COUNT }, spawn));
 
 function respawn(i: number): void {
-	notes.value[i] = spawn();
+	motions.value[i] = spawn();
 }
 </script>
 
@@ -93,15 +96,15 @@ function respawn(i: number): void {
 	}
 }
 
-.note,
+.flying,
 .badge {
 	position: absolute;
 	line-height: 1;
-	// 大きいアバターでは、20px で止めずに、アバターに合わせて大きくする
+	// Does not stop at 20px on a large avatar
 	font-size: clamp(8px, 40cqmin, max(20px, 28cqmin));
 }
 
-.note {
+.flying {
 	top: calc(30% - var(--lift));
 	left: calc(50% + var(--start));
 	margin-left: -0.5em;
@@ -124,7 +127,7 @@ function respawn(i: number): void {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.note {
+	.flying {
 		display: none;
 	}
 }

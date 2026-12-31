@@ -23,23 +23,23 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { initialDrafts } from './drafts.js';
 import { isOffered } from './offered.js';
 import SurfaceContent from './SurfaceContent.vue';
 import SurfaceField from './SurfaceField.vue';
 import SurfaceRun from './SurfaceRun.vue';
 import { refusalText } from './texts.js';
+import { isImmediate } from './vocabulary.js';
 import type { FormRequirement } from 'msie/adapter/dom.contract.js';
 import type { Surface } from './use-surface.js';
 
 const props = defineProps<{
 	surface: Surface;
 	form: FormRequirement;
-	/** Runs at each change, without a button: for settings */
-	immediate?: boolean;
 }>();
 
+const immediate = computed(() => isImmediate(props.form.run));
 const formEl = useTemplateRef('formEl');
 const drafts = ref(initialDrafts(props.form.fields));
 let isEdited = false;
@@ -53,7 +53,7 @@ watch(() => JSON.stringify(initialDrafts(props.form.fields)), () => {
 function edit(key: string, value: unknown): void {
 	drafts.value[key] = value;
 	isEdited = true;
-	if (props.immediate && !isRunning) void run();
+	if (immediate.value && !isRunning) void run();
 }
 
 async function run(): Promise<void> {
@@ -65,14 +65,14 @@ async function run(): Promise<void> {
 
 	if (JSON.stringify(drafts.value) !== sent) {
 		// Changed while it ran
-		if (props.immediate) await run();
+		if (immediate.value) await run();
 		return;
 	}
 
 	const invalid = formEl.value?.querySelector<HTMLElement>('[data-invalid] input');
 	if (!isDone && invalid != null) {
 		invalid.focus();
-	} else if (props.immediate || (isDone && props.form.reads == null)) {
+	} else if (immediate.value || (isDone && props.form.reads == null)) {
 		isEdited = false;
 		drafts.value = initialDrafts(props.form.fields);
 	}

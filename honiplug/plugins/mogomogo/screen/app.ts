@@ -4,21 +4,25 @@
  */
 
 /*
- * モゴモゴの状態と操作の宣言（MSIE）。画面の部品は、ここに書いた名前で引く
+ * モゴモゴの状態と操作の宣言（MSIE）。画面に出る物は、全部ここにある。どこに出すかは index.ts、どう描くかはキットが決める
  */
 
-import { app, derived, itemprop, operation, present, state, tone, valueText, weight } from 'msie';
+import { app, caller, current, derived, operation, present, shortValueText, state, tone, unitText, valueText, weight } from 'msie';
 import { choice, entity, fields, id, ref } from 'msie/schema/zod.js';
-import { watch } from 'vue';
+import { isVolumeAdjustable } from 'mogomogo/client';
 import { z } from 'zod';
-import { icon } from 'honiplug-kit';
+import { avatarMark, folder, icon, immediate } from 'honiplug-kit';
 import { nameOf } from './session/broadcasters.js';
 import { toRefusal } from './session/errors.js';
 import { REMINDER_INTERVAL_MINUTES } from './session/notification-settings.js';
 import type { ChannelMode } from 'mogomogo/client';
 import type { Host } from 'honiplug-kit';
 import type { UserLite } from './session/broadcasters.js';
+import type { Connection } from './session/connection.js';
 import type { Session } from './session/session.js';
+import type { Notifications } from './notifications.js';
+
+export const PAGE = '/mogomogo';
 
 /** 既定のデバイスを表す選択肢 */
 export const DEFAULT_DEVICE = '@default';
@@ -26,143 +30,128 @@ export const DEFAULT_DEVICE = '@default';
 /** 相手を指す入力 */
 type OnUser = { user: { id: string } };
 
-export const mogomogo = app('mogomogo', ({ host: { t, user: me }, session, askNotificationPermission }: {
+type Allowed = { speak: boolean; listen: boolean };
+
+export const mogomogo = app('mogomogo', ({ host: { t, title, navigate }, session, notifications }: {
 	host: Host;
 	session: Session;
-	askNotificationPermission: () => Promise<void>;
+	notifications: Notifications;
 }) => {
-	const { broadcasters, broadcasting, devices, listening, settings } = session;
-	const isModerator = me?.isAdmin === true || me?.isModerator === true;
+	const { me, broadcasters, broadcasting, devices, listening, settings } = session;
+	const isModerator = me.isAdmin === true || me.isModerator === true;
 
 	/** 失敗を、いまの言語の文にして投げ直す。入力は、宣言した形に MSIE が確かめてある */
-	const run = <TInput>(work: (input: TInput) => unknown, title?: string) => async (input: Record<string, unknown>): Promise<void> => {
+	const run = <TInput>(work: (input: TInput) => unknown, failed?: string) => async (input: Record<string, unknown>): Promise<void> => {
 		try {
 			await work(input as TInput);
 		} catch (error) {
-			throw toRefusal(t, error, title);
+			throw toRefusal(t, error, failed);
 		}
 	};
 
-	const reads: (() => unknown)[] = [];
-	/** Vue の値を読む状態 */
-	const reactiveState = (name: string, schema: z.ZodType, read: () => unknown) => {
-		reads.push(read);
-		return state(name, schema, { read });
-	};
+	//#region 見せない状態。操作の条件と、選択肢が依る
 
-	//#region 状態
-
-	const connection = {
-		listeners: z.int().meta({ title: t('_fields.listeners'), ...valueText(t('listenersCount')) }),
-		unreachable: z.boolean().meta({ title: t('reconnecting'), ...tone.warning }),
-	};
-
-	const broadcast = reactiveState('broadcast', fields({
-		live: z.boolean().meta({ title: t('mogomogoing') }),
-		...connection,
-		reconnecting: z.boolean().meta({ title: t('reconnectingMutteringConnection'), ...tone.warning }),
-		deviceUnavailable: z.boolean().meta({ title: t('deviceUnavailable'), ...tone.warning }),
-	}), () => {
-		const { listeners, unreachable, reconnecting } = broadcasting.state;
-		return { live: broadcasting.live.value, listeners, unreachable, reconnecting, deviceUnavailable: devices.state.unavailable };
+	const allowed = state('allowed', fields({ speak: z.boolean(), listen: z.boolean() }), {
+		read: () => ({ speak: session.canSpeak(), listen: session.canListen() }),
 	});
 
-	/** モゴモゴしている人か、聞き耳を立てている相手 */
-	const person = entity('user', fields({
-		id: id(t('_fields.userId')),
-		name: z.string().meta({ title: t('_fields.name') }),
-		acct: z.string().meta({ title: t('_fields.acct'), ...itemprop.identifier }),
-		listening: z.boolean().meta({ title: t('statusPrickingEarsTitle') }),
-		connecting: z.boolean().meta({ title: t('connecting') }),
-		...connection,
-		reconnecting: z.boolean().meta({ title: t('reconnectingConnection'), ...tone.warning }),
-		volume: z.number().meta({ title: t('_fields.volume') }),
-		blocked: z.boolean().meta({ title: t('tapToPlay') }),
-	}).meta({ title: t('_fields.user') }), { name: found => found.name });
+	const progress = state('progress', z.enum(['idle', 'starting', 'live', 'stopping']), { read: () => broadcasting.state.status });
 
-	function describe(found: UserLite) {
-		const ear = listening.ears.get(found.id);
-		return {
-			id: found.id,
-			name: nameOf(found),
-			acct: found.host == null ? `@${found.username}` : `@${found.username}@${found.host}`,
-			listening: ear != null,
-			connecting: ear != null && ear.session == null,
-			listeners: ear?.listeners ?? 0,
-			unreachable: ear?.unreachable ?? false,
-			reconnecting: ear?.reconnecting ?? false,
-			volume: ear?.volume ?? 1,
-			blocked: ear?.blocked ?? false,
-		};
-	}
+	/** 選べる入力デバイスと、いまの設定 */
+	const inputs = state('inputs', z.string(), {
+		read: () => JSON.stringify([devices.choices(), devices.state.id, devices.state.channelMode, broadcasting.state.inputChannelCount]),
+	});
 
-	/** 一覧は、聞ける人にだけ見せる。モデレーターは、聞けなくても、止める相手を指せる */
-	const visible = (users: Iterable<UserLite>) =>
-		session.canListen.value || isModerator ? [...users].filter(found => found.id !== me?.id).map(describe) : [];
+	const fetched = state('fetched', z.boolean(), { read: () => broadcasters.state.fetched });
+	const reminding = state('reminding', z.boolean(), { read: settings.reminder });
 
-	const broadcasterList = reactiveState('broadcasters', z.array(person), () => visible(broadcasters.users.value));
-	const mutedBroadcasters = reactiveState('mutedBroadcasters', z.array(person), () => visible(broadcasters.lookedUp.values()));
-	const listeningTo = reactiveState('listening', z.array(person), () => [...listening.ears.values()].map(ear => describe(ear.user)));
-
-	const notifications = reactiveState('notifications', fields({
-		reminder: z.boolean().meta({ title: t('reminder') }),
-		reminderIntervalMinutes: z.int().meta({ title: t('reminderInterval'), ...valueText(t('reminderEvery')) }),
-		statusNotification: z.boolean().meta({ title: t('statusNotification') }),
-	}), () => ({
-		reminder: settings.reminder.value,
-		reminderIntervalMinutes: settings.reminderIntervalMinutes.value,
-		statusNotification: settings.statusNotification.value,
-	}));
+	/** 許されていないことは、画面に出ない（呼び出し元に依る条件は、「いまはできない」ではなく「許されていない」になる） */
+	const whenAllowed = (isAllowed: (allowed: Allowed) => boolean) => derived([caller, allowed], ([, current]) => isAllowed(current as Allowed));
 
 	//#endregion
 
-	//#region 操作
+	//#region 自分のモゴモゴ
 
-	const { live, inTransition } = broadcasting;
-	/** 見せないが、操作の条件と選択肢が依る値 */
-	const conditions = reactiveState('conditions', z.string(), () => JSON.stringify([
-		session.canSpeak.value, session.canListen.value, live.value, inTransition.value,
-		devices.choices(), devices.state.id, devices.state.channelMode, broadcasting.state.inputChannelCount,
-	]));
+	/** つながりが乱れている間は、人数の代わりに、わけを1つだけ */
+	const describeConnection = ({ listeners, reconnecting, unreachable }: Connection) => ({
+		reconnecting,
+		unreachable: unreachable && !reconnecting,
+		listeners: reconnecting || unreachable ? null : listeners,
+	});
+	const connection = (reconnecting: string) => ({
+		reconnecting: z.boolean().meta({ title: reconnecting, ...tone.warning, ...icon('ti ti-refresh') }),
+		unreachable: z.boolean().meta({ title: t('reconnecting'), ...tone.warning, ...icon('ti ti-wifi-off') }),
+		listeners: z.int().meta({
+			title: t('_fields.listeners'),
+			...valueText(t('listenersCount')),
+			...shortValueText(t('listenersCountShort')),
+			...icon('ti ti-ear'),
+		}).nullable(),
+	});
 
-	const canChangeInput = derived([conditions], () => session.canSpeak.value && !inTransition.value);
-	const people = [broadcasterList, mutedBroadcasters, listeningTo];
+	const own = entity('broadcast', fields({
+		id: id(t('_fields.userId')),
+		live: z.boolean().meta({ title: t('mogomogoing') }),
+		...connection(t('reconnectingMutteringConnection')),
+		deviceUnavailable: z.boolean().meta({ title: t('deviceUnavailable'), ...tone.warning }),
+	}));
+	const describeOwn = () => ({
+		id: me.id,
+		live: broadcasting.isLive(),
+		...describeConnection(broadcasting.state),
+		...(broadcasting.isLive() ? {} : { listeners: null }),
+	});
+
+	const broadcast = state('broadcast', own.nullable(), {
+		read: () => session.canSpeak() ? { ...describeOwn(), deviceUnavailable: devices.state.unavailable } : null,
+	});
+	/** 続いている間だけある */
+	const onAir = state('onAir', entity(own, own.omit({ deviceUnavailable: true })).nullable(), {
+		read: () => broadcasting.isLive() ? describeOwn() : null,
+	});
+	const unavailable = state('unavailable', z.string().nullable(), {
+		read: () => session.canSpeak() || session.canListen() ? null : t('notAvailableForThisAccount'),
+	});
+
+	const canChange = derived([allowed, progress], ([current, status]) => (current as Allowed).speak && status !== 'starting' && status !== 'stopping');
 
 	const start = operation('start', {
-		when: derived([conditions], () => session.canSpeak.value && !live.value && !inTransition.value),
-		changes: [broadcast, conditions],
+		input: fields({ broadcast: ref(own, title, z.object({ live: z.literal(false) })) }),
+		changes: [broadcast, onAir, progress, inputs],
+		ensures: { broadcast: z.object({ live: z.literal(true) }) },
 		run: run(async () => {
-			await askNotificationPermission();
+			await notifications.askPermission();
 			await broadcasting.start();
 		}, t('failedToStart')),
 	});
 
 	const stop = operation('stop', {
-		when: derived([conditions], () => live.value && !inTransition.value),
-		changes: [broadcast, conditions],
+		input: fields({ broadcast: ref(own, title, z.object({ live: z.literal(true) })) }),
+		changes: [broadcast, onAir, progress],
+		ensures: { broadcast: z.object({ live: z.literal(false) }) },
 		run: run(broadcasting.stop),
 	});
 
 	const loadDevices = operation('loadDevices', {
-		changes: [conditions],
+		changes: [inputs],
 		run: run(() => broadcasting.loadDevices({ requestPermission: true })),
 	});
 
 	const selectDevice = operation('selectDevice', {
-		input: derived([conditions], () => fields({
+		input: derived([inputs], () => fields({
 			device: choice<Record<string, string>>(t('inputDevice'), {
 				[DEFAULT_DEVICE]: t('defaultDevice'),
 				...Object.fromEntries(devices.choices().map((device, i) => [device.id, device.label || `${t('inputDevice')} ${i + 1}`])),
 			}).meta({ default: devices.state.id ?? DEFAULT_DEVICE }),
 		})),
-		when: canChangeInput,
-		changes: [broadcast, conditions],
+		when: canChange,
+		changes: [broadcast, inputs],
 		run: run(({ device }: { device: string }) => broadcasting.selectDevice(device === DEFAULT_DEVICE ? null : device)),
 	});
 
 	const setChannelMode = operation('setChannelMode', {
 		// モノラルのデバイスでは、どれを選んでも同じ音になる。選んでいた物は覚えたままにする
-		input: derived([conditions], () => fields({
+		input: derived([inputs], () => fields({
 			mode: broadcasting.state.inputChannelCount === 1
 				? choice(t('channelMode'), { mono: t('channelModeMonoInput') }).meta({ default: 'mono' })
 				: choice(t('channelMode'), {
@@ -172,25 +161,80 @@ export const mogomogo = app('mogomogo', ({ host: { t, user: me }, session, askNo
 					stereo: t('channelModeStereo'),
 				}).meta({ default: devices.state.channelMode }),
 		})),
-		when: canChangeInput,
-		changes: [conditions],
+		when: canChange,
+		changes: [inputs],
 		run: run(({ mode }: { mode: ChannelMode }) => broadcasting.setChannelMode(mode)),
 	});
 
+	const openPage = operation('openPage', { when: whenAllowed(({ speak }) => speak), changes: [], run: () => navigate(PAGE) });
+
+	//#endregion
+
+	//#region ほかの人
+
+	const person = entity('user', fields({
+		id: id(t('_fields.userId')),
+		name: z.string().meta({ title: t('_fields.name') }),
+		mogomogoing: z.boolean().meta({ title: t('mogomogoing'), ...avatarMark('🎶') }),
+		listening: z.boolean().meta({ title: t('statusPrickingEarsTitle') }),
+		connecting: z.boolean().meta({ title: t('connecting') }),
+		volume: z.number().meta({ title: t('_fields.volume') }),
+		blocked: z.boolean().meta({ title: t('tapToPlay') }),
+	}).meta({ title: t('_fields.user') }), { name: found => found.name });
+	const describe = (user: UserLite) => {
+		const ear = listening.ears.get(user.id);
+		return {
+			id: user.id,
+			name: nameOf(user),
+			mogomogoing: session.isMarked(user.id),
+			listening: ear?.session != null,
+			connecting: ear != null && ear.session == null,
+			volume: ear?.volume ?? 1,
+			blocked: ear?.blocked ?? false,
+		};
+	};
+
+	const broadcasterList = state('broadcasters', z.array(person).nullable(), {
+		read: () => session.canListen() ? broadcasters.state.users.filter(user => user.id !== me.id).map(describe) : null,
+	});
+
+	/** ミュートしている人と自分を含む、モゴモゴしている人。利用者が出ている所で使う。聞けないモデレーターも、止める相手を指せる */
+	const known = state('known', z.array(person), {
+		read: () => {
+			const users = new Map([...broadcasters.state.users, ...broadcasters.lookedUp.values()].map(user => [user.id, user]));
+			if (broadcasting.isLive()) users.set(me.id, me);
+			return [...users.values()].filter(user => user.id === me.id || session.canListen() || isModerator).map(describe);
+		},
+	});
+
+	const heard = entity(person, person.extend({
+		...connection(t('reconnectingConnection')),
+		connecting: z.boolean().meta({ title: t('connecting'), ...icon('ti ti-plug-connected') }),
+	}));
+	const listeningTo = state('listening', z.array(heard), {
+		read: () => [...listening.ears.values()].map(ear => ({
+			...describe(ear.user),
+			...describeConnection(ear),
+			...(ear.session == null ? { listeners: null } : {}),
+		})),
+	});
+
+	const people = [broadcasterList, known, listeningTo];
+
 	const prickEars = operation('prickEars', {
-		input: fields({ user: ref(person, t('_fields.user'), z.object({ listening: z.literal(false) })) }),
-		when: derived([conditions], () => session.canListen.value),
+		input: fields({ user: ref(person, t('_fields.user'), z.object({ listening: z.literal(false), connecting: z.literal(false) })) }),
+		when: whenAllowed(({ listen }) => listen),
 		changes: people,
+		ensures: { user: z.object({ listening: z.literal(true) }) },
 		run: run(({ user }: OnUser) => listening.listen(broadcasters.find(user.id)!), t('failedToPrickEars')),
 	});
 
 	const foldEars = operation('foldEars', {
-		input: fields({ user: ref(person, t('_fields.user'), z.object({ listening: z.literal(true), connecting: z.literal(false) })) }),
+		input: fields({ user: ref(person, t('_fields.user'), z.object({ listening: z.literal(true) })) }),
 		changes: people,
+		ensures: { user: z.object({ listening: z.literal(false) }) },
 		run: run(({ user }: OnUser) => listening.fold(user.id)),
 	});
-
-	const foldAllEars = operation('foldAllEars', { changes: people, run: run(listening.foldAll) });
 
 	const resumePlayback = operation('resumePlayback', {
 		input: fields({ user: ref(person, t('_fields.user'), z.object({ blocked: z.literal(true) })) }),
@@ -200,74 +244,103 @@ export const mogomogo = app('mogomogo', ({ host: { t, user: me }, session, askNo
 
 	const setVolume = operation('setVolume', {
 		input: fields({
-			user: ref(person, t('_fields.user'), z.object({ listening: z.literal(true) })),
-			volume: z.number().min(0).max(1).meta({ title: t('_fields.volume') }),
+			user: ref(person, t('_fields.user'), z.object({ listening: z.literal(true), blocked: z.literal(false) })),
+			volume: z.number().min(0).max(1).meta({ title: t('_fields.volume'), ...current('volume') }),
 		}),
+		// iOS では、音量は端末のボタンで決まる
+		when: derived([caller], () => isVolumeAdjustable()),
 		changes: people,
 		run: run(({ user, volume }: OnUser & { volume: number }) => listening.setVolume(user.id, volume)),
 	});
 
 	const stopAsModerator = operation('stopAsModerator', {
 		input: fields({ user: ref(person, t('_fields.user')) }),
-		when: derived([conditions], () => isModerator),
+		when: derived([caller], () => isModerator),
 		changes: people,
 		confirm: t('stopAsModeratorConfirm'),
 		run: run(({ user }: OnUser) => session.stopAsModerator(user.id)),
 	});
 
+	//#endregion
+
+	//#region 通知の設定
+
+	const reminder = state('reminder', z.string(), {
+		read: () => settings.reminder() ? t('reminderEvery', { n: settings.reminderIntervalMinutes() }) : t('none'),
+	});
+	/** 出せない端末では、無い */
+	const statusNotification = state('statusNotification', z.string().nullable(), {
+		read: () => notifications.canShowStatus ? t(settings.statusNotification() ? 'enabled' : 'none') : null,
+	});
+
 	const setReminder = operation('setReminder', {
-		input: derived([notifications], () => fields({
-			enabled: z.boolean().meta({ title: t('enable'), default: settings.reminder.value }),
+		input: derived([reminder], () => fields({
+			enabled: z.boolean().meta({ title: t('enable'), default: settings.reminder() }),
 		})),
-		changes: [notifications],
+		changes: [reminder, reminding],
 		run: run(({ enabled }: { enabled: boolean }) => settings.change({ reminder: enabled })),
 	});
 
 	const { min, max } = REMINDER_INTERVAL_MINUTES;
 	const error = t('reminderIntervalOutOfRange', { min, max });
 	const setReminderInterval = operation('setReminderInterval', {
-		input: fields({ minutes: z.int({ error }).min(min, { error }).max(max, { error }).meta({ title: t('reminderInterval') }) }),
-		when: derived([notifications], () => settings.reminder.value),
-		changes: [notifications],
+		input: derived([reminder], () => fields({
+			minutes: z.int({ error }).min(min, { error }).max(max, { error })
+				.meta({ title: t('reminderInterval'), default: settings.reminderIntervalMinutes(), ...unitText(t('minute')) }),
+		})),
+		when: derived([reminding], ([isReminding]) => isReminding),
+		changes: [reminder],
 		run: run(({ minutes }: { minutes: number }) => settings.change({ reminderIntervalMinutes: minutes })),
 	});
 
 	const setStatusNotification = operation('setStatusNotification', {
-		input: derived([notifications], () => fields({
-			enabled: z.boolean().meta({ title: t('enable'), description: t('statusNotificationDescription'), default: settings.statusNotification.value }),
+		input: derived([statusNotification], () => fields({
+			enabled: z.boolean().meta({
+				title: t('enable'),
+				description: [t('statusNotificationDescription'), ...(notifications.isPermitted() ? [] : [t('statusNotificationNotPermitted')])].join('\n'),
+				default: settings.statusNotification(),
+			}),
 		})),
-		changes: [notifications],
+		changes: [statusNotification],
 		run: run(({ enabled }: { enabled: boolean }) => settings.change({ statusNotification: enabled })),
 	});
 
 	//#endregion
 
 	// 操作のほかで起きた変化（ストリームの知らせ、つながりの乱れなど）を、描いている側へ伝える
-	const refresh = operation('refresh', { changes: [broadcast, notifications, conditions, ...people], run: () => {} });
-	watch(() => reads.map(read => read()), () => refresh.invoke());
+	const refresh = operation('refresh', {
+		changes: [allowed, progress, inputs, reminding, broadcast, onAir, unavailable, fetched, ...people, reminder, statusNotification],
+		run: () => {},
+	});
+	session.changes.subscribe(() => void refresh.invoke());
 
-	//#region 見せ方
+	//#region 名前と見せ方
 
-	present(broadcast, { name: t('options') });
-	present(broadcasterList, { name: t('mogomogoingUsers'), empty: t('noMogomogoingUsers') });
-	present(mutedBroadcasters, { name: t('mogomogoingUsers') });
+	present(unavailable, { name: title });
+	present(broadcast, { name: t('options'), purpose: `${t('tip')}\n${t('tipHeadphones')}` });
+	present(onAir, { name: t('mogomogoing') });
+	present(broadcasterList, { name: t('mogomogoingUsers'), empty: derived([fetched], ([isFetched]) => t(isFetched ? 'noMogomogoingUsers' : 'loading')) });
+	present(known, { name: t('mogomogoingUsers') });
 	present(listeningTo, { name: t('_fields.listeningTo') });
-	present(notifications, { name: t('statusNotification') });
+	present(reminder, { name: t('reminder') });
+	present(statusNotification, { name: t('statusNotification') });
 
+	present(loadDevices, { name: t('inputDevice') });
+	present(selectDevice, { name: t('inputDevice'), ...icon('ti ti-microphone'), ...folder('loadDevices'), ...immediate(true) });
+	present(setChannelMode, { name: t('channelMode'), ...immediate(true) });
 	present(start, { name: t('start'), weight: weight.primary, ...icon('ti ti-microphone') });
 	present(stop, { name: t('stop'), weight: weight.danger, ...icon('🤐') });
-	present(loadDevices, { name: t('inputDevice') });
-	present(selectDevice, { name: t('inputDevice') });
-	present(setChannelMode, { name: t('channelMode') });
+	present(openPage, { name: title, ...icon('ti ti-microphone') });
+
 	present(prickEars, { name: t('prickEars'), shortName: t('prickEarsShort'), weight: weight.primary, ...icon('🐰') });
 	present(foldEars, { name: t('foldEars'), shortName: t('foldEarsShort'), ...icon('🐶') });
-	present(foldAllEars, { name: t('foldEars') });
 	present(resumePlayback, { name: t('tapToPlay'), ...icon('ti ti-player-play') });
 	present(setVolume, { name: t('_fields.setVolume') });
 	present(stopAsModerator, { name: t('stopAsModerator'), weight: weight.danger, ...icon('ti ti-microphone-off') });
-	present(setReminder, { name: t('_fields.setReminder') });
-	present(setReminderInterval, { name: t('_fields.setReminderInterval') });
-	present(setStatusNotification, { name: t('_fields.setStatusNotification') });
+
+	present(setReminder, { name: t('_fields.setReminder'), ...immediate(true) });
+	present(setReminderInterval, { name: t('_fields.setReminderInterval'), ...immediate(true) });
+	present(setStatusNotification, { name: t('_fields.setStatusNotification'), ...immediate(true) });
 
 	//#endregion
 });

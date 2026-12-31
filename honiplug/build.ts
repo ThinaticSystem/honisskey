@@ -52,12 +52,17 @@ export async function buildPlugin(source: string, target: string, { adapter, man
 	const adapterPatch = adapter == null ? null : join(adapter, 'manifest.patch.json');
 	const manifest = [adapterPatch != null && existsSync(adapterPatch) ? readJson(adapterPatch) : {}, manifestPatch]
 		.reduce(mergePatch, readJson(join(source, 'manifest.json')));
-	const component = manifest.component == null ? null : await buildServer(source, adapter);
+	const server = manifest.server as { component: string } | undefined;
+	const component = server == null ? null : await buildServer(source, adapter);
 
 	rmSync(target, { recursive: true, force: true });
 	mkdirSync(target, { recursive: true });
-	if (component != null) writeFileSync(join(target, String(manifest.component)), component);
-	if (manifest.client != null) await buildScreen(source, join(target, 'client'));
+	if (component != null) writeFileSync(join(target, server!.component), component);
+	if (manifest.client != null) {
+		await buildScreen(source, join(target, 'client'));
+		const assets = join(source, 'assets');
+		if (existsSync(assets)) cpSync(assets, join(target, 'client/assets'), { recursive: true });
+	}
 	for (const file of readdirSync(source).filter(name => /^locale\..+\.json$/.test(name))) cpSync(join(source, file), join(target, file));
 	writeFileSync(join(target, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 

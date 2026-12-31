@@ -59,10 +59,10 @@ export function readPlugin(root: string, id: string): HoniPlug {
 		// What a link leads to is not of the plugin, and would be sent to browsers
 		.filter(path => fs.realpathSync(path) === path)
 		.map(path => relative(dir, path))
-		.filter(name => name === 'manifest.json' || name === manifest.component || name.startsWith('client/') || /^locale\.[\w-]+\.json$/.test(name))
+		.filter(name => name === 'manifest.json' || name === manifest.server?.component || name.startsWith('client/') || /^locale\.[\w-]+\.json$/.test(name))
 		.sort();
 
-	for (const needed of [manifest.component, manifest.client?.entry]) {
+	for (const needed of [manifest.server?.component, manifest.client?.entry, manifest.icon?.type === 'image' ? manifest.icon.src : null]) {
 		if (needed != null && !names.includes(needed)) throw new Error(`There is no file "${needed}"`);
 	}
 

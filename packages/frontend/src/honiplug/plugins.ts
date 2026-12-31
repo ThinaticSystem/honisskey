@@ -11,7 +11,8 @@ import { computed, effectScope, shallowReactive } from 'vue';
 import { isSafeMode } from '@@/js/config.js';
 import type { EffectScope } from 'vue';
 import type * as Misskey from 'misskey-js';
-import type { Setup, Slots } from 'honiplug-kit/plugin.js';
+import type { Setup } from 'honiplug-kit/plugin.js';
+import type { Slots } from 'honiplug-kit/places/screen.js';
 import { createHost } from '@/honiplug/host.js';
 import { addAchievementsToCoreList, addPoliciesToCoreList } from '@/honiplug/core-lists.js';
 import { closeAbandonedNotices } from '@/honiplug/notices.js';
@@ -45,7 +46,7 @@ const listed = shallowReactive(new Map<string, Plugin>());
 /** In the order that an admin chose */
 export const plugins = computed(() => [...listed.values()].sort((a, b) => a.client.order - b.client.order || (a.client.id < b.client.id ? -1 : 1)));
 
-export const assetUrl = ({ id, digest }: PluginClient, name: string) => `/honiplug-assets/${id}/${digest}/${name}`;
+export const assetUrl = ({ id, digest }: Pick<PluginClient, 'id' | 'digest'>, name: string) => `/honiplug-assets/${id}/${digest}/${name}`;
 
 function adopt(clients: PluginClient[]): void {
 	for (const [id, { client }] of listed) {
@@ -86,14 +87,15 @@ async function run(plugin: Plugin): Promise<void> {
 	const { client, scope } = plugin;
 
 	try {
-		const [{ shared }, words] = await Promise.all([import('honiplug-kit/shared.js'), loadWords(client)]);
+		const [{ openScreen, shared }, words] = await Promise.all([import('honiplug-kit/shared.js'), loadWords(client)]);
 		(globalThis as { honiplugKit?: unknown; }).honiplugKit = shared;
 
 		const { default: setup } = await import(/* @vite-ignore */ assetUrl(client, client.client.entry)) as { default: Setup; };
 		const host = await createHost(plugin, words);
 		if (!isListed(plugin)) return end(plugin);
 
-		plugin.slots = await scope.run(() => setup(host))!;
+		const screen = await setup(host);
+		if (screen != null) plugin.slots = scope.run(() => openScreen(screen, host))!;
 		plugin.state = 'running';
 		// It was disabled while it started
 		if (!isListed(plugin)) end(plugin);

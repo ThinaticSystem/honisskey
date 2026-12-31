@@ -4,9 +4,9 @@
  */
 
 import { expect, test } from 'vitest';
-import { pickStart } from '../../screen/note-motion.js';
+import { pickStart } from './mark-motion.js';
 
-test('音符の湧く位置は、いつも端から端までの中で、直前の位置から離れる', () => {
+test('each comes out within the avatar, away from the last one', () => {
 	let last: number | null = null;
 	for (let i = 0; i < 1000; i++) {
 		const next = pickStart(last);

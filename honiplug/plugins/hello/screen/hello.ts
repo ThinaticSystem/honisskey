@@ -6,7 +6,7 @@
 import { app, derived, operation, present, reread, state, weight } from 'msie';
 import { fields } from 'msie/schema/zod.js';
 import { z } from 'zod';
-import { icon } from 'honiplug-kit';
+import { icon, immediate } from 'honiplug-kit';
 import type { Host } from 'honiplug-kit';
 
 export const hello = app('hello', ({ api, settings, t }: Host) => {
@@ -31,5 +31,5 @@ export const hello = app('hello', ({ api, settings, t }: Host) => {
 
 	present(greeting, { name: t('greeting') });
 	present(again, { name: t('again'), done: t('greeted'), weight: weight.primary, ...icon('ti ti-reload') });
-	present(setCheerful, { name: t('cheerful') });
+	present(setCheerful, { name: t('cheerful'), ...immediate(true) });
 });

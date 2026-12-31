@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { shallowReactive } from 'vue';
 import { announce } from 'honiplug-kit';
 import { TappingSession } from 'mogomogo/client';
 import { showNotice } from '../notice.js';
@@ -14,6 +13,7 @@ import { listenTransport } from './transport.js';
 import type { SessionEndReason } from 'mogomogo/client';
 import type { Host } from 'honiplug-kit';
 import type { UserLite } from './broadcasters.js';
+import type { Changes } from './changes.js';
 import type { Connection } from './connection.js';
 import type { ConfigLoader } from './transport.js';
 
@@ -38,19 +38,30 @@ const ignoreUnheardStop = (error: unknown): void => logWarning('Could not tell t
  * 聞き耳を立てる・畳む。複数の人を同時に聞ける
  * @param options.gone 相手がやめていた
  */
-export function createListening({ host, loadConfig, gone }: {
+export function createListening({ host, changes: { tell, watched }, loadConfig, gone }: {
 	host: Host;
+	changes: Changes;
 	loadConfig: ConfigLoader;
 	gone: (userId: string) => void;
 }) {
 	const { t } = host;
 
 	/** 相手の id から。聞き始めた順 */
-	const ears = shallowReactive(new Map<string, Ear>());
+	const ears = new Map<string, Ear>();
+
+	function put(ear: Ear): void {
+		ears.set(ear.user.id, ear);
+		tell();
+	}
+
+	function remove(ear: Ear): void {
+		ears.delete(ear.user.id);
+		tell();
+	}
 
 	/** 聞くのをやめる。サーバーに届かなくても、時間切れで閉じる */
 	async function release(ear: Ear): Promise<void> {
-		ears.delete(ear.user.id);
+		remove(ear);
 		ear.controller.abort();
 		await ear.session?.stop().catch(ignoreUnheardStop);
 	}
@@ -75,7 +86,7 @@ export function createListening({ host, loadConfig, gone }: {
 		session.on('end', (reason, error) => {
 			if (reason === 'stopped' || ears.get(ear.user.id) !== ear) return;
 
-			ears.delete(ear.user.id);
+			remove(ear);
 			if (error != null) logError(`keep the ears to ${ear.user.id} (${reason})`, error);
 			if (reason === 'sessionLost') gone(ear.user.id);
 			showNotice(host, endText(ear.user, reason));
@@ -85,8 +96,8 @@ export function createListening({ host, loadConfig, gone }: {
 	async function listen(user: UserLite, volume = 1): Promise<void> {
 		if (ears.has(user.id)) return;
 
-		const ear: Ear = shallowReactive({ ...CONNECTED, user, session: null, controller: new AbortController(), volume, blocked: false });
-		ears.set(user.id, ear);
+		const ear: Ear = watched({ ...CONNECTED, user, session: null, controller: new AbortController(), volume, blocked: false });
+		put(ear);
 
 		try {
 			const { session: options } = await loadConfig();
@@ -108,7 +119,7 @@ export function createListening({ host, loadConfig, gone }: {
 			// つないでいる間に畳んだ
 			if (ear.controller.signal.aborted) return;
 
-			ears.delete(user.id);
+			remove(ear);
 			const code = apiErrorCode(error);
 			if (code != null && EXPECTED_ERRORS.includes(code)) logWarning(`Could not prick ears to ${user.id} (${code})`);
 			else logError('prick ears', error);

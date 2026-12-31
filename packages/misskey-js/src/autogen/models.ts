@@ -69,6 +69,7 @@ export type ChatMessageLiteForRoom = components['schemas']['ChatMessageLiteForRo
 export type ChatRoom = components['schemas']['ChatRoom'];
 export type ChatRoomInvitation = components['schemas']['ChatRoomInvitation'];
 export type ChatRoomMembership = components['schemas']['ChatRoomMembership'];
+export type HoniPlugIcon = components['schemas']['HoniPlugIcon'];
 export type HoniPlugClient = components['schemas']['HoniPlugClient'];
 export type HoniPlugAchievement = components['schemas']['HoniPlugAchievement'];
 export type HoniPlugManifest = components['schemas']['HoniPlugManifest'];

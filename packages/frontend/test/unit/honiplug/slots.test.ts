@@ -4,7 +4,7 @@
  */
 
 import { expect, test, vi } from 'vitest';
-import { defineComponent, nextTick, reactive } from 'vue';
+import { defineComponent, nextTick } from 'vue';
 import { client, openClient } from './fakes.js';
 
 const Part = defineComponent({ template: '' });
@@ -27,22 +27,16 @@ test('items of the navigation bar are put before the ones that they were declare
 	expect(navbarItemDef['honiplug:early:/early' as never]).toMatchObject({ title: 'Early', to: '/early' });
 });
 
-test('an item goes and comes with the policy of the role and with what the plugin says', async () => {
-	const shown = reactive({ value: true });
+test('an item goes with the policies of the role', async () => {
 	const { startHoniPlugs, navbarItemDef } = await openClient({
 		clients: [client('mine', { client: { pages: [page('/mine', null, ['canListen', 'canStream'])] } })],
 		policies: { 'mine:canListen': false, 'mine:canStream': true },
-		code: { mine: () => ({ pages: { '/mine': Part }, navigation: { visible: () => shown.value } }) },
+		code: { mine: () => ({ pages: { '/mine': Part } }) },
 	});
 	await startHoniPlugs();
 	await nextTick();
 	expect(navbarItemDef).toHaveProperty(['honiplug:mine:/mine']);
 
-	shown.value = false;
-	await nextTick();
-	expect(navbarItemDef).not.toHaveProperty(['honiplug:mine:/mine']);
-
-	shown.value = true;
 	const { $i } = await import('@/i.js');
 	$i!.policies['mine:canStream' as 'canPublicNote'] = false;
 	await nextTick();
@@ -98,4 +92,20 @@ test('policies and achievements of plugins are in the lists of core', async () =
 	expect(ACHIEVEMENT_BADGES['mine:first' as never]).toEqual({ img: '/honiplug-assets/mine/digest-of-mine/medal.png', bg: 'linear-gradient(0deg, #000, #fff)', frame: 'gold' });
 	expect(achievementWords('mine:first').title).toBe('The first');
 	expect(rolePolicies.filter(name => name.includes(':'))).toEqual(['mine:limit']);
+});
+
+test('an icon is of the font, a picture of the plugin, or the one for all', async () => {
+	const { startHoniPlugs, iconOf, pluginOf } = await openClient({
+		clients: [
+			client('font', { icon: { type: 'ti', name: 'microphone' } }),
+			client('picture', { icon: { type: 'image', src: 'client/assets/icon.svg' } }),
+			client('none'),
+		],
+	});
+	await startHoniPlugs();
+
+	expect(iconOf(pluginOf('font')!)).toBe('ti ti-microphone');
+	expect(iconOf(pluginOf('none')!)).toBe('ti ti-plug');
+	expect(iconOf(pluginOf('picture')!)).toBe('ti honiplug-icon-picture');
+	expect(window.document.head.innerHTML).toContain('/honiplug-assets/picture/digest-of-picture/client/assets/icon.svg');
 });

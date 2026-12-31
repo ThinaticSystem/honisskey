@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <MkFolder :data-plugin="plugin.id" :data-state="plugin.state" :defaultOpen="needsReview">
-	<template #icon><i :class="plugin.manifest?.icon ?? 'ti ti-plug'"></i></template>
+	<template #icon><i :class="iconClass(plugin.id, plugin.manifest?.icon, assetUrlOf(plugin))"></i></template>
 	<template #label>{{ title }}</template>
 	<template #caption>{{ [plugin.id, plugin.manifest?.version].filter(x => x != null).join(' ') }}</template>
 	<template #suffix>
@@ -66,6 +66,8 @@ import type * as Misskey from 'misskey-js';
 import { configOf, formOf, valuesOf } from './honiplug.config.js';
 import { reviewOf } from './honiplug.review.js';
 import { titleOf, wordOf } from './honiplug.words.js';
+import { iconClass } from '@/honiplug/icons.js';
+import { assetUrl } from '@/honiplug/plugins.js';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
 import MkForm from '@/components/MkForm.vue';
@@ -77,6 +79,11 @@ import * as os from '@/os.js';
 const props = defineProps<{
 	plugin: Misskey.entities.HoniPlugForAdmin;
 }>();
+
+/** The server sends files only of what is approved and on */
+function assetUrlOf({ id, digest, enabled, state }: Misskey.entities.HoniPlugForAdmin) {
+	return digest == null || !enabled || state === 'changed' ? null : (name: string) => assetUrl({ id, digest }, name);
+}
 
 const emit = defineEmits<{
 	(ev: 'changed'): void;

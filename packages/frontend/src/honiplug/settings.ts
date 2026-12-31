@@ -13,7 +13,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 type Settings = Record<string, unknown>;
 
 /** The settings of the user for a plugin, in the registry of core. Written at each change, and changed when another tab writes */
-export async function loadSettings({ id, userSettings }: PluginClient, onStop: (() => void)[]): Promise<Settings> {
+export async function loadSettings({ id, client: { userSettings } }: PluginClient, onStop: (() => void)[]): Promise<Settings> {
 	const properties = (userSettings?.properties ?? {}) as Record<string, { default?: unknown; }>;
 	const settings: Settings = reactive(Object.fromEntries(Object.entries(properties).map(([key, { default: value }]) => [key, value])));
 	if ($i == null || userSettings == null) return settings;

@@ -5609,13 +5609,10 @@ export type components = {
                 /** @description Files are at `/honiplug-assets/<id>/<digest>/` */
                 digest: string;
                 order: number;
-                icon: string | null;
+                icon: components['schemas']['HoniPlugIcon'] | null;
                 languages: string[];
                 client: components['schemas']['HoniPlugClient'];
                 achievements: components['schemas']['HoniPlugAchievement'][];
-                userSettings: {
-                    [key: string]: unknown;
-                } | null;
             }[];
             features?: {
                 registration: boolean;
@@ -5775,6 +5772,16 @@ export type components = {
             roomId: string;
             room?: components['schemas']['ChatRoom'];
         };
+        HoniPlugIcon: {
+            /** @enum {string} */
+            type: 'ti';
+            /** @description Of Tabler Icons, without `ti-` */
+            name: string;
+        } | {
+            /** @enum {string} */
+            type: 'image';
+            src: string;
+        };
         HoniPlugClient: {
             entry: string;
             pages?: {
@@ -5800,6 +5807,10 @@ export type components = {
                 /** @description Names of policies of the plugin. Shown only to who has one of them */
                 policies?: string[];
             };
+            /** @description JSON schema of the settings of a user, which the client keeps */
+            userSettings?: {
+                [key: string]: unknown;
+            };
             /** @description What the code says it uses, for the admin who approves it. Not enforced */
             uses?: string[];
             /** @description Endpoints of core that the code says it calls. Not enforced */
@@ -5817,9 +5828,20 @@ export type components = {
             apiVersion: number;
             id: string;
             version: string;
-            /** @description Class names of an icon */
-            icon?: string;
-            component?: string;
+            icon?: {
+                /** @enum {string} */
+                type: 'ti';
+                /** @description Of Tabler Icons, without `ti-` */
+                name: string;
+            } | {
+                /** @enum {string} */
+                type: 'image';
+                src: string;
+            };
+            server?: {
+                /** @description Handles the endpoints, the core events and the timers. `honiplug/wit/` */
+                component: string;
+            };
             client?: {
                 entry: string;
                 pages?: {
@@ -5844,6 +5866,10 @@ export type components = {
                 timelineButton?: {
                     /** @description Names of policies of the plugin. Shown only to who has one of them */
                     policies?: string[];
+                };
+                /** @description JSON schema of the settings of a user, which the client keeps */
+                userSettings?: {
+                    [key: string]: unknown;
                 };
                 /** @description What the code says it uses, for the admin who approves it. Not enforced */
                 uses?: string[];
@@ -5945,10 +5971,6 @@ export type components = {
                 };
             };
             subscribes?: ('userSuspended' | 'userDeleted' | 'blockingDeleted')[];
-            /** @description JSON schema of the settings of a user, which the client keeps */
-            userSettings?: {
-                [key: string]: unknown;
-            };
         };
         HoniPlugForAdmin: {
             id: string;

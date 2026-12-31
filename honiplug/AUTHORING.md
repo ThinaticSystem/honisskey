@@ -14,9 +14,9 @@
 plugins/hello/
   manifest.json
   guest/plugin.ts         サーバー側
-  screen/index.ts         画面側の入口
-  screen/hello.ts         画面が見せる物とできることの宣言
-  screen/Greeting.vue     自分で描く部品
+  screen/hello.ts         画面が見せる物とできることの宣言（MSIE）
+  screen/index.ts         画面側の入口。宣言の物をどこに出すか
+  assets/icon.svg         絵。client/assets/ に入る
   test/server/            サーバーの試験
   locale.ja-JP.json
   locale.en-US.json
@@ -34,7 +34,7 @@ node honiplug/build.ts hello      # honiplug-plugins/hello/ にできる
 組み立てて、[入れる手順](INSTALL.md)の「承認」を行う
 
 サーバー側（`guest/`）は1つの WASM に、画面側（`screen/`）は1つの `client/index.js` にまとまる
-画面側は Vue の部品をそのまま書ける。型は次で確かめる
+画面は MSIE の宣言だけで書く。`vue`、`.vue`、CSS を読み込むと、組み立てが止まる。型は次で確かめる
 
 ```sh
 pnpm --filter frontend lint:honiplug
@@ -50,13 +50,13 @@ pnpm --filter frontend lint:honiplug
 
 | 置く所 | 動かし方 | 使える物 |
 | --- | --- | --- |
-| `test/screen/*.test.ts` | `pnpm --filter frontend test:honiplug` | 本物のキットと `vitest`、`@testing-library/vue` |
+| `test/screen/*.test.ts` | `pnpm --filter frontend test:honiplug` | `honiplug-test/screen`（偽の本体、本物のキットで描いた画面、押す・入れる・探す）と `vitest` |
 | `test/server/*.test.ts` | `pnpm --filter backend test:honiplug` | `honiplug-test/server`（試験用のサーバー、API、ストリーム） |
 | `test/browser/*.spec.ts` | `pnpm build` の後に `pnpm --filter frontend test:e2e:honiplug` | `honiplug-test/browser`（Playwright、利用者の登録、承認） |
 
 - `server` と `browser` は、サーバーを動かす。1つだけ動かす時は `node honiplug/test.ts <server|browser> <id>`
 - 環境変数、アダプター、宣言の変更が要る時は、`test/setups.ts` に書く。1つの種類に2つ以上書くと、その数だけ動く（型は [`test.ts`](test.ts) の `Setups`）
-- 使える物の一覧は、[`packages/backend/test/resources/honiplug/harness.ts`](../packages/backend/test/resources/honiplug/harness.ts) と [`packages/frontend/test/e2e-honiplug/harness.ts`](../packages/frontend/test/e2e-honiplug/harness.ts)
+- 使える物の一覧は、[`packages/frontend/test/unit-honiplug/harness.ts`](../packages/frontend/test/unit-honiplug/harness.ts)、[`packages/backend/test/resources/honiplug/harness.ts`](../packages/backend/test/resources/honiplug/harness.ts) と [`packages/frontend/test/e2e-honiplug/harness.ts`](../packages/frontend/test/e2e-honiplug/harness.ts)
 
 試験は CI の中で動くコードなので、よその人のプラグインを `plugins/` に入れる時は、試験と `package.json` も読む
 
@@ -69,8 +69,8 @@ pnpm --filter frontend lint:honiplug
 | 項目 | 中身 |
 | --- | --- |
 | `id` | 小文字の英数字と `-`、32文字まで<br>名前の頭や環境変数に使うので、後から変えない |
-| `icon` | 一覧に出す絵（`ti ti-…`） |
-| `component` | サーバー側の WASM（`plugin.component.wasm`） |
+| `icon` | 名前と並ぶ絵<br>Tabler Icons: `{ "type": "ti", "name": "microphone" }`<br>画像: `{ "type": "image", "src": "client/assets/icon.svg" }`（svg・png・webp）。承認して有効にするまでは、既定の絵になる |
+| `server` | サーバー側<br>`component`: WASM（`plugin.component.wasm`）。API、本体のイベント、タイマーを、この1つで受け持つ |
 | `client` | 画面側（下の表） |
 | `config` | 管理者の設定の型（JSON Schema）<br>秘密の項目は `"type": "object", "secret": true`。プラグインが値を読む時は `"readable": true` も書く<br>入れ子の項目の既定値は、外側にも `"default": {}` を書くと入る |
 | `requires` | 埋まるまで使えない設定の道筋 |
@@ -83,7 +83,6 @@ pnpm --filter frontend lint:honiplug
 | `achievements` | 追加する実績 |
 | `timers` | 繰り返し動かす処理の間隔（秒） |
 | `subscribes` | 本体のイベント（`userSuspended`、`userDeleted`、`blockingDeleted`） |
-| `userSettings` | 利用者ごとの設定の型と既定値<br>本体のレジストリに保存する |
 
 ### endpoints
 
@@ -107,6 +106,7 @@ pnpm --filter frontend lint:honiplug
 | `pages` | `path`（`/<id>` か、その下）、`navigation`（`before`、`policies`） |
 | `widgets` | `name`、`page`、`policies` |
 | `timelineButton` | タイムラインの見出しのボタン。押すと小さな窓が開く。ログイン中だけ<br>`policies`（持つ人にだけ出す）。名前は `_manifest.timelineButton`、無ければ `title` |
+| `userSettings` | 利用者ごとの設定の型と既定値<br>本体のレジストリに保存する |
 | `uses` | 使う場所と機能<br>管理者に見せる申告 |
 | `coreApi` | プラグインの API のほかに呼ぶ本体の API<br>申告 |
 
@@ -157,40 +157,58 @@ pnpm --filter frontend lint:honiplug
 ## 画面側の口
 
 入口は、`definePlugin` に渡した関数を default export する
-関数は1回だけ呼ばれ、置き場所ごとの Vue の部品を返す
+関数は1回だけ呼ばれ、宣言と、宣言の物をどこに出すかを返す。出す物が無い人には `null` を返す
 
-| 置き場所 | 出る所 |
+```ts
+export default definePlugin(host => ({
+	app: hello(host),                                                       // MSIE の宣言
+	pages: { '/hello': [{ state: 'greeting', operations: ['again'] }] },    // 出す所と、出す物の名前
+	settings: ['setCheerful'],
+}));
+```
+
+描くのはキットで、同じ宣言が、置き場所ごとに本体に合った見た目になる
+
+| 置き場所 | 出る所と、描き方 |
 | --- | --- |
-| `pages`、`widgets` | 宣言したページ（経路ごと）とウィジェット（名前ごと）。宣言に無い物は出ない<br>ページの部品は `path` を受け取る。宣言した経路の下（`/<id>/…`）も同じ部品が受け持つ |
+| `pages`、`widgets` | 宣言したページ（経路ごと）とウィジェット（名前ごと）。状態が1つの節になる。ページでは、状態の `purpose` が「ヒントとコツ」になる<br>経路の下（`/<id>/…`）にも同じページが出る |
 | `timelineButton` | タイムラインのボタンが開く窓 |
-| `settings` | 設定 → HoniPlug → プラグインのページ |
-| `persistent` | どのページにも残る面 |
-| `avatarOverlay`、`userHeader`、`userPopup`、`adminUser` | アバターの上、利用者のページ、吹き出し、管理の利用者のページ。`user` を受け取る |
-| `navigation` | `visible()` が false の間、ナビの項目を隠す |
+| `settings` | 設定 → HoniPlug → プラグインのページ。状態は、値が外から見える折りたたみになり、操作が中に入る |
+| `persistent` | どのページにも残る面。続いている間だけ値のある状態を出す |
+| `avatar` | アバターの上に舞う絵文字。`avatarMark` を付けた項目を持つ `user` の一覧の、状態の名前 |
+| `userHeader`、`userPopup`、`adminUser` | 利用者のページ、吹き出し、管理の利用者のページ。その利用者（`user` というもの）にできる操作 |
 
-渡る `host` の口は [`packages/honiplug-kit/plugin.ts`](../packages/honiplug-kit/plugin.ts) に、型と説明がある
+型と説明は [`packages/honiplug-kit/plugin.ts`](../packages/honiplug-kit/plugin.ts) の `Screen` にある
 
-- `user`、`policy`、`settings` は変わると画面も変わる。`settings` に代入すると保存する
+- 値が `null` の状態は、出ない。許されていない操作は出ず、今できない操作は、わけを添えて出る
+- 利用者を見せる時は、`findUser` で本体の利用者を渡す。アバターと名前が、本体と同じ部品で出る
+- 数は `valueText`、注意は `tone.warning` を付けると、文になって出る
+
+### キットの語
+
+`honiplug-kit` の次の関数で、宣言に見せ方の手がかりを足す
+
+| 語 | 書く所 | 意味 |
+| --- | --- | --- |
+| `icon('ti ti-x')`、`icon('🎵')` | 操作、項目 | 絵 |
+| `immediate(true)` | 操作 | 実行のボタンを出さず、変えるたびに実行する |
+| `folder('名前')` | 操作 | 入力を折りたたみに入れる。開くと、その名前の操作を実行する |
+| `avatarMark('🎶')` | `user` の真偽の項目 | 真の間、アバターの上に舞わせる |
+
+足りない見せ方は、プラグインではなく、キットに足す
+
+### host
+
+渡る `host` の口は [`packages/honiplug-kit/plugin.ts`](../packages/honiplug-kit/plugin.ts) の `Host` に、型と説明がある
+
+- `policy` と `settings` が変わると、画面は読み直される。画面のほかで使う時は `onChange` で知る。`settings` に代入すると保存する
+- 操作のほかで状態が変わった時は、その状態を `changes` に書いた操作を `invoke()` して、画面へ伝える
 - `stream` は `pollingIntervalInMs` が null の時だけ届く。null でない時は、その間隔で取り直す
 - 同じチャンネルに入れるのは、同時に1つまで
-- 無効にされたら `onStop` を呼ぶ。通信や再生はここで止める。関数の中で作った `watch` や `useSurface` は、自動で止まる
+- 無効にされたら `onStop` を呼ぶ。通信や再生はここで止める
 - 文字は、どの口でも MFM として読まない
 
-### 宣言から描く
-
-`honiplug-kit` の `useSurface(宣言, host)` に MSIE の宣言を渡すと、状態の読み込み、操作の実行、確認、失敗の知らせを引き受ける
-
-| 部品 | 描く物 |
-| --- | --- |
-| `SurfaceView` | 宣言の全部。`only` で名前を選ぶ |
-| `SurfaceState` | 状態1つ。読み込み中、空、失敗も |
-| `SurfaceForm` | 操作1つの入力と実行。`immediate` なら変えるたびに実行する |
-| `SurfaceRun` | 実行のボタンだけ |
-
-自分で描く時は、`surface.value(名前)`、`surface.form(名前, 対象の id)` を使う
-ボタンやスイッチは、本体と同じ `MkButton`、`MkSwitch`、`MkRadios`、`MkInput`、`MkFolder` などを `honiplug-kit` から読む
-
-`vue`、`msie`、`msie/schema/zod.js`、`zod`、`honiplug-kit` は本体の物を使い、`client/index.js` には入らない
+`msie`、`msie/schema/zod.js`、`zod`、`honiplug-kit` は本体の物を使い、`client/index.js` には入らない
 
 ## 扱える相手の範囲
 

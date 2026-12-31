@@ -6,6 +6,7 @@
 	"exports": {
 		".": "./index.ts",
 		"./plugin.js": "./plugin.ts",
+		"./places/screen.js": "./places/screen.ts",
 		"./shared.js": "./shared.ts"
 	},
 	"scripts": {
@@ -14,7 +15,6 @@
 		"lint": "pnpm eslint"
 	},
 	"dependencies": {
-		"@vitejs/plugin-vue": "6.1.1",
 		"misskey-js": "workspace:*",
 		"msie": "https://codeload.github.com/ThinaticSystem/multi-surface-interface-exposer/tar.gz/17e13b885d9751786fb3f73a79bc8026f8e1f6b8a496a45e539a84bfd7a7af3f",
 		"throttle-debounce": "5.0.2",

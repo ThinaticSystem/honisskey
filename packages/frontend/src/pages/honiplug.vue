@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <PageWithHeader v-if="found != null">
 	<div class="_spacer" style="--MI_SPACER-w: 800px;">
-		<XContent :id="found.plugin.client.id" :key="found.path" :pick="slots => slots.pages?.[found!.path]" :path="path"/>
+		<XContent :id="found.plugin.client.id" :key="found.path" :pick="slots => slots.pages?.[found!.path]"/>
 	</div>
 </PageWithHeader>
 <XNotFound v-else/>

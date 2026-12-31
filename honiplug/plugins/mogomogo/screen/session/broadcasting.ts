@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed, shallowReactive, watch } from 'vue';
 import { announce } from 'honiplug-kit';
 import { MutteringSession } from 'mogomogo/client';
 import { showNotice } from '../notice.js';
@@ -12,6 +11,7 @@ import { errorText, logError, logWarning } from './errors.js';
 import { speakTransport } from './transport.js';
 import type { ChannelMode, SessionEndReason } from 'mogomogo/client';
 import type { Host } from 'honiplug-kit';
+import type { Changes } from './changes.js';
 import type { Connection } from './connection.js';
 import type { InputDevices } from './devices.js';
 import type { NotificationSettings } from './notification-settings.js';
@@ -28,23 +28,24 @@ const ignoreUnheardStop = (error: unknown): void => logWarning('Could not tell t
  * モゴモゴする（自分の音声を配る）。1つの画面で1つだけ
  * @param options.onReminder 始めてから、設定した間隔ごとに呼ぶ
  */
-export function createBroadcasting({ host, loadConfig, devices, settings, onReminder }: {
+export function createBroadcasting({ host, changes, loadConfig, devices, settings, onReminder }: {
 	host: Host;
+	changes: Changes;
 	loadConfig: ConfigLoader;
 	devices: InputDevices;
 	settings: NotificationSettings;
 	onReminder: (elapsedMs: number) => void;
 }) {
 	const { t } = host;
-	const state: Connection & { status: Status; inputChannelCount: number | null } = shallowReactive({
+	const state: Connection & { status: Status; inputChannelCount: number | null } = changes.watched({
 		...CONNECTED,
 		status: 'idle',
 		/** 配信中のデバイスのチャンネル数。1なら、どのチャンネルを選んでも同じ音になる */
 		inputChannelCount: null,
 	});
-	const live = computed(() => state.status === 'live' || state.status === 'stopping');
+	const isLive = () => state.status === 'live' || state.status === 'stopping';
 	/** 始めている・止めている途中 */
-	const inTransition = computed(() => state.status === 'starting' || state.status === 'stopping');
+	const isInTransition = () => state.status === 'starting' || state.status === 'stopping';
 
 	let session: MutteringSession | null = null;
 	let asking = false;
@@ -56,9 +57,13 @@ export function createBroadcasting({ host, loadConfig, devices, settings, onRemi
 		stop();
 	});
 
-	watch(settings.reminderInterval, interval => session?.setReminderInterval(interval));
-	watch(() => state.listeners, count => {
-		if (count >= MANY_LISTENERS) host.claimAchievement('mogomogoListeners5');
+	let reminderInterval = settings.reminderInterval();
+	changes.subscribe(() => {
+		if (state.listeners >= MANY_LISTENERS) host.claimAchievement('mogomogoListeners5');
+
+		if (settings.reminderInterval() === reminderInterval) return;
+		reminderInterval = settings.reminderInterval();
+		session?.setReminderInterval(reminderInterval);
 	});
 
 	/** 自分で止めたのではない終わりの文 */
@@ -103,7 +108,7 @@ export function createBroadcasting({ host, loadConfig, devices, settings, onRemi
 				deviceId: devices.state.id ?? undefined,
 				fallbackToDefaultDevice: true,
 				channelMode: devices.state.channelMode,
-				reminderInterval: settings.reminderInterval.value,
+				reminderInterval: settings.reminderInterval(),
 				signal: stopping.signal,
 				...options,
 			});
@@ -197,8 +202,8 @@ export function createBroadcasting({ host, loadConfig, devices, settings, onRemi
 
 	return {
 		state,
-		live,
-		inTransition,
+		isLive,
+		isInTransition,
 		start,
 		stop,
 		loadDevices,

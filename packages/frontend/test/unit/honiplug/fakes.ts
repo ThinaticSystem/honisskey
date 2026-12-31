@@ -8,7 +8,8 @@
 
 import { vi } from 'vitest';
 import { reactive } from 'vue';
-import type { Setup } from 'honiplug-kit/plugin.js';
+import type { Slots } from 'honiplug-kit/places/screen.js';
+import type { Host } from 'honiplug-kit/plugin.js';
 
 type Listener = (body?: any) => void;
 
@@ -44,11 +45,11 @@ export class FakeStream extends FakeEvents {
 	}
 }
 
-type Declared = Partial<{ order: number; icon: string; languages: string[]; client: object; achievements: object[]; userSettings: object; }>;
+type Declared = Partial<{ order: number; icon: object; languages: string[]; client: object; achievements: object[]; }>;
 
 export function client(id: string, { client: screen, ...declared }: Declared = {}) {
 	return {
-		id, version: '1.0.0', digest: `digest-of-${id}`, order: 0, icon: null, languages: ['en-US'], achievements: [], userSettings: null, ...declared,
+		id, version: '1.0.0', digest: `digest-of-${id}`, order: 0, icon: null, languages: ['en-US'], achievements: [], ...declared,
 		client: { entry: 'client/index.js', pages: [], widgets: [], timelineButton: null, uses: [], coreApi: [], ...screen },
 	};
 }
@@ -57,7 +58,8 @@ type Server = {
 	clients: ReturnType<typeof client>[];
 	/** What the page was made with. The same, if it is not given */
 	inPage?: ReturnType<typeof client>[];
-	code?: Record<string, Setup>;
+	/** Instead of a declaration, what the kit makes of it */
+	code?: Record<string, (host: Host) => Slots | Promise<Slots>>;
 	words?: Record<string, object>;
 	policies?: Record<string, boolean | number>;
 	isVisitor?: boolean;
@@ -89,7 +91,7 @@ export async function openClient(server: Server) {
 	vi.doMock('@/router.js', () => ({ mainRouter: { pushByPath: vi.fn() }, useRouter: () => ({ getCurrentFullPath: () => '/' }) }));
 	vi.doMock('@/navbar.js', () => ({ navbarItemDef: reactive<Record<string, object>>({ notifications: { title: 'Notifications' }, games: { title: 'Games' }, support: { title: 'Support' } }) }));
 	vi.doMock('@/utility/reload-suggest.js', () => ({ suggestReload }));
-	vi.doMock('honiplug-kit/shared.js', () => ({ shared: {} }));
+	vi.doMock('honiplug-kit/shared.js', () => ({ shared: {}, openScreen: (slots: Slots) => slots }));
 
 	for (const { id, digest, client: { entry } } of [...server.clients, ...server.inPage ?? []]) {
 		vi.doMock(`/honiplug-assets/${id}/${digest}/${entry}`, () => {

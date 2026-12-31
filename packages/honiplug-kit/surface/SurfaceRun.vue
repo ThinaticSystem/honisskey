@@ -10,19 +10,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 	v-if="isOffered(form)"
 	v-tooltip="tooltip"
 	:type="submits ? 'submit' : 'button'"
-	:primary="form.weight === 'primary'"
-	:danger="form.weight === 'danger'"
+	:primary="!plain && form.weight === 'primary'"
+	:danger="!plain && form.weight === 'danger'"
 	:iconOnly="iconOnly"
-	:class="{ [$style.off]: form.busy || !form.run.enabled }"
+	:class="[$style.root, { [$style.off]: form.busy || !form.run.enabled }]"
 	:aria-disabled="form.busy || !form.run.enabled"
 	:aria-busy="form.busy"
 	:aria-label="name === form.name ? undefined : form.name"
 	:aria-description="refusal"
 	@click="press"
 >
-	<MkLoading v-if="form.busy" :em="true"/>
-	<i v-else-if="icon?.startsWith('ti ')" :class="icon"></i>
-	<MkEmoji v-else-if="icon != null" :emoji="icon" ignoreMuted/>
+	<!-- Read as a part of the name, if they were not hidden -->
+	<MkLoading v-if="form.busy" :em="true" aria-hidden="true"/>
+	<i v-else-if="icon?.startsWith('ti ')" :class="icon" aria-hidden="true"></i>
+	<MkEmoji v-else-if="icon != null" :emoji="icon" ignoreMuted aria-hidden="true"/>
 	{{ name }}
 </MkButton>
 </template>
@@ -30,6 +31,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { isOffered } from './offered.js';
+import { placeOutline } from './outline.js';
 import { refusalText } from './texts.js';
 import { iconOf } from './vocabulary.js';
 import type { FormRequirement } from 'msie/adapter/dom.contract.js';
@@ -43,6 +45,8 @@ const props = defineProps<{
 	iconOnly?: boolean;
 	/** Shows the short name, if there is one */
 	short?: boolean;
+	/** Does not take the colour of its weight */
+	plain?: boolean;
 	/** The form around it runs the operation */
 	submits?: boolean;
 }>();
@@ -58,12 +62,18 @@ const refusal = computed(() => refusalText(props.form));
 
 const tooltip = computed(() => [props.iconOnly ? props.form.name : null, refusal.value].filter(text => text != null).join('\n'));
 
+placeOutline();
+
 function press(): void {
 	if (!props.submits) void props.surface.submit(props.form);
 }
 </script>
 
 <style lang="scss" module>
+.root img {
+	filter: url(#honiplug-outline);
+}
+
 .off {
 	opacity: 0.7;
 	cursor: default !important;

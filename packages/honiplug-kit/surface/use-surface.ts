@@ -9,9 +9,10 @@ import { requirementsOf } from 'msie/adapter/dom.requirement.js';
 import { announce } from './announce.js';
 import { readDrafts } from './drafts.js';
 import type { ComputedRef } from 'vue';
+import type * as Misskey from 'misskey-js';
 import type { Definition, Element, ElementError, View } from 'msie/core/app.js';
 import type { FormRequirement, StateRequirement, SurfaceRequirement, ThingRequirement } from 'msie/adapter/dom.contract.js';
-import type { Host } from '../plugin.js';
+import type { Host, Screen } from '../plugin.js';
 import type { Drafts } from './drafts.js';
 import { i18n } from '@/i18n.js';
 
@@ -20,14 +21,17 @@ type FormState = Facts['forms'] extends ReadonlyMap<string, infer T> ? T : never
 type Input = Record<string, unknown>;
 
 export type Surface = {
+	/** The id of the plugin */
+	plugin: string;
+
 	/** Everything that is declared, as what is to be drawn now */
 	tree: ComputedRef<SurfaceRequirement>;
 
 	/** A state, by its name. Asking for it makes it read, and read again when it gets old */
 	state: (name: string) => StateRequirement | null;
 
-	/** The value of a state, for a component that draws it by itself */
-	value: <T>(name: string) => T | null;
+	/** Whether a state has a value now: `null` is for what is not there for this user, or not now */
+	has: (name: string) => boolean;
 
 	/** An operation. `subject` is the id of the thing that it is about */
 	form: (name: string, subject?: string) => FormRequirement | null;
@@ -35,12 +39,15 @@ export type Surface = {
 	/** A thing in one of the states, by the name of its entity and its id */
 	thing: (entity: string, id: string) => ThingRequirement | null;
 
+	/** The user of Misskey that a thing is */
+	userOf: (thing: ThingRequirement) => Misskey.entities.UserLite | null;
+
 	/** Runs an operation: asks first when it is declared so, and tells how it ended. True when it is done */
 	submit: (form: FormRequirement, drafts?: Drafts) => Promise<boolean>;
 };
 
-/** Opens a declaration. Call it in `setup` of the plugin, so that its pages and widgets share what was read */
-export function useSurface(definition: Definition, host: Host): Surface {
+/** Opens a declaration, once for all the places of a plugin, so that they share what was read */
+export function useSurface(definition: Definition, host: Host, findUser: Screen['findUser'] = () => null): Surface {
 	const session = definition.connect({ kind: 'person', client: null, identity: host.user?.id ?? null });
 	const forms = new Map<string, FormState>();
 	const inputs = new Map<string, Input>();
@@ -192,26 +199,28 @@ export function useSurface(definition: Definition, host: Host): Surface {
 	//#endregion
 
 	onScopeDispose(session.subscribe(redraw));
+	host.onChange(redraw);
 	onScopeDispose(() => {
 		for (const view of session.describe()) if (view.type === 'state') session.release(view.name);
 	});
 
 	return {
+		plugin: host.id,
 		tree,
 		state: name => {
 			want([name]);
 			return found.value.states.get(name) ?? null;
 		},
-		value: <T>(name: string) => {
-			want([name]);
+		has: name => {
 			void tree.value;
-			return session.loaded(name, inputs.get(name) ?? {}).value as T | null;
+			return session.loaded(name, inputs.get(name) ?? {}).value != null;
 		},
 		form: (name, subject) => found.value.forms.get(subject == null ? name : `${name}:${subject}`) ?? null,
 		thing: (entity, id) => {
 			want(holdersOf(views.value, entity).map(holder => holder.state));
 			return found.value.things.get(`${entity}:${id}`) ?? null;
 		},
+		userOf: ({ entity, key }) => findUser(entity, key) ?? null,
 		submit,
 	};
 }

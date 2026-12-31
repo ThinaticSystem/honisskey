@@ -10,6 +10,27 @@ const shownTo = {
 	items: { type: 'string' },
 } as const;
 
+export const packedHoniPlugIconSchema = {
+	type: 'object',
+	oneOf: [{
+		type: 'object',
+		required: ['type', 'name'],
+		additionalProperties: false,
+		properties: {
+			type: { type: 'string', enum: ['ti'] },
+			name: { type: 'string', pattern: '^[a-z0-9-]+$', description: 'Of Tabler Icons, without `ti-`' },
+		},
+	}, {
+		type: 'object',
+		required: ['type', 'src'],
+		additionalProperties: false,
+		properties: {
+			type: { type: 'string', enum: ['image'] },
+			src: { type: 'string', pattern: '^client/[\\w./-]+\\.(svg|png|webp)$' },
+		},
+	}],
+} as const;
+
 export const packedHoniPlugClientSchema = {
 	type: 'object',
 	required: ['entry'],
@@ -59,6 +80,7 @@ export const packedHoniPlugClientSchema = {
 			additionalProperties: false,
 			properties: { policies: shownTo },
 		},
+		userSettings: { type: 'object', optional: true, description: 'JSON schema of the settings of a user, which the client keeps', additionalProperties: true },
 		uses: {
 			type: 'array',
 			optional: true,
@@ -95,8 +117,16 @@ export const packedHoniPlugManifestSchema = {
 		apiVersion: { type: 'integer', minimum: 1, maximum: 1 },
 		id: { type: 'string', maxLength: 32, pattern: '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' },
 		version: { type: 'string' },
-		icon: { type: 'string', optional: true, description: 'Class names of an icon' },
-		component: { type: 'string', optional: true, pattern: '^[\\w.-]+\\.wasm$' },
+		icon: { ...packedHoniPlugIconSchema, optional: true },
+		server: {
+			type: 'object',
+			optional: true,
+			required: ['component'],
+			additionalProperties: false,
+			properties: {
+				component: { type: 'string', pattern: '^[\\w.-]+\\.wasm$', description: 'Handles the endpoints, the core events and the timers. `honiplug/wit/`' },
+			},
+		},
 		client: { ...packedHoniPlugClientSchema, optional: true },
 		config: {
 			type: 'object',
@@ -233,7 +263,6 @@ export const packedHoniPlugManifestSchema = {
 			},
 		},
 		subscribes: { type: 'array', optional: true, items: { type: 'string', enum: ['userSuspended', 'userDeleted', 'blockingDeleted'] } },
-		userSettings: { type: 'object', optional: true, description: 'JSON schema of the settings of a user, which the client keeps', additionalProperties: true },
 	},
 } as const;
 

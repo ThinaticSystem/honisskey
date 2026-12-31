@@ -13,6 +13,7 @@ export default mergeConfig(getConfig(), defineConfig({
 		enforce: 'pre',
 		async resolveId(source, importer) {
 			if (source === 'honiplug-kit') return path.join(kit, 'index.ts');
+			if (source === 'honiplug-test/screen') return path.resolve(import.meta.dirname, 'test/unit-honiplug/harness.ts');
 			if (!importer?.startsWith(plugins) || importer.includes('/node_modules/') || /^[./\0]/.test(source)) return null;
 			return await this.resolve(source, path.join(kit, 'index.ts'), { skipSelf: true });
 		},

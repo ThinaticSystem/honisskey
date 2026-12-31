@@ -10,18 +10,17 @@ import type { Component } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
 import type { WidgetName } from '@/widgets/index.js';
 import type { Plugin } from '@/honiplug/plugins.js';
-import type { Slots } from 'honiplug-kit/plugin.js';
+import type { Slots } from 'honiplug-kit/places/screen.js';
 import { declaredName, itemName, parseItemName } from '@/honiplug/names.js';
-import { plugins } from '@/honiplug/plugins.js';
+import { iconClass } from '@/honiplug/icons.js';
+import { assetUrl, plugins } from '@/honiplug/plugins.js';
 import { titleOf, wordsOf } from '@/honiplug/words.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navbarItemDef } from '@/navbar.js';
 import * as os from '@/os.js';
 
-const FALLBACK_ICON = 'ti ti-plug';
-
-export const iconOf = ({ client }: Plugin) => client.icon ?? FALLBACK_ICON;
+export const iconOf = ({ client }: Plugin) => iconClass(client.id, client.icon, name => assetUrl(client, name));
 
 /** Whether the user has one of the policies that a place was declared with */
 function isAllowed({ client }: Plugin, policies: string[] | undefined): boolean {
@@ -48,7 +47,7 @@ export function filled<K extends keyof Slots>(slot: K): { id: string; component:
 function arrangeNavigation(): void {
 	const items = $i == null ? [] : plugins.value.flatMap(plugin => (plugin.client.client.pages ?? []).flatMap(({ path, navigation }) => {
 		const isShown = navigation != null && isAllowed(plugin, navigation.policies)
-			&& isFilled(plugin, slots => slots.pages?.[path]) && plugin.slots.navigation?.visible() !== false;
+			&& isFilled(plugin, slots => slots.pages?.[path]);
 		return !isShown ? [] : [{
 			key: itemName(plugin.client.id, path),
 			before: navigation.before,

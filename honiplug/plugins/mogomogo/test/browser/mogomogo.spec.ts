@@ -72,7 +72,7 @@ test('one speaks, the other listens on every page, and both are told how it ends
 	await bob.goto(`${BASE_URL}/mogomogo`);
 	const ears = bob.getByRole('region', { name: words.mogomogoingUsers }).getByRole('button', button(words.prickEars));
 	await ears.press('Enter');
-	await expect(player(bob).getByRole('group', { name: words.volumeOf.replace('{name}', 'alice') })).toBeVisible();
+	await expect(player(bob).getByRole('group', { name: `alice: ${words._fields.volume}` })).toBeVisible();
 	await expect.poll(() => heard(bob)).toBeGreaterThan(0);
 	await expect(player(alice).getByText(words.listenersCount.replace('{n}', '1'))).toBeAttached();
 

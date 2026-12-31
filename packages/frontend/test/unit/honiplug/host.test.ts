@@ -41,7 +41,7 @@ test('settings are kept in the registry of the account', async () => {
 	const saved = vi.fn();
 	const { host, api } = await openHost({
 		api: { 'i/registry/get-all': () => ({ volume: 30 }), 'i/registry/set': saved },
-	}, { userSettings: { properties: { volume: { default: 50 }, loud: { default: true } } } });
+	}, { client: { userSettings: { properties: { volume: { default: 50 }, loud: { default: true } } } } });
 
 	expect({ ...host.settings }).toEqual({ volume: 30, loud: true });
 	expect(api).toHaveBeenCalledWith('i/registry/get-all', { scope: ['client', 'honiplug', 'my_plugin'] });

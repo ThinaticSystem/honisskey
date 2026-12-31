@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe('モゴモゴしている人の一覧', () => {
-	const idsOf = ({ broadcasters }: Awaited<ReturnType<typeof open>>) => broadcasters.users.value.map(user => user.id);
+	const idsOf = ({ broadcasters }: Awaited<ReturnType<typeof open>>) => broadcasters.state.users.map(user => user.id);
 
 	test('初めに1回だけ取り、始めた人とやめた人の知らせで直す', async () => {
 		const opened = await open();
@@ -81,9 +81,9 @@ describe('モゴモゴしている人の一覧', () => {
 
 	test('取れなければ、次の機会に取る', async () => {
 		const opened = await open({ answers: { 'mogomogo/users': refuseWith('INTERNAL_ERROR') } });
-		expect(opened.broadcasters.fetched.value).toBe(false);
+		expect(opened.broadcasters.state.fetched).toBe(false);
 
-		opened.routes['mogomogo/users'] = () => [userOf('a')];
+		opened.answers['mogomogo/users'] = () => [userOf('a')];
 		await vi.advanceTimersByTimeAsync(15_000);
 		expect(idsOf(opened)).toEqual(['a']);
 	});
@@ -113,7 +113,7 @@ describe('モゴモゴする', () => {
 	test('始めて、人数が届き、やめる', async () => {
 		const { broadcasting, channels, sent, host, isMarked } = await open();
 		const starting = broadcasting.start();
-		expect(broadcasting.inTransition.value).toBe(true);
+		expect(broadcasting.isInTransition()).toBe(true);
 		await starting;
 		await settle();
 
@@ -152,12 +152,12 @@ describe('モゴモゴする', () => {
 	});
 
 	test('生きている知らせの答えを、続ける・終わるに分ける', async () => {
-		const { broadcasting, routes } = await open();
+		const { broadcasting, answers } = await open();
 		await broadcasting.start();
 		const { transport } = library.sessions[0].options;
 		const keepAlive = () => transport.keepAlive({ mogomogoSessionId: 'speak-1' });
 
-		routes['mogomogo/speak/keep-alive'] = () => ({ listenersCount: 3 });
+		answers['mogomogo/speak/keep-alive'] = () => ({ listenersCount: 3 });
 		expect(await keepAlive()).toEqual({ isActive: true, tappersCount: 3 });
 
 		for (const [code, answer] of [
@@ -166,11 +166,11 @@ describe('モゴモゴする', () => {
 			['MOGOMOGO_REPLACED', { isActive: false, reason: 'replaced' }],
 			['MOGOMOGO_NOT_ALLOWED', { isActive: false, reason: 'rejected' }],
 		] as const) {
-			routes['mogomogo/speak/keep-alive'] = refuseWith(code);
+			answers['mogomogo/speak/keep-alive'] = refuseWith(code);
 			expect(await keepAlive()).toEqual(answer);
 		}
 
-		routes['mogomogo/speak/keep-alive'] = refuseWith('HONIPLUG_BUSY');
+		answers['mogomogo/speak/keep-alive'] = refuseWith('HONIPLUG_BUSY');
 		await expect(keepAlive()).rejects.toEqual(apiError('HONIPLUG_BUSY'));
 	});
 
@@ -254,7 +254,7 @@ describe('入力デバイス', () => {
 		library.failure = new Error('in use');
 		await expect(broadcasting.selectDevice('usb')).rejects.toThrow('in use');
 		expect(devices.state.id).toBeNull();
-		expect(broadcasting.inTransition.value).toBe(false);
+		expect(broadcasting.isInTransition()).toBe(false);
 	});
 
 	test('前に選んだデバイスが無ければ、既定にして、1度だけ読み上げる。許可の前は判断しない', async () => {
@@ -371,9 +371,9 @@ describe('聞き耳', () => {
 	});
 
 	test('聞き直せなければ、名前とわけを出す', async () => {
-		const { listening, channels, routes, host } = await open();
+		const { listening, channels, answers, host } = await open();
 		await listening.listen(userOf('a'));
-		routes['mogomogo/listen/start'] = refuseWith('MOGOMOGO_UNAVAILABLE');
+		answers['mogomogo/listen/start'] = refuseWith('MOGOMOGO_UNAVAILABLE');
 		channels.mogomogoingUsers.started(userOf('a'));
 		await settle();
 		expect(host.toast).toHaveBeenCalledWith(`A: ${t('_errors.callServerUnavailable')}`);
@@ -404,14 +404,14 @@ describe('聞き耳', () => {
 	});
 
 	test('自分のモゴモゴへの聞き耳でも、相手のセッションでも、答えの変換は同じ決まり', async () => {
-		const { listening, routes } = await open();
+		const { listening, answers } = await open();
 		await listening.listen(userOf('a'));
 		const { transport } = library.sessions[0].options;
 		const keepAlive = () => transport.keepAlive({ mogomogoSessionId: 'listen-1' });
 
-		routes['mogomogo/listen/keep-alive'] = () => ({ isMogomogoing: false, listenersCount: 0 });
+		answers['mogomogo/listen/keep-alive'] = () => ({ isMogomogoing: false, listenersCount: 0 });
 		expect(await keepAlive()).toEqual({ isActive: false });
-		routes['mogomogo/listen/keep-alive'] = refuseWith('MOGOMOGO_LISTEN_NOT_ALLOWED');
+		answers['mogomogo/listen/keep-alive'] = refuseWith('MOGOMOGO_LISTEN_NOT_ALLOWED');
 		expect(await keepAlive()).toEqual({ isActive: false, reason: 'rejected' });
 	});
 });

@@ -2,7 +2,7 @@
 	"apiVersion": 1,
 	"id": "probe",
 	"version": "0.1.0",
-	"component": "plugin.component.wasm",
+	"server": { "component": "plugin.component.wasm" },
 	"config": {
 		"type": "object",
 		"additionalProperties": false,

@@ -127,7 +127,6 @@ export class HoniPlugService implements OnModuleInit {
 			languages: Object.keys(texts),
 			client: manifest.client,
 			achievements: manifest.achievements ?? [],
-			userSettings: manifest.userSettings ?? null,
 		}]);
 	}
 

@@ -5,6 +5,7 @@
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { DEFAULT_DEVICE, mogomogo } from '../../screen/app.js';
+import { createNotifications } from '../../screen/notifications.js';
 import { createSession } from '../../screen/session/session.js';
 import { library } from './fake-call-library.js';
 import { createFakeHost, refuseWith, t, userOf } from './fake-host.js';
@@ -12,15 +13,18 @@ import type { Element, OperationView } from 'msie/core/app.js';
 
 vi.mock('mogomogo/client', async original => (await import('./fake-call-library.js')).mockLibrary(original));
 
+/** 自分のモゴモゴを指す入力 */
+const OWN = { broadcast: 'me' };
+
 async function open(options?: Parameters<typeof createFakeHost>[0]) {
 	const fake = createFakeHost(options);
 	const session = createSession(fake.host, () => {});
-	const askNotificationPermission = vi.fn(async () => {});
-	const surface = mogomogo({ host: fake.host, session, askNotificationPermission }).connect({ kind: 'person', client: null, identity: 'me' });
-	await vi.waitFor(() => expect(session.broadcasters.fetched.value).toBe(true));
+	const notifications = { ...createNotifications(fake.host, session), askPermission: vi.fn(async () => {}), canShowStatus: true };
+	const surface = mogomogo({ host: fake.host, session, notifications }).connect({ kind: 'person', client: null, identity: 'me' });
+	await vi.waitFor(() => expect(session.broadcasters.state.fetched).toBe(true));
 
 	return {
-		...fake, session, surface, askNotificationPermission,
+		...fake, session, surface, askPermission: notifications.askPermission,
 		run: async (name: string, input: object = {}, confirmed = false) => {
 			let last: Partial<Element & { error: { code: string; message: string; retryAfter?: number } }> = {};
 			for await (const element of surface.invoke(name, input, { confirmed })) last = element;
@@ -48,33 +52,33 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 test('始める前に、通知の許可を求める。配信中は、やめることだけができる', async () => {
-	const { run, surface, askNotificationPermission, read } = await open();
-	expect([surface.can('start'), surface.can('stop')]).toEqual([true, false]);
-	expect(await run('start')).toBeUndefined();
-	expect(askNotificationPermission).toHaveBeenCalledOnce();
-	expect(read('broadcast').live).toBe(true);
-	expect([surface.can('start'), surface.can('stop')]).toEqual([false, true]);
-	expect(await run('stop')).toBeUndefined();
-	expect(read('broadcast').live).toBe(false);
+	const { run, surface, askPermission, read } = await open();
+	const can = () => ['start', 'stop'].filter(name => surface.can(name, OWN));
+	expect([can(), read('onAir')]).toEqual([['start'], null]);
+	expect(await run('start', OWN)).toBeUndefined();
+	expect(askPermission).toHaveBeenCalledOnce();
+	expect([can(), read('onAir')]).toEqual([['stop'], expect.objectContaining({ live: true, listeners: 0 })]);
+	expect(await run('stop', OWN)).toBeUndefined();
+	expect(can()).toEqual(['start']);
 });
 
 test('失敗は、何ができなかったかと、わけ。混んでいる時だけ、やり直せる', async () => {
-	const { run, routes } = await open({ answers: { 'mogomogo/speak/start': refuseWith('MOGOMOGO_UNAVAILABLE') } });
-	expect(await run('start')).toMatchObject({ code: 'failed', message: `${t('failedToStart')}\n${t('_errors.callServerUnavailable')}` });
+	const { run, answers } = await open({ answers: { 'mogomogo/speak/start': refuseWith('MOGOMOGO_UNAVAILABLE') } });
+	expect(await run('start', OWN)).toMatchObject({ code: 'failed', message: `${t('failedToStart')}\n${t('_errors.callServerUnavailable')}` });
 
-	routes['mogomogo/speak/start'] = refuseWith('HONIPLUG_BUSY');
-	expect(await run('start')).toMatchObject({ code: 'rate_limited', message: `${t('failedToStart')}\n${t('busy')}`, retryAfter: 2 });
+	answers['mogomogo/speak/start'] = refuseWith('HONIPLUG_BUSY');
+	expect(await run('start', OWN)).toMatchObject({ code: 'rate_limited', message: `${t('failedToStart')}\n${t('busy')}`, retryAfter: 2 });
 });
 
 test('ロールで許されていないことは、できない。聞けない人には、一覧も見せない', async () => {
 	const { surface, read, session } = await open({ policies: { canMogomogo: false, canListenMogomogo: false } });
-	expect(['start', 'selectDevice', 'setChannelMode'].filter(name => surface.can(name))).toEqual([]);
-	expect(session.broadcasters.users.value).toHaveLength(2);
-	expect(read('broadcasters')).toEqual([]);
+	expect(['selectDevice', 'setChannelMode', 'openPage'].filter(name => surface.can(name))).toEqual([]);
+	expect(session.broadcasters.state.users).toHaveLength(2);
+	expect(['broadcast', 'broadcasters', 'known', 'unavailable'].map(read)).toEqual([null, null, [], t('notAvailableForThisAccount')]);
 });
 
 test('入力デバイスとチャンネルの選択肢。モノラルのデバイスでは1つだけ', async () => {
-	const { run, choicesOf, surface, routes } = await open();
+	const { run, choicesOf, surface, answers } = await open();
 	await run('loadDevices');
 	expect(choicesOf('selectDevice', 'device')).toMatchObject({
 		enum: [DEFAULT_DEVICE, 'usb', 'line'],
@@ -88,12 +92,12 @@ test('入力デバイスとチャンネルの選択肢。モノラルのデバ�
 	expect(choicesOf('setChannelMode', 'mode')).toMatchObject({ enum: ['left', 'right', 'mono', 'stereo'], default: 'left' });
 
 	library.inputChannelCount = 1;
-	const { 'mogomogo/speak/start': answer } = routes;
-	routes['mogomogo/speak/start'] = params => {
+	const { 'mogomogo/speak/start': answer } = answers;
+	answers['mogomogo/speak/start'] = params => {
 		expect(surface.can('selectDevice')).toBe(false);
 		return answer(params);
 	};
-	await run('start');
+	await run('start', OWN);
 	expect(surface.can('selectDevice')).toBe(true);
 	expect(choicesOf('setChannelMode', 'mode')).toMatchObject({ 'x-labels': { mono: t('channelModeMonoInput') }, default: 'mono' });
 });
@@ -104,12 +108,11 @@ test('聞き耳は、立てていない人に立て、立てている人だけ�
 	expect([can('prickEars'), can('foldEars')]).toEqual([true, false]);
 	expect(await run('prickEars', { user: 'a' })).toBeUndefined();
 	expect([can('prickEars'), can('foldEars')]).toEqual([false, true]);
-	expect(read('listening')).toMatchObject([{ id: 'a', name: 'A', acct: '@a', connecting: false, volume: 1 }]);
+	expect(read('listening')).toMatchObject([{ id: 'a', name: 'A', connecting: false, volume: 1 }]);
 
 	await run('setVolume', { user: 'a', volume: 0.25 });
 	expect(library.sessions[0].volume).toBe(0.25);
-	await run('prickEars', { user: 'b' });
-	expect(await run('foldAllEars')).toBeUndefined();
+	expect(await run('foldEars', { user: 'a' })).toBeUndefined();
 	expect(read('listening')).toEqual([]);
 });
 
@@ -128,7 +131,7 @@ test('モデレーターは、聞けなくても、確かめてから止めら�
 
 test('通知の設定は、欠けていれば既定。間隔は1分から1440分までの整数', async () => {
 	const { run, read, host } = await open({ settings: { reminderIntervalMinutes: 'x' } });
-	expect(read('notifications')).toEqual({ reminder: true, reminderIntervalMinutes: 15, statusNotification: true });
+	expect([read('reminder'), read('statusNotification')]).toEqual([t('reminderEvery', { n: 15 }), t('enabled')]);
 
 	for (const minutes of [0, 1441, 1.5]) {
 		expect(await run('setReminderInterval', { minutes })).toMatchObject({ code: 'invalid_input', issues: [{ message: '1分から1440分までの整数で入力してください' }] });
@@ -137,6 +140,7 @@ test('通知の設定は、欠けていれば既定。間隔は1分から1440分
 	await run('setReminder', { enabled: false });
 	await run('setStatusNotification', { enabled: false });
 	expect(host.settings).toEqual({ reminder: false, reminderIntervalMinutes: 30, statusNotification: false });
+	expect([read('reminder'), read('statusNotification')]).toEqual([t('none'), t('none')]);
 	expect(await run('setReminderInterval', { minutes: 5 })).toMatchObject({ code: 'unavailable' });
 });
 

@@ -16,6 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<!-- A number is kept as the text that was typed, so that the schema can tell what is wrong with it -->
 	<MkInput v-else v-model="text" :type="type" :min="limits.min" :max="limits.max" :step="limits.step" :disabled="disabled" :manualSave="manualSave">
 		<template #label>{{ field.label }}</template>
+		<template v-if="field.shape.unitText != null" #suffix>{{ field.shape.unitText }}</template>
 		<template #caption>{{ caption }}</template>
 	</MkInput>
 </div>

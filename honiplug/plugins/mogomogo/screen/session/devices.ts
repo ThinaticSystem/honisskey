@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { shallowReactive } from 'vue';
 import { isAudioInputPermitted, listAudioInputDevices } from 'mogomogo/client';
 import { logError } from './errors.js';
 import type { ChannelMode } from 'mogomogo/client';
+import type { Changes } from './changes.js';
 
 export type InputDevice = { id: string; label: string };
 
@@ -31,13 +31,13 @@ function save(key: string, value: unknown): void {
  * 入力デバイスと、送信するチャンネル。どちらも端末に覚える
  * @param onUnavailable 前に選んだデバイスが見つからず、既定のデバイスにした
  */
-export function createInputDevices(onUnavailable: () => void) {
+export function createInputDevices({ watched }: Changes, onUnavailable: () => void) {
 	let saved = readSaved<InputDevice>('inputDevice');
 
 	/** そのデバイスで前に選んだチャンネル */
 	const channelModeOf = (id: string | null): ChannelMode => readSaved<Record<string, ChannelMode>>('channelModes')?.[id ?? ''] ?? 'stereo';
 
-	const state = shallowReactive({
+	const state = watched({
 		list: [] as InputDevice[],
 		/** 使うデバイス（null は既定のデバイス） */
 		id: saved?.id ?? null,

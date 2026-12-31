@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { watch } from 'vue';
 import type { Setup } from 'honiplug-kit/plugin.js';
 import { loadSettings } from '@/honiplug/settings.js';
 import { closeNotice, notify } from '@/honiplug/notices.js';
 import { declaredName } from '@/honiplug/names.js';
 import { joinChannel } from '@/honiplug/channels.js';
 import { checkList } from '@/honiplug/plugins.js';
-import { wordsAt } from '@/honiplug/words.js';
+import { titleOf, wordsAt } from '@/honiplug/words.js';
 import type { Plugin } from '@/honiplug/plugins.js';
 import type { Words } from '@/honiplug/words.js';
 import { $i } from '@/i.js';
@@ -58,18 +59,20 @@ const plainDialog = ({ title, text }: { title?: string; text: string; }) => ({
 export async function createHost(plugin: Plugin, words: Words): Promise<Host> {
 	const { client, onStop } = plugin;
 	const { id } = client;
+	const settings = await loadSettings(client, onStop);
 
 	return {
 		id,
+		title: titleOf(id),
 		user: $i,
 		policy: name => ($i?.policies as Record<string, boolean | number> | undefined)?.[declaredName(id, name)],
 		t: (key, args = {}) => (wordsAt(words, key.split('.')) ?? key).replace(/\{(\w+)\}/g, (all, name) => Object.hasOwn(args, name) ? String(args[name]) : all),
-		settings: await loadSettings(client, plugin.onStop),
+		settings,
+		onChange: callback => { onStop.push(watch([() => $i?.policies, settings], () => callback(), { deep: true })); },
 
 		api: apiUnlessBusy as Host['api'],
 		// The same as of notes, in composables/use-note-capture.ts
 		pollingIntervalInMs: store.s.realtimeMode ? null : [0, 22_500, 15_000, 10_000][prefer.s.pollingInterval],
-		animation: () => prefer.r.animation.value,
 		stream: (channel, handlers) => joinChannel(id, channel, handlers, onStop),
 
 		claimAchievement: name => void claimAchievement(declaredName(id, name) as never),

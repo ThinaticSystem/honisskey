@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { defineComponent, nextTick, onScopeDispose, watch } from 'vue';
+import { defineComponent, nextTick, watch } from 'vue';
 import { client, openClient } from './fakes.js';
 
 const Part = defineComponent({ template: '' });
@@ -63,14 +63,12 @@ describe('loading of plugins', () => {
 describe('a plugin that is disabled while it runs', () => {
 	async function openOne() {
 		const onStop = vi.fn();
-		const onDispose = vi.fn();
 		const server = {
 			clients: [client('mine'), client('other')],
 			code: {
 				mine: (host: any) => {
 					host.onStop(() => { throw new Error('in a callback'); });
 					host.onStop(onStop);
-					onScopeDispose(onDispose);
 					host.stream('news', {});
 					return { persistent: Part };
 				},
@@ -79,18 +77,17 @@ describe('a plugin that is disabled while it runs', () => {
 		};
 		const opened = await openClient(server);
 		await opened.startHoniPlugs();
-		return { ...opened, server, onStop, onDispose };
+		return { ...opened, server, onStop };
 	}
 
 	test('stops at once, and leaves the others', async () => {
-		const { stream, filled, onStop, onDispose, suggestReload } = await openOne();
+		const { stream, filled, onStop, suggestReload } = await openOne();
 		expect(filled('persistent')).toHaveLength(2);
 
 		stream.emit('honiPlugDisabled', { id: 'mine' });
 
 		expect(filled('persistent').map(({ id }) => id)).toEqual(['other']);
 		expect(onStop).toHaveBeenCalledOnce();
-		expect(onDispose).toHaveBeenCalledOnce();
 		expect(stream.channels.find(({ channel }) => channel === 'mine:news')?.isLeft).toBe(true);
 		expect(suggestReload).toHaveBeenCalledOnce();
 	});
@@ -144,7 +141,7 @@ describe('a plugin that is disabled while it runs', () => {
 test('what a plugin watches ends with it', async () => {
 	const seen: unknown[] = [];
 	const { startHoniPlugs, stream } = await openClient({
-		clients: [client('mine', { userSettings: { properties: { size: { default: 1 } } } })],
+		clients: [client('mine', { client: { userSettings: { properties: { size: { default: 1 } } } } })],
 		code: { mine: host => { watch(() => host.settings.size, size => seen.push(size)); return {}; } },
 	});
 	await startHoniPlugs();

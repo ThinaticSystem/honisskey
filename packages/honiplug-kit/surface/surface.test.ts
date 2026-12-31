@@ -10,9 +10,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { effectScope } from 'vue';
 import { z } from 'zod';
 import { useSurface } from './use-surface.js';
+import PartsView from '../places/PartsView.vue';
 import SurfaceForm from './SurfaceForm.vue';
-import SurfaceView from './SurfaceView.vue';
-import { icon } from './vocabulary.js';
+import { icon, immediate } from './vocabulary.js';
 import type { Host } from '../plugin.js';
 import { components } from '@/components/index.js';
 import { directives } from '@/directives/index.js';
@@ -52,6 +52,11 @@ const kitchen = app('kitchen', () => {
 	const turnOn = turning('turnOn', true);
 	const turnOff = turning('turnOff', false);
 
+	const whisper = operation('whisper', {
+		input: fields({ loud: z.boolean().meta({ title: 'Loud' }) }),
+		changes: [current],
+		run: input => { Object.assign(timer, input); },
+	});
 	const clean = operation('clean', { confirm: 'Clean everything?', changes: [current], run: () => { timer.minutes = 0; } });
 	const order = operation('order', {
 		changes: [current],
@@ -73,10 +78,11 @@ const kitchen = app('kitchen', () => {
 	present(paint, { name: 'Paint' });
 	present(clean, { name: 'Clean', weight: weight.danger });
 	present(order, { name: 'Order' });
+	present(whisper, { name: 'Whisper', ...immediate(true) });
 });
 
-function open(component: any = SurfaceView, props: (surface: ReturnType<typeof useSurface>) => object = () => ({})) {
-	const host = { user: null, confirm: vi.fn(async () => true), alert: vi.fn(async () => {}) };
+function open(component: any = PartsView, props: (surface: ReturnType<typeof useSurface>) => object = () => ({ parts: ['current', 'set', 'lamps', 'clean', 'order'] })) {
+	const host = { id: 'kitchen', user: null, onChange: () => {}, confirm: vi.fn(async () => true), alert: vi.fn(async () => {}) };
 	const scope = effectScope();
 	const surface = scope.run(() => useSurface(kitchen(undefined), host as unknown as Host))!;
 	const view = render(component, { props: { surface, ...props(surface) }, global: { components, directives } as any });
@@ -164,11 +170,11 @@ test('a failure that can pass offers to try again', async () => {
 });
 
 test('an immediate form runs at each change and has no button', async () => {
-	const { surface, view } = open(SurfaceForm, opened => ({ form: opened.form('set'), immediate: true }));
+	const { view, now } = open(PartsView, () => ({ parts: ['current', 'whisper'] }));
 
-	expect(view.queryByRole('button', { name: 'Set' })).toBeNull();
-	await fireEvent.click(view.getByRole('radio', { name: 'Bird' }));
-	await waitFor(() => expect(surface.value('current')).toBe('5 bird false'));
+	expect(view.queryByRole('button', { name: 'Whisper' })).toBeNull();
+	await fireEvent.click(view.getByRole('checkbox', { name: 'Loud' }));
+	await waitFor(() => expect(now()).toBe('5 bell true'));
 });
 
 test('a state is read only when something asks for it', async () => {
@@ -176,6 +182,5 @@ test('a state is read only when something asks for it', async () => {
 
 	expect(surface.tree.value.children.find(child => child.atom === 'lamps')).toMatchObject({ reading: { phase: 'idle' } });
 	surface.state('lamps');
-	await waitFor(() => expect(surface.value<unknown[]>('lamps')).toHaveLength(2));
-	expect(surface.thing('lamp', 'b')).toMatchObject({ entity: 'lamp', key: 'b' });
+	await waitFor(() => expect(surface.thing('lamp', 'b')).toMatchObject({ entity: 'lamp', key: 'b' }));
 });

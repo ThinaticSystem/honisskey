@@ -5,39 +5,27 @@
 
 // 画面に置いた部品を、本物のキットで描いて、読み上げの名前とキーボードから確かめる
 
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/vue';
+import { cleanup, fireEvent, hideAllTips, i18n, openPlugin, resetAllTips, waitFor, within } from 'honiplug-test/screen';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import setup from '../../screen/index.js';
 import { library } from './fake-call-library.js';
 import { createFakeHost, refuseWith, t, userOf } from './fake-host.js';
-import type { Slots } from 'honiplug-kit';
-import type { Component } from 'vue';
-import { components } from '@/components/index.js';
-import { directives } from '@/directives/index.js';
-import { i18n } from '@/i18n.js';
-import { themeManager } from '@/theme.js';
-import { hideAllTips, resetAllTips } from '@/tips.js';
 
 vi.mock('mogomogo/client', async original => (await import('./fake-call-library.js')).mockLibrary(original));
 
-async function open(pick: (slots: Slots) => Component | undefined, { props = {}, ...options }: Parameters<typeof createFakeHost>[0] & { props?: object } = {}) {
-	const fake = createFakeHost(options);
-	const slots = await setup(fake.host);
-	stops.push(fake.stop);
+type Place = Parameters<Awaited<ReturnType<typeof openPlugin>>['draw']>[0];
 
-	const draw = (component: Component) => render(component, {
-		props,
-		global: { components, directives } as object,
-	});
-	return { ...fake, slots, draw, view: draw(pick(slots)!) };
+async function open(place: Place, { at, ...options }: Parameters<typeof createFakeHost>[0] & { at?: ReturnType<typeof userOf> } = {}) {
+	const fake = createFakeHost(options);
+	const opened = await openPlugin(setup, fake);
+	stops.push(opened.stop);
+	return { ...fake, ...opened, view: opened.draw(place, at)! };
 }
 
-const page = (slots: Slots) => slots.pages!['/mogomogo'];
-const listed = (id: string) => ({ props: { user: userOf(id) } });
+const PAGE = 'pages:/mogomogo';
 const stops: (() => void)[] = [];
 
 beforeEach(() => {
-	vi.spyOn(themeManager, 'currentCompiledTheme', 'get').mockReturnValue({ panel: '#fff' });
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 	window.localStorage.clear();
@@ -52,11 +40,11 @@ afterEach(() => {
 
 test('ログインしていない人には、何も出さない', async () => {
 	const { host } = createFakeHost();
-	expect(await setup({ ...host, user: null })).toEqual({});
+	expect(await setup({ ...host, user: null })).toBeNull();
 });
 
 test('KT と kt は1つのボタンで、つなぐ間も押した後も、フォーカスが残る', async () => {
-	const { view } = await open(page);
+	const { view } = await open(PAGE);
 	const [button] = await view.findAllByRole('button', { name: t('prickEars') });
 	button.focus();
 
@@ -73,13 +61,13 @@ test('KT と kt は1つのボタンで、つなぐ間も押した後も、フォ
 });
 
 test('できなければ、何ができなかったかと、わけを窓に出す', async () => {
-	const { view, host } = await open(page, { answers: { 'mogomogo/listen/start': refuseWith('MOGOMOGO_UNAVAILABLE') } });
+	const { view, host } = await open(PAGE, { answers: { 'mogomogo/listen/start': refuseWith('MOGOMOGO_UNAVAILABLE') } });
 	await fireEvent.click((await view.findAllByRole('button', { name: t('prickEars') }))[0]);
 	await waitFor(() => expect(host.alert).toHaveBeenCalledWith(expect.objectContaining({ text: `${t('failedToPrickEars')}\n${t('_errors.callServerUnavailable')}` })));
 });
 
 test('許されたことだけを出す。どちらも許されていなければ、そう伝える', async () => {
-	const { view, allowed } = await open(page, { policies: { canListenMogomogo: false } });
+	const { view, allowed } = await open(PAGE, { policies: { canListenMogomogo: false } });
 	expect(view.getByRole('button', { name: t('start') })).toBeTruthy();
 	expect(view.queryByRole('region', { name: t('mogomogoingUsers') })).toBeNull();
 
@@ -89,7 +77,7 @@ test('許されたことだけを出す。どちらも許されていなけれ�
 });
 
 test('本体で全部のヒントを隠すと出ず、戻すとまた出る', async () => {
-	const { view } = await open(page);
+	const { view } = await open(PAGE);
 	expect(view.getByText(t('tip'))).toBeTruthy();
 	hideAllTips();
 	await waitFor(() => expect(view.queryByText(t('tip'))).toBeNull());
@@ -99,11 +87,11 @@ test('本体で全部のヒントを隠すと出ず、戻すとまた出る', as
 
 test('始めるボタンは、やめるボタンに替わる。機器は、開いた時に許可を求めて選べる', async () => {
 	library.permitted = false;
-	const { view } = await open(slots => slots.timelineButton);
+	const { view } = await open('timelineButton');
 	const button = view.getByRole('button', { name: t('start') });
 	button.focus();
 	await fireEvent.click(button);
-	await waitFor(() => expect(button.getAttribute('aria-label')).toBe(t('stop')));
+	await waitFor(() => expect(view.getByRole('button', { name: t('stop') })).toBe(button));
 	expect(window.document.activeElement).toBe(button);
 	expect(view.getByText(t('listenersCount', { n: 0 }))).toBeTruthy();
 
@@ -117,37 +105,38 @@ test('始めるボタンは、やめるボタンに替わる。機器は、開�
 
 test('プレイヤーは、続いている間だけ出て、つながりの様子と、相手ごとの操作を持つ', async () => {
 	library.playbackBlocked = true;
-	const { view, slots, draw } = await open(slots => slots.persistent);
-	expect(view.queryByRole('region')).toBeNull();
+	const { view, draw } = await open('persistent');
+	expect(view.queryByRole('region', { name: t('mogomogo') })).toBeNull();
 
-	const list = draw(slots.widgets!.broadcasters);
+	const list = draw('widgets:broadcasters')!;
 	await fireEvent.click((await list.findAllByRole('button', { name: t('prickEars') }))[0]);
 	const player = within(await view.findByRole('region', { name: t('mogomogo') }));
 
 	await fireEvent.click(await player.findByRole('button', { name: t('tapToPlay') }));
-	const volume = await player.findByRole('group', { name: t('volumeOf', { name: 'A' }) });
+	const volume = await player.findByRole('group', { name: `A: ${t('_fields.volume')}` });
 	expect(within(volume).getByRole('slider')).toBeTruthy();
 
 	library.sessions[0].emit('reconnecting');
 	expect((await player.findByRole('status')).textContent).toContain(t('reconnectingConnection'));
 
 	await fireEvent.click(player.getByRole('button', { name: t('foldEars') }));
-	await waitFor(() => expect(view.queryByRole('region')).toBeNull());
+	await waitFor(() => expect(view.queryByRole('region', { name: t('mogomogo') })).toBeNull());
 });
 
-test('ユーザーページでは、ミュートしている人も聞ける。自分の所には、ページへのリンクを出す', async () => {
-	const muted = await open(slots => slots.userHeader, { props: { user: { ...userOf('muted'), isMuted: true } } });
+test('ユーザーページでは、ミュートしている人も聞ける。自分の所には、ページを開くボタンを出す', async () => {
+	const muted = await open('userHeader', { at: { ...userOf('muted'), isMuted: true } as never });
 	await muted.view.findByRole('button', { name: t('prickEars') });
 
-	const own = await open(slots => slots.userHeader, listed('me'));
-	expect(own.view.getByRole('link', { name: t('mogomogo') }).getAttribute('href')).toBe('/mogomogo');
+	const own = await open('userHeader', { at: userOf('me') });
+	await fireEvent.click(own.view.getByRole('button', { name: t('mogomogo') }));
+	await waitFor(() => expect(own.host.navigate).toHaveBeenCalledWith('/mogomogo'));
 
-	const idle = await open(slots => slots.userPopup, listed('idle'));
+	const idle = await open('userPopup', { at: userOf('idle') });
 	expect(idle.view.container.childElementCount).toBe(0);
 });
 
 test('モデレーターは、確かめてから止める', async () => {
-	const { view, host, sent } = await open(slots => slots.adminUser, { ...listed('a'), user: { isModerator: true } });
+	const { view, host, sent } = await open('adminUser', { at: userOf('a'), user: { isModerator: true } });
 	host.confirm.mockResolvedValueOnce(false);
 	const button = await view.findByRole('button', { name: t('stopAsModerator') });
 	await fireEvent.click(button);
@@ -159,7 +148,7 @@ test('モデレーターは、確かめてから止める', async () => {
 });
 
 test('お知らせの間隔は、範囲の外ならわけを出し、中なら保存する', async () => {
-	const { view, host } = await open(slots => slots.settings);
+	const { view, host } = await open('settings');
 	await fireEvent.click(view.getByRole('button', { name: new RegExp(t('reminder')) }));
 	const minutes = await view.findByRole('spinbutton', { name: new RegExp(t('reminderInterval')) });
 
@@ -175,14 +164,11 @@ test('お知らせの間隔は、範囲の外ならわけを出し、中なら�
 	await waitFor(() => expect(host.settings.reminder).toBe(false));
 });
 
-test('印は飾りで、読み上げない。動きを止める設定では、動かさない', async () => {
-	const { slots, host, channels } = await open(slots => slots.avatarOverlay, listed('a'));
-	const overlay = slots.avatarOverlay!;
-	const draw = () => render(overlay, { props: { user: userOf('a') } as object }).container;
+test('モゴモゴしている人のアバターにだけ、印が付く', async () => {
+	const { draw, view, channels } = await open('avatar', { at: userOf('a') });
+	await waitFor(() => expect(view.container.querySelectorAll('[aria-hidden=true] img')).not.toHaveLength(0));
+	expect(draw('avatar', userOf('idle'))!.container.querySelector('img')).toBeNull();
 
-	await waitFor(() => expect(draw().querySelectorAll('[aria-hidden=true] img')).toHaveLength(2));
-	host.animation = () => false;
-	expect(draw().querySelectorAll('img')).toHaveLength(1);
 	channels.mogomogoingUsers.stopped({ userId: 'a' });
-	expect(draw().querySelectorAll('img')).toHaveLength(0);
+	await waitFor(() => expect(view.container.querySelector('img')).toBeNull());
 });

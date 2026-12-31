@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { computed } from 'vue';
 import type { Host } from 'honiplug-kit';
 
 /** お知らせの間隔（分）。manifest.json の userSettings と同じ */
@@ -14,16 +13,15 @@ const isInterval = (minutes: unknown): minutes is number =>
 
 /** 通知の設定（アカウントごと）。止め忘れに気づくための物なので、欠けた値や形の違う値は、黙って無効にせず既定で動かす */
 export function createNotificationSettings(saved: Host['settings']) {
-	const reminder = computed(() => saved.reminder !== false);
-	const reminderIntervalMinutes = computed(() => isInterval(saved.reminderIntervalMinutes) ? saved.reminderIntervalMinutes : REMINDER_INTERVAL_MINUTES.initial);
-	const statusNotification = computed(() => saved.statusNotification !== false);
+	const reminder = () => saved.reminder !== false;
+	const reminderIntervalMinutes = () => isInterval(saved.reminderIntervalMinutes) ? saved.reminderIntervalMinutes : REMINDER_INTERVAL_MINUTES.initial;
 
 	return {
 		reminder,
 		reminderIntervalMinutes,
-		statusNotification,
+		statusNotification: () => saved.statusNotification !== false,
 		/** ミリ秒。切ってあれば undefined */
-		reminderInterval: computed(() => reminder.value ? reminderIntervalMinutes.value * 60_000 : undefined),
+		reminderInterval: () => reminder() ? reminderIntervalMinutes() * 60_000 : undefined,
 
 		change(changes: { reminder?: boolean; reminderIntervalMinutes?: number; statusNotification?: boolean }): void {
 			Object.assign(saved, changes);

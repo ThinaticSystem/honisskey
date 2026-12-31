@@ -3,36 +3,36 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-/** アバターから舞う音符1つの、湧く位置と動き */
-export type NoteMotion = {
-	/** 湧く位置（-1: 左端 〜 1: 右端） */
+/** Where one emoji comes out of an avatar, and how it flies */
+export type MarkMotion = {
+	/** From -1 (left) to 1 (right) */
 	start: number;
-	/** 横に飛ぶ距離 (em) */
+	/** How far it goes to the side (em) */
 	x: number;
-	/** 揺れの幅 (em) */
+	/** How much it sways (em) */
 	sway: number;
-	/** 傾き (deg) */
+	/** In degrees */
 	rotate: number;
 	size: number;
 };
 
-/** 続けて湧く音符は、これより離す。近いと、固まって見える */
+/** Two that come out one after the other are this far apart, or they look like one */
 const MIN_GAP = 0.7;
 
-/** 直前の位置から離れた位置を選ぶ */
+/** A place away from the last one */
 export function pickStart(last: number | null, random = Math.random): number {
 	const picked = random() * 2 - 1;
 	if (last == null || Math.abs(picked - last) >= MIN_GAP) return picked;
 
-	// 直前の位置から離れた、左の残りと右の残りの中で選び直す
+	// Again, in what is left on both sides of the last one
 	const left = Math.max(0, last - MIN_GAP + 1);
 	const right = Math.max(0, 1 - (last + MIN_GAP));
 	const position = random() * (left + right);
 	return position < left ? position - 1 : last + MIN_GAP + (position - left);
 }
 
-/** 湧いた側へ、外向きに飛ばす（真ん中の近くは、どちらへも） */
-export function pickMotion(last: number | null): NoteMotion {
+/** Flies outwards, to the side where it comes out. Near the middle, to either */
+export function pickMotion(last: number | null): MarkMotion {
 	const start = pickStart(last);
 	const side = Math.abs(start) < 0.15 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(start);
 	return {

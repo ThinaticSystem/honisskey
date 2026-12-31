@@ -3,44 +3,44 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { h } from 'vue';
-import { definePlugin, useSurface } from 'honiplug-kit';
-import { mogomogo } from './app.js';
-import AvatarNotes from './AvatarNotes.vue';
-import BroadcastersWidget from './BroadcastersWidget.vue';
-import MogomogoPage from './MogomogoPage.vue';
-import MogomogoPlayer from './MogomogoPlayer.vue';
+import { definePlugin } from 'honiplug-kit';
+import { mogomogo, PAGE } from './app.js';
 import { createNotifications } from './notifications.js';
-import { placeOutline } from './outline.js';
-import OwnBroadcast from './OwnBroadcast.vue';
-import { provideScreen } from './screen.js';
 import { createSession } from './session/session.js';
-import SettingsPage from './SettingsPage.vue';
-import UserEars from './UserEars.vue';
-import UserModeration from './UserModeration.vue';
 
+/** 宣言（app.ts）の物を、本体のどこに出すか */
 export default definePlugin(host => {
 	// ログインしていない人には、何も出さない
-	if (host.user == null) return {};
+	if (host.user == null) return null;
 
 	const session = createSession(host, elapsedMs => notifications.remind(elapsedMs));
 	const notifications = createNotifications(host, session);
-	const surface = useSurface(mogomogo({ host, session, askNotificationPermission: notifications.askPermission }), host);
-	const inScreen = provideScreen({ host, session, surface });
 
-	placeOutline();
+	const own = { state: 'broadcast', operations: ['selectDevice', 'setChannelMode', 'start', 'stop'] };
+	const broadcasters = { state: 'broadcasters', operations: ['prickEars', 'foldEars'] };
 
 	return {
-		pages: { '/mogomogo': inScreen(MogomogoPage) },
-		widgets: { broadcasters: inScreen(BroadcastersWidget) },
-		timelineButton: inScreen(OwnBroadcast),
-		persistent: inScreen(MogomogoPlayer),
-		settings: inScreen(SettingsPage),
-		navigation: { visible: () => session.canSpeak.value || session.canListen.value },
+		app: mogomogo({ host, session, notifications }),
 
-		avatarOverlay: ({ user }) => session.isMarked(user.id) ? h(AvatarNotes, { animated: host.animation() }) : null,
-		userHeader: inScreen(UserEars, { look: 'banner' }),
-		userPopup: inScreen(UserEars, { look: 'popup' }),
-		adminUser: inScreen(UserModeration),
+		pages: { [PAGE]: ['unavailable', own, broadcasters] },
+		widgets: { broadcasters: [broadcasters] },
+		timelineButton: [own],
+		persistent: [
+			{ state: 'onAir', operations: ['stop'], page: PAGE },
+			{ state: 'listening', operations: ['resumePlayback', 'setVolume', 'foldEars'] },
+		],
+		settings: [
+			{ state: 'reminder', operations: ['setReminder', 'setReminderInterval'] },
+			{ state: 'statusNotification', operations: ['setStatusNotification'] },
+		],
+
+		avatar: 'known',
+		userHeader: { operations: ['prickEars', 'foldEars'], own: ['openPage'] },
+		userPopup: { operations: ['prickEars', 'foldEars'] },
+		adminUser: { operations: ['stopAsModerator'] },
+
+		findUser: (_, id) => id === session.me.id ? session.me : session.broadcasters.find(id) ?? session.listening.ears.get(id)?.user,
+		// ミュートしている人は一覧に出ないが、利用者の所からは聞ける
+		userShown: user => void session.broadcasters.lookUp(user),
 	};
 });

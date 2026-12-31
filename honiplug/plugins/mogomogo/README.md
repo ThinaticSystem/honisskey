@@ -3,10 +3,9 @@
 | 場所 | 中身 |
 | --- | --- |
 | `guest/` | サーバー側 |
-| `screen/index.ts` | 画面側の入口。どの部品をどこに置くか |
-| `screen/app.ts` | 状態と操作の宣言（MSIE）。画面の部品は、ここの名前で引く |
+| `screen/index.ts` | 画面側の入口。宣言の物をどこに出すか |
+| `screen/app.ts` | 状態と操作の宣言（MSIE）。描くのはキット |
 | `screen/session/` | 通話、一覧、機器、設定。画面のことは知らない |
-| `screen/*.vue` | 置く所ごとの部品 |
 | `test/screen/`、`test/server/`、`test/browser/` | 試験。`test/setups.ts` は、サーバーの試験の準備（[動かし方](../../AUTHORING.md#試験)） |
 
 # 入れる

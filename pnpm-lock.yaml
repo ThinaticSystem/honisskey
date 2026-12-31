@@ -1369,9 +1369,6 @@ importers:
 
   packages/honiplug-kit:
     dependencies:
-      '@vitejs/plugin-vue':
-        specifier: 6.1.1
-        version: 6.1.1(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2)(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15))(vue@3.5.47(typescript@6.0.3))
       misskey-js:
         specifier: workspace:*
         version: link:../misskey-js
