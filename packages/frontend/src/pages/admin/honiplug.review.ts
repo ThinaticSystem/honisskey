@@ -39,7 +39,7 @@ export function reviewOf(plugin: Plugin): { label: string; lines: string[]; }[] 
 		{ label: labels.receives, lines: subscribes },
 		{ label: labels.sends, lines: [...Object.keys(channels), ...Object.keys(userEvents)] },
 		{ label: labels.timers, lines: Object.entries(timers).map(([name, { intervalSec }]) => `${name}: ${intervalSec}s`) },
-		{ label: labels.runsWhenDisabled, lines: Object.entries(endpoints).filter(([, { whenDisabled = 'reject' }]) => whenDisabled !== 'reject').map(([name]) => name) },
+		{ label: labels.runsWhenDisabled, lines: Object.entries(endpoints).filter(([, { runsWhenDisabled }]) => runsWhenDisabled).map(([name]) => name) },
 		{ label: labels.policies, lines: Object.keys(policies).map(name => withWords(name, say('policies', name))) },
 		{ label: labels.achievements, lines: achievements.map(({ name }) => withWords(name, say('achievements', name, 'title'))) },
 		{ label: labels.moderationLogs, lines: moderationLogTypes.map(name => withWords(name, say('moderationLogTypes', name))) },

@@ -5875,11 +5875,8 @@ export type components = {
                         };
                         /** @description Which of `errors` to answer while the plugin is off */
                         unavailableError?: string;
-                        /**
-                         * @description While the plugin is approved, but off or without its settings
-                         * @enum {string}
-                         */
-                        whenDisabled?: 'reject' | 'run-if-configured' | 'run';
+                        /** @description Also while the plugin is approved, but off or without its settings */
+                        runsWhenDisabled?: boolean;
                         /** @description How long the plugin can send events to who called this */
                         reachableForSec?: number;
                     };
@@ -5895,8 +5892,6 @@ export type components = {
                                  * @enum {string}
                                  */
                                 filter: 'none' | 'subject';
-                                /** @description Can be sent to a single user */
-                                toOne?: boolean;
                             };
                         };
                     };
@@ -5904,7 +5899,8 @@ export type components = {
                 /** @description Events `<id>:<name>` on the main channel of a user */
                 userEvents?: {
                     [key: string]: {
-                        to: ('caller' | 'reachable')[];
+                        /** @description `subject`: whom a core event is about, while it is handled */
+                        to: ('caller' | 'reachable' | 'subject')[];
                     };
                 };
                 subscribes?: ('userSuspended' | 'userDeleted' | 'blockingDeleted')[];

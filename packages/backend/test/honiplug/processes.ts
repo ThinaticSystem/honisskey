@@ -6,9 +6,9 @@
 process.env.NODE_ENV = 'test';
 
 import * as assert from 'assert';
-import { afterAll, beforeAll, describe, test, vi } from 'vitest';
+import { afterAll, beforeAll, describe, test } from 'vitest';
 import { signup } from '../utils.js';
-import { approvePlugin, call, listedPlugin, updatePlugin } from '../resources/honiplug/api.js';
+import { approvePlugin, call, updatePlugin } from '../resources/honiplug/api.js';
 import { startSecondServer } from '../resources/honiplug/second-server.js';
 import type * as misskey from 'misskey-js';
 
@@ -38,20 +38,6 @@ describe('HoniPlug: a server of two processes', () => {
 		await updatePlugin(root, 'probe', { approvedDigest: null });
 		assert.strictEqual((await spinning).status, 500);
 		assert.strictEqual((await runInSecond('hello')).body.error.code, 'HONIPLUG_UNAVAILABLE');
-	});
-
-	test('起動に失敗したプラグインの設定を片方で直すと、もう片方でも動く', async () => {
-		await approvePlugin(root, 'initfail');
-		await vi.waitFor(async () => {
-			assert.strictEqual((await listedPlugin(root, 'initfail')).state, 'failed');
-			assert.strictEqual((await second.call('initfail/run', {}, root)).body.error.code, 'HONIPLUG_UNAVAILABLE');
-		}, { timeout: 10000 });
-
-		await updatePlugin(root, 'initfail', { config: { failInit: false } });
-		await vi.waitFor(async () => {
-			assert.strictEqual((await call('initfail/run', {}, root)).status, 200);
-			assert.strictEqual((await second.call('initfail/run', {}, root)).status, 200);
-		}, { timeout: 10000 });
 	});
 
 	test('本体のイベントは、どちらかの 1 つだけが受け取る', async () => {

@@ -27,7 +27,7 @@ class Instance {
 	private readonly worker: Worker;
 	private readonly port: MessagePort;
 	private readonly signal = new Int32Array(new SharedArrayBuffer(4));
-	private invocation: HoniPlugInvocation;
+	private invocation: HoniPlugInvocation | null = null;
 	private finish: (reply: HoniPlugReply) => void = () => {};
 
 	constructor(component: CompiledComponent, startWorker: (options: WorkerOptions) => Worker, private hostCall: HostCall) {
@@ -47,15 +47,23 @@ class Instance {
 		});
 	}
 
+	/** The first answer says that the component can be called */
+	public async start(): Promise<HoniPlugReply> {
+		return await this.nextReply();
+	}
+
 	public async run(fn: HoniPlugFunction, args: unknown[], invocation: HoniPlugInvocation): Promise<HoniPlugReply> {
 		this.invocation = invocation;
+		const reply = this.nextReply();
+		this.worker.postMessage({ fn, args });
+		return await reply;
+	}
+
+	private async nextReply(): Promise<HoniPlugReply> {
 		const timer = setTimeout(() => this.breakDown(`No answer within ${CALL_TIMEOUT}ms`), CALL_TIMEOUT);
 
 		try {
-			return await new Promise(resolve => {
-				this.finish = resolve;
-				this.worker.postMessage({ fn, args });
-			});
+			return await new Promise(resolve => { this.finish = resolve; });
 		} finally {
 			clearTimeout(timer);
 		}
@@ -66,7 +74,7 @@ class Instance {
 	}
 
 	private async answer(name: string, args: unknown[]): Promise<void> {
-		const answer = await this.hostCall(this.invocation, name, args)
+		const answer = await (this.invocation == null ? Promise.reject(new Error('The host is there only during a call')) : this.hostCall(this.invocation, name, args))
 			.then((value): HostAnswer => ({ ok: true, value }), (err: Error): HostAnswer => ({ ok: false, value: err.message }));
 
 		this.port.postMessage(answer);
@@ -99,7 +107,7 @@ export class HoniPlugWorkerRunner implements HoniPlugRunner {
 
 	@bindThis
 	public async call(fn: HoniPlugFunction, args: unknown[], invocation: HoniPlugInvocation, maxWait: number): Promise<HoniPlugReply> {
-		const instance = await this.acquire(invocation, maxWait);
+		const instance = await this.acquire(maxWait);
 		const reply = await instance.run(fn, args, invocation);
 
 		if (reply.ok || !reply.trap) {
@@ -109,17 +117,17 @@ export class HoniPlugWorkerRunner implements HoniPlugRunner {
 			this.count--;
 			// Whoever waits would otherwise wait for an instance that is gone
 			const next = this.waiting.shift();
-			if (next != null) this.start(invocation).then(next.resolve, next.reject);
+			if (next != null) this.start().then(next.resolve, next.reject);
 		}
 
 		return reply;
 	}
 
 	@bindThis
-	public async warmUp(invocation: HoniPlugInvocation): Promise<void> {
+	public async warmUp(): Promise<void> {
 		// Asked for after an admin changed something, which can be what kept it from starting
 		this.failure = null;
-		this.release(await this.acquire(invocation, CALL_TIMEOUT));
+		this.release(await this.acquire(CALL_TIMEOUT));
 	}
 
 	@bindThis
@@ -129,12 +137,12 @@ export class HoniPlugWorkerRunner implements HoniPlugRunner {
 		await Promise.all([...this.workers].map(worker => worker.terminate()));
 	}
 
-	private async acquire(invocation: HoniPlugInvocation, maxWait: number): Promise<Instance> {
+	private async acquire(maxWait: number): Promise<Instance> {
 		if (this.closed) throw new HoniPlugNotRun('unavailable', 'The plugin was stopped');
 
 		const idle = this.idle.pop();
 		if (idle != null) return idle;
-		if (this.count < MAX_INSTANCES) return await this.start(invocation);
+		if (this.count < MAX_INSTANCES) return await this.start();
 		if (this.waiting.length >= MAX_WAITING) throw new HoniPlugNotRun('busy', 'Too many calls are waiting');
 
 		return await new Promise((resolve, reject) => {
@@ -156,15 +164,15 @@ export class HoniPlugWorkerRunner implements HoniPlugRunner {
 		else this.idle.push(instance);
 	}
 
-	private async start(invocation: HoniPlugInvocation): Promise<Instance> {
+	private async start(): Promise<Instance> {
 		if (this.failure != null && Date.now() - this.failedAt < RETRY_AFTER) throw new HoniPlugNotRun('unavailable', this.failure);
 
 		this.count++;
 		let instance: Instance | undefined;
 		try {
 			instance = new Instance(await (this.component ??= this.compile()), this.startWorker, this.hostCall);
-			const reply = await instance.run('init', [], { ...invocation, caller: null, subjects: new Set(), asModerator: false });
-			if (!reply.ok) throw new Error(typeof reply.error === 'string' ? reply.error : JSON.stringify(reply.error));
+			const reply = await instance.start();
+			if (!reply.ok) throw new Error(reply.error);
 
 			this.failure = null;
 			return instance;

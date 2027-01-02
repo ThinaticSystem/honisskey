@@ -13,10 +13,10 @@ import * as index from 'honiplug:host/scored-index@0.2.0';
 import * as users from 'honiplug:host/users@0.2.0';
 import { send } from 'honiplug:host/http-out@0.2.0';
 
-type Params = { op: string; target?: string; to?: string; type?: string; url?: string };
+type Params = { op: string; target?: string; type?: string; url?: string };
 
 const all = { tag: 'unbounded' } as const;
-const settings = () => JSON.parse(config.get()) as { failInit?: boolean; greeting?: string };
+const settings = () => JSON.parse(config.get()) as { greeting?: string };
 
 /** Takes memory until there is no more. Gives how many MiB it got */
 const grow = (): number => {
@@ -28,7 +28,7 @@ const grow = (): number => {
 	}
 };
 
-const run = ({ op, target = '', to = '', type = 'about', url = '' }: Params, me: string): unknown => {
+const run = ({ op, target = '', type = 'about', url = '' }: Params, me: string): unknown => {
 	switch (op) {
 		case 'hello': return settings().greeting;
 		case 'config': return JSON.parse(config.get());
@@ -39,7 +39,6 @@ const run = ({ op, target = '', to = '', type = 'about', url = '' }: Params, me:
 
 		case 'send-user-event': return events.sendToUser(target, type, '{}');
 		case 'publish': return events.publish('news', type, JSON.stringify({ target }), target);
-		case 'publish-to': return events.publishTo(to, 'news', type, JSON.stringify({ target }), target);
 		case 'publish-much': return events.publish('news', 'plain', JSON.stringify('x'.repeat(2 * 1024 * 1024)), undefined);
 		case 'users': return { exists: users.exists(target), visible: users.visibleToCaller([target], true).length, lite: users.getLite([target]).length };
 		case 'moderation-log': return moderation.log('checked', target, '{}');
@@ -53,9 +52,6 @@ const run = ({ op, target = '', to = '', type = 'about', url = '' }: Params, me:
 };
 
 export const handler = {
-	init(): void {
-		if (settings().failInit) throw Object.assign(new Error('failure'), { payload: 'init refused' });
-	},
 	handleRequest(_endpoint: string, callerId: string, params: string): string {
 		try {
 			return JSON.stringify({ ok: true, value: run(JSON.parse(params) as Params, callerId) ?? null });
@@ -66,7 +62,6 @@ export const handler = {
 	onEvent(name: string, payload: string): void {
 		index.add('told', Date.now(), JSON.stringify({ name, at: Date.now(), ...JSON.parse(payload) }));
 		if (name !== 'blockingDeleted') return;
-		const { blockerId, blockeeId } = JSON.parse(payload) as { blockerId: string; blockeeId: string };
-		events.publishTo(blockeeId, 'news', 'about', JSON.stringify({ target: blockerId }), blockerId);
+		events.sendToUser((JSON.parse(payload) as { blockeeId: string }).blockeeId, 'ping', '{}');
 	},
 };

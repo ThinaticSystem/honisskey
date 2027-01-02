@@ -14,30 +14,17 @@
           "properties": {},
           "required": []
         },
-        "whenDisabled": "run"
+        "runsWhenDisabled": true
       },
       "mogomogo/users": {
         "requireCredential": false,
         "permission": "read",
         "params": {
           "type": "object",
-          "properties": {
-            "limit": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 30
-            },
-            "offset": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000,
-              "default": 0
-            }
-          },
+          "properties": {},
           "required": []
         },
-        "whenDisabled": "run"
+        "runsWhenDisabled": true
       },
       "mogomogo/show": {
         "requireCredential": false,
@@ -54,7 +41,7 @@
             "userId"
           ]
         },
-        "whenDisabled": "run"
+        "runsWhenDisabled": true
       },
       "mogomogo/speak/start": {
         "requireCredential": true,
@@ -180,7 +167,7 @@
           }
         },
         "unavailableError": "MOGOMOGO_DISABLED",
-        "whenDisabled": "run-if-configured"
+        "runsWhenDisabled": true
       },
       "mogomogo/listen/start": {
         "requireCredential": true,
@@ -322,7 +309,7 @@
           }
         },
         "unavailableError": "MOGOMOGO_DISABLED",
-        "whenDisabled": "run-if-configured"
+        "runsWhenDisabled": true
       },
       "admin/mogomogo/stop": {
         "requireCredential": true,
@@ -358,8 +345,7 @@
         "requireCredential": false,
         "events": {
           "started": {
-            "filter": "subject",
-            "toOne": true
+            "filter": "subject"
           },
           "stopped": {
             "filter": "none"
@@ -376,6 +362,11 @@
       "mogomogoStoppedByModerator": {
         "to": [
           "reachable"
+        ]
+      },
+      "mogomogoingUsersChanged": {
+        "to": [
+          "subject"
         ]
       }
     },

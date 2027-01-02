@@ -87,9 +87,7 @@ export class HoniPlugEndpointService implements OnApplicationBootstrap {
 		const unavailableError = declaredError(endpoint.unavailableError) ?? new ApiError(unavailable);
 
 		const status = await this.honiPlugService.getStatus(plugin);
-		const whenDisabled = endpoint.whenDisabled ?? 'reject';
-		const mayRun = status.usable || whenDisabled === 'run' || (whenDisabled === 'run-if-configured' && status.config.error == null);
-		if (!status.approved || !mayRun) throw unavailableError;
+		if (!status.approved || !(status.usable || endpoint.runsWhenDisabled)) throw unavailableError;
 
 		// The body also has the token of the user
 		const declaredParams: Record<string, { format?: string }> = endpoint.params.properties ?? {};

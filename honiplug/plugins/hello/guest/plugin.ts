@@ -7,7 +7,6 @@
 import * as config from 'honiplug:host/config@0.2.0';
 
 export const handler = {
-	init(): void {},
 	handleRequest(): string {
 		const { greeting } = JSON.parse(config.get()) as { greeting: string };
 		return JSON.stringify({ greeting });

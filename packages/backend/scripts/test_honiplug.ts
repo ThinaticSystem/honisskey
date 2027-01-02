@@ -19,7 +19,6 @@ const out = mkdtempSync(join(tmpdir(), 'honiplug-e2e-'));
 try {
 	cpSync(sources, out, { recursive: true });
 	await buildPlugin(join(sources, 'probe'), join(out, 'probe'));
-	cpSync(join(out, 'probe/plugin.component.wasm'), join(out, 'initfail/plugin.component.wasm'));
 	writeFileSync(join(out, 'sockets/plugin.component.wasm'), await parse(readFileSync(join(out, 'sockets/plugin.wat'), 'utf8')));
 
 	const { status } = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', '--run', '--config', 'vitest.config.honiplug.ts', 'test/honiplug/'], {

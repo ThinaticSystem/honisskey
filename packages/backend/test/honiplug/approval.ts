@@ -95,12 +95,10 @@ describe('HoniPlug: approval, settings and data', () => {
 	});
 
 	test('起動に失敗したプラグインは使えず、理由が一覧に出る', async () => {
-		for (const [id, reason] of [['initfail', /init refused/], ['sockets', /./]] as const) {
-			assert.strictEqual((await approvePlugin(root, id)).status, 204);
-			await vi.waitFor(async () => assert.strictEqual((await listedPlugin(root, id)).state, 'failed'), { timeout: 10000 });
-			assert.match((await listedPlugin(root, id)).reason, reason);
-		}
-		assert.strictEqual(await errorOf(call('initfail/run', {}, alice)), 'HONIPLUG_UNAVAILABLE');
+		assert.strictEqual((await approvePlugin(root, 'sockets')).status, 204);
+		await vi.waitFor(async () => assert.strictEqual((await listedPlugin(root, 'sockets')).state, 'failed'), { timeout: 10000 });
+		assert.ok((await listedPlugin(root, 'sockets')).reason);
+		assert.strictEqual(await errorOf(call('sockets/run', {}, alice)), 'HONIPLUG_UNAVAILABLE');
 	});
 
 	describe('設定', () => {
@@ -109,8 +107,7 @@ describe('HoniPlug: approval, settings and data', () => {
 		test('既定の値に、管理者の値を重ねて渡す', async () => {
 			await updatePlugin(root, 'probe', { config: { greeting: 'hi' } });
 			const { value } = (await run('config')).body;
-			assert.strictEqual(value.greeting, 'hi');
-			assert.strictEqual(value.failInit, false);
+			assert.deepStrictEqual([value.greeting, value.url], ['hi', 'http://127.0.0.1:18999/up']);
 		});
 
 		test('秘密の値は、読んでよいと宣言した項目だけがプラグインに渡り、どこにも残らない', async () => {

@@ -84,7 +84,7 @@ pnpm --filter frontend lint:honiplug
 | `component` | 必須<br>WASM（`plugin.component.wasm`）。API、本体のイベント、タイマーを、この1つで受け持つ |
 | `endpoints` | API<br>`<id>/…` か `admin/<id>/…`（下の表） |
 | `channels` | 全員向けのリアルタイムのイベント |
-| `userEvents` | 本人の画面へ送るイベントと、送れる相手（`to`） |
+| `userEvents` | 本人の画面へ送るイベントと、送れる相手（`to`）<br>`caller`: 呼んだ人。`reachable`: `reachableForSec` の間の人。`subject`: いま受け取っている本体のイベントに出てくる人 |
 | `subscribes` | 本体のイベント（`userSuspended`、`userDeleted`、`blockingDeleted`） |
 | `timers` | 繰り返し `onEvent` を呼ぶ間隔（秒） |
 | `upstreams` | 外へ通信する相手<br>`baseUrl`、`timeoutMs`（30000 まで）、`headers`（ホストが付けるヘッダー）<br>`baseUrl` と `headers` の `{道筋}` には、`config` の値が入る。秘密の値も使える |
@@ -99,7 +99,7 @@ pnpm --filter frontend lint:honiplug
 | `permission` | アプリや API キーのアクセストークンに要る権限（本体の API の `kind`）。本人の画面からは要らない<br>`read`・`write`・`write:admin` を書くと、`read:honiplug:<id>` のような権限になる。役割ごとの許可は `policies` |
 | `limit` | `duration`（ミリ秒）の間に `max` 回まで<br>混雑（`HONIPLUG_BUSY`）で動かなかった呼び出しは数えない |
 | `errors`、`unavailableError` | 断る時の code、id、message |
-| `whenDisabled` | 無効の時: `reject`（既定）・`run-if-configured`・`run` |
+| `runsWhenDisabled` | `true` なら、無効の時や、設定がそろっていない時も動く（承認は要る）。断るかどうかは、`config` で確かめて自分で決める |
 | `reachableForSec` | 呼んだ人を、この秒数だけ相手にできる（1時間まで） |
 
 `admin/…` は、`requireModerator` か `requireAdmin` が要る
@@ -134,7 +134,6 @@ pnpm --filter frontend lint:honiplug
 
 部品は次を export する
 
-- `init()`
 - `handleRequest(endpoint, callerId, params)`  
   返り値は JSON の文字列
 - `onEvent(name, payload)`  

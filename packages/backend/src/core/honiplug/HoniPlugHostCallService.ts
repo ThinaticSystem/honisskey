@@ -97,8 +97,7 @@ export class HoniPlugHostCallService {
 			case 'scored-index.removeRange': return await this.redisClient.zremrangebyscore(key(args[0]), min(args[1]), max(args[2]));
 
 			case 'events.sendToUser': return await this.sendToUser(invocation, args[0], args[1], args[2]);
-			case 'events.publish': return await this.publish(invocation, null, args[0], args[1], args[2], args[3]);
-			case 'events.publishTo': return await this.publish(invocation, args[0], args[1], args[2], args[3], args[4]);
+			case 'events.publish': return await this.publish(invocation, args[0], args[1], args[2], args[3]);
 
 			case 'users.exists': return await this.usersRepository.existsBy({ id: In(await this.inRange(invocation, [args[0]], ['caller', 'subject', 'reachable'])) });
 			case 'users.visibleToCaller': return await this.visibleToCaller(invocation, args[0], args[1]);
@@ -183,10 +182,12 @@ export class HoniPlugHostCallService {
 	//#region events
 
 	private async sendToUser(invocation: HoniPlugInvocation, userId: string, type: string, body: string): Promise<void> {
-		const { plugin, caller, asModerator } = invocation;
+		const { plugin, caller, asModerator, isEvent } = invocation;
 		const declared = plugin.manifest.server?.userEvents?.[type];
 		if (declared == null) throw new Error(`Undeclared user event: ${type}`);
-		if ((await this.inRange(invocation, [userId], declared.to)).length === 0) throw new Error('The recipient is out of range');
+		// The parameters of an endpoint can name anyone
+		const ranges = declared.to.filter(range => range !== 'subject' || isEvent);
+		if ((await this.inRange(invocation, [userId], ranges)).length === 0) throw new Error('The recipient is out of range');
 
 		// The plugin is not told, or it would learn who blocks whom
 		if (caller != null && !asModerator && await this.isBlockedBetween(userId, caller.id)) return;
@@ -202,22 +203,19 @@ export class HoniPlugHostCallService {
 		return blockedByA.has(b) || blockedByB.has(a);
 	}
 
-	/** To everyone on the channel, or only to the user `to` */
-	private async publish(invocation: HoniPlugInvocation, to: string | null, channel: string, type: string, body: string, subject: string | undefined): Promise<void> {
-		const { plugin, caller, asModerator, isEvent } = invocation;
+	private async publish(invocation: HoniPlugInvocation, channel: string, type: string, body: string, subject: string | undefined): Promise<void> {
+		const { plugin, caller, asModerator } = invocation;
 		const declared = plugin.manifest.server?.channels?.[channel]?.events[type];
-		if (declared == null || (to != null && !declared.toOne)) throw new Error(`Undeclared channel event: ${channel}/${type}`);
+		if (declared == null) throw new Error(`Undeclared channel event: ${channel}/${type}`);
 
 		const isFiltered = declared.filter === 'subject';
-		const named = [...(to != null ? [to] : []), ...(isFiltered ? [subject ?? ''] : [])];
-		const ranges: Range[] = to != null && isEvent ? ['subject'] : ['caller', 'reachable'];
-		if ((await this.inRange(invocation, named, ranges)).length < named.length) throw new Error('The recipient or the subject is out of range');
+		if (isFiltered && (await this.inRange(invocation, [subject ?? ''], ['caller', 'reachable'])).length === 0) throw new Error('The subject is out of range');
 
 		const actor = asModerator ? null : caller?.id ?? null;
-		this.globalEventService.publishHoniPlugStream(`${plugin.id}:${channel}${to != null ? `@${to}` : ''}`, type, {
+		this.globalEventService.publishHoniPlugStream(`${plugin.id}:${channel}`, type, {
 			body: parseOutput(body),
 			subject: isFiltered ? subject! : null,
-			actor: to != null || (isFiltered && actor !== subject) ? actor : null,
+			actor: isFiltered && actor !== subject ? actor : null,
 		});
 	}
 

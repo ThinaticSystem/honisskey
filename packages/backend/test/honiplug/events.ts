@@ -65,6 +65,8 @@ describe('HoniPlug: events and streams', () => {
 
 		await call('blocking/delete', { userId: carol.id }, alice);
 		await call('mute/create', { userId: alice.id }, carol);
+		// 本体は、ミュートの一覧が新しくなるのを待たずに答える
+		await settle();
 		const muting = await listen(carol);
 		await run('publish', { target: alice.id });
 		await settle();
@@ -81,20 +83,12 @@ describe('HoniPlug: events and streams', () => {
 		await call('admin/update-meta', { ugcVisibilityForVisitor: 'local' }, root);
 	});
 
-	test('1 人への知らせは、その人だけに届く。ブロックの間は届かず、送った側には分からない', async () => {
-		const [toBob, toCarol] = [await listen(bob), await listen(carol)];
-		const send = () => run('publish-to', { to: bob.id, target: alice.id });
-		assert.strictEqual((await send()).ok, true);
-		await vi.waitFor(() => assert.strictEqual(toBob.length, 1));
-
+	test('本人への知らせは、ブロックの間は届かず、送った側には分からない', async () => {
 		const main = await listen(bob, 'main');
 		await call('blocking/create', { userId: alice.id }, bob);
-		assert.strictEqual((await send()).ok, true);
 		assert.strictEqual((await run('send-user-event', { type: 'ping', target: bob.id })).ok, true);
 		await settle();
-		assert.strictEqual(toBob.length, 1);
 		assert.ok(!main.some(message => message.type === 'probe:ping'));
-		assert.deepStrictEqual(toCarol, []);
 
 		await call('blocking/delete', { userId: alice.id }, bob);
 		await run('send-user-event', { type: 'ping', target: bob.id });
@@ -104,12 +98,13 @@ describe('HoniPlug: events and streams', () => {
 	test('ブロックの解除は 1 回ずつ知らされ、その中では、出てきた人にだけ送れる', async () => {
 		for (const count of [1, 2]) {
 			await call('blocking/create', { userId: carol.id }, alice);
-			const [toCarol, toBob] = [await listen(carol), await listen(bob)];
+			const [toCarol, toBob] = [await listen(carol, 'main'), await listen(bob, 'main')];
+			const pings = (messages: Message[]) => messages.filter(({ type }) => type === 'probe:ping').length;
 			await call('blocking/delete', { userId: carol.id }, alice);
 
-			await vi.waitFor(() => assert.deepStrictEqual(toCarol, [{ type: 'about', body: { target: alice.id } }]));
+			await vi.waitFor(() => assert.strictEqual(pings(toCarol), 1));
 			assert.strictEqual((await told(carol.id)).filter(({ name }: { name: string }) => name === 'blockingDeleted').length, count + 1);
-			assert.deepStrictEqual(toBob, []);
+			assert.strictEqual(pings(toBob), 0);
 		}
 	});
 

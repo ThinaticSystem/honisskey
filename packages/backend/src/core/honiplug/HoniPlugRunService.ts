@@ -92,7 +92,7 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 
 	/** Starts the plugin before the first call, which would have to wait for that */
 	private async warmUp(plugin: HoniPlug): Promise<void> {
-		await this.runInBackground(plugin, 'warm-up', [], (runner, invocation) => runner.warmUp(invocation));
+		await this.runInBackground(plugin, 'warm-up', [], runner => runner.warmUp());
 	}
 
 	private async onTimer(plugin: HoniPlug, name: string, interval: number): Promise<void> {

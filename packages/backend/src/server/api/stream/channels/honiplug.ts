@@ -7,7 +7,7 @@ import { Inject, Injectable, Scope } from '@nestjs/common';
 import { REQUEST } from '@nestjs/core';
 import { DI } from '@/di-symbols.js';
 import { bindThis } from '@/decorators.js';
-import type { BlockingsRepository, MiMeta } from '@/models/_.js';
+import type { MiMeta } from '@/models/_.js';
 import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import type { JsonValue } from '@/misc/json-value.js';
 import { CacheService } from '@/core/CacheService.js';
@@ -27,9 +27,6 @@ abstract class HoniPlugChannel extends Channel {
 		@Inject(DI.meta)
 		private meta: MiMeta,
 
-		@Inject(DI.blockingsRepository)
-		private blockingsRepository: BlockingsRepository,
-
 		private cacheService: CacheService,
 		private honiPlugService: HoniPlugService,
 	) {
@@ -40,7 +37,6 @@ abstract class HoniPlugChannel extends Channel {
 	public async init(): Promise<boolean> {
 		this.subscriber.on('internal', this.onInternalEvent);
 		this.subscriber.on(`honiPlugStream:${this.chName}`, this.onEvent);
-		if (this.user != null) this.subscriber.on(`honiPlugStream:${this.chName}@${this.user.id}`, this.onEventToMe);
 
 		const plugin = this.honiPlugService.plugins.get(this.pluginId);
 		return plugin != null && (await this.honiPlugService.getStatus(plugin)).usable;
@@ -53,21 +49,13 @@ abstract class HoniPlugChannel extends Channel {
 
 	@bindThis
 	private async onEvent({ type, body }: GlobalEvents['honiPlug']['payload']) {
-		if (await this.isHidden(body, async (blockerId, blockeeId) => (await this.cacheService.userBlockingCache.fetch(blockerId)).has(blockeeId))) return;
+		if (await this.isHidden(body)) return;
 		this.send(type, body.body as JsonValue);
 	}
 
-	/** This can be about a block that was just made or removed, which the cache may not have yet */
-	@bindThis
-	private async onEventToMe({ type, body }: GlobalEvents['honiPlug']['payload']) {
-		if (await this.isHidden(body, (blockerId, blockeeId) => this.blockingsRepository.existsBy({ blockerId, blockeeId }))) return;
-		this.send(type, body.body as JsonValue);
-	}
+	private async isHidden({ subject, actor }: GlobalEvents['honiPlug']['payload']['body']): Promise<boolean> {
+		const blocks = async (blockerId: string, blockeeId: string) => (await this.cacheService.userBlockingCache.fetch(blockerId)).has(blockeeId);
 
-	private async isHidden(
-		{ subject, actor }: GlobalEvents['honiPlug']['payload']['body'],
-		blocks: (blockerId: string, blockeeId: string) => Promise<boolean>,
-	): Promise<boolean> {
 		if (this.user == null) return subject != null && this.meta.ugcVisibilityForVisitor === 'none';
 
 		if (subject != null && (this.userIdsWhoMeMuting.has(subject) || await blocks(subject, this.user.id))) return true;
@@ -79,7 +67,6 @@ abstract class HoniPlugChannel extends Channel {
 	public dispose() {
 		this.subscriber.off('internal', this.onInternalEvent);
 		this.subscriber.off(`honiPlugStream:${this.chName}`, this.onEvent);
-		if (this.user != null) this.subscriber.off(`honiPlugStream:${this.chName}@${this.user.id}`, this.onEventToMe);
 	}
 }
 

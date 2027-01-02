@@ -164,7 +164,7 @@ export const packedHoniPlugServerSchema = {
 						},
 					},
 					unavailableError: { type: 'string', optional: true, description: 'Which of `errors` to answer while the plugin is off' },
-					whenDisabled: { type: 'string', optional: true, enum: ['reject', 'run-if-configured', 'run'], description: 'While the plugin is approved, but off or without its settings' },
+					runsWhenDisabled: { type: 'boolean', optional: true, description: 'Also while the plugin is approved, but off or without its settings' },
 					reachableForSec: { type: 'integer', optional: true, minimum: 1, maximum: 3600, description: 'How long the plugin can send events to who called this' },
 				},
 			},
@@ -187,7 +187,6 @@ export const packedHoniPlugServerSchema = {
 							additionalProperties: false,
 							properties: {
 								filter: { type: 'string', enum: ['none', 'subject'], description: '`subject`: blocks and mutes of the user that the event is about are respected' },
-								toOne: { type: 'boolean', optional: true, description: 'Can be sent to a single user' },
 							},
 						},
 					},
@@ -203,7 +202,7 @@ export const packedHoniPlugServerSchema = {
 				required: ['to'],
 				additionalProperties: false,
 				properties: {
-					to: { type: 'array', items: { type: 'string', enum: ['caller', 'reachable'] } },
+					to: { type: 'array', items: { type: 'string', enum: ['caller', 'reachable', 'subject'] }, description: '`subject`: whom a core event is about, while it is handled' },
 				},
 			},
 		},

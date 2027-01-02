@@ -76,7 +76,9 @@ if (workerData.js == null) {
 		}
 	};
 
-	parentPort!.on('message', ({ fn, args }) => {
-		parentPort!.postMessage({ type: 'reply', reply: run(fn, args) } satisfies InstanceMessage);
-	});
+	const answer = (reply: HoniPlugReply) => parentPort!.postMessage({ type: 'reply', reply } satisfies InstanceMessage);
+
+	parentPort!.on('message', ({ fn, args }) => answer(run(fn, args)));
+	// It can be called from now on
+	answer({ ok: true, value: null });
 }

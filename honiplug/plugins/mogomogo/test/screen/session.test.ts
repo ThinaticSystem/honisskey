@@ -80,6 +80,16 @@ describe('モゴモゴしている人の一覧', () => {
 		expect(opened.sent('mogomogo/users')).toHaveLength(3);
 	});
 
+	test('ブロックを解除されたと知らされたら、取り直す。古い答えに備えて、1分後にもう1度', async () => {
+		const opened = await open();
+		opened.channels.main.mogomogoingUsersChanged({});
+		await settle();
+		expect(opened.sent('mogomogo/users')).toHaveLength(2);
+
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(opened.sent('mogomogo/users')).toHaveLength(3);
+	});
+
 	test('取れなければ、次の機会に取る', async () => {
 		const opened = await open({ answers: { 'mogomogo/users': refuseWith('INTERNAL_ERROR') } });
 		expect(opened.broadcasters.state.fetched).toBe(false);

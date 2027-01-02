@@ -161,28 +161,26 @@ describe('Mogomogo', () => {
 			assert.ok((await mogomogoingUserIds(root)).includes(alice.id));
 		});
 
-		test('ブロックを解除すると、モゴモゴしていることが解除された相手のストリームに流れる', async () => {
+		test('ブロックを解除すると、解除された相手に、一覧が変わったと伝わる', async () => {
 			await api('blocking/create', { userId: bob.id }, alice);
 			await startMogomogo(alice);
 
 			const fired = await waitFire(
-				bob, MOGOMOGOING,
+				bob, 'main',
 				() => api('blocking/delete', { userId: bob.id }, alice),
-				msg => msg.type === 'started' && JSON.stringify(msg.body).includes(alice.id),
+				msg => (msg.type as string) === 'mogomogo:mogomogoingUsersChanged',
 			);
 			assert.strictEqual(fired, true);
 			assert.ok((await mogomogoingUserIds(bob)).includes(alice.id));
 		});
 
-		test('ブロックを解除しても、ほかの人のストリームには流し直さない', async () => {
-			const carol = await signup({ username: 'block_carol' });
+		test('モゴモゴしていない人がブロックを解除しても、何も伝えない', async () => {
 			await api('blocking/create', { userId: bob.id }, alice);
-			await startMogomogo(alice);
 
 			const fired = await waitFire(
-				carol, MOGOMOGOING,
+				bob, 'main',
 				() => api('blocking/delete', { userId: bob.id }, alice),
-				msg => JSON.stringify(msg).includes(alice.id),
+				msg => (msg.type as string) === 'mogomogo:mogomogoingUsersChanged',
 			);
 			assert.strictEqual(fired, false);
 		});

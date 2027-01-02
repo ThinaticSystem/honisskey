@@ -75,10 +75,10 @@ describe('HoniPlug: what the code of a plugin is kept from', () => {
 		assert.strictEqual(await send('pingCaller', alice), true);
 		assert.strictEqual(await send('pingCaller', bob), false);
 		assert.strictEqual(await send('undeclared', alice), false);
+		// 引数に出ただけの人には送れない
+		assert.strictEqual((await run({ op: 'send-user-event', type: 'ping', target: carol.id }, alice, 'probe/about')).ok, false);
 
 		assert.strictEqual((await run({ op: 'publish', target: carol.id })).ok, false);
-		assert.strictEqual((await run({ op: 'publish-to', to: carol.id, target: alice.id })).ok, false);
-		assert.strictEqual((await run({ op: 'publish-to', to: bob.id, target: alice.id, type: 'plain' })).ok, false);
 		assert.strictEqual((await run({ op: 'publish-much' })).ok, false);
 	});
 

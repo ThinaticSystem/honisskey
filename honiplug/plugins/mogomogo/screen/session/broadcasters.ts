@@ -14,7 +14,7 @@ type Change = (users: UserLite[]) => UserLite[];
 
 export const nameOf = (user: UserLite): string => user.name || user.username;
 
-/** モゴモゴしている人の一覧。初めに取り、あとはストリームの知らせで直す。ストリームが切れている間は、時々取り直す */
+/** モゴモゴしている人の一覧。本体のカスタム絵文字と同じく、初めに全員を取り、あとはストリームの知らせで直す。ストリームが切れている間は、時々取り直す */
 export function createBroadcasters(api: Host['api'], { tell, watched }: Changes) {
 	const state = watched({
 		/** 新しく始めた順。自分を含む */
@@ -40,7 +40,7 @@ export function createBroadcasters(api: Host['api'], { tell, watched }: Changes)
 			do {
 				again = false;
 				changes = [];
-				const answer: UserLite[] = await api('mogomogo/users', { limit: 100 });
+				const answer: UserLite[] = await api('mogomogo/users');
 				state.users = changes.reduce((list, change) => change(list), answer);
 				state.fetched = true;
 			} while (again);

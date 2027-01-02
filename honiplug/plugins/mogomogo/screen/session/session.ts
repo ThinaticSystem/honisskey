@@ -16,6 +16,8 @@ import type { UserLite } from './broadcasters.js';
 
 /** ストリームが切れている間に、一覧を取り直す間隔 */
 const RECOVERY_INTERVAL_MS = 15_000;
+/** サーバーがほかのプロセスでも動いていると、ブロックの解除は、この間だけ古いままのことがある（CacheService） */
+const BLOCK_CACHE_MS = 60_000;
 
 /**
  * 画面の向こうにある物（通信、マイク、再生、保存）をつなぎ、いまの状態を持つ。1つのタブに1つ
@@ -50,7 +52,13 @@ export function createSession(host: Host) {
 		_connected_: broadcasters.connected,
 		_disconnected_: broadcasters.disconnected,
 	});
+	let rereading: number | undefined;
 	host.stream('main', {
+		mogomogoingUsersChanged() {
+			broadcasters.reload();
+			window.clearTimeout(rereading);
+			rereading = window.setTimeout(broadcasters.reload, BLOCK_CACHE_MS);
+		},
 		mogomogoListenersCountUpdated: ({ listenersCount }: { listenersCount: number }) => broadcasting.setListeners(listenersCount),
 		mogomogoStoppedByModerator: broadcasting.stoppedByModerator,
 	});
@@ -82,6 +90,7 @@ export function createSession(host: Host) {
 	window.navigator.mediaDevices?.addEventListener('devicechange', refreshDevices);
 	host.onStop(() => {
 		window.clearInterval(polling);
+		window.clearTimeout(rereading);
 		window.removeEventListener('pagehide', onPageHide);
 		window.navigator.mediaDevices?.removeEventListener('devicechange', refreshDevices);
 		listening.foldAll();

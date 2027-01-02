@@ -34,7 +34,7 @@ const plugin = (changes: object = {}) => ({
 		version: '1.0.0',
 		server: {
 			component: 'plugin.component.wasm',
-			endpoints: { list: { permission: 'read' }, stop: { requireModerator: true, requireCredential: true, permission: 'write', whenDisabled: 'run' } },
+			endpoints: { list: { permission: 'read' }, stop: { requireModerator: true, requireCredential: true, permission: 'write', runsWhenDisabled: true } },
 			subscribes: ['noteCreated'],
 		},
 		requiredConfig: ['server.url'],

@@ -19,7 +19,7 @@ export type HoniPlugInvocation = {
 	asModerator: boolean;
 };
 
-export type HoniPlugFunction = 'init' | 'handleRequest' | 'onEvent';
+export type HoniPlugFunction = 'handleRequest' | 'onEvent';
 
 /** `trap`: the code broke down, instead of returning an error */
 export type HoniPlugReply = { ok: true; value: any } | { ok: false; error: any; trap: boolean };
@@ -31,7 +31,7 @@ export interface HoniPlugRunner {
 	/** Throws `HoniPlugNotRun` when the code did not start */
 	call(fn: HoniPlugFunction, args: unknown[], invocation: HoniPlugInvocation, maxWait: number): Promise<HoniPlugReply>;
 	/** Makes sure that a call can start at once */
-	warmUp(invocation: HoniPlugInvocation): Promise<void>;
+	warmUp(): Promise<void>;
 	/** Ends everything that runs. The runner cannot be used after this */
 	close(): Promise<void>;
 }

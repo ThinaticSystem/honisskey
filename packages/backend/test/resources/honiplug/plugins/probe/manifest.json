@@ -42,7 +42,7 @@
 				"requireCredential": true,
 				"permission": "write",
 				"params": { "type": "object", "properties": {} },
-				"whenDisabled": "run"
+				"runsWhenDisabled": true
 			},
 			"admin/probe/log": {
 				"requireCredential": true,
@@ -61,7 +61,7 @@
 		"channels": {
 			"news": {
 				"events": {
-					"about": { "filter": "subject", "toOne": true },
+					"about": { "filter": "subject" },
 					"plain": { "filter": "none" }
 				}
 			},
@@ -71,7 +71,7 @@
 			}
 		},
 		"userEvents": {
-			"ping": { "to": ["caller", "reachable"] },
+			"ping": { "to": ["caller", "reachable", "subject"] },
 			"pingCaller": { "to": ["caller"] }
 		},
 		"subscribes": ["userSuspended", "userDeleted", "blockingDeleted"],
@@ -83,7 +83,6 @@
 		"additionalProperties": false,
 		"properties": {
 			"greeting": { "type": "string", "default": "hello" },
-			"failInit": { "type": "boolean", "default": false },
 			"url": { "type": "string", "default": "http://127.0.0.1:18999/up" },
 			"token": { "type": "object", "secret": true, "default": { "env": "HONIPLUG_PLUGIN_PROBE__TOKEN" } },
 			"servers": {
