@@ -164,7 +164,8 @@ async function stopUnlisted(): Promise<void> {
 	try {
 		const clients = await fetchClients();
 		for (const id of listed.keys()) if (!clients.some(client => client.id === id)) stop(id);
-	} catch {
+	} catch (err) {
+		console.error('HoniPlug: failed to ask which plugins are left:', err);
 		await sleep(RETRY_IN_MS);
 		return stopUnlisted();
 	}

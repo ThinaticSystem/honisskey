@@ -47,6 +47,9 @@ export function readPlugin(root: string, id: string): HoniPlug {
 		if (!forAdmin && !name.startsWith(`${id}/`)) {
 			throw new Error(`Endpoint "${name}" is not below "${id}/", or is below "admin/" without requiring a moderator`);
 		}
+		if (endpoint.unavailableError != null && !Object.hasOwn(endpoint.errors ?? {}, endpoint.unavailableError)) {
+			throw new Error(`Endpoint "${name}" has no error "${endpoint.unavailableError}"`);
+		}
 	}
 
 	for (const { path } of manifest.client?.pages ?? []) {

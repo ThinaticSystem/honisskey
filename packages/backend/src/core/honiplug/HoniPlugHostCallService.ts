@@ -105,8 +105,9 @@ export class HoniPlugHostCallService {
 			case 'users.getLite': return await this.getLite(invocation, args[0]);
 
 			case 'policies.getOfCaller': {
+				if (!Object.hasOwn(plugin.manifest.policies ?? {}, args[0])) throw new Error(`Undeclared policy: ${args[0]}`);
 				const policies = await this.roleService.getUserPolicies(caller?.id ?? null) as Record<string, any>;
-				return JSON.stringify(policies[`${plugin.id}:${args[0]}`] ?? null);
+				return JSON.stringify(policies[`${plugin.id}:${args[0]}`]);
 			}
 
 			case 'config.get': return JSON.stringify(status.config.value);

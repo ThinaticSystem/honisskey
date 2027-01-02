@@ -52,7 +52,8 @@ export async function honiPlugAchievementTitle(achievement: string): Promise<str
 
 		const words = await fetch(`/honiplug-assets/${id}/${digest}/locale.${language}.json`).then(response => response.json());
 		return words._manifest.achievements[name].title;
-	} catch {
+	} catch (err) {
+		console.error('HoniPlug: failed to get the title of an achievement:', err);
 		return achievement;
 	}
 }

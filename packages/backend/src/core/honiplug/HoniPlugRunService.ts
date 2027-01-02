@@ -81,7 +81,7 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 				try {
 					return await this.honiPlugHostCallService.call(invocation, name, args);
 				} catch (err) {
-					this.logger.warn(`Plugin "${plugin.id}": ${name} was refused or failed: ${(err as Error).message}`);
+					this.logger.warn(`Plugin "${plugin.id}": ${name} was refused or failed: ${(err as Error).message}`, { err });
 					throw err;
 				}
 			});
@@ -130,7 +130,7 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 			});
 			if (reply != null && !reply.ok) throw new Error(JSON.stringify(reply.error));
 		} catch (err) {
-			this.logger.error(`Plugin "${plugin.id}": ${what} failed: ${(err as Error).message}`);
+			this.logger.error(`Plugin "${plugin.id}": ${what} failed: ${(err as Error).message}`, { err });
 		}
 	}
 

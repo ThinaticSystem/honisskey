@@ -190,6 +190,7 @@ export function useSurface(definition: Definition, host: Host, findUser: Screen[
 
 	/** True when the user wants to try again */
 	async function tellFailure(error: ElementError): Promise<boolean> {
+		console.warn(`HoniPlug: "${host.id}" could not do it:`, error);
 		// What MSIE itself says is in Japanese only
 		const isOfPlugin = 'origin' in error || error.code === 'failed';
 		const text = isOfPlugin ? error.message : i18n.ts._honiplug.notNow;

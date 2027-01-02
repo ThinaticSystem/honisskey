@@ -43,7 +43,11 @@ const text = computed({
 	set: value => { draft.value = String(value ?? ''); },
 });
 
-const control = computed(() => props.field.control);
+const control = computed(() => {
+	const { form } = props.field.control;
+	if (form === 'multiline' || form === 'reference') throw new Error(`"${props.field.label}" cannot be drawn: the kit has no field for "${form}" yet`);
+	return props.field.control;
+});
 const caption = computed(() => [...props.field.messages, props.field.description].filter(line => line != null).join('\n'));
 
 const options = computed(() => {

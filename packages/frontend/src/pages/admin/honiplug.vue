@@ -58,7 +58,8 @@ async function load(): Promise<void> {
 		const list = await misskeyApi('admin/honiplug/list');
 		plugins.value = list;
 		ordered.value = list.filter(({ manifest }) => manifest != null);
-	} catch {
+	} catch (err) {
+		console.error('HoniPlug: failed to get the list of plugins:', err);
 		isFailed.value = true;
 	}
 }

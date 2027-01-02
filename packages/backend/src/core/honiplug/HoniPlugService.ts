@@ -80,7 +80,7 @@ export class HoniPlugService implements OnModuleInit {
 				this.plugins.set(entry.name, readPlugin(dir, entry.name));
 			} catch (err) {
 				this.errors.set(entry.name, (err as Error).message);
-				this.logger.error(`Plugin "${entry.name}" cannot be used: ${(err as Error).message}`);
+				this.logger.error(`Plugin "${entry.name}" cannot be used: ${(err as Error).message}`, { err });
 			}
 		}
 

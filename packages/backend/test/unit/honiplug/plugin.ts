@@ -54,7 +54,7 @@ describe('readPlugin', () => {
 		assert.deepStrictEqual([...read().files.keys()], ['client/index.js', 'manifest.json']);
 	});
 
-	const withEndpoint = (name: string) => ({ server: { component: 'a.wasm', endpoints: { [name]: { params: { type: 'object' } } } } });
+	const withEndpoint = (name: string, rest = {}) => ({ server: { component: 'a.wasm', endpoints: { [name]: { params: { type: 'object' }, ...rest } } } });
 	test.each([
 		['知らない項目', { other: 1 }],
 		['ディレクトリの名前と違う id', { id: 'b' }],
@@ -64,6 +64,7 @@ describe('readPlugin', () => {
 		['client/ の外のファイル', { client: { entry: 'client/../manifest.js' } }],
 		['ほかの所の API', withEndpoint('notes/create')],
 		['誰でも呼べる管理の API', withEndpoint('admin/a/run')],
+		['API に無い断り方', withEndpoint('a/run', { unavailableError: 'OFF' })],
 		['設定の型の誤り', { config: { properties: { x: { type: 'none' } } } }],
 		['サーバー側の無い API', { endpoints: { 'a/run': { params: { type: 'object' } } } }],
 	])('読めない: %s', (_, manifest) => {
