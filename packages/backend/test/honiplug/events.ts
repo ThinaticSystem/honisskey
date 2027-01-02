@@ -156,6 +156,6 @@ describe('HoniPlug: events and streams', () => {
 		const messages = await listen(bob, 'main');
 		const { id } = await role(root, {}, {});
 		await call('admin/roles/assign', { roleId: id, userId: bob.id }, root);
-		await vi.waitFor(() => assert.ok(messages.some(({ type }) => type === 'honiPlugPermissionsChanged')));
+		await vi.waitFor(() => assert.ok(messages.some(({ type }) => type === 'honiPlugPoliciesChanged')));
 	});
 });

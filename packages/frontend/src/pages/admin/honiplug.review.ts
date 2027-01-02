@@ -11,7 +11,7 @@ import { wordOf } from './honiplug.words.js';
 import { i18n } from '@/i18n.js';
 
 type Plugin = Misskey.entities.HoniPlugForAdmin;
-type Endpoint = NonNullable<Misskey.entities.HoniPlugManifest['endpoints']>[string];
+type Endpoint = NonNullable<NonNullable<Misskey.entities.HoniPlugManifest['server']>['endpoints']>[string];
 
 const compact = (...lines: (string | null | undefined | false)[]) => lines.filter(line => typeof line === 'string' && line !== '') as string[];
 
@@ -24,7 +24,8 @@ function callersOf({ requireAdmin, requireModerator, requireCredential }: Endpoi
 
 export function reviewOf(plugin: Plugin): { label: string; lines: string[]; }[] {
 	const labels = i18n.ts._honiplug._review;
-	const { client, endpoints = {}, upstreams = [], channels = {}, userEvents = {}, policies = {}, timers = {}, subscribes = [], achievements = [], moderationLogTypes = [] } = plugin.manifest!;
+	const { client, server, policies = {}, achievements = [] } = plugin.manifest!;
+	const { endpoints = {}, channels = {}, userEvents = {}, subscribes = [], timers = {}, upstreams = [], moderationLogTypes = [] } = server ?? {};
 	const say = (...path: string[]) => wordOf(plugin, ...path);
 
 	const permissions = new Set(Object.values(endpoints).flatMap(({ permission }) => permission == null ? [] : [`${permission}:honiplug:${plugin.id}`]));

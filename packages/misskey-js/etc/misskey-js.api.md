@@ -677,7 +677,7 @@ export type Channels = {
             followed: (payload: UserDetailed | UserLite) => void;
             unfollow: (payload: UserDetailed) => void;
             meUpdated: (payload: UserDetailed) => void;
-            honiPlugPermissionsChanged: () => void;
+            honiPlugPoliciesChanged: () => void;
             pageEvent: (payload: PageEvent) => void;
             urlUploadFinished: (payload: {
                 marker: string;

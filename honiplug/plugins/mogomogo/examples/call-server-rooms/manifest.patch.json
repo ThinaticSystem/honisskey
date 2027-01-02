@@ -13,12 +13,14 @@
 			}
 		}
 	},
-	"requires": ["callServer.apiKey"],
-	"upstreams": [
-		{
-			"baseUrl": "{callServer.url}",
-			"timeout": 10000,
-			"headers": { "X-Api-Key": "{callServer.apiKey}" }
-		}
-	]
+	"requiredConfig": ["callServer.apiKey"],
+	"server": {
+		"upstreams": [
+			{
+				"baseUrl": "{callServer.url}",
+				"timeoutMs": 10000,
+				"headers": { "X-Api-Key": "{callServer.apiKey}" }
+			}
+		]
+	}
 }

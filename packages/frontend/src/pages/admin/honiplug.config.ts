@@ -46,7 +46,7 @@ export function formOf(plugin: Plugin): Form {
 			schema.readable ? i18n.ts._honiplug.secretReadableNote : null,
 			isJson(schema) ? 'JSON' : null,
 		];
-		const item = { label: label ?? path, description: notes.filter(note => note != null).join('\n'), required: plugin.manifest?.requires?.includes(path) };
+		const item = { label: label ?? path, description: notes.filter(note => note != null).join('\n'), required: plugin.manifest?.requiredConfig?.includes(path) };
 
 		if (schema.type === 'boolean') return [path, { ...item, type: 'boolean' }];
 		if (schema.type === 'number' || schema.type === 'integer') return [path, { ...item, type: 'number' }];

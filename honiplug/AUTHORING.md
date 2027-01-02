@@ -70,21 +70,27 @@ pnpm --filter frontend lint:honiplug
 | --- | --- |
 | `id` | 小文字の英数字と `-`、32文字まで<br>名前の頭や環境変数に使うので、後から変えない |
 | `icon` | 名前と並ぶ絵<br>Tabler Icons: `{ "type": "ti", "name": "microphone" }`<br>画像: `{ "type": "image", "src": "client/assets/icon.svg" }`（svg・png・webp）。承認して有効にするまでは、既定の絵になる |
-| `server` | サーバー側<br>`component`: WASM（`plugin.component.wasm`）。API、本体のイベント、タイマーを、この1つで受け持つ |
+| `server` | サーバー側（下の表） |
 | `client` | 画面側（下の表） |
 | `config` | 管理者の設定の型（JSON Schema）<br>秘密の項目は `"type": "object", "secret": true`。プラグインが値を読む時は `"readable": true` も書く<br>入れ子の項目の既定値は、外側にも `"default": {}` を書くと入る |
-| `requires` | 埋まるまで使えない設定の道筋 |
-| `upstreams` | 外へ通信する相手<br>`baseUrl`、`timeout`（ミリ秒、30000 まで）、`headers`（ホストが付けるヘッダー）<br>`baseUrl` と `headers` の `{道筋}` には、`config` の値が入る。秘密の値も使える |
-| `endpoints` | API<br>`<id>/…` か `admin/<id>/…` |
+| `requiredConfig` | 埋まるまで使えない設定の道筋 |
+| `policies` | ロールの許可<br>`default` と、ロールが複数ある時のまとめ方 `aggregate`（`any`・`all`・`max`・`min`）<br>名前は `<id>:<name>` になる |
+| `achievements` | 追加する実績 |
+
+### server
+
+| 項目 | 中身 |
+| --- | --- |
+| `component` | 必須<br>WASM（`plugin.component.wasm`）。API、本体のイベント、タイマーを、この1つで受け持つ |
+| `endpoints` | API<br>`<id>/…` か `admin/<id>/…`（下の表） |
 | `channels` | 全員向けのリアルタイムのイベント |
 | `userEvents` | 本人の画面へ送るイベントと、送れる相手（`to`） |
-| `policies` | ロールの許可<br>`default` と、ロールが複数ある時のまとめ方 `aggregate`（`any`・`all`・`max`・`min`）<br>名前は `<id>:<name>` になる |
-| `moderationLogTypes` | モデログに記録する操作の名前 |
-| `achievements` | 追加する実績 |
-| `timers` | 繰り返し `onEvent` を呼ぶ間隔（秒） |
 | `subscribes` | 本体のイベント（`userSuspended`、`userDeleted`、`blockingDeleted`） |
+| `timers` | 繰り返し `onEvent` を呼ぶ間隔（秒） |
+| `upstreams` | 外へ通信する相手<br>`baseUrl`、`timeoutMs`（30000 まで）、`headers`（ホストが付けるヘッダー）<br>`baseUrl` と `headers` の `{道筋}` には、`config` の値が入る。秘密の値も使える |
+| `moderationLogTypes` | モデログに記録する操作の名前 |
 
-### endpoints
+#### endpoints
 
 | 項目 | 中身 |
 | --- | --- |

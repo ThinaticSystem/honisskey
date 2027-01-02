@@ -48,7 +48,7 @@ export function compileConfig(manifest: Packed<'HoniPlugManifest'>): (stored: Re
 		const found = secrets;
 
 		const get = (path: string) => found.has(path) ? found.get(path) : path.split('.').reduce<any>((parent, key) => parent?.[key], value);
-		const missing = (manifest.requires ?? []).filter(path => get(path) == null || get(path) === '');
+		const missing = (manifest.requiredConfig ?? []).filter(path => get(path) == null || get(path) === '');
 
 		return {
 			value,

@@ -138,8 +138,8 @@ function watchServer(): Promise<void> {
 	const stream = useStream();
 
 	stream.on('honiPlugDisabled', ({ id }) => stop(id));
-	stream.on('honiPlugPermissionsChanged', () => window.setTimeout(readPolicies, Math.random() * SPREAD_IN_MS));
-	stream.useChannel('main').on('honiPlugPermissionsChanged', readPolicies);
+	stream.on('honiPlugPoliciesChanged', () => window.setTimeout(readPolicies, Math.random() * SPREAD_IN_MS));
+	stream.useChannel('main').on('honiPlugPoliciesChanged', readPolicies);
 
 	return new Promise(resolve => {
 		if (stream.state === 'connected') resolve();

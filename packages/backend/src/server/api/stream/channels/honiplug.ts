@@ -86,7 +86,7 @@ abstract class HoniPlugChannel extends Channel {
 /** The channel `<plugin id>:<channel>`, or null */
 export function getHoniPlugChannel(name: string, { plugins }: HoniPlugService): ChannelConstructor<boolean> | null {
 	const [pluginId, channel] = name.split(':');
-	const declared = plugins.get(pluginId)?.manifest.channels?.[channel];
+	const declared = plugins.get(pluginId)?.manifest.server?.channels?.[channel];
 	if (declared == null) return null;
 	const requireCredential = declared.requireCredential ?? false;
 

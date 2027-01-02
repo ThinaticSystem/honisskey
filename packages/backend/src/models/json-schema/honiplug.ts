@@ -108,53 +108,12 @@ export const packedHoniPlugAchievementSchema = {
 	},
 } as const;
 
-/** `manifest.json` of a plugin. Files are checked against this as well, so `required` is written next to `optional` */
-export const packedHoniPlugManifestSchema = {
+export const packedHoniPlugServerSchema = {
 	type: 'object',
-	required: ['apiVersion', 'id', 'version'],
+	required: ['component'],
 	additionalProperties: false,
 	properties: {
-		apiVersion: { type: 'integer', minimum: 1, maximum: 1 },
-		id: { type: 'string', maxLength: 32, pattern: '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' },
-		version: { type: 'string' },
-		icon: { ...packedHoniPlugIconSchema, optional: true },
-		server: {
-			type: 'object',
-			optional: true,
-			required: ['component'],
-			additionalProperties: false,
-			properties: {
-				component: { type: 'string', pattern: '^[\\w.-]+\\.wasm$', description: 'Handles the endpoints, the core events and the timers. `honiplug/wit/`' },
-			},
-		},
-		client: { ...packedHoniPlugClientSchema, optional: true },
-		config: {
-			type: 'object',
-			optional: true,
-			description: 'JSON schema of the settings of the admin. A field with `secret: true` holds `{ env: "<name of a variable>" }`; the plugin gets the value only with `readable: true`',
-			additionalProperties: true,
-		},
-		requires: {
-			type: 'array',
-			optional: true,
-			description: 'Paths of `config` that need a value',
-			items: { type: 'string' },
-		},
-		upstreams: {
-			type: 'array',
-			optional: true,
-			description: 'Where the plugin sends requests. `{path}` stands for a value of `config`',
-			items: {
-				type: 'object',
-				required: ['baseUrl', 'timeout'],
-				additionalProperties: false,
-				properties: {
-					baseUrl: { type: 'string' },
-					timeout: { type: 'integer', minimum: 1, maximum: 30000 },
-					headers: { type: 'object', optional: true, additionalProperties: { type: 'string' } },
-				},
-			},
-		},
+		component: { type: 'string', pattern: '^[\\w.-]+\\.wasm$', description: 'Handles the endpoints, the core events and the timers. `honiplug/wit/`' },
 		endpoints: {
 			type: 'object',
 			optional: true,
@@ -234,6 +193,62 @@ export const packedHoniPlugManifestSchema = {
 				},
 			},
 		},
+		subscribes: { type: 'array', optional: true, items: { type: 'string', enum: ['userSuspended', 'userDeleted', 'blockingDeleted'] } },
+		timers: {
+			type: 'object',
+			optional: true,
+			additionalProperties: {
+				type: 'object',
+				required: ['intervalSec'],
+				additionalProperties: false,
+				properties: {
+					intervalSec: { type: 'integer', minimum: 1, maximum: 86400 },
+				},
+			},
+		},
+		upstreams: {
+			type: 'array',
+			optional: true,
+			description: 'Where the plugin sends requests. `{path}` stands for a value of `config`',
+			items: {
+				type: 'object',
+				required: ['baseUrl', 'timeoutMs'],
+				additionalProperties: false,
+				properties: {
+					baseUrl: { type: 'string' },
+					timeoutMs: { type: 'integer', minimum: 1, maximum: 30000 },
+					headers: { type: 'object', optional: true, additionalProperties: { type: 'string' } },
+				},
+			},
+		},
+		moderationLogTypes: { type: 'array', optional: true, items: { type: 'string' } },
+	},
+} as const;
+
+/** `manifest.json` of a plugin. Files are checked against this as well, so `required` is written next to `optional` */
+export const packedHoniPlugManifestSchema = {
+	type: 'object',
+	required: ['apiVersion', 'id', 'version'],
+	additionalProperties: false,
+	properties: {
+		apiVersion: { type: 'integer', minimum: 1, maximum: 1 },
+		id: { type: 'string', maxLength: 32, pattern: '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' },
+		version: { type: 'string' },
+		icon: { ...packedHoniPlugIconSchema, optional: true },
+		server: { ...packedHoniPlugServerSchema, optional: true },
+		client: { ...packedHoniPlugClientSchema, optional: true },
+		config: {
+			type: 'object',
+			optional: true,
+			description: 'JSON schema of the settings of the admin. A field with `secret: true` holds `{ env: "<name of a variable>" }`; the plugin gets the value only with `readable: true`',
+			additionalProperties: true,
+		},
+		requiredConfig: {
+			type: 'array',
+			optional: true,
+			description: 'Paths of `config` that need a value',
+			items: { type: 'string' },
+		},
 		policies: {
 			type: 'object',
 			optional: true,
@@ -248,21 +263,7 @@ export const packedHoniPlugManifestSchema = {
 				},
 			},
 		},
-		moderationLogTypes: { type: 'array', optional: true, items: { type: 'string' } },
 		achievements: { type: 'array', optional: true, items: packedHoniPlugAchievementSchema },
-		timers: {
-			type: 'object',
-			optional: true,
-			additionalProperties: {
-				type: 'object',
-				required: ['intervalSec'],
-				additionalProperties: false,
-				properties: {
-					intervalSec: { type: 'integer', minimum: 1, maximum: 86400 },
-				},
-			},
-		},
-		subscribes: { type: 'array', optional: true, items: { type: 'string', enum: ['userSuspended', 'userDeleted', 'blockingDeleted'] } },
 	},
 } as const;
 

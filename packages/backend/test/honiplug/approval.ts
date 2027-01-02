@@ -32,7 +32,7 @@ describe('HoniPlug: approval, settings and data', () => {
 	test('承認するまで、何も動かず、クライアントにも出ない', async () => {
 		const listed = await listedPlugin(root, 'probe');
 		assert.strictEqual(listed.state, 'unapproved');
-		assert.deepStrictEqual(listed.manifest.upstreams[0].baseUrl, '{url}');
+		assert.deepStrictEqual(listed.manifest.server.upstreams[0].baseUrl, '{url}');
 
 		assert.strictEqual(await errorOf(run('hello')), 'HONIPLUG_UNAVAILABLE');
 		assert.strictEqual(await errorOf(call('probe/clean-up', {}, alice)), 'HONIPLUG_UNAVAILABLE');

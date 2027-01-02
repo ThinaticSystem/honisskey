@@ -183,7 +183,7 @@ export class HoniPlugHostCallService {
 
 	private async sendToUser(invocation: HoniPlugInvocation, userId: string, type: string, body: string): Promise<void> {
 		const { plugin, caller, asModerator } = invocation;
-		const declared = plugin.manifest.userEvents?.[type];
+		const declared = plugin.manifest.server?.userEvents?.[type];
 		if (declared == null) throw new Error(`Undeclared user event: ${type}`);
 		if ((await this.inRange(invocation, [userId], declared.to)).length === 0) throw new Error('The recipient is out of range');
 
@@ -204,7 +204,7 @@ export class HoniPlugHostCallService {
 	/** To everyone on the channel, or only to the user `to` */
 	private async publish(invocation: HoniPlugInvocation, to: string | null, channel: string, type: string, body: string, subject: string | undefined): Promise<void> {
 		const { plugin, caller, asModerator, isEvent } = invocation;
-		const declared = plugin.manifest.channels?.[channel]?.events[type];
+		const declared = plugin.manifest.server?.channels?.[channel]?.events[type];
 		if (declared == null || (to != null && !declared.toOne)) throw new Error(`Undeclared channel event: ${channel}/${type}`);
 
 		const isFiltered = declared.filter === 'subject';
@@ -224,7 +224,7 @@ export class HoniPlugHostCallService {
 
 	private async writeModerationLog(invocation: HoniPlugInvocation, type: string, targetUserId: string | undefined, info: string): Promise<void> {
 		const { plugin, caller, asModerator } = invocation;
-		if (!plugin.manifest.moderationLogTypes?.includes(type)) throw new Error(`Undeclared type of moderation log: ${type}`);
+		if (!plugin.manifest.server?.moderationLogTypes?.includes(type)) throw new Error(`Undeclared type of moderation log: ${type}`);
 		if (caller == null || !asModerator) throw new Error('Only an endpoint for moderators can write the moderation log');
 
 		const [targetId] = targetUserId != null ? await this.inRange(invocation, [targetUserId], ['caller', 'subject', 'reachable']) : [];
@@ -240,7 +240,7 @@ export class HoniPlugHostCallService {
 		const fill = (template: string) => template.replace(/\{([\w.]+)\}/g, (_, path) => status.config.get(path) ?? '');
 
 		// `href` differs where the URL has `..`, a user name or anything else that the upstream could read in another way
-		const upstream = (plugin.manifest.upstreams ?? []).find(({ baseUrl }) =>
+		const upstream = (plugin.manifest.server?.upstreams ?? []).find(({ baseUrl }) =>
 			URL.canParse(fill(baseUrl)) && url.startsWith(`${new URL(fill(baseUrl)).href.replace(/\/$/, '')}/`));
 		if (upstream == null || new URL(url).href !== url || /%(2e|2f|5c)/i.test(url.split('?')[0])) throw new Error('The URL is not below a declared upstream');
 
@@ -256,7 +256,7 @@ export class HoniPlugHostCallService {
 			redirect: 'manual',
 			size: MAX_RESPONSE_SIZE,
 			agent: url => this.httpRequestService.getAgentByUrl(url),
-			signal: AbortSignal.timeout(upstream.timeout),
+			signal: AbortSignal.timeout(upstream.timeoutMs),
 		});
 		return { status: response.status, body: await response.text() };
 	}

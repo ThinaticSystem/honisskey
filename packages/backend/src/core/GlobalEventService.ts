@@ -46,7 +46,7 @@ export interface BroadcastTypes {
 	};
 	honiPlugDisabled: { id: string; };
 	/** What a user may do with HoniPlug plugins can have changed */
-	honiPlugPermissionsChanged: Record<string, never>;
+	honiPlugPoliciesChanged: Record<string, never>;
 }
 
 export interface MainEventTypes {
@@ -58,7 +58,7 @@ export interface MainEventTypes {
 	followed: Packed<'UserLite'>;
 	unfollow: Packed<'UserDetailedNotMe'>;
 	meUpdated: Packed<'MeDetailed'>;
-	honiPlugPermissionsChanged: undefined;
+	honiPlugPoliciesChanged: undefined;
 	pageEvent: {
 		pageId: MiPage['id'];
 		event: string;

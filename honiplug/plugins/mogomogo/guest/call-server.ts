@@ -13,11 +13,11 @@ import type { WebRtcServerProvider } from 'mogomogo';
 export type CallServerOptions = {
 	/** The settings of the plugin. Of a secret one only its value where the manifest says it is `readable` */
 	config: Readonly<Record<string, unknown>>;
-	/** Goes out through the host: only to the `upstreams` of the manifest, which add their secret header */
+	/** Goes out through the host: only to the `server.upstreams` of the manifest, which add their secret header */
 	fetch: typeof fetch;
 };
 
-/** The settings without which there is no call server, as in `requires` of the manifest */
+/** The settings without which there is no call server, as in `requiredConfig` of the manifest */
 export const requiredSettings: readonly string[] = ['cloudflareRealtime.appId', 'cloudflareRealtime.appToken'];
 
 export const createWebRtcServerProvider = ({ config, fetch }: CallServerOptions): WebRtcServerProvider => {

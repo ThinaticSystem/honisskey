@@ -42,7 +42,7 @@ export function readPlugin(root: string, id: string): HoniPlug {
 		throw new Error(`The directory of plugin "${manifest.id}" has another name`);
 	}
 
-	for (const [name, endpoint] of Object.entries(manifest.endpoints ?? {})) {
+	for (const [name, endpoint] of Object.entries(manifest.server?.endpoints ?? {})) {
 		const forAdmin = name.startsWith(`admin/${id}/`) && (endpoint.requireModerator || endpoint.requireAdmin);
 		if (!forAdmin && !name.startsWith(`${id}/`)) {
 			throw new Error(`Endpoint "${name}" is not below "${id}/", or is below "admin/" without requiring a moderator`);

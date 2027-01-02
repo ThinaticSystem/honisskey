@@ -64,7 +64,7 @@ export class HoniPlugEndpointService implements OnApplicationBootstrap {
 	@bindThis
 	public getEndpoints(): (IEndpoint & Pick<HoniPlugEndpoint, 'exec'>)[] {
 		return [...this.honiPlugService.plugins.values()].flatMap(plugin =>
-			Object.entries(plugin.manifest.endpoints ?? {}).map(([name, endpoint]) => {
+			Object.entries(plugin.manifest.server?.endpoints ?? {}).map(([name, endpoint]) => {
 				const meta: IEndpointMeta = {
 					requireCredential: endpoint.requireCredential ?? false,
 					requireModerator: endpoint.requireModerator,

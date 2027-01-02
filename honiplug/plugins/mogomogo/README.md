@@ -36,7 +36,7 @@ HONIPLUG_PLUGIN_MOGOMOGO__APP_TOKEN='<サーバーと同じ値>' node -e \
 
 **`call-server.ts`** — `guest/call-server.ts` の代わりになります。同じ 2 つを export します。
 
-- `createWebRtcServerProvider({ config, fetch })`: [mogomogo](https://github.com/ThinaticSystem/mogomogo) の `WebRtcServerProvider` を返します。`fetch` は、次の `upstreams` に書いた接続先にだけ届きます。`config` には設定の値が入ります（秘密の項目は、`readable` のもの以外は環境変数の名前だけ）
+- `createWebRtcServerProvider({ config, fetch })`: [mogomogo](https://github.com/ThinaticSystem/mogomogo) の `WebRtcServerProvider` を返します。`fetch` は、次の `server.upstreams` に書いた接続先にだけ届きます。`config` には設定の値が入ります（秘密の項目は、`readable` のもの以外は環境変数の名前だけ）
 - `requiredSettings`: これが揃うまで使えない、という設定の道筋
 
 Node の機能や、ほかのパッケージは使えません（`mogomogo` は使えます）。
@@ -46,8 +46,8 @@ Node の機能や、ほかのパッケージは使えません（`mogomogo` は�
 **`manifest.patch.json`** — `manifest.json` との違いを [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7386) で書きます（`null` は削除、配列は丸ごと置き換え）。
 
 - `config.properties`: 接続の設定。鍵やトークンは `"secret": true` にし、`default` に `{ "env": "HONIPLUG_PLUGIN_MOGOMOGO__名前" }` を書きます
-- `upstreams`: 接続先と、ホストが付ける秘密のヘッダー。**秘密の値は、部品のコードには渡りません**
-- `requires`: `requiredSettings` と同じ道筋
+- `server.upstreams`: 接続先と、ホストが付ける秘密のヘッダー。**秘密の値は、部品のコードには渡りません**
+- `requiredConfig`: `requiredSettings` と同じ道筋
 
 ## 2. 組み立てる
 

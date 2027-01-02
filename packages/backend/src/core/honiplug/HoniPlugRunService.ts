@@ -57,7 +57,7 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 		for (const plugin of this.honiPlugService.plugins.values()) {
 			void this.warmUp(plugin);
 
-			for (const [name, { intervalSec }] of Object.entries(plugin.manifest.timers ?? {})) {
+			for (const [name, { intervalSec }] of Object.entries(plugin.manifest.server?.timers ?? {})) {
 				const interval = intervalSec * 1000;
 				this.timers.push(setInterval(() => this.onTimer(plugin, name, interval), interval));
 			}
@@ -106,7 +106,7 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 
 	private onCoreEvent(name: 'userSuspended' | 'userDeleted' | 'blockingDeleted', payload: Record<string, string>): void {
 		for (const plugin of this.honiPlugService.plugins.values()) {
-			if (!plugin.manifest.subscribes?.includes(name)) continue;
+			if (!plugin.manifest.server?.subscribes?.includes(name)) continue;
 			void this.runInBackground(plugin, name, Object.values(payload), (runner, invocation) =>
 				runner.call('onEvent', [name, JSON.stringify(payload)], invocation, MAX_WAIT));
 		}
@@ -171,13 +171,13 @@ export class HoniPlugRunService implements OnApplicationShutdown {
 			// The screens of plugins then read again what their user may do
 			case 'userRoleAssigned':
 			case 'userRoleUnassigned':
-				if (await takeOnce()) this.globalEventService.publishMainStream(body.userId, 'honiPlugPermissionsChanged');
+				if (await takeOnce()) this.globalEventService.publishMainStream(body.userId, 'honiPlugPoliciesChanged');
 				break;
 			case 'roleCreated':
 			case 'roleUpdated':
 			case 'roleDeleted':
 			case 'policiesUpdated':
-				if (await takeOnce()) this.globalEventService.publishBroadcastStream('honiPlugPermissionsChanged', {});
+				if (await takeOnce()) this.globalEventService.publishBroadcastStream('honiPlugPoliciesChanged', {});
 				break;
 		}
 	}

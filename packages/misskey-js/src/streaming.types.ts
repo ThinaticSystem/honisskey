@@ -44,7 +44,7 @@ export type Channels = {
 			followed: (payload: UserDetailed | UserLite) => void; // 他人が自分をフォローしたとき
 			unfollow: (payload: UserDetailed) => void; // 自分が他人をフォロー解除したとき
 			meUpdated: (payload: UserDetailed) => void;
-			honiPlugPermissionsChanged: () => void;
+			honiPlugPoliciesChanged: () => void;
 			pageEvent: (payload: PageEvent) => void;
 			urlUploadFinished: (payload: { marker: string; file: DriveFile; }) => void;
 			readAllNotifications: () => void;
@@ -340,5 +340,5 @@ export type BroadcastEvents = {
 	announcementCreated: (payload: AnnouncementCreated) => void;
 	/** Turned off or revoked */
 	honiPlugDisabled: (payload: { id: string }) => void;
-	honiPlugPermissionsChanged: () => void;
+	honiPlugPoliciesChanged: () => void;
 };

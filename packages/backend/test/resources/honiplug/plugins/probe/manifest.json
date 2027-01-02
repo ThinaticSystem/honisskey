@@ -2,7 +2,82 @@
 	"apiVersion": 1,
 	"id": "probe",
 	"version": "0.1.0",
-	"server": { "component": "plugin.component.wasm" },
+	"server": {
+		"component": "plugin.component.wasm",
+		"endpoints": {
+			"probe/run": {
+				"requireCredential": true,
+				"permission": "write",
+				"params": {
+					"type": "object",
+					"properties": {
+						"op": { "type": "string" },
+						"target": { "type": "string" },
+						"to": { "type": "string" },
+						"type": { "type": "string" },
+						"url": { "type": "string" }
+					},
+					"required": ["op"]
+				}
+			},
+			"probe/about": {
+				"requireCredential": true,
+				"permission": "read",
+				"params": {
+					"type": "object",
+					"properties": {
+						"op": { "type": "string" },
+						"target": { "type": "string", "format": "misskey:id" }
+					},
+					"required": ["op", "target"]
+				}
+			},
+			"probe/join": {
+				"requireCredential": true,
+				"permission": "write",
+				"params": { "type": "object", "properties": {} },
+				"reachableForSec": 3600
+			},
+			"probe/clean-up": {
+				"requireCredential": true,
+				"permission": "write",
+				"params": { "type": "object", "properties": {} },
+				"whenDisabled": "run"
+			},
+			"admin/probe/log": {
+				"requireCredential": true,
+				"requireModerator": true,
+				"permission": "write:admin",
+				"params": {
+					"type": "object",
+					"properties": {
+						"op": { "type": "string" },
+						"target": { "type": "string", "format": "misskey:id" }
+					},
+					"required": ["op", "target"]
+				}
+			}
+		},
+		"channels": {
+			"news": {
+				"events": {
+					"about": { "filter": "subject", "toOne": true },
+					"plain": { "filter": "none" }
+				}
+			},
+			"private": {
+				"requireCredential": true,
+				"events": { "plain": { "filter": "none" } }
+			}
+		},
+		"userEvents": {
+			"ping": { "to": ["caller", "reachable"] },
+			"pingCaller": { "to": ["caller"] }
+		},
+		"subscribes": ["userSuspended", "userDeleted", "blockingDeleted"],
+		"upstreams": [{ "baseUrl": "{url}", "timeoutMs": 2000, "headers": { "Authorization": "Bearer {token}" } }],
+		"moderationLogTypes": ["checked"]
+	},
 	"config": {
 		"type": "object",
 		"additionalProperties": false,
@@ -18,81 +93,8 @@
 			}
 		}
 	},
-	"requires": ["token"],
-	"upstreams": [{ "baseUrl": "{url}", "timeout": 2000, "headers": { "Authorization": "Bearer {token}" } }],
-	"endpoints": {
-		"probe/run": {
-			"requireCredential": true,
-			"permission": "write",
-			"params": {
-				"type": "object",
-				"properties": {
-					"op": { "type": "string" },
-					"target": { "type": "string" },
-					"to": { "type": "string" },
-					"type": { "type": "string" },
-					"url": { "type": "string" }
-				},
-				"required": ["op"]
-			}
-		},
-		"probe/about": {
-			"requireCredential": true,
-			"permission": "read",
-			"params": {
-				"type": "object",
-				"properties": {
-					"op": { "type": "string" },
-					"target": { "type": "string", "format": "misskey:id" }
-				},
-				"required": ["op", "target"]
-			}
-		},
-		"probe/join": {
-			"requireCredential": true,
-			"permission": "write",
-			"params": { "type": "object", "properties": {} },
-			"reachableForSec": 3600
-		},
-		"probe/clean-up": {
-			"requireCredential": true,
-			"permission": "write",
-			"params": { "type": "object", "properties": {} },
-			"whenDisabled": "run"
-		},
-		"admin/probe/log": {
-			"requireCredential": true,
-			"requireModerator": true,
-			"permission": "write:admin",
-			"params": {
-				"type": "object",
-				"properties": {
-					"op": { "type": "string" },
-					"target": { "type": "string", "format": "misskey:id" }
-				},
-				"required": ["op", "target"]
-			}
-		}
-	},
-	"channels": {
-		"news": {
-			"events": {
-				"about": { "filter": "subject", "toOne": true },
-				"plain": { "filter": "none" }
-			}
-		},
-		"private": {
-			"requireCredential": true,
-			"events": { "plain": { "filter": "none" } }
-		}
-	},
-	"userEvents": {
-		"ping": { "to": ["caller", "reachable"] },
-		"pingCaller": { "to": ["caller"] }
-	},
+	"requiredConfig": ["token"],
 	"policies": {
 		"limit": { "default": 3, "aggregate": "max" }
-	},
-	"moderationLogTypes": ["checked"],
-	"subscribes": ["userSuspended", "userDeleted", "blockingDeleted"]
+	}
 }

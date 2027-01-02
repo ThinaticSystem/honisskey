@@ -207,8 +207,8 @@ export class HoniPlugService implements OnModuleInit {
 	//#region permissions
 
 	private permissionsOf(manifest: Packed<'HoniPlugManifest'>): string[] {
-		const permissions = Object.values(manifest.endpoints ?? {}).flatMap(({ permission }) => permission == null ? [] : [honiPlugPermission(permission, manifest.id)]);
-		if (Object.values(manifest.channels ?? {}).some(channel => channel.requireCredential)) permissions.push(honiPlugPermission('read', manifest.id));
+		const permissions = Object.values(manifest.server?.endpoints ?? {}).flatMap(({ permission }) => permission == null ? [] : [honiPlugPermission(permission, manifest.id)]);
+		if (Object.values(manifest.server?.channels ?? {}).some(channel => channel.requireCredential)) permissions.push(honiPlugPermission('read', manifest.id));
 		return [...new Set(permissions)];
 	}
 
