@@ -22,7 +22,7 @@ import { ApiError } from './error.js';
 import type { IEndpoint, IEndpointMeta } from './endpoints.js';
 import type { OnApplicationBootstrap } from '@nestjs/common';
 
-type DeclaredEndpoint = NonNullable<Packed<'HoniPlugManifest'>['endpoints']>[string];
+type DeclaredEndpoint = NonNullable<NonNullable<Packed<'HoniPlugManifest'>['server']>['endpoints']>[string];
 
 const unavailable = {
 	message: 'This plugin is not available now.',

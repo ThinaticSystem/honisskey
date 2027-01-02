@@ -22,7 +22,7 @@ vi.mock('@/utility/misskey-api.js', () => ({
 
 afterEach(cleanup);
 
-test('a consent screen says which plugin a permission is of, after those of core', async () => {
+test('a consent screen says which plugin a permission is of', async () => {
 	const permission = ['read:honiplug:mine', 'read:account', 'read:honiplug:gone'];
 	const { findByText, getAllByRole } = render(AuthForm, {
 		props: { session: { app: { id: 'app', name: 'App', callbackUrl: null, permission }, token: 'token' } as never },
@@ -32,8 +32,8 @@ test('a consent screen says which plugin a permission is of, after those of core
 
 	const { _honiplug: { _access }, _permissions } = i18n.ts;
 	expect(getAllByRole('listitem').map(item => item.textContent)).toEqual([
-		_permissions['read:account'],
 		i18n.tsx._honiplug.permissionOfPlugin({ name: '\u2068Mine\u2069', id: 'mine', access: _access.read, description: '\u2068See **everything**\u2069' }),
+		_permissions['read:account'],
 		// It is not given to the app, so nobody says what it is
 		'read:honiplug:gone',
 	]);

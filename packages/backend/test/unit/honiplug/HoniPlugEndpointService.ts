@@ -33,7 +33,7 @@ describe('HoniPlugEndpointService', () => {
 		// 本番のほかでは働かない
 		rateLimiterService['disabled'] = false;
 
-		const plugin = { id: 'a', manifest: { endpoints: { [name]: { params: { type: 'object' }, limit } } } };
+		const plugin = { id: 'a', manifest: { server: { endpoints: { [name]: { params: { type: 'object' }, limit } } } } };
 		const handleRequest = vi.fn();
 		const [endpoint] = new HoniPlugEndpointService(
 			{ plugins: new Map([['a', plugin]]), getStatus: async () => ({ approved: true, usable: true }) } as never,

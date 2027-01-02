@@ -5819,7 +5819,15 @@ export type components = {
         HoniPlugAchievement: {
             /** @description Its type is `<id>:<name>` */
             name: string;
-            image: string;
+            icon: {
+                /** @enum {string} */
+                type: 'emoji';
+                emoji: string;
+            } | {
+                /** @enum {string} */
+                type: 'image';
+                src: string;
+            };
             background?: string[];
             /** @enum {string} */
             frame: 'bronze' | 'silver' | 'gold' | 'platinum';
@@ -5841,6 +5849,79 @@ export type components = {
             server?: {
                 /** @description Handles the endpoints, the core events and the timers. `honiplug/wit/` */
                 component: string;
+                /** @description By name, which is `<id>/...` or `admin/<id>/...` */
+                endpoints?: {
+                    [key: string]: {
+                        params: {
+                            [key: string]: unknown;
+                        };
+                        requireCredential?: boolean;
+                        requireModerator?: boolean;
+                        requireAdmin?: boolean;
+                        /**
+                         * @description What the access token of an app needs, as `kind` of the other endpoints: `read` is `read:honiplug:<id>`
+                         * @enum {string}
+                         */
+                        permission?: 'read' | 'write' | 'write:admin';
+                        limit?: {
+                            duration: number;
+                            max: number;
+                        };
+                        errors?: {
+                            [key: string]: {
+                                id: string;
+                                message: string;
+                            };
+                        };
+                        /** @description Which of `errors` to answer while the plugin is off */
+                        unavailableError?: string;
+                        /**
+                         * @description While the plugin is approved, but off or without its settings
+                         * @enum {string}
+                         */
+                        whenDisabled?: 'reject' | 'run-if-configured' | 'run';
+                        /** @description How long the plugin can send events to who called this */
+                        reachableForSec?: number;
+                    };
+                };
+                /** @description Streaming channels `<id>:<name>` */
+                channels?: {
+                    [key: string]: {
+                        requireCredential?: boolean;
+                        events: {
+                            [key: string]: {
+                                /**
+                                 * @description `subject`: blocks and mutes of the user that the event is about are respected
+                                 * @enum {string}
+                                 */
+                                filter: 'none' | 'subject';
+                                /** @description Can be sent to a single user */
+                                toOne?: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description Events `<id>:<name>` on the main channel of a user */
+                userEvents?: {
+                    [key: string]: {
+                        to: ('caller' | 'reachable')[];
+                    };
+                };
+                subscribes?: ('userSuspended' | 'userDeleted' | 'blockingDeleted')[];
+                timers?: {
+                    [key: string]: {
+                        intervalSec: number;
+                    };
+                };
+                /** @description Where the plugin sends requests. `{path}` stands for a value of `config` */
+                upstreams?: {
+                    baseUrl: string;
+                    timeoutMs: number;
+                    headers?: {
+                        [key: string]: string;
+                    };
+                }[];
+                moderationLogTypes?: string[];
             };
             client?: {
                 entry: string;
@@ -5881,73 +5962,7 @@ export type components = {
                 [key: string]: unknown;
             };
             /** @description Paths of `config` that need a value */
-            requires?: string[];
-            /** @description Where the plugin sends requests. `{path}` stands for a value of `config` */
-            upstreams?: {
-                baseUrl: string;
-                timeout: number;
-                headers?: {
-                    [key: string]: string;
-                };
-            }[];
-            /** @description By name, which is `<id>/...` or `admin/<id>/...` */
-            endpoints?: {
-                [key: string]: {
-                    params: {
-                        [key: string]: unknown;
-                    };
-                    requireCredential?: boolean;
-                    requireModerator?: boolean;
-                    requireAdmin?: boolean;
-                    /**
-                     * @description What the access token of an app needs, as `kind` of the other endpoints: `read` is `read:honiplug:<id>`
-                     * @enum {string}
-                     */
-                    permission?: 'read' | 'write' | 'write:admin';
-                    limit?: {
-                        duration: number;
-                        max: number;
-                    };
-                    errors?: {
-                        [key: string]: {
-                            id: string;
-                            message: string;
-                        };
-                    };
-                    /** @description Which of `errors` to answer while the plugin is off */
-                    unavailableError?: string;
-                    /**
-                     * @description While the plugin is approved, but off or without its settings
-                     * @enum {string}
-                     */
-                    whenDisabled?: 'reject' | 'run-if-configured' | 'run';
-                    /** @description How long the plugin can send events to who called this */
-                    reachableForSec?: number;
-                };
-            };
-            /** @description Streaming channels `<id>:<name>` */
-            channels?: {
-                [key: string]: {
-                    requireCredential?: boolean;
-                    events: {
-                        [key: string]: {
-                            /**
-                             * @description `subject`: blocks and mutes of the user that the event is about are respected
-                             * @enum {string}
-                             */
-                            filter: 'none' | 'subject';
-                            /** @description Can be sent to a single user */
-                            toOne?: boolean;
-                        };
-                    };
-                };
-            };
-            /** @description Events `<id>:<name>` on the main channel of a user */
-            userEvents?: {
-                [key: string]: {
-                    to: ('caller' | 'reachable')[];
-                };
-            };
+            requiredConfig?: string[];
             /** @description Role policies `<id>:<name>` */
             policies?: {
                 [key: string]: {
@@ -5956,21 +5971,22 @@ export type components = {
                     aggregate: 'any' | 'all' | 'max' | 'min';
                 };
             };
-            moderationLogTypes?: string[];
             achievements?: {
                 /** @description Its type is `<id>:<name>` */
                 name: string;
-                image: string;
+                icon: {
+                    /** @enum {string} */
+                    type: 'emoji';
+                    emoji: string;
+                } | {
+                    /** @enum {string} */
+                    type: 'image';
+                    src: string;
+                };
                 background?: string[];
                 /** @enum {string} */
                 frame: 'bronze' | 'silver' | 'gold' | 'platinum';
             }[];
-            timers?: {
-                [key: string]: {
-                    intervalSec: number;
-                };
-            };
-            subscribes?: ('userSuspended' | 'userDeleted' | 'blockingDeleted')[];
         };
         HoniPlugForAdmin: {
             id: string;

@@ -14,7 +14,7 @@ const rooms = { adapter: 'examples/call-server-rooms', env: { HONIPLUG_PLUGIN_MO
 const manifestPatch = {
 	client: null,
 	config: { properties: { keepAliveIntervalSec: { type: 'number' } } },
-	timers: { cleanup: { intervalSec: 1 } },
+	server: { timers: { cleanup: { intervalSec: 1 } } },
 };
 
 export default {

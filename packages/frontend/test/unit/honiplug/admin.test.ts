@@ -32,7 +32,12 @@ const plugin = (changes: object = {}) => ({
 	manifest: {
 		id: 'mine',
 		version: '1.0.0',
-		requires: ['server.url'],
+		server: {
+			component: 'plugin.component.wasm',
+			endpoints: { list: { permission: 'read' }, stop: { requireModerator: true, requireCredential: true, permission: 'write', whenDisabled: 'run' } },
+			subscribes: ['noteCreated'],
+		},
+		requiredConfig: ['server.url'],
 		config: {
 			type: 'object',
 			properties: {
@@ -41,9 +46,7 @@ const plugin = (changes: object = {}) => ({
 				names: { type: 'array', items: { type: 'string' }, default: [] },
 			},
 		},
-		endpoints: { list: { permission: 'read' }, stop: { requireModerator: true, requireCredential: true, permission: 'write', whenDisabled: 'run' } },
 		policies: { canListen: { type: 'boolean', default: false } },
-		subscribes: ['noteCreated'],
 		client: { entry: 'client/index.js', coreApi: ['users/show'], uses: ['microphone'] },
 	},
 	...changes,
