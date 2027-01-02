@@ -22,9 +22,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import * as Misskey from 'misskey-js';
 import { definePage } from '@/page.js';
-import { isHoniPlugPermission } from '@/honiplug/permissions.js';
+import { isPermission } from '@/honiplug/permissions.js';
 import MkAuthConfirm from '@/components/MkAuthConfirm.vue';
 
 const transactionIdMeta = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:transaction-id"]');
@@ -34,7 +33,7 @@ if (transactionIdMeta) {
 
 const name = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:client-name"]')?.content;
 const logo = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:client-logo"]')?.content;
-const permissions = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:scope"]')?.content.split(' ').filter(p => (Misskey.permissions as readonly string[]).includes(p) || isHoniPlugPermission(p)) ?? [];
+const permissions = window.document.querySelector<HTMLMetaElement>('meta[name="misskey:oauth:scope"]')?.content.split(' ').filter(isPermission) ?? [];
 
 function doPost(token: string, decision: 'accept' | 'deny') {
 	const form = window.document.createElement('form');

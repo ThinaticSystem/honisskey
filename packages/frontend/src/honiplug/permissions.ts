@@ -6,7 +6,7 @@
 // The permissions of plugins on the screens where an app asks for them
 
 import { shallowRef } from 'vue';
-import type * as Misskey from 'misskey-js';
+import * as Misskey from 'misskey-js';
 import { parsePermission } from '@/honiplug/names.js';
 import { i18n } from '@/i18n.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -27,10 +27,8 @@ export async function loadHoniPlugPermissions(): Promise<string[]> {
 	return (given.value ?? []).map(({ permission }) => permission);
 }
 
-export const isHoniPlugPermission = (permission: string) => parsePermission(permission) != null;
-
-/** Those of plugins after those of core */
-export const coreFirst = <T extends string>(permissions: T[]): T[] => permissions.toSorted((a, b) => Number(isHoniPlugPermission(a)) - Number(isHoniPlugPermission(b)));
+/** Something that an app can ask for: of core, or of a plugin */
+export const isPermission = (name: string) => (Misskey.permissions as readonly string[]).includes(name) || parsePermission(name) != null;
 
 /**
  * What a permission allows. For one of a plugin: which plugin, and the kind of access in words that the plugin cannot

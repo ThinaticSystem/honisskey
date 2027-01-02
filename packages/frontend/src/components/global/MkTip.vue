@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div v-if="!isClosed" :class="[$style.root, { [$style.warn]: warn }]" class="_selectable _gaps_s">
+<div v-if="!store.r.tips.value[props.k]" :class="[$style.root, { [$style.warn]: warn }]" class="_selectable _gaps_s">
 	<div style="font-weight: bold;"><i class="ti ti-bulb"></i> {{ i18n.ts.tip }}:</div>
 	<div><slot></slot></div>
 	<div>
@@ -15,7 +15,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
 import { i18n } from '@/i18n.js';
 import { store } from '@/store.js';
 import MkButton from '@/components/MkButton.vue';
@@ -23,18 +22,14 @@ import * as os from '@/os.js';
 import { TIPS, hideAllTips, closeTip } from '@/tips.js';
 
 const props = withDefaults(defineProps<{
-	k: typeof TIPS[number] | `honiplug:${string}`;
+	k: typeof TIPS[number];
 	warn?: boolean;
 }>(), {
 	warn: false,
 });
 
-// Those of HoniPlug are kept beside those of core, and are hidden with them
-const key = props.k as typeof TIPS[number];
-const isClosed = computed(() => store.r.tips.value[key] || TIPS.every(tip => store.r.tips.value[tip]));
-
 function _closeTip() {
-	closeTip(key);
+	closeTip(props.k);
 }
 
 function showMenu(ev: PointerEvent) {

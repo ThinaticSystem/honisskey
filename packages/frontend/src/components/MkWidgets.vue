@@ -52,8 +52,8 @@ import { genId } from '@/utility/id.js';
 import MkSelect from '@/components/MkSelect.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkDraggable from '@/components/MkDraggable.vue';
-import { widgets as widgetDefs, federationWidgets } from '@/widgets/index.js';
-import { honiPlugWidgetNames, widgetComponent, widgetTitle } from '@/honiplug/slots.js';
+import { federationWidgets } from '@/widgets/index.js';
+import { widgetComponent, widgetNames, widgetTitle } from '@/honiplug/slots.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 import { instance } from '@/instance.js';
@@ -66,9 +66,9 @@ const props = defineProps<{
 
 const _widgetDefs = computed(() => {
 	if (instance.federation === 'none') {
-		return [...widgetDefs, ...honiPlugWidgetNames.value].filter(x => !federationWidgets.includes(x as any));
+		return widgetNames.value.filter(x => !federationWidgets.includes(x as any));
 	} else {
-		return [...widgetDefs, ...honiPlugWidgetNames.value];
+		return widgetNames.value;
 	}
 });
 

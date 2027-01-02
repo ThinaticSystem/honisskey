@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <SurfaceOperation v-if="alone != null" :surface="surface" :form="alone"/>
 <template v-else-if="state != null && !isNothing">
-	<MkTip v-if="framed && state.purpose != null" :k="`honiplug:${surface.plugin}:${state.atom}`">
+	<MkTip v-if="framed && state.purpose != null" :k="tipOf(state.atom)">
 		<div class="_gaps_s">
 			<div v-for="line in state.purpose.split('\n')" :key="line">{{ line }}</div>
 		</div>
@@ -63,6 +63,7 @@ import MkButton from '@/components/MkButton.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkTip from '@/components/global/MkTip.vue';
 import { i18n } from '@/i18n.js';
+import { TIPS } from '@/tips.js';
 
 const props = defineProps<{
 	surface: Surface;
@@ -86,6 +87,13 @@ const isFirstRead = computed(() => {
 	return reading != null && reading.auto && reading.phase !== 'loaded' && isEmpty.value;
 });
 const isNothing = computed(() => isEmpty.value && !isFirstRead.value && !props.surface.has(props.name));
+
+/** Put into the list of the client, so that it is hidden and shown again with the others */
+function tipOf(atom: string): typeof TIPS[number] {
+	const tip = `honiplug:${props.surface.plugin}:${atom}` as typeof TIPS[number];
+	if (!TIPS.includes(tip)) (TIPS as unknown as string[]).push(tip);
+	return tip;
+}
 
 const thingOf = (content: Content) => content.form === 'thing' ? content.thing : null;
 const userOf = (content: Content) => content.form === 'thing' ? props.surface.userOf(content.thing) : null;

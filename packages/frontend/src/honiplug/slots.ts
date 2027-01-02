@@ -8,7 +8,6 @@
 import { computed, defineAsyncComponent, markRaw, toRaw, watchEffect } from 'vue';
 import type { Component } from 'vue';
 import type { Tab } from '@/components/global/MkPageHeader.tabs.vue';
-import type { WidgetName } from '@/widgets/index.js';
 import type { Plugin } from '@/honiplug/plugins.js';
 import type { Slots } from 'honiplug-kit/places/screen.js';
 import { declaredName, itemName, parseItemName } from '@/honiplug/names.js';
@@ -19,6 +18,8 @@ import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { navbarItemDef } from '@/navbar.js';
 import * as os from '@/os.js';
+import { widgets as coreWidgets } from '@/widgets/index.js';
+import type { WidgetName } from '@/widgets/index.js';
 
 export const iconOf = ({ client }: Plugin) => iconClass(client.id, client.icon, name => assetUrl(client, name));
 
@@ -72,9 +73,10 @@ export const pageTitle = ({ client: { id } }: Plugin, path: string) => wordsOf(i
 
 const XWidget = defineAsyncComponent(() => import('./Widget.vue'));
 
-export const honiPlugWidgetNames = computed(() => plugins.value.flatMap(plugin => (plugin.client.client.widgets ?? [])
+/** All that a user can add: of core, and then of the plugins */
+export const widgetNames = computed(() => [...coreWidgets, ...plugins.value.flatMap(plugin => (plugin.client.client.widgets ?? [])
 	.filter(({ name, policies }) => isAllowed(plugin, policies) && isFilled(plugin, slots => slots.widgets?.[name]))
-	.map(({ name }) => itemName(plugin.client.id, name) as WidgetName)));
+	.map(({ name }) => itemName(plugin.client.id, name) as WidgetName))]);
 
 export const widgetComponent = (name: string): Component | string => parseItemName(name) == null ? `widget-${name}` : XWidget;
 

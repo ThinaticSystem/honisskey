@@ -44,18 +44,19 @@ test('an item goes with the policies of the role', async () => {
 });
 
 test('two plugins can have a widget of the same name, and one that was not declared is not offered', async () => {
-	const { startHoniPlugs, honiPlugWidgetNames, widgetTitle } = await openClient({
+	const { startHoniPlugs, widgetNames, widgetTitle } = await openClient({
 		clients: ['one', 'two'].map(id => client(id, { client: { widgets: [{ name: 'list' }, { name: 'empty' }] } })),
 		code: { one: () => ({ widgets: { list: Part, secret: Part } }), two: () => ({ widgets: { list: Part } }) },
 		words: { one: { _manifest: { title: 'One', widgets: { list: 'List of one' } } }, two: { _manifest: { title: 'Two' } } },
 	});
 	// Before the code is there, all that is declared
 	const started = startHoniPlugs();
-	expect(honiPlugWidgetNames.value).toHaveLength(4);
+	const ofPlugins = () => widgetNames.value.filter(name => name.includes(':'));
+	expect(ofPlugins()).toHaveLength(4);
 	await started;
 
-	expect(honiPlugWidgetNames.value).toEqual(['honiplug:one:list', 'honiplug:two:list']);
-	expect(honiPlugWidgetNames.value.map(widgetTitle)).toEqual(['List of one', 'Two']);
+	expect(ofPlugins()).toEqual(['honiplug:one:list', 'honiplug:two:list']);
+	expect(ofPlugins().map(widgetTitle)).toEqual(['List of one', 'Two']);
 });
 
 test('the button of the timeline is for those with a policy', async () => {
@@ -89,7 +90,7 @@ test('policies and achievements of plugins are in the lists of core', async () =
 	const { achievementWords } = await import('@/honiplug/core-lists.js');
 
 	expect(ACHIEVEMENT_TYPES).toContain('mine:first');
-	expect(ACHIEVEMENT_BADGES['mine:first' as never]).toEqual({ img: '/honiplug-assets/mine/digest-of-mine/medal.png', bg: 'linear-gradient(0deg, #000, #fff)', frame: 'gold' });
+	expect(ACHIEVEMENT_BADGES['mine:first' as never]).toEqual({ img: '/honiplug-assets/mine/digest-of-mine/client/medal.png', bg: 'linear-gradient(0deg, #000, #fff)', frame: 'gold' });
 	expect(achievementWords('mine:first').title).toBe('The first');
 	expect(rolePolicies.filter(name => name.includes(':'))).toEqual(['mine:limit']);
 });

@@ -4,7 +4,7 @@
  */
 
 import { watch } from 'vue';
-import type { Setup } from 'honiplug-kit/plugin.js';
+import type { Host } from 'honiplug-kit/plugin.js';
 import { loadSettings } from '@/honiplug/settings.js';
 import { closeNotice, notify } from '@/honiplug/notices.js';
 import { declaredName } from '@/honiplug/names.js';
@@ -20,8 +20,6 @@ import { mainRouter } from '@/router.js';
 import { store } from '@/store.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
-
-type Host = Parameters<Setup>[0];
 
 const BUSY_GIVE_UP_MS = 8_000;
 
