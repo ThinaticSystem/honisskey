@@ -26,7 +26,8 @@
 		"jsx": "react-jsx",
 		"jsxImportSource": "@kitajs/html",
 		"paths": {
-			"@/*": ["../src/*"]
+			"@/*": ["../src/*"],
+			"honiplug-test/server": ["./resources/honiplug/harness.ts"]
 		},
 		"typeRoots": [
 			"../node_modules/@types",
@@ -41,6 +42,11 @@
 	"include": [
 		"./**/*.ts",
 		"../src/**/*.test.ts",
-		"../src/@types/**/*.ts"
+		"../src/@types/**/*.ts",
+		"../../../honiplug/plugins/*/test/server/**/*.ts"
+	],
+	"exclude": [
+		// WebAssembly components, which have the types of honiplug
+		"./resources/honiplug/plugins/*/guest"
 	]
 }

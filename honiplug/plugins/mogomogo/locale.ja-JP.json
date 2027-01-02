@@ -1,0 +1,184 @@
+{
+  "_manifest": {
+    "title": "モゴモゴ",
+    "description": "ユーザーに1対多の音声配信機能を提供する",
+    "config": {
+      "cloudflareRealtime": {
+        "title": "Cloudflare Realtime",
+        "description": "音声を中継するサービスです。Cloudflare のダッシュボードの「Realtime」→「Serverless SFU」でアプリを作成して、App ID と App Token を設定します。"
+      },
+      "cloudflareRealtime.appId": {
+        "title": "App ID"
+      },
+      "cloudflareRealtime.appToken": {
+        "title": "App Token"
+      },
+      "cloudflareRealtime.baseUrl": {
+        "title": "API の URL",
+        "description": "通常は変更する必要はありません。"
+      },
+      "iceServers": {
+        "title": "ICE サーバー",
+        "description": "ブラウザーに渡す STUN/TURN サーバーの一覧です。ここに書いた値は、モゴモゴを使う人のブラウザーに送られます。TURN のパスワード（credential）は値を書かず、サーバーの環境変数を {\"env\": \"HONIPLUG_PLUGIN_MOGOMOGO__TURN_PASSWORD\"} の形で指定します。"
+      },
+      "audio": {
+        "title": "音声"
+      },
+      "audio.maxBitrate": {
+        "title": "最大ビットレート（bps）",
+        "description": "32000〜510000 の範囲で指定します。範囲の外の値は、近い方の端の値になります。"
+      }
+    },
+    "policies": {
+      "canMogomogo": "モゴモゴを許可",
+      "canListenMogomogo": "聞き耳を許可"
+    },
+    "permissions": {
+      "read:honiplug:mogomogo": "モゴモゴを見る",
+      "write:honiplug:mogomogo": "モゴモゴしたり、聞き耳を立てたりする",
+      "write:admin:honiplug:mogomogo": "ほかの人のモゴモゴを止める"
+    },
+    "moderationLogTypes": {
+      "stopMogomogo": "モゴモゴを止める"
+    },
+    "achievements": {
+      "mogomogo1": {
+        "title": "はじめてのモゴモゴ",
+        "description": "初めてモゴモゴした",
+        "flavor": "なにか聞こえる…？"
+      },
+      "prickEars1": {
+        "title": "耳初め",
+        "description": "初めて聞き耳を立てた",
+        "flavor": "壁に耳あり"
+      },
+      "mogomogoListeners5": {
+        "title": "ひそひそ話のはずが",
+        "description": "一度に5人に聞き耳を立てられた"
+      }
+    },
+    "widgets": {
+      "broadcasters": "モゴモゴしているユーザー"
+    },
+    "uses": {
+      "page": "専用のページ",
+      "navigation": "ナビゲーションバー",
+      "widget": "ウィジェット",
+      "timelineButton": "タイムラインの見出しのボタン",
+      "persistent": "ページを移動しても残る表示",
+      "avatar": "ユーザーのアイコン",
+      "userHeader": "ユーザーページの上部",
+      "userPopup": "ユーザーのポップアップ",
+      "adminUser": "管理画面のユーザーページ",
+      "api": "API の呼び出し",
+      "stream": "リアルタイムの更新",
+      "policies": "ロールの許可の確認",
+      "deviceStore": "端末への保存",
+      "userSettings": "ユーザーごとの設定",
+      "onLeave": "ページを閉じる時の処理",
+      "notifications": "端末への通知",
+      "microphone": "マイク",
+      "webrtc": "音声や映像の通信（WebRTC）",
+      "audioPlayback": "音の再生"
+    },
+    "timelineButton": "モゴモゴオプション"
+  },
+  "enable": "有効にする",
+  "enabled": "有効",
+  "none": "なし",
+  "cannotPerformTemporaryDescription": "操作回数が制限を超過するため一時的に利用できません。しばらく時間を置いてから再度お試しください。",
+  "internalServerErrorDescription": "サーバー内部で予期しないエラーが発生しました。",
+  "minute": "分",
+  "stopAsModerator": "モゴモゴを止める",
+  "stopAsModeratorConfirm": "このユーザーのモゴモゴを止めますか？続けて始められないようにするには、ロールの「モゴモゴを許可」ポリシーを変更してください。",
+  "stoppedByModerator": "モデレーターによってモゴモゴが止められました",
+  "notAvailableForThisAccount": "このアカウントではモゴモゴを使えません",
+  "mogomogo": "モゴモゴ",
+  "tip": "リアルタイムで声を共有できます。誰に聞かれているのかは何も分からず、聞かれている人数だけが分かっていきの中にあります。",
+  "tipHeadphones": "ハウリングを防ぐため、KT(聞き耳を立て)ながらモゴモゴ時はイヤホンやヘッドホンの利用をおすすめします。",
+  "options": "モゴモゴオプション",
+  "start": "モゴモゴする",
+  "stop": "モゴモゴをやめる",
+  "prickEars": "KT(聞き耳を立てる)",
+  "foldEars": "kt(聞き耳を畳む)",
+  "prickEarsShort": "KT",
+  "foldEarsShort": "kt",
+  "listenersCount": "{n}人が聞き耳を立てています",
+  "listenersCountShort": "{n}人",
+  "inputDevice": "入力デバイス",
+  "defaultDevice": "既定のデバイス",
+  "deviceUnavailable": "前回使用した入力デバイスは利用できません",
+  "channelMode": "送信するチャンネル",
+  "channelModeLeft": "L",
+  "channelModeRight": "R",
+  "channelModeMono": "L+R(モノラル)",
+  "channelModeMonoInput": "モノラル",
+  "channelModeStereo": "L+R(ステレオ)",
+  "reminder": "モゴモゴ中のリマインド",
+  "reminderInterval": "お知らせの間隔",
+  "reminderIntervalOutOfRange": "{min}分から{max}分までの整数で入力してください",
+  "reminderEvery": "{n}分ごと",
+  "statusNotificationNotPermitted": "通知が許可されていないため、この端末には表示されません",
+  "reminderTitle": "モゴモゴ中です",
+  "reminderBody": "{n}分経ちました",
+  "statusPrickingEarsTitle": "聞き耳を立てています",
+  "statusPrickingEars": "聞き耳: {names}",
+  "statusNotification": "モゴモゴ中/聞き耳中",
+  "statusNotificationDescription": "通知から、モゴモゴをやめたり聞き耳を畳んだりできます。",
+  "mogomogoingUsers": "モゴモゴしているユーザー",
+  "noMogomogoingUsers": "いまモゴモゴしているユーザーはいません",
+  "mogomogoing": "モゴモゴ中",
+  "loading": "読み込み中…",
+  "connecting": "接続中…",
+  "tapToPlay": "タップして再生",
+  "endedBy": "{name}さんがモゴモゴを終えました",
+  "connectionFailed": "接続が切れました",
+  "disabled": "このサーバーではモゴモゴが有効になっていません",
+  "pleaseAllowNotification": "モゴモゴ中のお知らせを出すため、ブラウザの通知を許可してください",
+  "failedToStart": "モゴモゴを始められませんでした",
+  "failedToPrickEars": "聞き耳を立てられませんでした",
+  "endedSessionLost": "モゴモゴが止まりました",
+  "endedReplaced": "他のタブや端末でモゴモゴを始めたため、モゴモゴを終了します",
+  "endedBackendUnreachable": "サーバーとの通信が途切れたため、モゴモゴをやめました",
+  "earsFoldedBackendUnreachable": "サーバーとの通信が途切れたため、聞き耳を畳みました",
+  "reconnecting": "サーバーとの通信が途切れています",
+  "reconnectingConnection": "耳の角度を変更しています…",
+  "reconnectingMutteringConnection": "咳払い中…",
+  "inputEndedTitle": "入力デバイスが使えなくなりました",
+  "inputEndedText": "いまは無音が送られています。既定のデバイスに切り替えてモゴモゴを続けますか？",
+  "switchToDefaultDevice": "既定のデバイスに切り替える",
+  "_errors": {
+    "notMogomogoing": "このユーザーはもうモゴモゴをやめています",
+    "callServerUnavailable": "通話サーバーに接続できませんでした。しばらくしてからもう一度お試しください",
+    "network": "サーバーに接続できませんでした。通信状態を確かめてください",
+    "micNotAllowed": "マイクの使用が許可されていません。ブラウザーの設定でマイクを許可してください",
+    "micNotFound": "入力デバイスが見つかりません",
+    "micNotReadable": "入力デバイスを使えません。他のアプリが使っていないか確かめてください",
+    "micNotSupported": "このブラウザーではマイクを使えません。HTTPSで開いているか、アプリ内ブラウザーで開いていないか確かめてください",
+    "micUnknown": "入力デバイスを使えませんでした",
+    "audioProcessingFailed": "音声処理を始められませんでした",
+    "callServerConnectionTimedOut": "通話サーバーと接続できませんでした。ネットワークの制限（ファイアウォールなど）でつながらないことがあります",
+    "connectionFailed": "通話サーバーとの接続が切れました",
+    "trackNotReceived": "音声が届きませんでした。もう一度お試しください",
+    "negotiationFailed": "接続の準備に失敗しました。もう一度お試しください",
+    "notAllowed": "このアカウントではモゴモゴできません",
+    "listenNotAllowed": "このアカウントでは聞き耳を立てられません"
+  },
+  "announceStarted": "モゴモゴを始めました",
+  "announceStopped": "モゴモゴをやめました",
+  "announcePrickedEars": "{name}に聞き耳を立てました",
+  "announceFoldedEars": "{name}への聞き耳を畳みました",
+  "busy": "混み合っています。少し待ってから、もう一度お試しください",
+  "_fields": {
+    "listeners": "聞き耳を立てている人数",
+    "userId": "利用者ID",
+    "name": "名前",
+    "user": "利用者",
+    "listeningTo": "聞き耳を立てている相手",
+    "volume": "音量",
+    "setVolume": "音量を変える",
+    "setReminder": "リマインドを切り替える",
+    "setReminderInterval": "お知らせの間隔を変える",
+    "setStatusNotification": "モゴモゴ中/聞き耳中の通知を切り替える"
+  }
+}

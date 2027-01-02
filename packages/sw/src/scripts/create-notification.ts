@@ -11,6 +11,7 @@ import { char2fileName } from '@/scripts/twemoji-base.js';
 import { cli } from '@/scripts/operations.js';
 import { getAccountFromId } from '@/scripts/get-account-from-id.js';
 import { swLang } from '@/scripts/lang.js';
+import { honiPlugAchievementTitle } from '@/scripts/honiplug-notification.js';
 import { getUserName } from '@/scripts/get-user-name.js';
 
 const closeNotificationsByTags = async (tags: string[]): Promise<void> => {
@@ -204,7 +205,7 @@ async function composeNotification(data: PushNotificationDataMap[keyof PushNotif
 
 				case 'achievementEarned':
 					return [i18n.ts._notification.achievementEarned, {
-						body: i18n.ts._achievements._types[`_${data.body.achievement}`].title,
+						body: data.body.achievement.includes(':') ? await honiPlugAchievementTitle(data.body.achievement) : i18n.ts._achievements._types[`_${data.body.achievement}`].title,
 						badge: iconUrl('medal'),
 						data,
 						tag: `achievement:${data.body.achievement}`,

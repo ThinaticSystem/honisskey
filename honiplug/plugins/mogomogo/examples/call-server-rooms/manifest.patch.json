@@ -1,0 +1,26 @@
+{
+	"config": {
+		"properties": {
+			"cloudflareRealtime": null,
+			"callServer": {
+				"type": "object",
+				"additionalProperties": false,
+				"properties": {
+					"url": { "type": "string", "default": "http://127.0.0.1:8787/api" },
+					"apiKey": { "type": "object", "secret": true, "default": { "env": "HONIPLUG_PLUGIN_MOGOMOGO__API_KEY" } }
+				},
+				"default": {}
+			}
+		}
+	},
+	"requiredConfig": ["callServer.apiKey"],
+	"server": {
+		"upstreams": [
+			{
+				"baseUrl": "{callServer.url}",
+				"timeoutMs": 10000,
+				"headers": { "X-Api-Key": "{callServer.apiKey}" }
+			}
+		]
+	}
+}

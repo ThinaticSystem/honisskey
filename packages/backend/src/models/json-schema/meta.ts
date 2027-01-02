@@ -316,6 +316,24 @@ export const packedMetaDetailedOnlySchema = {
 	type: 'object',
 	optional: false, nullable: false,
 	properties: {
+		honiPlugClients: {
+			type: 'array',
+			optional: false, nullable: false,
+			items: {
+				type: 'object',
+				optional: false, nullable: false,
+				properties: {
+					id: { type: 'string', optional: false, nullable: false },
+					version: { type: 'string', optional: false, nullable: false },
+					digest: { type: 'string', optional: false, nullable: false, description: 'Files are at `/honiplug-assets/<id>/<digest>/`' },
+					order: { type: 'integer', optional: false, nullable: false },
+					icon: { type: 'object', optional: false, nullable: true, ref: 'HoniPlugIcon' },
+					languages: { type: 'array', optional: false, nullable: false, items: { type: 'string', optional: false, nullable: false } },
+					client: { type: 'object', optional: false, nullable: false, ref: 'HoniPlugClient' },
+					achievements: { type: 'array', optional: false, nullable: false, items: { type: 'object', optional: false, nullable: false, ref: 'HoniPlugAchievement' } },
+				},
+			},
+		},
 		features: {
 			type: 'object',
 			optional: true, nullable: false,

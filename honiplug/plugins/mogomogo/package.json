@@ -1,0 +1,8 @@
+{
+  "name": "honiplug-plugin-mogomogo",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mogomogo": "git+https://github.com/ThinaticSystem/mogomogo.git#5b48daca0f4f6246abd3b71df6ef32969d2f8af7"
+  }
+}

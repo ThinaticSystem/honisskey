@@ -1,0 +1,12 @@
+{
+  "name": "honiplug-plugin-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@bytecodealliance/componentize-js": "0.25.1",
+    "esbuild": "0.28.2"
+  },
+  "engines": {
+    "node": "^24.24.0 || ^26.15.1"
+  }
+}

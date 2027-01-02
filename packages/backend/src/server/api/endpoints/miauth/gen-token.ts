@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { AccessTokensRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DI } from '@/di-symbols.js';
@@ -52,6 +53,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 
 		private idService: IdService,
 		private notificationService: NotificationService,
+		private honiPlugService: HoniPlugService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Generate access token
@@ -70,7 +72,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 				name: ps.name,
 				description: ps.description,
 				iconUrl: ps.iconUrl,
-				permission: ps.permission,
+				permission: await this.honiPlugService.filterPermissions(ps.permission),
 			});
 
 			// アクセストークンが生成されたことを通知

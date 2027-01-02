@@ -1,0 +1,12 @@
+{
+  "_manifest": {
+    "title": "ハロー",
+    "description": "設定した挨拶を出す、ひな型のプラグイン",
+    "config": { "greeting": { "title": "挨拶" } },
+    "permissions": { "read:honiplug:hello": "挨拶を読む" }
+  },
+  "greeting": "挨拶",
+  "again": "もう一度",
+  "greeted": "挨拶しました",
+  "cheerful": "元気に挨拶する"
+}

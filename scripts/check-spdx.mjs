@@ -47,6 +47,7 @@ const TARGET_DIRECTORIES = [
 	'packages/frontend/test',
 	'packages/frontend-embed/@types',
 	'packages/frontend-embed/src',
+	'packages/honiplug-kit',
 	'packages/icons-subsetter/src',
 	'packages/misskey-bubble-game/src',
 	'packages/misskey-reversi/src',

@@ -458,6 +458,33 @@ export type paths = {
          */
         post: operations['admin___get-user-ips'];
     };
+    '/admin/honiplug/delete-data': {
+        /**
+         * admin/honiplug/delete-data
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:honiplug*
+         */
+        post: operations['admin___honiplug___delete-data'];
+    };
+    '/admin/honiplug/list': {
+        /**
+         * admin/honiplug/list
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *read:admin:honiplug*
+         */
+        post: operations['admin___honiplug___list'];
+    };
+    '/admin/honiplug/update': {
+        /**
+         * admin/honiplug/update
+         * @description No description provided.
+         *
+         *     **Credential required**: *Yes* / **Permission**: *write:admin:honiplug*
+         */
+        post: operations['admin___honiplug___update'];
+    };
     '/admin/invite/create': {
         /**
          * admin/invite/create
@@ -2356,6 +2383,15 @@ export type paths = {
          *     **Credential required**: *No*
          */
         post: operations['hashtags___users'];
+    };
+    '/honiplug/permissions': {
+        /**
+         * honiplug/permissions
+         * @description No description provided.
+         *
+         *     **Credential required**: *No*
+         */
+        post: operations['honiplug___permissions'];
     };
     '/i': {
         /**
@@ -5346,9 +5382,9 @@ export type components = {
             canEditMembersByModerator: boolean;
             policies: {
                 [key: string]: {
-                    value?: number | boolean;
-                    priority?: number;
-                    useDefault?: boolean;
+                    value: number | boolean;
+                    priority: number;
+                    useDefault: boolean;
                 };
             };
             usersCount: number;
@@ -5567,6 +5603,17 @@ export type components = {
             federation: 'all' | 'specified' | 'none';
         };
         MetaDetailedOnly: {
+            honiPlugClients: {
+                id: string;
+                version: string;
+                /** @description Files are at `/honiplug-assets/<id>/<digest>/` */
+                digest: string;
+                order: number;
+                icon: components['schemas']['HoniPlugIcon'] | null;
+                languages: string[];
+                client: components['schemas']['HoniPlugClient'];
+                achievements: components['schemas']['HoniPlugAchievement'][];
+            }[];
             features?: {
                 registration: boolean;
                 emailRequiredForSignup: boolean;
@@ -5724,6 +5771,240 @@ export type components = {
             user?: components['schemas']['UserLite'];
             roomId: string;
             room?: components['schemas']['ChatRoom'];
+        };
+        HoniPlugIcon: {
+            /** @enum {string} */
+            type: 'ti';
+            /** @description Of Tabler Icons, without `ti-` */
+            name: string;
+        } | {
+            /** @enum {string} */
+            type: 'image';
+            src: string;
+        };
+        HoniPlugClient: {
+            entry: string;
+            pages?: {
+                /** @description `/<id>` or below it */
+                path: string;
+                /** @description Has an item in the navigation bar */
+                navigation?: {
+                    /** @description The item of the client that it comes before */
+                    before?: string;
+                    /** @description Names of policies of the plugin. Shown only to who has one of them */
+                    policies?: string[];
+                };
+            }[];
+            widgets?: {
+                name: string;
+                /** @description The page that its header leads to */
+                page?: string;
+                /** @description Names of policies of the plugin. Shown only to who has one of them */
+                policies?: string[];
+            }[];
+            /** @description Has a button in the header of the timeline */
+            timelineButton?: {
+                /** @description Names of policies of the plugin. Shown only to who has one of them */
+                policies?: string[];
+            };
+            /** @description JSON schema of the settings of a user, which the client keeps */
+            userSettings?: {
+                [key: string]: unknown;
+            };
+            /** @description What the code says it uses, for the admin who approves it. Not enforced */
+            uses?: string[];
+            /** @description Endpoints of core that the code says it calls. Not enforced */
+            coreApi?: string[];
+        };
+        HoniPlugAchievement: {
+            /** @description Its type is `<id>:<name>` */
+            name: string;
+            icon: {
+                /** @enum {string} */
+                type: 'emoji';
+                emoji: string;
+            } | {
+                /** @enum {string} */
+                type: 'image';
+                src: string;
+            };
+            background?: string[];
+            /** @enum {string} */
+            frame: 'bronze' | 'silver' | 'gold' | 'platinum';
+        };
+        HoniPlugManifest: {
+            apiVersion: number;
+            id: string;
+            version: string;
+            icon?: {
+                /** @enum {string} */
+                type: 'ti';
+                /** @description Of Tabler Icons, without `ti-` */
+                name: string;
+            } | {
+                /** @enum {string} */
+                type: 'image';
+                src: string;
+            };
+            server?: {
+                /** @description Handles the endpoints, the core events and the timers. `honiplug/wit/` */
+                component: string;
+                /** @description By name, which is `<id>/...` or `admin/<id>/...` */
+                endpoints?: {
+                    [key: string]: {
+                        params: {
+                            [key: string]: unknown;
+                        };
+                        requireCredential?: boolean;
+                        requireModerator?: boolean;
+                        requireAdmin?: boolean;
+                        /**
+                         * @description What the access token of an app needs, as `kind` of the other endpoints: `read` is `read:honiplug:<id>`
+                         * @enum {string}
+                         */
+                        permission?: 'read' | 'write' | 'write:admin';
+                        limit?: {
+                            duration: number;
+                            max: number;
+                        };
+                        errors?: {
+                            [key: string]: {
+                                id: string;
+                                message: string;
+                            };
+                        };
+                        /** @description Which of `errors` to answer while the plugin is off */
+                        unavailableError?: string;
+                        /** @description Also while the plugin is approved, but off or without its settings */
+                        runsWhenDisabled?: boolean;
+                        /** @description How long the plugin can send events to who called this */
+                        reachableForSec?: number;
+                    };
+                };
+                /** @description Streaming channels `<id>:<name>` */
+                channels?: {
+                    [key: string]: {
+                        requireCredential?: boolean;
+                        events: {
+                            [key: string]: {
+                                /**
+                                 * @description `subject`: blocks and mutes of the user that the event is about are respected
+                                 * @enum {string}
+                                 */
+                                filter: 'none' | 'subject';
+                            };
+                        };
+                    };
+                };
+                /** @description Events `<id>:<name>` on the main channel of a user */
+                userEvents?: {
+                    [key: string]: {
+                        /** @description `subject`: whom a core event is about, while it is handled */
+                        to: ('caller' | 'reachable' | 'subject')[];
+                    };
+                };
+                subscribes?: ('userSuspended' | 'userDeleted' | 'blockingDeleted')[];
+                timers?: {
+                    [key: string]: {
+                        intervalSec: number;
+                    };
+                };
+                /** @description Where the plugin sends requests. `{path}` stands for a value of `config` */
+                upstreams?: {
+                    baseUrl: string;
+                    timeoutMs: number;
+                    headers?: {
+                        [key: string]: string;
+                    };
+                }[];
+                moderationLogTypes?: string[];
+            };
+            client?: {
+                entry: string;
+                pages?: {
+                    /** @description `/<id>` or below it */
+                    path: string;
+                    /** @description Has an item in the navigation bar */
+                    navigation?: {
+                        /** @description The item of the client that it comes before */
+                        before?: string;
+                        /** @description Names of policies of the plugin. Shown only to who has one of them */
+                        policies?: string[];
+                    };
+                }[];
+                widgets?: {
+                    name: string;
+                    /** @description The page that its header leads to */
+                    page?: string;
+                    /** @description Names of policies of the plugin. Shown only to who has one of them */
+                    policies?: string[];
+                }[];
+                /** @description Has a button in the header of the timeline */
+                timelineButton?: {
+                    /** @description Names of policies of the plugin. Shown only to who has one of them */
+                    policies?: string[];
+                };
+                /** @description JSON schema of the settings of a user, which the client keeps */
+                userSettings?: {
+                    [key: string]: unknown;
+                };
+                /** @description What the code says it uses, for the admin who approves it. Not enforced */
+                uses?: string[];
+                /** @description Endpoints of core that the code says it calls. Not enforced */
+                coreApi?: string[];
+            };
+            /** @description JSON schema of the settings of the admin. A field with `secret: true` holds `{ env: "<name of a variable>" }`; the plugin gets the value only with `readable: true` */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** @description Paths of `config` that need a value */
+            requiredConfig?: string[];
+            /** @description Role policies `<id>:<name>` */
+            policies?: {
+                [key: string]: {
+                    default: boolean | number;
+                    /** @enum {string} */
+                    aggregate: 'any' | 'all' | 'max' | 'min';
+                };
+            };
+            achievements?: {
+                /** @description Its type is `<id>:<name>` */
+                name: string;
+                icon: {
+                    /** @enum {string} */
+                    type: 'emoji';
+                    emoji: string;
+                } | {
+                    /** @enum {string} */
+                    type: 'image';
+                    src: string;
+                };
+                background?: string[];
+                /** @enum {string} */
+                frame: 'bronze' | 'silver' | 'gold' | 'platinum';
+            }[];
+        };
+        HoniPlugForAdmin: {
+            id: string;
+            /**
+             * @description `changed`: the files are not the approved ones. `missing`: only stored data is left
+             * @enum {string}
+             */
+            state: 'active' | 'disabled' | 'unapproved' | 'changed' | 'unconfigured' | 'failed' | 'invalid' | 'missing';
+            reason: string | null;
+            manifest: components['schemas']['HoniPlugManifest'] | null;
+            digest: string | null;
+            /** @description `_manifest` of each locale file, by language */
+            texts: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            enabled: boolean;
+            config: {
+                [key: string]: unknown;
+            };
+            order: number;
         };
     };
     responses: never;
@@ -9235,6 +9516,196 @@ export interface operations {
                         /** Format: date-time */
                         createdAt: string;
                     }[];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    'admin___honiplug___delete-data': {
+        requestBody: {
+            content: {
+                'application/json': {
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___honiplug___list: {
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['HoniPlugForAdmin'][];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    admin___honiplug___update: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    id: string;
+                    /** @description The `digest` that was reviewed. `null` takes the approval back */
+                    approvedDigest?: string | null;
+                    enabled?: boolean;
+                    /** @description Only what differs from the defaults */
+                    config?: {
+                        [key: string]: unknown;
+                    };
+                    order?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (without any results) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
                 };
             };
             /** @description Client error */
@@ -24458,6 +24929,77 @@ export interface operations {
                 };
                 content: {
                     'application/json': components['schemas']['UserDetailed'][];
+                };
+            };
+            /** @description Client error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Authentication error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Forbidden error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description I'm Ai */
+            418: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': components['schemas']['Error'];
+                };
+            };
+        };
+    };
+    honiplug___permissions: {
+        requestBody: {
+            content: {
+                'application/json': {
+                    /** @default en-US */
+                    lang?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK (with results) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    'application/json': {
+                        permission: string;
+                        pluginId: string;
+                        pluginName: string;
+                        description: string | null;
+                    }[];
                 };
             };
             /** @description Client error */

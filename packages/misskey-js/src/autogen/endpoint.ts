@@ -69,6 +69,9 @@ import type {
 	AdminGetTableStatsResponse,
 	AdminGetUserIpsRequest,
 	AdminGetUserIpsResponse,
+	AdminHoniplugDeleteDataRequest,
+	AdminHoniplugListResponse,
+	AdminHoniplugUpdateRequest,
 	AdminInviteCreateRequest,
 	AdminInviteCreateResponse,
 	AdminInviteListRequest,
@@ -402,6 +405,8 @@ import type {
 	HashtagsTrendResponse,
 	HashtagsUsersRequest,
 	HashtagsUsersResponse,
+	HoniplugPermissionsRequest,
+	HoniplugPermissionsResponse,
 	IResponse,
 	I2faDoneRequest,
 	I2faDoneResponse,
@@ -718,6 +723,9 @@ export type Endpoints = {
 	'admin/get-index-stats': { req: EmptyRequest; res: AdminGetIndexStatsResponse };
 	'admin/get-table-stats': { req: EmptyRequest; res: AdminGetTableStatsResponse };
 	'admin/get-user-ips': { req: AdminGetUserIpsRequest; res: AdminGetUserIpsResponse };
+	'admin/honiplug/delete-data': { req: AdminHoniplugDeleteDataRequest; res: EmptyResponse };
+	'admin/honiplug/list': { req: EmptyRequest; res: AdminHoniplugListResponse };
+	'admin/honiplug/update': { req: AdminHoniplugUpdateRequest; res: EmptyResponse };
 	'admin/invite/create': { req: AdminInviteCreateRequest; res: AdminInviteCreateResponse };
 	'admin/invite/list': { req: AdminInviteListRequest; res: AdminInviteListResponse };
 	'admin/meta': { req: EmptyRequest; res: AdminMetaResponse };
@@ -928,6 +936,7 @@ export type Endpoints = {
 	'hashtags/show': { req: HashtagsShowRequest; res: HashtagsShowResponse };
 	'hashtags/trend': { req: EmptyRequest; res: HashtagsTrendResponse };
 	'hashtags/users': { req: HashtagsUsersRequest; res: HashtagsUsersResponse };
+	'honiplug/permissions': { req: HoniplugPermissionsRequest; res: HoniplugPermissionsResponse };
 	'i': { req: EmptyRequest; res: IResponse };
 	'i/2fa/done': { req: I2faDoneRequest; res: I2faDoneResponse };
 	'i/2fa/key-done': { req: I2faKeyDoneRequest; res: I2faKeyDoneResponse };

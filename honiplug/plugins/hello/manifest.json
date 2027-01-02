@@ -1,0 +1,34 @@
+{
+  "apiVersion": 1,
+  "id": "hello",
+  "version": "0.2.0",
+  "icon": { "type": "image", "src": "client/assets/icon.svg" },
+  "server": {
+    "component": "plugin.component.wasm",
+    "endpoints": {
+      "hello/greet": {
+        "requireCredential": true,
+        "permission": "read",
+        "params": { "type": "object", "properties": {} }
+      }
+    }
+  },
+  "client": {
+    "entry": "client/index.js",
+    "pages": [{ "path": "/hello", "navigation": {} }],
+    "widgets": [{ "name": "greeting", "page": "/hello" }],
+    "userSettings": {
+      "type": "object",
+      "properties": {
+        "cheerful": { "type": "boolean", "default": false }
+      }
+    }
+  },
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "greeting": { "type": "string", "default": "こんにちは" }
+    }
+  }
+}

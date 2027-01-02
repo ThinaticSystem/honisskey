@@ -8,6 +8,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Endpoint } from '@/server/api/endpoint-base.js';
 import type { AuthSessionsRepository, AppsRepository, AccessTokensRepository } from '@/models/_.js';
 import { IdService } from '@/core/IdService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
 import { DI } from '@/di-symbols.js';
 import { ApiError } from '../../error.js';
@@ -49,6 +50,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		private accessTokensRepository: AccessTokensRepository,
 
 		private idService: IdService,
+		private honiPlugService: HoniPlugService,
 	) {
 		super(meta, paramDef, async (ps, me) => {
 			// Fetch token
@@ -86,6 +88,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					userId: me.id,
 					token: accessToken,
 					hash: hash,
+					permission: await this.honiPlugService.filterPermissions(app.permission),
 				});
 			}
 

@@ -95,6 +95,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<FormSection v-if="!isSystem">
 				<div class="_gaps">
 					<MkSwitch v-model="suspended" @update:modelValue="toggleSuspend">{{ i18n.ts.suspend }}</MkSwitch>
+					<HoniPlugUserSlot name="adminUser" :user="user"/>
 
 					<div>
 						<MkButton v-if="user.host == null" inline style="margin-right: 8px;" @click="resetPassword"><i class="ti ti-key"></i> {{ i18n.ts.resetPassword }}</MkButton>
@@ -233,6 +234,7 @@ import { ensureSignin, iAmAdmin, iAmModerator } from '@/i.js';
 import MkRolePreview from '@/components/MkRolePreview.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { Paginator } from '@/utility/paginator.js';
+import HoniPlugUserSlot from '@/honiplug/UserSlot.vue';
 
 const $i = ensureSignin();
 

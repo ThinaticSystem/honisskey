@@ -16,6 +16,7 @@ import type { GlobalEvents, StreamEventEmitter } from '@/core/GlobalEventService
 import { MiFollowing, MiUserProfile } from '@/models/_.js';
 import type { MiMeta } from '@/models/_.js';
 import { CacheService } from '@/core/CacheService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import { bindThis } from '@/decorators.js';
 import { NotificationService } from '@/core/NotificationService.js';
 import type { MiAccessToken } from '@/models/AccessToken.js';
@@ -23,6 +24,7 @@ import type { MiUser } from '@/models/User.js';
 import { MainChannel } from '@/server/api/stream/channels/main.js';
 import { HomeTimelineChannel } from '@/server/api/stream/channels/home-timeline.js';
 import { LocalTimelineChannel } from '@/server/api/stream/channels/local-timeline.js';
+import { getHoniPlugChannel } from '@/server/api/stream/channels/honiplug.js';
 import { HybridTimelineChannel } from '@/server/api/stream/channels/hybrid-timeline.js';
 import { GlobalTimelineChannel } from '@/server/api/stream/channels/global-timeline.js';
 import { UserListChannel } from '@/server/api/stream/channels/user-list.js';
@@ -77,6 +79,7 @@ export default class Connection {
 		private cacheService: CacheService,
 		private channelFollowingService: ChannelFollowingService,
 		private channelMutingService: ChannelMutingService,
+		private honiPlugService: HoniPlugService,
 		@Inject(DI.meta)
 		private meta: MiMeta,
 		@Inject(REQUEST)
@@ -377,8 +380,11 @@ export default class Connection {
 			case 'reversi': return ReversiChannel;
 			case 'reversiGame': return ReversiGameChannel;
 
-			default:
+			default: {
+				const honiPlugChannel = getHoniPlugChannel(name, this.honiPlugService);
+				if (honiPlugChannel != null) return honiPlugChannel;
 				throw new Error(`no such channel: ${name}`);
+			}
 		}
 	}
 

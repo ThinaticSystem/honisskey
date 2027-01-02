@@ -126,6 +126,8 @@ export const permissions = [
 	'read:admin:drive',
 	'write:admin:ad',
 	'read:admin:ad',
+	'read:admin:honiplug',
+	'write:admin:honiplug',
 	'write:invite-codes',
 	'read:invite-codes',
 	'write:clip-favorite',
@@ -190,6 +192,7 @@ export const moderationLogTypes = [
 	'deleteGalleryPost',
 	'deleteChatRoom',
 	'updateProxyAccountDescription',
+	'updateHoniPlug',
 ] as const;
 
 export const rolePolicies = [
@@ -537,5 +540,10 @@ export type ModerationLogPayloads = {
 	updateProxyAccountDescription: {
 		before: string | null;
 		after: string | null;
+	}
+	updateHoniPlug: {
+		pluginName: string;
+		before: any | null;
+		after: any | null;
 	}
 };

@@ -58,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<div>{{ name ? i18n.tsx._auth.permission({ name }) : i18n.ts._auth.permissionAsk }}</div>
 				<div :class="$style.permissionListWrapper">
 					<ul :class="$style.permissionList">
-						<li v-for="p in permissions" :key="p">{{ i18n.ts._permissions[p] }}</li>
+						<li v-for="p in permissions" :key="p">{{ permissionText(p) }}</li>
 					</ul>
 				</div>
 			</div>
@@ -118,6 +118,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, computed } from 'vue';
 import * as Misskey from 'misskey-js';
 import MkButton from '@/components/MkButton.vue';
+import { permissionText } from '@/honiplug/permissions.js';
 import { $i } from '@/i.js';
 import { getAccounts, getAccountWithSigninDialog, getAccountWithSignupDialog } from '@/accounts.js';
 import { i18n } from '@/i18n.js';
@@ -128,7 +129,7 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 const props = defineProps<{
 	name?: string;
 	icon?: string;
-	permissions?: (typeof Misskey.permissions[number])[];
+	permissions?: string[];
 	manualWaiting?: boolean;
 	waitOnDeny?: boolean;
 }>();

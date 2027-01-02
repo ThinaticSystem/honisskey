@@ -1,0 +1,12 @@
+{
+	"apiVersion": 1,
+	"id": "panel",
+	"version": "0.1.0",
+	"icon": { "type": "ti", "name": "layout" },
+	"client": {
+		"entry": "client/index.js",
+		"pages": [{ "path": "/panel", "navigation": {} }],
+		"userSettings": { "type": "object", "properties": { "color": { "type": "string" } } }
+	},
+	"achievements": [{ "name": "opened", "icon": { "type": "image", "src": "client/badge.svg" }, "frame": "bronze" }]
+}

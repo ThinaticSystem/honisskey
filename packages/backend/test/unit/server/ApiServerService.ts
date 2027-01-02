@@ -56,6 +56,7 @@ describe('ApiServerService routing', () => {
 			{ findOneBy } as never,
 			{} as never,
 			apiCallService as ApiCallService,
+			{ getEndpoints: () => [] } as never,
 			{} as never,
 			{} as never,
 			{} as never,

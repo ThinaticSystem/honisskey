@@ -13,9 +13,12 @@
 		"test-and-coverage": "vitest --run --coverage --globals --config vitest.config.unit.ts",
 		"test:e2e": "playwright test --config playwright.config.ts",
 		"test:browser": "vitest --run --globals --config vitest.config.browser.ts",
+		"test:honiplug": "node ../../honiplug/install.ts && vitest --run --config vitest.config.honiplug.ts",
+		"test:e2e:honiplug": "node ../../honiplug/test.ts browser",
 		"typecheck": "vue-tsc --noEmit",
 		"eslint": "eslint --quiet \"src/**/*.{ts,vue}\"",
-		"lint": "pnpm typecheck && pnpm eslint"
+		"lint": "pnpm typecheck && pnpm eslint",
+		"lint:honiplug": "node ../../honiplug/install.ts && cd ../../honiplug && vue-tsc --noEmit -p tsconfig.screen.json && tsc -p . && tsc -p tsconfig.guest.json && eslint --quiet plugins/*/screen/ plugins/*/test/screen/"
 	},
 	"dependencies": {
 		"@analytics/google-analytics": "1.1.0",
@@ -44,6 +47,7 @@
 		"eventemitter3": "5.0.4",
 		"exifreader": "4.57.0",
 		"frontend-shared": "workspace:*",
+		"honiplug-kit": "workspace:*",
 		"i18n": "workspace:*",
 		"icons-subsetter": "workspace:*",
 		"idb-keyval": "6.3.0",

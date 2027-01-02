@@ -1,0 +1,184 @@
+{
+  "_manifest": {
+    "title": "Mogomogo",
+    "description": "Provides users with one-to-many voice broadcasting",
+    "config": {
+      "cloudflareRealtime": {
+        "title": "Cloudflare Realtime",
+        "description": "The WebRTC server (SFU) that relays the audio. Create an SFU app at Cloudflare dashboard > Realtime > Serverless SFU and set its App ID and App Token."
+      },
+      "cloudflareRealtime.appId": {
+        "title": "App ID"
+      },
+      "cloudflareRealtime.appToken": {
+        "title": "App Token"
+      },
+      "cloudflareRealtime.baseUrl": {
+        "title": "API URL",
+        "description": "You usually do not need to change this."
+      },
+      "iceServers": {
+        "title": "ICE servers",
+        "description": "STUN/TURN servers passed to browsers. The values written here are sent to the browsers of the people who use mogomogo. Do not write the TURN password (credential) itself: name an environment variable of the server, as {\"env\": \"HONIPLUG_PLUGIN_MOGOMOGO__TURN_PASSWORD\"}."
+      },
+      "audio": {
+        "title": "Audio"
+      },
+      "audio.maxBitrate": {
+        "title": "Max bitrate (bps)",
+        "description": "From 32000 to 510000. A value outside the range is treated as the nearest end."
+      }
+    },
+    "policies": {
+      "canMogomogo": "Allow mogomogo",
+      "canListenMogomogo": "Allow eavesdropping"
+    },
+    "permissions": {
+      "read:honiplug:mogomogo": "View mogomogo",
+      "write:honiplug:mogomogo": "Mogomogo and eavesdrop",
+      "write:admin:honiplug:mogomogo": "Stop other people's mogomogos"
+    },
+    "moderationLogTypes": {
+      "stopMogomogo": "Stop mogomogo"
+    },
+    "achievements": {
+      "mogomogo1": {
+        "title": "My first mogomogo",
+        "description": "Mogomogo-ed for the first time",
+        "flavor": "Can you hear something...?"
+      },
+      "prickEars1": {
+        "title": "All ears",
+        "description": "Pricked up your ears for the first time",
+        "flavor": "The walls have ears."
+      },
+      "mogomogoListeners5": {
+        "title": "Not so secret after all",
+        "description": "Five people pricked up their ears to your mogomogo at once"
+      }
+    },
+    "widgets": {
+      "broadcasters": "Users mogomogo-ing"
+    },
+    "uses": {
+      "page": "A page of its own",
+      "navigation": "Navigation bar",
+      "widget": "Widget",
+      "timelineButton": "Button in the timeline header",
+      "persistent": "Display that stays while you move between pages",
+      "avatar": "User avatars",
+      "userHeader": "Top of user pages",
+      "userPopup": "User popups",
+      "adminUser": "User page of the control panel",
+      "api": "API calls",
+      "stream": "Real-time updates",
+      "policies": "Checking role policies",
+      "deviceStore": "Saving on the device",
+      "userSettings": "Settings per user",
+      "onLeave": "Work done when the page is closed",
+      "notifications": "Device notifications",
+      "microphone": "Microphone",
+      "webrtc": "Audio and video connections (WebRTC)",
+      "audioPlayback": "Audio playback"
+    },
+    "timelineButton": "Mogomogo options"
+  },
+  "enable": "Enable",
+  "enabled": "Enabled",
+  "none": "None",
+  "cannotPerformTemporaryDescription": "This action cannot be performed temporarily due to exceeding the execution limit. Please wait for a while and then try again.",
+  "internalServerErrorDescription": "The server has run into an unexpected error.",
+  "minute": "Minute(s)",
+  "stopAsModerator": "Stop mogomogo",
+  "stopAsModeratorConfirm": "Stop the mogomogo of this user? To keep the user from starting again, change the \"Allow mogomogo\" policy of the role.",
+  "stoppedByModerator": "A moderator stopped your mogomogo.",
+  "notAvailableForThisAccount": "This account cannot use mogomogo.",
+  "mogomogo": "Mogomogo",
+  "tip": "Share your voice in real time. You can never tell who is listening, only how many.",
+  "tipHeadphones": "To prevent feedback, we recommend earphones or headphones when you mogomogo while eavesdropping (KT).",
+  "options": "Mogomogo options",
+  "start": "Start mogomogo",
+  "stop": "Stop mogomogo",
+  "prickEars": "KT (Eavesdrop)",
+  "foldEars": "kt (Fold your ears)",
+  "prickEarsShort": "KT",
+  "foldEarsShort": "kt",
+  "listenersCount": "{n} eavesdropping",
+  "listenersCountShort": "{n}",
+  "inputDevice": "Input device",
+  "defaultDevice": "Default device",
+  "deviceUnavailable": "The input device you used last time is not available",
+  "channelMode": "Channels to send",
+  "channelModeLeft": "L",
+  "channelModeRight": "R",
+  "channelModeMono": "L+R (mono)",
+  "channelModeMonoInput": "Mono",
+  "channelModeStereo": "L+R (stereo)",
+  "reminder": "Mogomogo reminder",
+  "reminderInterval": "Remind every",
+  "reminderIntervalOutOfRange": "Enter a whole number from {min} to {max}.",
+  "reminderEvery": "Every {n} min",
+  "statusNotificationNotPermitted": "Notifications are not allowed, so it is not shown on this device",
+  "reminderTitle": "You are mogomogo-ing",
+  "reminderBody": "{n} minutes so far",
+  "statusPrickingEarsTitle": "You are eavesdropping",
+  "statusPrickingEars": "Eavesdropping on: {names}",
+  "statusNotification": "Mogomogo-ing / Eavesdropping",
+  "statusNotificationDescription": "You can stop mogomogo-ing or fold your ears from the notification.",
+  "mogomogoingUsers": "Users mogomogo-ing",
+  "noMogomogoingUsers": "Nobody is mogomogo-ing right now",
+  "mogomogoing": "Mogomogo-ing",
+  "loading": "Loading…",
+  "connecting": "Connecting…",
+  "tapToPlay": "Tap to play",
+  "endedBy": "{name} has finished mogomogo",
+  "connectionFailed": "The connection was lost",
+  "disabled": "Mogomogo is not enabled on this server",
+  "pleaseAllowNotification": "Allow browser notifications so that you can be reminded while mogomogo-ing",
+  "failedToStart": "Could not start Mogomogo",
+  "failedToPrickEars": "Could not eavesdrop",
+  "endedSessionLost": "Mogomogo has stopped",
+  "endedReplaced": "Mogomogo here will end, as you started it in another tab or device",
+  "endedBackendUnreachable": "Mogomogo stopped because the connection to the server was lost",
+  "earsFoldedBackendUnreachable": "Stopped eavesdropping because the connection to the server was lost",
+  "reconnecting": "The connection to the server is interrupted",
+  "reconnectingConnection": "Changing the angle of the ears…",
+  "reconnectingMutteringConnection": "Clearing my throat…",
+  "inputEndedTitle": "The input device is no longer available",
+  "inputEndedText": "Silence is being sent now. Switch to the default device and keep mogomogo-ing?",
+  "switchToDefaultDevice": "Switch to the default device",
+  "_errors": {
+    "notMogomogoing": "This user has stopped mogomogo-ing.",
+    "callServerUnavailable": "Could not connect to the call server. Please try again later.",
+    "network": "Could not connect to the server. Check your connection.",
+    "micNotAllowed": "Microphone access is not allowed. Allow it in your browser settings.",
+    "micNotFound": "No input device was found.",
+    "micNotReadable": "The input device cannot be used. Check that no other app is using it.",
+    "micNotSupported": "This browser cannot use the microphone here. Check that the page is opened over HTTPS and not in an in-app browser.",
+    "micUnknown": "Could not use the input device.",
+    "audioProcessingFailed": "Could not start processing the audio.",
+    "callServerConnectionTimedOut": "Could not connect to the call server. Network restrictions such as a firewall may block it.",
+    "connectionFailed": "The connection to the call server was lost.",
+    "trackNotReceived": "No audio arrived. Please try again.",
+    "negotiationFailed": "Could not prepare the connection. Please try again.",
+    "notAllowed": "This account cannot mogomogo.",
+    "listenNotAllowed": "This account cannot listen to mogomogo."
+  },
+  "announceStarted": "You started mogomogo-ing",
+  "announceStopped": "You stopped mogomogo-ing",
+  "announcePrickedEars": "You are eavesdropping on {name}",
+  "announceFoldedEars": "You folded your ears from {name}",
+  "busy": "The server is busy. Please wait a moment and try again.",
+  "_fields": {
+    "listeners": "Listeners",
+    "userId": "User ID",
+    "name": "Name",
+    "user": "User",
+    "listeningTo": "Eavesdropping on",
+    "volume": "Volume",
+    "setVolume": "Change volume",
+    "setReminder": "Turn the reminder on or off",
+    "setReminderInterval": "Change how often to remind",
+    "setStatusNotification": "Turn the status notification on or off"
+  }
+}

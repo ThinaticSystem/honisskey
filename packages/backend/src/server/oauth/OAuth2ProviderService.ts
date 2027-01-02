@@ -35,6 +35,7 @@ import Logger from '@/logger.js';
 import { StatusError } from '@/misc/status-error.js';
 import { hasClass, parseUntrustedHtml, UNTRUSTED_HTML_MAX_LENGTH } from '@/misc/parse-untrusted-html.js';
 import { HtmlTemplateService } from '@/server/web/HtmlTemplateService.js';
+import { HoniPlugService } from '@/core/honiplug/HoniPlugService.js';
 import { OAuthPage } from '@/server/web/views/oauth.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Document } from 'domhandler';
@@ -416,6 +417,7 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 		private httpRequestService: HttpRequestService,
 		private cacheService: CacheService,
 		private htmlTemplateService: HtmlTemplateService,
+		private honiPlugService: HoniPlugService,
 		loggerService: LoggerService,
 	) {
 		this.#authorizationTransactionCache = new MemoryKVCache<AuthorizationTransaction>(1000 * 60 * 5);
@@ -710,6 +712,8 @@ export class OAuth2ProviderService implements OnApplicationShutdown {
 				if (!challengeResult) {
 					throw new InvalidGrantError('grant request is invalid');
 				}
+
+				granted.scopes = await this.honiPlugService.filterPermissions(granted.scopes);
 
 				const accessToken = secureRndstr(128);
 				const now = new Date();

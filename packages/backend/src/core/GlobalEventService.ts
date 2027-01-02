@@ -44,6 +44,9 @@ export interface BroadcastTypes {
 	announcementCreated: {
 		announcement: Packed<'Announcement'>;
 	};
+	honiPlugDisabled: { id: string; };
+	/** What a user may do with HoniPlug plugins can have changed */
+	honiPlugPoliciesChanged: Record<string, never>;
 }
 
 export interface MainEventTypes {
@@ -55,6 +58,7 @@ export interface MainEventTypes {
 	followed: Packed<'UserLite'>;
 	unfollow: Packed<'UserDetailedNotMe'>;
 	meUpdated: Packed<'MeDetailed'>;
+	honiPlugPoliciesChanged: undefined;
 	pageEvent: {
 		pageId: MiPage['id'];
 		event: string;
@@ -235,6 +239,7 @@ type UndefinedAsNullAll<T> = {
 };
 
 export interface InternalEventTypes {
+	honiPlugChanged: { id: string; revoked: boolean; };
 	userChangeSuspendedState: { id: MiUser['id']; isSuspended: MiUser['isSuspended']; };
 	userChangeDeletedState: { id: MiUser['id']; isDeleted: MiUser['isDeleted']; };
 	userTokenRegenerated: { id: MiUser['id']; oldToken: string; newToken: string; };
@@ -317,6 +322,11 @@ export type GlobalEvents = {
 	admin: {
 		name: `adminStream:${MiUser['id']}`;
 		payload: EventTypesToEventPayload<AdminEventTypes>;
+	};
+	honiPlug: {
+		/** `subject`: whom the event is about. `actor`: who caused it, where a block with them counts too */
+		name: `honiPlugStream:${string}`;
+		payload: { type: string; body: { body: unknown; subject: MiUser['id'] | null; actor: MiUser['id'] | null; }; };
 	};
 	notes: {
 		name: 'notesStream';
@@ -431,6 +441,11 @@ export class GlobalEventService {
 	@bindThis
 	public publishNotesStream(note: Packed<'Note'>): void {
 		this.publish('notesStream', null, note);
+	}
+
+	@bindThis
+	public publishHoniPlugStream(channel: string, type: string, value: GlobalEvents['honiPlug']['payload']['body']): void {
+		this.publish(`honiPlugStream:${channel}`, type, value);
 	}
 
 	@bindThis

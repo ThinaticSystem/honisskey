@@ -15,6 +15,7 @@ import { bindThis } from '@/decorators.js';
 import { endpointRegistry, type EndpointHandler, type RegisteredEndpoint } from './endpoint-registry.js';
 import type { IEndpoint } from './endpoints.js';
 import { ApiCallService } from './ApiCallService.js';
+import { HoniPlugEndpointService } from './HoniPlugEndpointService.js';
 import { SignupApiService } from './SignupApiService.js';
 import { SigninApiService } from './SigninApiService.js';
 import { SigninWithPasskeyApiService } from './SigninWithPasskeyApiService.js';
@@ -61,6 +62,7 @@ export class ApiServerService {
 
 		private userEntityService: UserEntityService,
 		private apiCallService: ApiCallService,
+		private honiPlugEndpointService: HoniPlugEndpointService,
 		private signupApiService: SignupApiService,
 		private signinApiService: SigninApiService,
 		private signinWithPasskeyApiService: SigninWithPasskeyApiService,
@@ -180,6 +182,9 @@ export class ApiServerService {
 		const endpointsByName = new Map(endpointRegistry.map(endpoint => [
 			endpoint.name, createLazyEndpoint(this.moduleRef, endpoint),
 		]));
+		for (const endpoint of this.honiPlugEndpointService.getEndpoints()) {
+			if (!endpointsByName.has(endpoint.name)) endpointsByName.set(endpoint.name, endpoint);
+		}
 
 		const getEndpoint = (request: FastifyRequest) => {
 			// ワイルドカードは %2F もデコードするため、従来の固定ルートと同じくパス区切りとして扱わない

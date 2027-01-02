@@ -38,6 +38,7 @@ import { i18n } from '@/i18n.js';
 import MkSuperMenu from '@/components/MkSuperMenu.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import { instance } from '@/instance.js';
+import { iAmAdmin } from '@/i.js';
 import { lookup } from '@/utility/lookup.js';
 import * as os from '@/os.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
@@ -229,7 +230,12 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.performance,
 		to: '/admin/performance',
 		active: currentPage.value?.route.name === 'performance',
-	}],
+	}, ...(iAmAdmin ? [{
+		icon: 'ti ti-plug',
+		text: i18n.ts._honiplug.title,
+		to: '/admin/honiplug',
+		active: currentPage.value?.route.name === 'honiplug',
+	}] : [])],
 }, {
 	title: i18n.ts.info,
 	items: [{

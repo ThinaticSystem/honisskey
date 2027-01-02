@@ -37,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 							<template #label>{{ i18n.ts.permission }}</template>
 							<template #suffix>{{ Object.keys(token.permission).length === 0 ? i18n.ts.none : Object.keys(token.permission).length }}</template>
 							<ul>
-								<li v-for="p in token.permission" :key="p">{{ (i18n.ts._permissions as any)[p] ?? p }}</li>
+								<li v-for="p in token.permission" :key="p">{{ permissionText(p) }}</li>
 							</ul>
 						</MkFolder>
 					</div>
@@ -58,6 +58,7 @@ import { definePage } from '@/page.js';
 import MkKeyValue from '@/components/MkKeyValue.vue';
 import MkButton from '@/components/MkButton.vue';
 import MkFolder from '@/components/MkFolder.vue';
+import { permissionText } from '@/honiplug/permissions.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const paginator = markRaw(new Paginator('i/apps', {

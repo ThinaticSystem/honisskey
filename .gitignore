@@ -24,7 +24,7 @@ packages/sw/.yarn/cache
 .pnpm-store
 
 # Playwright
-packages/frontend/test/e2e/artifacts
+packages/frontend/test/e2e*/artifacts
 
 # Coverage
 coverage
@@ -83,3 +83,6 @@ vite.config.local-dev.ts.timestamp-*
 
 # Affinity
 *.af~lock~
+
+# Installed HoniPlug plugins
+/honiplug-plugins/

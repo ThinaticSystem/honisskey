@@ -90,4 +90,10 @@ export class RateLimiterService {
 
 		return null;
 	}
+
+	/** Takes back what `limit` counted for a call that was not run after all */
+	@bindThis
+	public async giveBack(key: string, actor: string): Promise<void> {
+		await this.redisClient.zpopmax(`limit:${actor}:${key}`);
+	}
 }

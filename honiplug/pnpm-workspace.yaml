@@ -1,0 +1,6 @@
+# A project of its own, apart from the workspace of the server: what only the build of plugins needs
+packages: []
+allowBuilds:
+  esbuild: true
+minimumReleaseAge: 10080 # delay 7days to mitigate supply-chain attack
+saveExact: true

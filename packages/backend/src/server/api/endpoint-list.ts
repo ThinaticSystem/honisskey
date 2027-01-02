@@ -60,6 +60,9 @@ export * as 'admin/forward-abuse-user-report' from './endpoints/admin/forward-ab
 export * as 'admin/get-index-stats' from './endpoints/admin/get-index-stats.js';
 export * as 'admin/get-table-stats' from './endpoints/admin/get-table-stats.js';
 export * as 'admin/get-user-ips' from './endpoints/admin/get-user-ips.js';
+export * as 'admin/honiplug/delete-data' from './endpoints/admin/honiplug/delete-data.js';
+export * as 'admin/honiplug/list' from './endpoints/admin/honiplug/list.js';
+export * as 'admin/honiplug/update' from './endpoints/admin/honiplug/update.js';
 export * as 'admin/invite/create' from './endpoints/admin/invite/create.js';
 export * as 'admin/invite/list' from './endpoints/admin/invite/list.js';
 export * as 'admin/meta' from './endpoints/admin/meta.js';
@@ -245,6 +248,7 @@ export * as 'hashtags/search' from './endpoints/hashtags/search.js';
 export * as 'hashtags/show' from './endpoints/hashtags/show.js';
 export * as 'hashtags/trend' from './endpoints/hashtags/trend.js';
 export * as 'hashtags/users' from './endpoints/hashtags/users.js';
+export * as 'honiplug/permissions' from './endpoints/honiplug/permissions.js';
 export * as 'i' from './endpoints/i.js';
 export * as 'i/2fa/done' from './endpoints/i/2fa/done.js';
 export * as 'i/2fa/key-done' from './endpoints/i/2fa/key-done.js';

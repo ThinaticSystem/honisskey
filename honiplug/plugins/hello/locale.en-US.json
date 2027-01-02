@@ -1,0 +1,12 @@
+{
+  "_manifest": {
+    "title": "Hello",
+    "description": "Shows the greeting that you set. A plugin to start from",
+    "config": { "greeting": { "title": "Greeting" } },
+    "permissions": { "read:honiplug:hello": "Read the greeting" }
+  },
+  "greeting": "Greeting",
+  "again": "Once more",
+  "greeted": "You were greeted",
+  "cheerful": "Greet cheerfully"
+}

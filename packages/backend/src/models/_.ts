@@ -60,6 +60,7 @@ import { MiPromoNote } from '@/models/PromoNote.js';
 import { MiPromoRead } from '@/models/PromoRead.js';
 import { MiRegistrationTicket } from '@/models/RegistrationTicket.js';
 import { MiRegistryItem } from '@/models/RegistryItem.js';
+import { MiHoniPlugState } from '@/models/HoniPlugState.js';
 import { MiRelay } from '@/models/Relay.js';
 import { MiRenoteMuting } from '@/models/RenoteMuting.js';
 import { MiRetentionAggregation } from '@/models/RetentionAggregation.js';
@@ -165,6 +166,7 @@ export {
 	MiPromoRead,
 	MiRegistrationTicket,
 	MiRegistryItem,
+	MiHoniPlugState,
 	MiRelay,
 	MiSignin,
 	MiSwSubscription,
@@ -244,6 +246,7 @@ export type PollVotesRepository = Repository<MiPollVote> & MiRepository<MiPollVo
 export type PromoNotesRepository = Repository<MiPromoNote> & MiRepository<MiPromoNote>;
 export type PromoReadsRepository = Repository<MiPromoRead> & MiRepository<MiPromoRead>;
 export type RegistrationTicketsRepository = Repository<MiRegistrationTicket> & MiRepository<MiRegistrationTicket>;
+export type HoniPlugStatesRepository = Repository<MiHoniPlugState> & MiRepository<MiHoniPlugState>;
 export type RegistryItemsRepository = Repository<MiRegistryItem> & MiRepository<MiRegistryItem>;
 export type RelaysRepository = Repository<MiRelay> & MiRepository<MiRelay>;
 export type SigninsRepository = Repository<MiSignin> & MiRepository<MiSignin>;

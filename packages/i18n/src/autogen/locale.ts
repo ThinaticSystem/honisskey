@@ -5732,6 +5732,218 @@ export interface Locale extends ILocale {
      * ピクセルアート拡大モード
      */
     "pixelatedZoom": string;
+    "_honiplug": {
+        /**
+         * HoniPlug（サーバーのプラグイン）
+         */
+        "title": string;
+        /**
+         * サーバー管理者が導入した各種HoniPlugプラグインの設定をすることができます。
+         */
+        "settingsBanner": string;
+        /**
+         * 今はできません
+         */
+        "notNow": string;
+        /**
+         * HoniPlugのプラグイン {name}（{id}）で{access}: {description}
+         */
+        "permissionOfPlugin": ParameterizedString<"name" | "id" | "access" | "description">;
+        /**
+         * プラグインの追加や更新は、サーバーを再起動すると反映されます。
+         */
+        "restartNote": string;
+        /**
+         * 中身が前に承認した物と違います。承認し直すまで、このプラグインは動きません。
+         */
+        "changedNote": string;
+        /**
+         * プラグインのファイルがなく、保存したデータだけが残っています。
+         */
+        "missingNote": string;
+        /**
+         * このプラグインができること
+         */
+        "review": string;
+        /**
+         * 画面側のコードは、ページを開いた人のアカウントで、その人と同じ操作ができます。下の一覧のうち、プラグインの申告と書いた物は強制されません。
+         */
+        "screenCodeNote": string;
+        /**
+         * 値を入れたサーバーの環境変数の名前を書きます。
+         */
+        "secretNote": string;
+        /**
+         * 値は、プラグインのコードに渡ります。
+         */
+        "secretReadableNote": string;
+        /**
+         * 承認して有効にする
+         */
+        "approve": string;
+        /**
+         * 無効にする
+         */
+        "disable": string;
+        /**
+         * 承認を取り消す
+         */
+        "revoke": string;
+        /**
+         * {name}の承認を取り消しますか？
+         * プラグインは止まり、アプリに渡した権限も使えなくなります。
+         */
+        "revokeConfirm": ParameterizedString<"name">;
+        /**
+         * サーバーにあるプラグインが、表示していた物と違います。内容をもう一度確認してください。
+         */
+        "digestMismatch": string;
+        /**
+         * データを削除
+         */
+        "deleteData": string;
+        /**
+         * {name}のデータを削除しますか？
+         * 承認、管理者の設定、プラグインが保存したデータが消えます。ファイルは消えません。この操作は取り消せません。
+         */
+        "deleteDataConfirm": ParameterizedString<"name">;
+        /**
+         * 並び順
+         */
+        "order": string;
+        /**
+         * 「もっと！」などに出る順です。ページを読み込み直すと反映されます。
+         */
+        "orderNote": string;
+        "_access": {
+            /**
+             * 見る
+             */
+            "read": string;
+            /**
+             * 操作する
+             */
+            "write": string;
+            /**
+             * 管理者として操作する
+             */
+            "admin": string;
+        };
+        "_state": {
+            /**
+             * 動作中
+             */
+            "active": string;
+            /**
+             * 無効
+             */
+            "disabled": string;
+            /**
+             * 承認待ち
+             */
+            "unapproved": string;
+            /**
+             * 再承認が必要
+             */
+            "changed": string;
+            /**
+             * 設定が必要
+             */
+            "unconfigured": string;
+            /**
+             * 起動に失敗しました
+             */
+            "failed": string;
+            /**
+             * 読み込めません
+             */
+            "invalid": string;
+            /**
+             * ファイルがありません
+             */
+            "missing": string;
+        };
+        "_callers": {
+            /**
+             * だれでも
+             */
+            "anyone": string;
+            /**
+             * ログイン中の人
+             */
+            "user": string;
+            /**
+             * モデレーター
+             */
+            "moderator": string;
+            /**
+             * 管理者
+             */
+            "admin": string;
+        };
+        "_review": {
+            /**
+             * 外部への通信（送り先と、付けるヘッダー）
+             */
+            "outbound": string;
+            /**
+             * プラグインのコードに渡る秘密の値
+             */
+            "secrets": string;
+            /**
+             * 追加するAPIと、呼べる人
+             */
+            "endpoints": string;
+            /**
+             * アプリ連携に追加する権限
+             */
+            "permissions": string;
+            /**
+             * Misskeyから受け取るイベント
+             */
+            "receives": string;
+            /**
+             * 画面へ送るイベント
+             */
+            "sends": string;
+            /**
+             * 繰り返す処理
+             */
+            "timers": string;
+            /**
+             * 無効の間も動くAPI
+             */
+            "runsWhenDisabled": string;
+            /**
+             * 追加するロールの設定
+             */
+            "policies": string;
+            /**
+             * 追加する実績
+             */
+            "achievements": string;
+            /**
+             * モデレーションログに記録する操作
+             */
+            "moderationLogs": string;
+            /**
+             * 表示する場所
+             */
+            "screen": string;
+            /**
+             * 画面側のコードが使う機能（プラグインの申告）
+             */
+            "uses": string;
+            /**
+             * 画面側のコードが呼ぶMisskeyのAPI（プラグインの申告）
+             */
+            "coreApi": string;
+            /**
+             * ハッシュ値
+             */
+            "digest": string;
+        };
+    };
     "_imageEditing": {
         "_vars": {
             /**
@@ -9850,6 +10062,14 @@ export interface Locale extends ILocale {
          */
         "read:admin:ad": string;
         /**
+         * HoniPlugのプラグインを見る
+         */
+        "read:admin:honiplug": string;
+        /**
+         * HoniPlugのプラグインを操作する
+         */
+        "write:admin:honiplug": string;
+        /**
          * 招待コードを作成する
          */
         "write:invite-codes": string;
@@ -11771,6 +11991,10 @@ export interface Locale extends ILocale {
          * プロキシアカウントの説明を更新
          */
         "updateProxyAccountDescription": string;
+        /**
+         * HoniPlugのプラグインを変更
+         */
+        "updateHoniPlug": string;
     };
     "_fileViewer": {
         /**

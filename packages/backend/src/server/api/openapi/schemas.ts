@@ -26,6 +26,10 @@ export function convertSchemaToOpenApiSchema(schema: Schema, type: 'param' | 're
 		}
 	}
 
+	if (schema.type === 'object' && typeof schema.additionalProperties === 'object') {
+		res.additionalProperties = convertSchemaToOpenApiSchema(schema.additionalProperties, type, includeSelfRef);
+	}
+
 	if (schema.type === 'array' && schema.items) {
 		res.items = convertSchemaToOpenApiSchema(schema.items, type, includeSelfRef);
 	}

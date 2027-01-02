@@ -7,10 +7,12 @@ import { get } from 'idb-keyval';
 import * as Misskey from 'misskey-js';
 import { FETCH_TIMEOUT_MS } from '@/const.js';
 import type { PushNotificationDataMap } from '@/types.js';
+import type { HoniPlugNotificationData } from '@/scripts/honiplug-notification.js';
 import type { I18n } from '@@/js/i18n.js';
 import type { Locale } from 'i18n';
 import { createEmptyNotification, createNotification } from '@/scripts/create-notification.js';
 import { swLang } from '@/scripts/lang.js';
+import { pressHoniPlugNotification } from '@/scripts/honiplug-notification.js';
 import * as swos from '@/scripts/operations.js';
 
 async function respondToNavigation(request: Request): Promise<Response> {
@@ -150,7 +152,7 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 		}
 
 		const { action, notification } = ev;
-		const data: PushNotificationDataMap[keyof PushNotificationDataMap] = notification.data ?? {};
+		const data: PushNotificationDataMap[keyof PushNotificationDataMap] | HoniPlugNotificationData = notification.data ?? {};
 		const { userId: loginId } = data;
 		let client: WindowClient | null = null;
 
@@ -209,6 +211,9 @@ globalThis.addEventListener('notificationclick', (ev: ServiceWorkerGlobalScopeEv
 				break;
 			case 'newChatMessage':
 				client = await swos.openChat(data.body, loginId);
+				break;
+			case 'honiplug':
+				client = await pressHoniPlugNotification(notification, action);
 				break;
 			default:
 				switch (action) {

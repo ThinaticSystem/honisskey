@@ -13,6 +13,7 @@ import type { MiApp } from '@/models/App.js';
 import { CacheService } from '@/core/CacheService.js';
 import { isNativeUserToken } from '@/misc/token.js';
 import { bindThis } from '@/decorators.js';
+import { isHoniPlugPermission } from '@/core/honiplug/permissions.js';
 
 export class AuthenticationError extends Error {
 	constructor(message: string) {
@@ -83,7 +84,8 @@ export class AuthenticateService implements OnApplicationShutdown {
 
 				return [user, {
 					id: accessToken.id,
-					permission: app.permission,
+					// The user allowed those of HoniPlug to the token, which loses them when a plugin is revoked
+					permission: app.permission.filter(permission => !isHoniPlugPermission(permission) || accessToken.permission.includes(permission)),
 				} as MiAccessToken];
 			} else {
 				return [user, accessToken];

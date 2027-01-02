@@ -7,6 +7,8 @@ on:
       - develop
     paths:
       - packages/frontend/**
+      - packages/honiplug-kit/**
+      - honiplug/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
@@ -18,12 +20,19 @@ on:
       - master
     paths:
       - packages/frontend/**
+      - packages/honiplug-kit/**
+      - honiplug/**
       # for permissions
       - packages/misskey-js/**
       # for e2e
       - packages/backend/**
       - .github/workflows/test-frontend.yml
       - .github/misskey/test.yml
+
+# These run the code of HoniPlug plugins
+permissions:
+  contents: read
+
 jobs:
   vitest:
     name: Unit tests (frontend)
@@ -54,6 +63,8 @@ jobs:
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ./packages/frontend/coverage/coverage-final.json
+    - name: Test (screens of HoniPlug plugins)
+      run: pnpm --filter frontend test:honiplug
 
   e2e:
     name: E2E tests (frontend)
@@ -94,8 +105,14 @@ jobs:
     - name: Test
       run: pnpm start-server-and-test start:test http://localhost:61812 "pnpm --filter frontend test:e2e"
       timeout-minutes: 15
+    # Each plugin that has tests in a browser, with the setups that it has in its own directory
+    - name: Test (HoniPlug plugins)
+      run: pnpm --filter frontend test:e2e:honiplug
+      timeout-minutes: 15
     - uses: actions/upload-artifact@v7
       if: failure()
       with:
         name: playwright-e2e-artifacts
-        path: packages/frontend/test/e2e/artifacts
+        path: |
+          packages/frontend/test/e2e/artifacts
+          packages/frontend/test/e2e-honiplug/artifacts
