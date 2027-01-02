@@ -102,6 +102,16 @@ describe('mogomogo: a slow call server, and browsers that go away', () => {
 		for (const user of [speaker, ...starting]) await call('mogomogo/speak/stop', {}, user);
 	}, 120_000);
 
+	test('everyone is in the list, also more than the host gives at once', async () => {
+		const speakers = await users('load_many', 101);
+		for (const speaker of speakers) await speak(speaker);
+
+		const { body } = await call('mogomogo/users', {}, viewer);
+		assert.deepStrictEqual(body.map((user: any) => user.id).sort(), speakers.map(speaker => speaker.id).sort());
+
+		for (const speaker of speakers) await call('mogomogo/speak/stop', {}, speaker);
+	}, 120_000);
+
 	test('two keep-alives may be missed; after three the session is gone, said once', async () => {
 		const [speaker, listener] = await users('load_alive', 2);
 		await configure(INTERVAL_SEC);

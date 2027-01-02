@@ -46,12 +46,14 @@ export function openScreen(screen: Screen, host: Host): Slots {
 		part == null ? undefined : ({ user }) => h(UserView, { surface, user, look, part, me: host.user?.id ?? null, shown: screen.userShown });
 
 	/** The emoji at each avatar. Looked up for every avatar in the client */
-	const marks = computed(() => {
+	const marks = computed<Map<string, string>>(before => {
 		const state = avatar == null ? null : surface.state(avatar);
-		return new Map((state == null ? [] : thingsOf(state)).flatMap(({ key, content }) => {
+		const now = new Map((state == null ? [] : thingsOf(state)).flatMap(({ key, content }) => {
 			const marked = content.form !== 'pairs' ? null : content.pairs.find(pair => avatarMarkOf(pair) != null && pair.content.form === 'boolean' && pair.content.value);
 			return marked == null ? [] : [[key, avatarMarkOf(marked)!]];
 		}));
+		// The same one while nothing changed, or every avatar would be drawn again at each change of anything
+		return before?.size === now.size && [...now].every(([key, emoji]) => before.get(key) === emoji) ? before : now;
 	});
 
 	return {
