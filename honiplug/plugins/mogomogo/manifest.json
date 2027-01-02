@@ -567,7 +567,7 @@
   "achievements": [
     {
       "name": "mogomogo1",
-      "image": "/fluent-emoji/1f399.png",
+      "icon": { "type": "emoji", "emoji": "🎙️" },
       "background": [
         "#ffa8fc",
         "#90e0ff"
@@ -576,7 +576,7 @@
     },
     {
       "name": "prickEars1",
-      "image": "/fluent-emoji/1f430.png",
+      "icon": { "type": "emoji", "emoji": "🐰" },
       "background": [
         "#ffa8fc",
         "#90e0ff"
@@ -585,7 +585,7 @@
     },
     {
       "name": "mogomogoListeners5",
-      "image": "/fluent-emoji/1f442.png",
+      "icon": { "type": "emoji", "emoji": "👂" },
       "background": [
         "#ffe486",
         "#ffa8fc"

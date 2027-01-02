@@ -7,6 +7,7 @@
 // own, so that core needs no other place to look at
 
 import * as Misskey from 'misskey-js';
+import { char2fluentEmojiFilePath } from '@@/js/emoji-base.js';
 import { assetUrl } from '@/honiplug/plugins.js';
 import { declaredName, parseDeclaredName } from '@/honiplug/names.js';
 import { wordsOf } from '@/honiplug/words.js';
@@ -21,10 +22,10 @@ function addMissing(list: readonly string[], names: string[]): void {
 
 export function addAchievementsToCoreList(clients: PluginClient[]): void {
 	for (const client of clients) {
-		for (const { name, image, background, frame } of client.achievements) {
+		for (const { name, icon, background, frame } of client.achievements) {
 			addMissing(ACHIEVEMENT_TYPES, [declaredName(client.id, name)]);
 			(ACHIEVEMENT_BADGES as Record<string, object>)[declaredName(client.id, name)] = {
-				img: image.startsWith('/') ? image : assetUrl(client, image),
+				img: icon.type === 'emoji' ? char2fluentEmojiFilePath(icon.emoji) : assetUrl(client, icon.src),
 				bg: background == null ? null : `linear-gradient(0deg, ${background.join(', ')})`,
 				frame,
 			};

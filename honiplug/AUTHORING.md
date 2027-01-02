@@ -75,7 +75,7 @@ pnpm --filter frontend lint:honiplug
 | `config` | 管理者の設定の型（JSON Schema）<br>秘密の項目は `"type": "object", "secret": true`。プラグインが値を読む時は `"readable": true` も書く<br>入れ子の項目の既定値は、外側にも `"default": {}` を書くと入る |
 | `requiredConfig` | 埋まるまで使えない設定の道筋 |
 | `policies` | ロールの許可<br>`default` と、ロールが複数ある時のまとめ方 `aggregate`（`any`・`all`・`max`・`min`）<br>名前は `<id>:<name>` になる |
-| `achievements` | 追加する実績 |
+| `achievements` | 追加する実績<br>`name`、`icon`、`background`、`frame`<br>`icon` は、絵文字 `{ "type": "emoji", "emoji": "🎉" }` か、`icon` と同じ画像 |
 
 ### server
 

@@ -64,7 +64,7 @@ describe('HoniPlug: what clients get', () => {
 			icon: { type: 'ti', name: 'layout' },
 			languages: ['en-US'],
 			client: { entry: 'client/index.js', pages: [{ path: '/panel', navigation: {} }], userSettings: { type: 'object', properties: { color: { type: 'string' } } } },
-			achievements: [{ name: 'opened', image: 'client/badge.svg', frame: 'bronze' }],
+			achievements: [{ name: 'opened', icon: { type: 'image', src: 'client/badge.svg' }, frame: 'bronze' }],
 		}]);
 
 		await approvePlugin(root, 'second', { order: 1 });

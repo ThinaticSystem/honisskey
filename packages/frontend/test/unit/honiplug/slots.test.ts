@@ -78,7 +78,7 @@ test('the button of the timeline is for those with a policy', async () => {
 test('policies and achievements of plugins are in the lists of core', async () => {
 	vi.resetModules();
 	const { startHoniPlugs } = await openClient({
-		clients: [client('mine', { achievements: [{ name: 'first', image: 'medal.png', background: ['#000', '#fff'], frame: 'gold' }] })],
+		clients: [client('mine', { achievements: [{ name: 'first', icon: { type: 'image', src: 'client/medal.png' }, background: ['#000', '#fff'], frame: 'gold' }] })],
 		policies: { 'canPublicNote': true, 'mine:limit': 3 },
 		words: { mine: { _manifest: { achievements: { first: { title: 'The first' } } } } },
 	});

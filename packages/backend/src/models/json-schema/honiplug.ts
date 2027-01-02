@@ -10,6 +10,17 @@ const shownTo = {
 	items: { type: 'string' },
 } as const;
 
+/** A file of the plugin */
+const pictureSchema = {
+	type: 'object',
+	required: ['type', 'src'],
+	additionalProperties: false,
+	properties: {
+		type: { type: 'string', enum: ['image'] },
+		src: { type: 'string', pattern: '^client/[\\w./-]+\\.(svg|png|webp)$' },
+	},
+} as const;
+
 export const packedHoniPlugIconSchema = {
 	type: 'object',
 	oneOf: [{
@@ -20,15 +31,7 @@ export const packedHoniPlugIconSchema = {
 			type: { type: 'string', enum: ['ti'] },
 			name: { type: 'string', pattern: '^[a-z0-9-]+$', description: 'Of Tabler Icons, without `ti-`' },
 		},
-	}, {
-		type: 'object',
-		required: ['type', 'src'],
-		additionalProperties: false,
-		properties: {
-			type: { type: 'string', enum: ['image'] },
-			src: { type: 'string', pattern: '^client/[\\w./-]+\\.(svg|png|webp)$' },
-		},
-	}],
+	}, pictureSchema],
 } as const;
 
 export const packedHoniPlugClientSchema = {
@@ -98,11 +101,22 @@ export const packedHoniPlugClientSchema = {
 
 export const packedHoniPlugAchievementSchema = {
 	type: 'object',
-	required: ['name', 'image', 'frame'],
+	required: ['name', 'icon', 'frame'],
 	additionalProperties: false,
 	properties: {
 		name: { type: 'string', pattern: '^\\w+$', description: 'Its type is `<id>:<name>`' },
-		image: { type: 'string', pattern: '^(/fluent-emoji/[0-9a-f-]+\\.png|client/[\\w./-]+)$' },
+		icon: {
+			type: 'object',
+			oneOf: [{
+				type: 'object',
+				required: ['type', 'emoji'],
+				additionalProperties: false,
+				properties: {
+					type: { type: 'string', enum: ['emoji'] },
+					emoji: { type: 'string', minLength: 1, maxLength: 16 },
+				},
+			}, pictureSchema],
+		},
 		background: { type: 'array', optional: true, items: { type: 'string', pattern: '^#[0-9a-f]{6}$' } },
 		frame: { type: 'string', enum: ['bronze', 'silver', 'gold', 'platinum'] },
 	},

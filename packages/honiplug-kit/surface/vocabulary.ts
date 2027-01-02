@@ -17,13 +17,13 @@ export type Icon =
 	| { type: 'emoji'; emoji: string; }
 	| { type: 'image'; src: string; };
 
-// The value of a keyword of MSIE is a word, not an object. So an icon is `<type>:<value>` there
-const ICON = /^(ti:[a-z0-9-]+|emoji:\p{Extended_Pictographic}\uFE0F?|image:client\/[\w.\/-]+\.(svg|png|webp))$/u;
+/** Every value in an icon. A picture is a file of the plugin */
+const ICON_VALUE = /^([a-z0-9-]+|\p{Extended_Pictographic}\uFE0F?|client\/[\w.\/-]+\.(svg|png|webp))$/u;
 
 const words = vocabulary('misskey', {
 	id: 'https://honiplug.invalid/vocabulary/misskey/1',
 	keywords: {
-		icon: keyword(['operation', 'text', 'integer', 'number', 'boolean', 'choice'], z.string().regex(ICON)),
+		icon: keyword(['operation', 'text', 'integer', 'number', 'boolean', 'choice'], z.partialRecord(z.enum(['type', 'name', 'emoji', 'src']), z.string().regex(ICON_VALUE))),
 		immediate: keyword(['operation'], z.literal(true)),
 		folder: keyword(['operation'], z.string().regex(/^[a-zA-Z]\w*$/)),
 		avatarMark: keyword(['boolean'], z.string().regex(EMOJI)),
@@ -38,23 +38,8 @@ const read = (marked: Marked, word: keyof typeof words): string | null => {
 };
 
 /** The icon of an operation or of a field. `present(stop, { name, ...icon({ type: 'ti', name: 'x' }) })` */
-export function icon(given: Icon) {
-	switch (given.type) {
-		case 'ti': return words.icon(`ti:${given.name}`);
-		case 'emoji': return words.icon(`emoji:${given.emoji}`);
-		case 'image': return words.icon(`image:${given.src}`);
-	}
-}
-
-export function iconOf(marked: Marked): Icon | null {
-	const [, type, value] = /^(\w+):(.+)$/.exec(read(marked, 'icon') ?? '') ?? [];
-	switch (type) {
-		case 'ti': return { type, name: value };
-		case 'emoji': return { type, emoji: value };
-		case 'image': return { type, src: value };
-		default: return null;
-	}
-}
+export const icon = (given: Icon) => words.icon(given);
+export const iconOf = (marked: Marked) => (marked.extensions?.misskey?.icon ?? null) as Icon | null;
 
 /** An operation that runs at each change of its input, without a button: for settings. `...immediate(true)` */
 export const immediate = words.immediate;
